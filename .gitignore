@@ -52,3 +52,6 @@ lp-divergencia-*.png
 # conteudo do CSV acima — CPF, endereco, telefone, valor de contrato — e a mesma
 # regra: nunca entra no repositorio.
 /backup/
+
+# Vídeos tutoriais: só o código entra no git; áudio, quadros e mp4 gerados ficam fora.
+videos/.build/

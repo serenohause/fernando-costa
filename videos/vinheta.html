@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Vinheta</title>
+<!--
+  Abertura e encerramento das aulas, no formato da série da Aula 01 da
+  construtora (fundo escuro, logo, "AULA 0X", traço dourado, título grande),
+  com a logo e a paleta do HausOne: o marinho 210 40% e o latão #C9A227 de
+  lp/index.html. Parâmetros no hash: #abertura|01|Título  ou  #fim
+-->
+<style>
+  html,body{margin:0;height:100%;background:hsl(210 40% 7%);overflow:hidden}
+  body{display:flex;align-items:center;justify-content:center;font-family:Inter,system-ui,sans-serif;color:#F8FAFC}
+  .fundo{position:fixed;inset:0;background:radial-gradient(ellipse at 50% 38%,hsl(210 40% 14%) 0%,hsl(210 40% 7%) 62%);
+    opacity:0;animation:aparece .7s ease forwards}
+  .brilho{position:fixed;width:900px;height:900px;border-radius:50%;left:50%;top:44%;transform:translate(-50%,-50%);
+    background:radial-gradient(circle,rgba(201,162,39,.16),transparent 60%);opacity:0;animation:aparece 1.6s .4s ease forwards}
+  .bloco{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center}
+  .logo{width:420px;opacity:0;transform:translateY(-26px) scale(.96);animation:logo .8s .3s cubic-bezier(.2,.8,.2,1) forwards}
+  .aula{margin-top:46px;color:#C9A227;font-weight:700;font-size:34px;letter-spacing:.9em;padding-left:.9em;
+    opacity:0;animation:aula 1s 1.1s cubic-bezier(.2,.8,.2,1) forwards}
+  .traco{margin-top:22px;height:4px;width:0;background:#C9A227;border-radius:2px;animation:traco .6s 1.8s ease forwards}
+  .titulo{margin-top:34px;font-size:68px;line-height:1.12;font-weight:800;max-width:1250px;letter-spacing:-.01em;
+    opacity:0;transform:translateY(22px);animation:sobe .8s 2.2s cubic-bezier(.2,.8,.2,1) forwards}
+  .fim .logo{width:520px;animation-delay:.2s}
+  .fim .aula,.fim .traco,.fim .titulo{display:none}
+  @keyframes aparece{to{opacity:1}}
+  @keyframes logo{to{opacity:1;transform:none}}
+  @keyframes aula{from{opacity:0;letter-spacing:1.6em}to{opacity:1;letter-spacing:.32em}}
+  @keyframes traco{to{width:96px}}
+  @keyframes sobe{to{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+<div class="fundo"></div>
+<div class="brilho"></div>
+<div class="bloco" id="bloco">
+  <img class="logo" src="../prototypes/lp-hausone/logo-hausone-escuro.png" alt="HausOne">
+  <div class="aula" id="aula"></div>
+  <div class="traco"></div>
+  <div class="titulo" id="titulo"></div>
+</div>
+<script>
+  const [modo, numero, titulo] = decodeURIComponent(location.hash.slice(1)).split('|')
+  if (modo === 'fim') document.getElementById('bloco').classList.add('fim')
+  document.getElementById('aula').textContent = `AULA ${numero ?? ''}`
+  document.getElementById('titulo').textContent = titulo ?? ''
+</script>
+</body>
+</html>
