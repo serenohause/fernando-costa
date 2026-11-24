@@ -101,7 +101,9 @@
   const itemDe = (el) => {
     const linha = el.closest('tr, [role="row"], [data-rfd-draggable-id], li, [role="option"]')
     if (linha) return linha
+    const SO_TEXTO = /^(P|SPAN|STRONG|B|EM|SMALL|LABEL|H[1-6])$/
     for (let a = el; a && a.parentElement && a !== document.body; a = a.parentElement) {
+      if (SO_TEXTO.test(a.tagName)) continue
       const irmaos = [...a.parentElement.children].filter((c) => c.tagName === a.tagName)
       if (irmaos.length >= 2) return a
     }
