@@ -38,6 +38,10 @@ const eq = (coluna, valor) => `${coluna}=eq.${encodeURIComponent(valor)}`
 export const banco = {
   /* DELETE em `tabela` onde `coluna` é exatamente `valor`. Devolve quantas linhas saíram. */
   apagar: async (tabela, coluna, valor) => (await rest('DELETE', `${tabela}?${eq(coluna, valor)}`)).length,
+  /* DELETE em `tabela` onde `coluna` começa com `prefixo` (ex: as parcelas
+     "Nome - Parcela 1/3"). O prefixo vem do código da aula, nunca de fora. */
+  apagarComeco: async (tabela, coluna, prefixo) =>
+    (await rest('DELETE', `${tabela}?${coluna}=like.${encodeURIComponent(prefixo.replace(/[%_*]/g, ''))}*`)).length,
   /* Os ids das linhas de `tabela` onde `coluna` é exatamente `valor`. */
   ids: async (tabela, coluna, valor) => (await rest('GET', `${tabela}?select=id&${eq(coluna, valor)}`)).map((l) => l.id),
   /* Chama uma função do banco COMO a Diretora de teste, pelo mesmo caminho da

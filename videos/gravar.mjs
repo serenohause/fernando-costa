@@ -68,7 +68,7 @@ export function gestos(pagina) {
     async mover(alvo, { ms = 650 } = {}) {
       /* A mesma marca pode existir duas vezes (versão de celular escondida e a
          de computador): fica com a que está visível. */
-      const loc = typeof alvo === 'string' ? pagina.locator(`${alvo} >> visible=true`).first() : alvo
+      const loc = (typeof alvo === 'string' ? pagina.locator(alvo) : alvo).filter({ visible: true }).first()
       await loc.waitFor({ state: 'visible', timeout: 15000 })
       await loc.scrollIntoViewIfNeeded().catch(() => {})
       /* Alvo colado na borda de baixo fica embaixo do aviso (toast) e do selo
