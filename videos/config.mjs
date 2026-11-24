@@ -22,6 +22,11 @@ export const SAIDA = process.env.SAIDA ?? '/mnt/c/Users/hugoc/Downloads/aulas-ha
 export const APP_URL = 'https://fernando-costa-23zg.vercel.app'
 export const PROJETO_DE_DEV = 'muqaoymjsoyvwqfdanod'
 
+/* Registros do banco de dev que não vêm do seed de teste e não podem aparecer
+   em vídeo publicado. A gravação esconde da tela a linha, o cartão ou o item
+   que os contém; o banco não é mexido. Decisão do usuário em 24/11/2026. */
+export const OCULTAR = ['André Fellype', 'Teste api 2026', 'Cliente Teste Duas Obras']
+
 /* 1536x864 com fator 1,25 sai 1920x1080: a interface fica maior que num
    monitor full HD comum, e o texto continua legível no vídeo. */
 export const VIEWPORT = { width: 1536, height: 864 }

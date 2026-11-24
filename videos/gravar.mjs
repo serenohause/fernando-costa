@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
-import { CHROME_LIBS, ESCALA, RAIZ, VIDEOS, VIEWPORT } from './config.mjs'
+import { CHROME_LIBS, ESCALA, OCULTAR, RAIZ, VIDEOS, VIEWPORT } from './config.mjs'
 
 const { chromium } = createRequire(resolve(RAIZ, 'package.json'))('playwright')
 const SOBREPOSICAO = readFileSync(resolve(VIDEOS, 'sobreposicao.js'), 'utf8')
@@ -27,6 +27,7 @@ export async function abrirGravador(pasta, { initScripts = [] } = {}) {
     timezoneId: 'America/Fortaleza',
   })
   for (const s of initScripts) await contexto.addInitScript(s)
+  await contexto.addInitScript(`window.__aulaOcultar = ${JSON.stringify(OCULTAR)};`)
   await contexto.addInitScript(SOBREPOSICAO)
   const pagina = await contexto.newPage()
   const quadros = []

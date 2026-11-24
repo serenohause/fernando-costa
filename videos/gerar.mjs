@@ -12,6 +12,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { APP_URL, BUILD, PROJETO_DE_DEV, RAIZ, SAIDA, VIDEOS } from './config.mjs'
+import { banco } from './banco.mjs'
 import { abrirGravador, gestos } from './gravar.mjs'
 import { efeitos, finalizar, quadrosParaVideo } from './montar.mjs'
 import { narrar } from './narrar.mjs'
@@ -48,6 +49,10 @@ async function gravarVinheta(hash, segundos, destino) {
 console.log('2/5 vinhetas')
 const durAbertura = await gravarVinheta(`abertura|${aula.numero}|${aula.titulo}`, 5.5, 'abertura')
 const durFim = await gravarVinheta('fim', 3.2, 'fim')
+
+/* O que a aula cria fica no banco só durante a gravação: limpa antes (sobra de
+   rodada que falhou) e depois. */
+if (aula.limpar) console.log(`limpeza antes: ${await aula.limpar(banco)} registro(s)`)
 
 console.log('3/5 gravação da tela')
 const g = await abrirGravador(resolve(pasta, 'quadros-tela'), {
@@ -88,6 +93,7 @@ for (const [i, cena] of aula.cenas.entries()) {
 }
 await g.pagina.waitForTimeout(700)
 const { quadros, fim } = await g.parar()
+if (aula.limpar) console.log(`limpeza depois: ${await aula.limpar(banco)} registro(s)`)
 const durTela = quadrosParaVideo({ quadros, inicio: inicioTela, fim, saida: resolve(pasta, 'tela.mp4'),
   lista: resolve(pasta, 'tela.txt'), fadeIn: 0.4, fadeOut: 0.5 })
 

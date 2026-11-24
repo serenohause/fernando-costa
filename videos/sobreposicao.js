@@ -94,6 +94,36 @@
     document.documentElement.appendChild(el)
   }
 
+  /* Esconde o item que contém um nome proibido: a linha da tabela, o cartão
+     arrastável, ou o primeiro ancestral que tem irmãos do mesmo tipo (um item
+     de lista). Roda de novo a cada mudança na página. */
+  const proibidos = window.__aulaOcultar || []
+  const itemDe = (el) => {
+    const linha = el.closest('tr, [role="row"], [data-rfd-draggable-id], li, [role="option"]')
+    if (linha) return linha
+    for (let a = el; a && a.parentElement && a !== document.body; a = a.parentElement) {
+      const irmaos = [...a.parentElement.children].filter((c) => c.tagName === a.tagName)
+      if (irmaos.length >= 2) return a
+    }
+    return el
+  }
+  const ocultar = () => {
+    if (!proibidos.length || !document.body) return
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      if (proibidos.some((p) => n.nodeValue.includes(p)) && n.parentElement) {
+        const alvo = itemDe(n.parentElement)
+        if (alvo.style.display !== 'none') alvo.style.display = 'none'
+      }
+    }
+  }
+  let agendado = false
+  new MutationObserver(() => {
+    if (agendado) return
+    agendado = true
+    requestAnimationFrame(() => { agendado = false; ocultar() })
+  }).observe(document, { childList: true, subtree: true, characterData: true })
+
   if (document.readyState === 'loading') addEventListener('DOMContentLoaded', montar)
   else montar()
 })()
