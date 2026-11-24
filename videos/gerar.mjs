@@ -66,10 +66,16 @@ if (aula.jaLogado) {
   await g.pagina.click('button[type="submit"]')
   await g.pagina.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 30000 })
 }
+const gest = gestos(g.pagina)
+/* Dados que a aula precisa e que não aparecem sendo criados: montados pela
+   própria tela do app, antes de a gravação começar. */
+if (aula.preparar) {
+  console.log('   preparando dados da aula')
+  await aula.preparar(gest, { pagina: g.pagina, APP_URL })
+}
 await g.pagina.goto(APP_URL + aula.rotaInicial)
 await g.pagina.waitForLoadState('networkidle')
 await g.pagina.waitForTimeout(1500)
-const gest = gestos(g.pagina)
 const inicioTela = await g.iniciar()
 const marcas = []
 let conferido = false
@@ -77,7 +83,7 @@ for (const [i, cena] of aula.cenas.entries()) {
   const em = Date.now() / 1000
   marcas.push(em)
   await gest.selo(cena.selo ?? '')
-  const ctx = { pagina: g.pagina, email, senha, duracaoFala: falas[i].segundos }
+  const ctx = { pagina: g.pagina, email, senha, duracaoFala: falas[i].segundos, APP_URL }
   const minimo = g.pagina.waitForTimeout(Math.round((falas[i].segundos + 0.6) * 1000))
   await cena.acao(gest, ctx)
   await minimo
