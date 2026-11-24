@@ -71,7 +71,14 @@ export function gestos(pagina) {
       const loc = typeof alvo === 'string' ? pagina.locator(`${alvo} >> visible=true`).first() : alvo
       await loc.waitFor({ state: 'visible', timeout: 15000 })
       await loc.scrollIntoViewIfNeeded().catch(() => {})
-      const box = await loc.boundingBox()
+      /* Alvo colado na borda de baixo fica embaixo do aviso (toast) e do selo
+         de passo; colado em cima, embaixo do cabeçalho fixo. Traz para o meio. */
+      let box = await loc.boundingBox()
+      if (box && (box.y < 90 || box.y + box.height > VIEWPORT.height - 140)) {
+        await loc.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' })).catch(() => {})
+        await pagina.waitForTimeout(250)
+        box = await loc.boundingBox()
+      }
       const destino = [box.x + box.width / 2, box.y + box.height / 2]
       const passos = Math.max(12, Math.round(ms / 16))
       const [x0, y0] = pos
