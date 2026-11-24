@@ -96,6 +96,9 @@ export function gestos(pagina) {
     diagrama: (titulo, nos, segundos) =>
       pagina.evaluate(([a, b, c]) => window.__aulaDiagrama(a, b, c), [titulo, nos, segundos]),
     barra: (rotulo) => pagina.locator('aside').getByText(rotulo, { exact: true }).first(),
+    async abrirGrupo(grupo, item) {
+      if (!(await g.barra(item).isVisible().catch(() => false))) await g.clicar(g.barra(grupo))
+    },
     link: (rotulo) => pagina.locator('aside a').filter({ hasText: new RegExp(`^\\s*${rotulo}\\s*$`) }).first(),
   }
   return g

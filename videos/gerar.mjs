@@ -53,9 +53,17 @@ console.log('3/5 gravação da tela')
 const g = await abrirGravador(resolve(pasta, 'quadros-tela'), {
   initScripts: [() => { if (location.protocol === 'https:') localStorage.setItem('theme', 'dark') }],
 })
+/* Aula que não ensina o login começa já dentro do sistema: entra antes de gravar. */
+if (aula.jaLogado) {
+  await g.pagina.goto(APP_URL + '/login')
+  await g.pagina.fill('#email', email)
+  await g.pagina.fill('#password', senha)
+  await g.pagina.click('button[type="submit"]')
+  await g.pagina.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 30000 })
+}
 await g.pagina.goto(APP_URL + aula.rotaInicial)
 await g.pagina.waitForLoadState('networkidle')
-await g.pagina.waitForTimeout(800)
+await g.pagina.waitForTimeout(1500)
 const gest = gestos(g.pagina)
 const inicioTela = await g.iniciar()
 const marcas = []
