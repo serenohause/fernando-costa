@@ -66,7 +66,9 @@ export function gestos(pagina) {
   const g = {
     espera: (ms) => pagina.waitForTimeout(ms),
     async mover(alvo, { ms = 650 } = {}) {
-      const loc = typeof alvo === 'string' ? pagina.locator(alvo).first() : alvo
+      /* A mesma marca pode existir duas vezes (versão de celular escondida e a
+         de computador): fica com a que está visível. */
+      const loc = typeof alvo === 'string' ? pagina.locator(`${alvo} >> visible=true`).first() : alvo
       await loc.waitFor({ state: 'visible', timeout: 15000 })
       await loc.scrollIntoViewIfNeeded().catch(() => {})
       const box = await loc.boundingBox()
