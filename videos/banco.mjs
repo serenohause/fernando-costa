@@ -40,6 +40,31 @@ export const banco = {
   apagar: async (tabela, coluna, valor) => (await rest('DELETE', `${tabela}?${eq(coluna, valor)}`)).length,
   /* Os ids das linhas de `tabela` onde `coluna` é exatamente `valor`. */
   ids: async (tabela, coluna, valor) => (await rest('GET', `${tabela}?select=id&${eq(coluna, valor)}`)).map((l) => l.id),
+  /* Chama uma função do banco COMO a Diretora de teste, pelo mesmo caminho da
+     tela: funções security definer que conferem o tenant e a permissão do JWT
+     (ex: delete_contract_cascade) recusam a chave de serviço. */
+  async rpcComoDiretora(funcao, args) {
+    exigirDev()
+    const cred = readFileSync(resolve(RAIZ, 'supabase/seed/credenciais.dev.local'), 'utf8')
+    const bloco = cred.slice(cred.lastIndexOf('funcao: director'))
+    const email = bloco.match(/email:\s*(\S+)/)[1]
+    const senha = bloco.match(/senha:\s*(\S+)/)[1]
+    const anon = { apikey: env.VITE_SUPABASE_ANON_KEY, 'Content-Type': 'application/json' }
+    const login = await fetch(`${env.VITE_SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+      method: 'POST',
+      headers: anon,
+      body: JSON.stringify({ email, password: senha }),
+    })
+    if (!login.ok) throw new Error(`login da Diretora: HTTP ${login.status}`)
+    const { access_token } = await login.json()
+    const r = await fetch(`${env.VITE_SUPABASE_URL}/rest/v1/rpc/${funcao}`, {
+      method: 'POST',
+      headers: { ...anon, Authorization: `Bearer ${access_token}` },
+      body: JSON.stringify(args),
+    })
+    if (!r.ok) throw new Error(`rpc ${funcao}: HTTP ${r.status} ${await r.text()}`)
+    return r.json()
+  },
   /* DELETE em `tabela` onde `coluna` está na lista. */
   async apagarEm(tabela, coluna, valores) {
     if (!valores.length) return 0
