@@ -90,6 +90,34 @@ export function gestos(pagina) {
       await pagina.mouse.up()
       await pagina.waitForTimeout(350)
     },
+    /* Arrastar e soltar como uma pessoa: segura, sai do lugar devagar (a
+       biblioteca do quadro só começa o arrasto depois de alguns pixels) e
+       solta no alvo. `alvoY` escolhe a altura dentro do alvo, de 0 a 1. */
+    async arrastar(origem, destino, { alvoY = 0.15, ms = 1100 } = {}) {
+      await g.mover(origem)
+      await pagina.waitForTimeout(200)
+      await pagina.mouse.down()
+      for (let i = 1; i <= 6; i++) {
+        await pagina.mouse.move(pos[0] + i * 2, pos[1] + i)
+        await pagina.waitForTimeout(30)
+      }
+      pos = [pos[0] + 12, pos[1] + 6]
+      const loc = typeof destino === 'string' ? pagina.locator(destino).first() : destino
+      const box = await loc.boundingBox()
+      const fim = [box.x + box.width / 2, box.y + Math.min(box.height * alvoY, 120)]
+      const passos = Math.round(ms / 16)
+      const [x0, y0] = pos
+      for (let i = 1; i <= passos; i++) {
+        const k = i / passos
+        const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2
+        await pagina.mouse.move(x0 + (fim[0] - x0) * e, y0 + (fim[1] - y0) * e)
+        await pagina.waitForTimeout(16)
+      }
+      pos = fim
+      await pagina.waitForTimeout(300)
+      await pagina.mouse.up()
+      await pagina.waitForTimeout(600)
+    },
     async digitar(texto, { atraso = 75 } = {}) {
       await pagina.keyboard.type(texto, { delay: atraso })
     },
