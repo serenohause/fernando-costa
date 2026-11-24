@@ -19,20 +19,30 @@ function exigirDev() {
   }
 }
 
+async function rest(metodo, caminho) {
+  exigirDev()
+  const r = await fetch(`${env.VITE_SUPABASE_URL}/rest/v1/${caminho}`, {
+    method: metodo,
+    headers: {
+      apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+      Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+      Prefer: 'return=representation',
+    },
+  })
+  if (!r.ok) throw new Error(`${metodo} ${caminho}: HTTP ${r.status} ${await r.text()}`)
+  return r.json()
+}
+
+const eq = (coluna, valor) => `${coluna}=eq.${encodeURIComponent(valor)}`
+
 export const banco = {
   /* DELETE em `tabela` onde `coluna` é exatamente `valor`. Devolve quantas linhas saíram. */
-  async apagar(tabela, coluna, valor) {
-    exigirDev()
-    const url = `${env.VITE_SUPABASE_URL}/rest/v1/${tabela}?${coluna}=eq.${encodeURIComponent(valor)}`
-    const r = await fetch(url, {
-      method: 'DELETE',
-      headers: {
-        apikey: env.SUPABASE_SERVICE_ROLE_KEY,
-        Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
-        Prefer: 'return=representation',
-      },
-    })
-    if (!r.ok) throw new Error(`apagar ${tabela}: HTTP ${r.status} ${await r.text()}`)
-    return (await r.json()).length
+  apagar: async (tabela, coluna, valor) => (await rest('DELETE', `${tabela}?${eq(coluna, valor)}`)).length,
+  /* Os ids das linhas de `tabela` onde `coluna` é exatamente `valor`. */
+  ids: async (tabela, coluna, valor) => (await rest('GET', `${tabela}?select=id&${eq(coluna, valor)}`)).map((l) => l.id),
+  /* DELETE em `tabela` onde `coluna` está na lista. */
+  async apagarEm(tabela, coluna, valores) {
+    if (!valores.length) return 0
+    return (await rest('DELETE', `${tabela}?${coluna}=in.(${valores.map(encodeURIComponent).join(',')})`)).length
   },
 }
