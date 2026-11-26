@@ -99,6 +99,7 @@
     "test:notificacoes-sino": "node tests/notificacoes-sino.mjs",
     "test:rls:diario": "supabase/tests/run-sql.sh supabase/tests/diario-rls.sql",
     "test:rls:asaas": "supabase/tests/run-sql.sh supabase/tests/asaas-rls.sql",
+    "test:rls:assinatura": "supabase/tests/run-sql.sh supabase/tests/assinatura-rls.sql",
     "test:asaas:conexao": "supabase/tests/run-sql.sh supabase/tests/asaas-conexao.sql",
     "test:asaas": "node tests/asaas-regras.mjs",
     "test:lp-telefone": "node tests/lp-telefone.mjs",
