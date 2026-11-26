@@ -65,6 +65,8 @@ function semComentariosNoHtmlEstatico(): Plugin {
       handler(html, ctx) {
         const comentarioNaoEPagina =
           ctx.path.endsWith('/lp/index.html') ||
+          ctx.path.endsWith('/lp/assinar/index.html') ||
+          ctx.path.endsWith('/lp/confirmada/index.html') ||
           ctx.path.endsWith('/prototypes/mapa-google.html')
         if (!comentarioNaoEPagina) return html
         /* O único <script> em linha da LP é o de pré-pintura, e nele não existe
@@ -72,6 +74,42 @@ function semComentariosNoHtmlEstatico(): Plugin {
            regex de comentário poderia comer trecho de script. */
         return html.replace(/<!--[\s\S]*?-->\n?/g, '')
       },
+    },
+  }
+}
+
+/*
+  A CONFIRMAÇÃO DO PAGAMENTO MORA EM lp/confirmada/ E É SERVIDA EM
+  /assinatura/confirmada.
+
+  O endereço é o success_url que a edge function start-subscription manda ao
+  Stripe, e não muda por causa do front. A página é estática, da LP (ver o
+  cabeçalho de lp/confirmada/index.html), então em produção quem leva um
+  endereço ao outro é uma reescrita do vercel.json. Aqui é a mesma reescrita
+  para o servidor de desenvolvimento e o `vite preview`: sem ela, o endereço
+  cairia no index.html do app e o teste local abriria a tela errada.
+*/
+function paginasDaAssinatura(): Plugin {
+  const reescrever = (req: { url?: string }) => {
+    if (!req.url) return
+    const [caminho, consulta] = req.url.split('?')
+    if (caminho === '/assinatura/confirmada' || caminho === '/assinatura/confirmada/') {
+      req.url = '/lp/confirmada/index.html' + (consulta ? `?${consulta}` : '')
+    }
+  }
+  return {
+    name: 'paginas-da-assinatura',
+    configureServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        reescrever(req)
+        next()
+      })
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        reescrever(req)
+        next()
+      })
     },
   }
 }
@@ -86,7 +124,7 @@ export default defineConfig(({ command, mode }) => {
   }
 
   return {
-    plugins: [react(), tailwindcss(), semComentariosNoHtmlEstatico()],
+    plugins: [react(), tailwindcss(), semComentariosNoHtmlEstatico(), paginasDaAssinatura()],
     resolve: {
       alias: {
         '@': fileURLToPath(new URL('./src', import.meta.url)),
@@ -132,6 +170,14 @@ export default defineConfig(({ command, mode }) => {
         input: {
           main: fileURLToPath(new URL('./index.html', import.meta.url)),
           lp: fileURLToPath(new URL('./lp/index.html', import.meta.url)),
+          /*
+            AS DUAS PÁGINAS DA ASSINATURA (prototypes/assinatura.html, telas 2
+            e 4): o formulário em /lp/assinar/ e a confirmação, servida em
+            /assinatura/confirmada por reescrita (ver `paginasDaAssinatura`).
+            Mesma família da LP: CSS da LP, sem React, sem sessão.
+          */
+          'lp-assinar': fileURLToPath(new URL('./lp/assinar/index.html', import.meta.url)),
+          'lp-confirmada': fileURLToPath(new URL('./lp/confirmada/index.html', import.meta.url)),
         },
       },
     },

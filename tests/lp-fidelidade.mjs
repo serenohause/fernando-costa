@@ -24,6 +24,42 @@
     (aparato de revisão, que não vai para produção); a comparação corta as duas
     imagens na altura da menor, que é exatamente o fim do rodapé.
 
+  DOIS PROTÓTIPOS, DESDE A ASSINATURA (26/11/2026)
+    A LP ganhou a seção de planos (8-A) e duas páginas novas, o formulário de
+    assinatura e a confirmação do pagamento. A fonte da verdade delas é OUTRO
+    protótipo, prototypes/assinatura.html (telas 1, 2 e 4), e lp-hausone.html
+    não tem nada disso. Então a comparação virou duas:
+
+      1. LP × lp-hausone.html, como sempre, com a seção #planos ESCONDIDA na
+         captura da LP. Esconder (display: none) tira a seção do fluxo sem
+         mexer em pixel nenhum do resto: o que sobra tem de ser o protótipo
+         antigo, inteiro, como antes. É isso que prova que a seção nova não
+         empurrou nem repintou nada da página aprovada.
+      2. Cada peça nova × a moldura dela em assinatura.html, recorte a recorte
+         (screenshot do elemento): a seção de planos no mensal e no anual, o
+         formulário (primeira vez, erro de envio vazio, volta do Stripe) e a
+         confirmação.
+
+    A MOLDURA É ESTICADA À LARGURA DA JANELA. No protótipo cada tela mora numa
+    moldura tracejada dentro de uma página de 80rem, e as fontes fluidas usam
+    `cqi` (largura da moldura) onde a página usa `vw` (largura da janela). Com
+    a moldura sem borda e sem a margem da página, 1cqi = 1vw e as duas
+    escalas coincidem; é a condição em que o protótipo diz o que a página
+    deve mostrar naquela largura. O mesmo estilo injetado esconde o que é
+    chrome de protótipo e não vai para a página: a etiqueta "rascunho" dos
+    preços, o tracejado de "o que é novo" e a barra de controles (que é
+    `sticky` e cobriria o recorte).
+
+    O RELÓGIO É FIXADO em 26/11/2026 nas duas páginas: o formulário calcula a
+    trilha do teste a partir de hoje, e o protótipo escreve 26/11, 09/12 e
+    10/12. A confirmação lê e-mail e escritório do sessionStorage, que o teste
+    preenche com os dados fictícios do protótipo.
+
+    O FOCO SAI ANTES DA CAPTURA DE ERRO. O formulário leva o cursor ao primeiro
+    campo inválido (acessibilidade, como o de lead); o protótipo não faz isso,
+    e o anel de foco seria a única diferença. Estado de foco é do navegador,
+    não do layout.
+
   POR QUE COM prefers-reduced-motion
     A página revela conteúdo ao rolar e o carrossel de depoimentos anda sozinho.
     Sem desligar o movimento, duas capturas da MESMA página diferem entre si e
@@ -172,6 +208,10 @@ for (const [nome, url] of PAGINAS) {
     p.on('requestfailed', (r) => problemas.push(`requisição falhou: ${r.url()}`))
     const resposta = await p.goto(url, { waitUntil: 'networkidle' })
     await p.evaluate(() => document.fonts.ready)
+    /* A seção de planos não existe em lp-hausone.html: sai do fluxo na captura
+       da LP (ver "DOIS PROTÓTIPOS" no cabeçalho). Depois de medir a CSP e os
+       problemas de carga, que valem para a página inteira, com a seção. */
+    if (nome === 'lp') await p.addStyleTag({ content: '#planos { display: none !important; }' })
     await p.waitForTimeout(600)
     medidas[`${nome}-${w}`] = {
       csp: (await resposta.headerValue('content-security-policy')) ?? '',
@@ -201,6 +241,156 @@ for (const [nome, url] of PAGINAS) {
     await ctx.close()
   }
 }
+
+/* ------------------------------------------------- assinatura: recortes */
+
+/*
+  TOLERÂNCIA DOS RECORTES: 2 EM 255, e não 1, e também medida. Com geometria
+  idêntica ao milésimo de pixel (conferida por getBoundingClientRect nos dois
+  lados), o formulário de assinatura em 1280 ainda mostrava DOIS pixels com
+  diferença 2, na borda vertical lisa de um campo em pílula. É o mesmo
+  anti-aliasing do compositor que o comentário de TOLERANCIA descreve ("fica
+  em 1 ou 2"), sem mecanismo de layout por trás. Divergência de verdade segue
+  dando dezenas ou centenas por canal.
+*/
+const TOLERANCIA_RECORTE = 2
+
+const PROTO_ASSINATURA = `http://127.0.0.1:${alvoProto.porta}/prototypes/assinatura.html`
+const DIA_DA_ASSINATURA = new Date(2026, 10, 26, 12, 0, 0)
+
+/* Moldura na largura da janela, sem o chrome de protótipo. */
+const ESTILO_MOLDURA = `
+  .proto-page { max-width: none !important; padding: 0 !important; }
+  .frame { border: 0 !important; border-radius: 0 !important; }
+  .proto-controls { display: none !important; }
+  .proto-draft { display: none !important; }
+  .show-new .is-new { outline: none !important; }
+`
+
+/* Os dados fictícios do protótipo, no formato de lp/assinatura-sessao.js. */
+const SESSAO_DO_PROTOTIPO = {
+  escritorio: 'Ateliê Exemplo',
+  nome: 'Ana Ribeiro',
+  email: 'ana@example.com',
+  plano: 'profissional',
+  ciclo: 'mensal',
+  termos: true,
+  inicio: DIA_DA_ASSINATURA.getTime(),
+}
+
+/*
+  Cada recorte: [nome, página do protótipo, seletor lá, endereço da LP,
+  seletor aqui, preparo (recebe a página e de que lado ela é)].
+*/
+const RECORTES = [
+  ['planos-mensal', '#t1 .frame > .lp', '/lp/', '#planos', null],
+  [
+    'planos-anual',
+    '#t1 .frame > .lp',
+    '/lp/',
+    '#planos',
+    async (p) => {
+      await p.click('[data-ciclo] button[data-v="anual"]')
+    },
+  ],
+  ['assinar', '#t2 .frame > .lp', '/lp/assinar/?plano=profissional&ciclo=mensal', '[data-pagina-assinar]', null],
+  [
+    'assinar-erro',
+    '#t2 .frame > .lp',
+    '/lp/assinar/?plano=profissional&ciclo=mensal',
+    '[data-pagina-assinar]',
+    async (p, lado) => {
+      await p.click(lado === 'proto' ? '#t2 button[type="submit"]' : '[data-assinar-enviar]')
+      await p.evaluate(() => document.activeElement?.blur())
+    },
+  ],
+  [
+    'assinar-voltou',
+    '#t2 .frame > .lp',
+    '/lp/assinar/?plano=profissional&ciclo=mensal&checkout=cancelado',
+    '[data-pagina-assinar]',
+    async (p, lado) => {
+      if (lado === 'proto') {
+        await p.click('[data-seg="form"] button[data-v="voltou"]')
+        await p.click('[data-fill]')
+      }
+    },
+  ],
+  ['confirmada', '#t4 .frame > .lp', '/lp/confirmada/', '[data-pagina-confirmada]', null],
+]
+
+const recortes = {}
+for (const [nomeRecorte, seletorProto, caminhoLp, seletorLp, preparo] of RECORTES) {
+  for (const w of LARGURAS) {
+    for (const lado of ['proto', 'lp']) {
+      const ctx = await nav.newContext({
+        viewport: { width: w, height: 900 },
+        deviceScaleFactor: 1,
+        reducedMotion: 'reduce',
+      })
+      const p = await ctx.newPage()
+      const problemas = []
+      p.on('pageerror', (e) => problemas.push(String(e)))
+      if (lado === 'lp') p.on('console', (m) => m.type() === 'error' && problemas.push(m.text()))
+      await p.clock.setFixedTime(DIA_DA_ASSINATURA)
+      if (lado === 'lp') {
+        await p.addInitScript((dados) => {
+          sessionStorage.setItem('hausone.assinatura', JSON.stringify(dados))
+        }, SESSAO_DO_PROTOTIPO)
+      }
+      await p.goto(lado === 'proto' ? PROTO_ASSINATURA : `http://127.0.0.1:${alvoLp.porta}${caminhoLp}`, {
+        waitUntil: 'networkidle',
+      })
+      await p.evaluate(() => document.fonts.ready)
+      /*
+        O RECORTE COMEÇA NO PIXEL ZERO DOS DOIS LADOS. Tudo o que vem antes
+        dele sai do fluxo: no protótipo, as outras telas e o rótulo da tela;
+        na LP, a nav fixa (que cobriria o recorte) e as seções anteriores.
+        Sem isto o recorte cai numa posição fracionária diferente em cada
+        página (344,5px lá, 8118,7px aqui), e o mesmo texto, no mesmo lugar
+        dentro do recorte, é rasterizado em outra fração de pixel: medido,
+        geometria idêntica ao milésimo e dezenas de milhares de pixels de
+        anti-aliasing diferentes.
+      */
+      /* O preparo vem antes do isolamento: os controles do protótipo que ele
+         clica estão fora da moldura e somem com ele. */
+      if (preparo) await preparo(p, lado)
+      /* O clique do preparo deixa o ponteiro parado em cima de algo, e o
+         isolamento logo abaixo move a página: o que fica sob o ponteiro ganha
+         hover num lado e não no outro. */
+      await p.mouse.move(0, 0)
+      if (lado === 'proto') {
+        const tela = seletorProto.split(' ')[0]
+        await p.addStyleTag({
+          content: `${ESTILO_MOLDURA}
+            .proto-page > :not(${tela}) { display: none !important; }
+            ${tela} { margin: 0 !important; }
+            ${tela} > :not(.frame) { display: none !important; }`,
+        })
+      } else {
+        await p.addStyleTag({
+          content: `[data-nav] { display: none !important; }
+            body > footer { display: none !important; }
+            main > section:not(${seletorLp}) { display: none !important; }`,
+        })
+      }
+      await p.waitForTimeout(400)
+      const arquivo = join(temporario, `recorte-${nomeRecorte}-${lado}-${w}.png`)
+      const alvo = p.locator(lado === 'proto' ? seletorProto : seletorLp)
+      await alvo.screenshot({ path: arquivo })
+      const caixa = await alvo.boundingBox()
+      recortes[`${nomeRecorte}-${lado}-${w}`] = { alturaFracionaria: caixa.height % 1 !== 0 }
+      if (lado === 'lp') {
+        recortes[`${nomeRecorte}-${w}`] = {
+          problemas: [...problemas],
+          iconesNaoTrocados: await p.locator('i[data-lucide]').count(),
+        }
+      }
+      await ctx.close()
+    }
+  }
+}
+
 await nav.close()
 alvoLp.s.close()
 alvoProto.s.close()
@@ -263,6 +453,55 @@ for (const w of LARGURAS) {
       copyFileSync(join(temporario, nome), join(RAIZ, `lp-divergencia-${nome}`))
     }
     console.log(`        capturas copiadas para ${RAIZ}/lp-divergencia-*-${w}.png`)
+  }
+}
+
+for (const [nomeRecorte] of RECORTES) {
+  for (const w of LARGURAS) {
+    const m = recortes[`${nomeRecorte}-${w}`]
+    caso(`${nomeRecorte} ${w}: nada falhou na página`, '', m.problemas.join(' | '))
+    caso(`${nomeRecorte} ${w}: todo <i data-lucide> virou svg`, '0', m.iconesNaoTrocados)
+    const a = ler(`recorte-${nomeRecorte}-proto-${w}.png`)
+    const b = ler(`recorte-${nomeRecorte}-lp-${w}.png`)
+    caso(`${nomeRecorte} ${w}: mesmo tamanho do protótipo`, `${a.width}x${a.height}`, `${b.width}x${b.height}`)
+    const largura = Math.min(a.width, b.width)
+    /*
+      A ÚLTIMA LINHA DO RECORTE NÃO É DELE QUANDO A ALTURA É FRACIONÁRIA. A
+      captura arredonda para cima, e o pixel da borda de baixo mistura o fim
+      do elemento com o que vem depois — no protótipo, o fundo claro da página
+      de revisão; aqui, o fundo escuro do <body> da LP. Nenhuma das duas cores
+      é da peça comparada.
+    */
+    const fracionaria =
+      recortes[`${nomeRecorte}-proto-${w}`].alturaFracionaria ||
+      recortes[`${nomeRecorte}-lp-${w}`].alturaFracionaria
+    const altura = Math.min(a.height, b.height) - (fracionaria ? 1 : 0)
+    let diferentes = 0
+    let primeiraLinha = null
+    for (let y = 0; y < altura; y++) {
+      for (let x = 0; x < largura; x++) {
+        const ia = (y * a.width + x) * 4
+        const ib = (y * b.width + x) * 4
+        const delta = Math.max(
+          Math.abs(a.data[ia] - b.data[ib]),
+          Math.abs(a.data[ia + 1] - b.data[ib + 1]),
+          Math.abs(a.data[ia + 2] - b.data[ib + 2]),
+        )
+        if (delta > TOLERANCIA_RECORTE) {
+          diferentes++
+          if (primeiraLinha === null) primeiraLinha = y
+        }
+      }
+    }
+    caso(`${nomeRecorte} ${w}: zero pixel diferente do protótipo`, '0', diferentes)
+    if (diferentes > 0 || a.width !== b.width || a.height !== b.height) {
+      if (primeiraLinha !== null) console.log(`        primeira linha divergente: y=${primeiraLinha}`)
+      for (const lado of ['proto', 'lp']) {
+        const nome = `recorte-${nomeRecorte}-${lado}-${w}.png`
+        copyFileSync(join(temporario, nome), join(RAIZ, `lp-divergencia-${nome}`))
+      }
+      console.log(`        recortes copiados para ${RAIZ}/lp-divergencia-recorte-${nomeRecorte}-*-${w}.png`)
+    }
   }
 }
 

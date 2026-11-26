@@ -1,0 +1,128 @@
+<!doctype html>
+<!--
+  ============================================================================
+  PAGAMENTO CONFIRMADO · /assinatura/confirmada · HausOne
+  Fonte da verdade visual: prototypes/assinatura.html, tela 4. É o
+  success_url do Stripe Checkout (start-subscription).
+  ============================================================================
+
+  PÁGINA ESTÁTICA DA LP, E NÃO ROTA DO APP. A tela é da linguagem da LP
+  (marinho, Plus Jakarta Sans, painel bg-auth-panel) e quem chega aqui ainda
+  não tem senha, então não tem sessão: no app ela seria uma rota sem login
+  carregando o React inteiro e uma folha de estilo que o app não tem. Mora em
+  lp/confirmada/ e é servida em /assinatura/confirmada por reescrita
+  (vercel.json; e o plugin `paginasDaAssinatura` de vite.config.ts no
+  desenvolvimento), porque esse é o endereço que a edge function já manda ao
+  Stripe.
+
+  O ESCRITÓRIO NASCE NO WEBHOOK, que pode chegar segundos depois desta página.
+  Por isso o texto fala em "alguns minutos" e não promete o escritório pronto
+  agora.
+
+  E-MAIL E ESCRITÓRIO VÊM DO sessionStorage que o formulário gravou antes de
+  ir para o Stripe (lp/assinatura-sessao.js). Não há endpoint que os responda
+  a partir do session_id, de propósito. Quem abre esta página sem esse dado
+  (outra aba, outro aparelho) vê a mesma tela sem o e-mail, sem o nome do
+  escritório, sem a trilha com datas e sem o botão de reenvio: o reenvio
+  precisa do e-mail, e a trilha precisaria do dia em que o teste começou.
+  Esse estado não está no protótipo.
+-->
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pagamento confirmado · HausOne</title>
+    <meta name="robots" content="noindex" />
+    <link rel="icon" type="image/png" href="/prototypes/lp-hausone/simbolo-hausone-claro.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/lp/lp.css" />
+  </head>
+
+  <body class="sec-dark font-sans">
+    <div class="sec-dark hero-halo" data-pagina-confirmada>
+      <header class="lp-nav">
+        <div class="mx-auto max-w-container px-5 sm:px-8 lp-nav__row">
+          <img
+            src="/prototypes/lp-hausone/logo-hausone-escuro.png"
+            width="1200"
+            height="312"
+            alt="HausOne"
+          />
+        </div>
+      </header>
+
+      <main class="mx-auto max-w-container px-5 sm:px-8" style="padding-top: 4rem; padding-bottom: 5rem">
+        <div class="confirma">
+          <div class="painel">
+            <span class="sq sq--lg"><i data-lucide="mail-check"></i></span>
+            <p class="t-eyebrow text-muted-foreground" style="margin-top: 1.5rem">Cartão confirmado</p>
+            <h1 class="titulo-duplo t-h3" style="margin-top: 0.75rem">
+              Falta um passo: <span class="destaque">abrir o seu e-mail.</span>
+            </h1>
+            <p class="t-body text-soft" style="margin-top: 1rem" data-c-com-dados hidden>
+              Mandamos para <strong style="color: hsl(var(--foreground))" data-c-email></strong>
+              o link para criar a sua senha. Com ela você entra no
+              <strong style="color: hsl(var(--foreground))" data-c-escritorio></strong>
+              como Diretor e cadastra a equipe.
+            </p>
+            <p class="t-body text-soft" style="margin-top: 1rem" data-c-sem-dados>
+              Mandamos para o seu e-mail o link para criar a sua senha. Com ela você entra no
+              seu escritório como Diretor e cadastra a equipe.
+            </p>
+            <p class="text-muted-foreground" style="margin-top: 0.75rem; font-size: 0.875rem">
+              O e-mail chega em alguns minutos, enviado pelo HausOne. Não achou? Confira o spam.
+            </p>
+            <div style="margin-top: 1.5rem" data-c-reenvio hidden>
+              <button type="button" class="pill-ghost" data-reenviar>
+                <i data-lucide="send"></i>Mandar o link de novo
+              </button>
+              <p class="micro" role="status" data-reenvio-ok hidden>
+                <i data-lucide="check"></i><span>Pedido feito. Se o e-mail tiver conta no HausOne, o link chega em alguns minutos.</span>
+              </p>
+              <p class="erro" role="alert" data-reenvio-erro hidden>
+                <i data-lucide="circle-alert"></i><span data-reenvio-erro-texto></span>
+              </p>
+            </div>
+
+            <div
+              style="margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid hsl(var(--border))"
+              data-c-trilha
+              hidden
+            >
+              <ol class="teste-trilha teste-trilha--h">
+                <li class="teste-no" data-ativa>
+                  <span class="teste-bolinha"></span>
+                  <div>
+                    <p class="teste-rotulo" data-c-hoje></p>
+                    <p class="teste-apoio">Teste começou. Nada cobrado.</p>
+                  </div>
+                </li>
+                <li class="teste-no">
+                  <span class="teste-bolinha"></span>
+                  <div>
+                    <p class="teste-rotulo" data-c-ultimo></p>
+                    <p class="teste-apoio">Último dia do teste.</p>
+                  </div>
+                </li>
+                <li class="teste-no">
+                  <span class="teste-bolinha"></span>
+                  <div>
+                    <p class="teste-rotulo" data-c-cobranca></p>
+                    <p class="teste-apoio">Primeira cobrança, de <span data-c-primeira></span>.</p>
+                  </div>
+                </li>
+              </ol>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <script type="module" src="/lp/confirmada/confirmada.js"></script>
+  </body>
+</html>

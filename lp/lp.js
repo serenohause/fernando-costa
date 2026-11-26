@@ -5,8 +5,8 @@
   mudanças e nada mais:
 
     1. o Lucide vem do pacote `lucide` (1.61.0, a MESMA versão que o protótipo
-       carrega pelo CDN), com os 30 ícones usados importados por nome. O CDN
-       entrega os mil e poucos; aqui o bundler leva só os 30, e o
+       carrega pelo CDN), com os 33 ícones usados importados por nome. O CDN
+       entrega os mil e poucos; aqui o bundler leva só os 33, e o
        `data-lucide="..."` do HTML continua sendo o que resolve cada um
        (createIcons passa o nome por toPascalCase e procura no objeto);
     2. o formulário envia de verdade, para a edge function `capture-lead`.
@@ -33,6 +33,7 @@ import {
   Crown,
   Database,
   FileText,
+  FolderKanban,
   GraduationCap,
   Hammer,
   HardHat,
@@ -42,9 +43,11 @@ import {
   Link,
   MapPin,
   Menu,
+  NotebookPen,
   Quote,
   Ruler,
   ShieldCheck,
+  Store,
   TrendingUp,
   UserCheck,
   Users,
@@ -66,8 +69,9 @@ import {
   compartilhar uma funcao pura de formatacao nao arrasta nada do app junto.
 */
 import { applyMaskEdit, maskPhone } from '@/lib/masks'
+import { PLAN_CATALOG, YEARLY_MONTHS, formatBrl, isPlanKey, planPriceCents } from '@/lib/plan-catalog'
 
-createIcons({ icons: { ArrowDown, ArrowRight, Banknote, BarChart3, Briefcase, Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Crown, Database, FileText, GraduationCap, Hammer, HardHat, Kanban, KeyRound, LayoutDashboard, Link, MapPin, Menu, Quote, Ruler, ShieldCheck, TrendingUp, UserCheck, Users, Wallet, X } })
+createIcons({ icons: { ArrowDown, ArrowRight, Banknote, BarChart3, Briefcase, Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Crown, Database, FileText, FolderKanban, GraduationCap, Hammer, HardHat, Kanban, KeyRound, LayoutDashboard, Link, MapPin, Menu, NotebookPen, Quote, Ruler, ShieldCheck, Store, TrendingUp, UserCheck, Users, Wallet, X } })
 
 /* `anim` só está no <html> se o usuário NÃO pediu menos movimento. Todo
    comportamento daqui para baixo que mexe com movimento pergunta por ela
@@ -525,5 +529,44 @@ if (movimento) {
       corpo.addEventListener('transitionend', fechar, { once: true })
       window.setTimeout(fechar, 400)
     })
+  })
+}
+
+/* ------------------------------------------------------------------
+   PLANOS (seção 8-A) — o seletor mensal/anual.
+
+   O markup já é o estado mensal; aqui só se troca o texto de cada cartão e
+   o ciclo no endereço do botão, para o formulário abrir no ciclo escolhido.
+   Os números saem de src/lib/plan-catalog.ts, a mesma tabela que o
+   formulário e o app usam (ver o comentário da seção no HTML).
+   ------------------------------------------------------------------ */
+const seletorDeCiclo = document.querySelector('[data-ciclo]')
+if (seletorDeCiclo) {
+  const aplicarCiclo = (ciclo) => {
+    const anual = ciclo === 'anual'
+    seletorDeCiclo
+      .querySelectorAll('button[data-v]')
+      .forEach((botao) => botao.setAttribute('aria-pressed', String(botao.dataset.v === ciclo)))
+
+    document.querySelectorAll('[data-plano]').forEach((cartao) => {
+      const chave = cartao.dataset.plano
+      if (!isPlanKey(chave)) return
+      const mensal = PLAN_CATALOG[chave].monthlyCents
+      cartao.querySelector('[data-plano-valor]').textContent = formatBrl(planPriceCents(chave, ciclo))
+      cartao.querySelector('[data-plano-por]').textContent = anual ? 'por ano' : 'por mês'
+      cartao.querySelector('[data-plano-equiv]').textContent = anual
+        ? `equivale a ${formatBrl((mensal * YEARLY_MONTHS) / 12, true)} por mês`
+        : `ou ${formatBrl(mensal * YEARLY_MONTHS)} por ano no anual`
+      const cta = cartao.querySelector('[data-plano-cta]')
+      const destino = new URL(cta.getAttribute('href'), window.location.href)
+      destino.searchParams.set('ciclo', ciclo)
+      cta.setAttribute('href', destino.pathname + destino.search)
+    })
+  }
+
+  seletorDeCiclo.addEventListener('click', (evento) => {
+    const botao = evento.target.closest('button[data-v]')
+    if (!botao) return
+    aplicarCiclo(botao.dataset.v)
   })
 }

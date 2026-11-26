@@ -6,6 +6,10 @@
   "rewrites": [
     { "source": "/lp", "destination": "/lp/index.html" },
     { "source": "/lp/", "destination": "/lp/index.html" },
+    { "source": "/lp/assinar", "destination": "/lp/assinar/index.html" },
+    { "source": "/lp/assinar/", "destination": "/lp/assinar/index.html" },
+    { "source": "/assinatura/confirmada", "destination": "/lp/confirmada/index.html" },
+    { "source": "/assinatura/confirmada/", "destination": "/lp/confirmada/index.html" },
     { "source": "/(.*)", "destination": "/index.html" }
   ],
   "headers": [
@@ -26,6 +30,15 @@
     },
     {
       "source": "/lp/:caminho*",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'none'; img-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self' 'unsafe-inline'; connect-src 'self' https://*.supabase.co"
+        }
+      ]
+    },
+    {
+      "source": "/assinatura/confirmada",
       "headers": [
         {
           "key": "Content-Security-Policy",

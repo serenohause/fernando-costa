@@ -1,0 +1,222 @@
+<!doctype html>
+<!--
+  ============================================================================
+  FORMULÁRIO DE ASSINATURA · /lp/assinar/ · HausOne
+  Fonte da verdade visual: prototypes/assinatura.html, tela 2 (aprovado,
+  commit 99ca4a3). Mesma linguagem da LP: tokens de lp/lp.css nos escopos
+  .sec-dark, Plus Jakarta Sans, pílulas h-12, painel bg-auth-panel.
+  ============================================================================
+
+  O QUE A PÁGINA FAZ
+    Três dados e o aceite viram uma chamada à edge function
+    `start-subscription`, que grava a intenção e devolve a URL do Stripe
+    Checkout. A página manda o navegador para lá. O cartão é digitado no
+    Stripe; nada de cartão passa por aqui.
+
+  OS ESTADOS
+    - primeira vez: plano e ciclo chegam pela URL (?plano=&ciclo=), vindos dos
+      botões da seção de planos da LP;
+    - erro de validação: no navegador, antes da rede (as três frases do
+      protótipo);
+    - recusa do servidor: e-mail que já tem conta (409 email_unavailable),
+      limite de requisições (429) e campo recusado (400) mostram a frase do
+      servidor na mesma linha de erro; o resto é falha nossa e tem frase
+      própria;
+    - voltou do Stripe sem pagar: é o cancel_url do Checkout
+      (?checkout=cancelado). Painel neutro, não vermelho: a pessoa não errou
+      nada. Os dados voltam preenchidos (lp/assinatura-sessao.js).
+
+  OS TERMOS AINDA NÃO TÊM PÁGINA. Os três links do aceite apontam para o
+  próprio formulário, como no protótipo, até os documentos existirem (rascunho
+  e revisão de advogado: docs/ARCHITECTURE.md). A versão aceita vai junto do
+  envio (VERSAO_DOS_TERMOS em assinar.js).
+
+  O RÓTULO VISÍVEL EM CADA CAMPO é o único desvio deste formulário em relação
+  ao de lead da LP, e foi o protótipo aprovado que o fez: o e-mail precisa
+  explicar que vira login.
+-->
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Assinar o HausOne</title>
+    <meta name="robots" content="noindex" />
+    <link rel="icon" type="image/png" href="/prototypes/lp-hausone/simbolo-hausone-claro.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/lp/lp.css" />
+  </head>
+
+  <body class="sec-dark font-sans">
+    <div class="sec-dark hero-halo" data-pagina-assinar>
+      <header class="lp-nav">
+        <div class="mx-auto max-w-container px-5 sm:px-8 lp-nav__row">
+          <img
+            src="/prototypes/lp-hausone/logo-hausone-escuro.png"
+            width="1200"
+            height="312"
+            alt="HausOne"
+          />
+          <a href="/lp/#planos" class="lp-link"><i data-lucide="arrow-left"></i>Voltar aos planos</a>
+        </div>
+      </header>
+
+      <main class="mx-auto max-w-container px-5 sm:px-8" style="padding-top: 3.5rem; padding-bottom: 4.5rem">
+        <div class="form-grid">
+          <div>
+            <p class="t-eyebrow text-muted-foreground">Comece o teste grátis</p>
+            <h1 class="titulo-duplo t-h2" style="margin-top: 1.25rem">
+              Três dados e o aceite.
+              <span class="destaque">O cartão vem no passo seguinte.</span>
+            </h1>
+            <p class="t-lead text-soft" style="margin-top: 1rem">
+              Com isso o HausOne cria o seu escritório e manda para o seu e-mail o link de
+              entrada. Você entra como Diretor e cadastra a equipe.
+            </p>
+
+            <form class="painel" style="margin-top: 2rem" novalidate data-assinar>
+              <div class="aviso-neutro" data-voltou hidden>
+                <span class="sq"><i data-lucide="info"></i></span>
+                <div>
+                  <p style="font-weight: 600">O pagamento não foi concluído.</p>
+                  <p class="text-soft" style="font-size: 0.875rem; margin-top: 0.25rem">
+                    Nada foi cobrado. Seus dados continuam aqui: confira e siga de novo para o
+                    pagamento quando quiser.
+                  </p>
+                </div>
+              </div>
+
+              <!--
+                ARMADILHA DE ROBÔ, a mesma do formulário de lead (.pote em
+                lp.css): fora da tela, fora da tabulação, escondida do leitor
+                de tela. O nome do campo é o que a edge function espera.
+              -->
+              <div class="pote" aria-hidden="true">
+                <label for="f-observacao">Não preencha este campo</label>
+                <input
+                  id="f-observacao"
+                  name="observacao_extra"
+                  type="text"
+                  tabindex="-1"
+                  autocomplete="off"
+                  data-pote
+                />
+              </div>
+
+              <div class="campos">
+                <div class="span-2">
+                  <label class="rotulo" for="f-escritorio">Nome do escritório</label>
+                  <input
+                    class="campo campo-pilula"
+                    id="f-escritorio"
+                    name="escritorio"
+                    autocomplete="organization"
+                    maxlength="160"
+                    placeholder="como vai aparecer no sistema"
+                  />
+                </div>
+                <div>
+                  <label class="rotulo" for="f-nome">Seu nome</label>
+                  <input
+                    class="campo campo-pilula"
+                    id="f-nome"
+                    name="nome"
+                    autocomplete="name"
+                    maxlength="120"
+                    placeholder="nome e sobrenome"
+                  />
+                </div>
+                <div>
+                  <label class="rotulo" for="f-email">Seu e-mail</label>
+                  <input
+                    class="campo campo-pilula"
+                    id="f-email"
+                    name="email"
+                    type="email"
+                    inputmode="email"
+                    autocomplete="email"
+                    maxlength="254"
+                    placeholder="seu e-mail profissional"
+                    aria-describedby="f-email-ajuda"
+                  />
+                  <p class="ajuda-campo" id="f-email-ajuda">Vira o seu login. O link de entrada vai para ele.</p>
+                </div>
+                <div class="span-2" style="margin-top: 0.5rem">
+                  <label class="aceite">
+                    <input type="checkbox" id="f-termos" name="termos" />
+                    <span>
+                      Li e aceito os <a href="#f-termos">Termos de uso</a>, a
+                      <a href="#f-termos">Política de privacidade</a> e o
+                      <a href="#f-termos">Contrato de tratamento de dados</a>.
+                    </span>
+                  </label>
+                </div>
+                <div class="span-2" style="margin-top: 0.5rem">
+                  <button
+                    type="submit"
+                    class="btn-seta inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-primary px-6 text-sm leading-normal font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+                    data-assinar-enviar
+                  >
+                    Ir para o pagamento
+                    <i data-lucide="arrow-right" class="h-4 w-4"></i>
+                  </button>
+                  <p class="erro" role="alert" data-erro hidden>
+                    <i data-lucide="circle-alert"></i><span data-erro-texto></span>
+                  </p>
+                  <p class="micro">
+                    <i data-lucide="lock"></i>
+                    O cartão é digitado na página do Stripe. O HausOne não vê nem guarda o número
+                    dele.
+                  </p>
+                </div>
+              </div>
+            </form>
+          </div>
+
+          <aside class="rounded-xl border border-border bg-card resumo" aria-label="Resumo do plano">
+            <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 1rem">
+              <p class="t-eyebrow text-muted-foreground">Seu plano</p>
+              <a href="/lp/#planos" class="lp-link" style="font-size: 0.8125rem">Trocar plano</a>
+            </div>
+            <p style="margin-top: 0.75rem; font-size: 1.375rem; font-weight: 700; letter-spacing: -0.02em" data-r-nome>Profissional</p>
+            <p class="text-soft" style="font-size: 0.875rem" data-r-limite>Até 15 usuários</p>
+            <dl style="margin-top: 1.25rem">
+              <div class="resumo__linha"><dt>Cobrança</dt><dd data-r-ciclo>Mensal</dd></div>
+              <div class="resumo__linha"><dt>Valor</dt><dd><span data-r-valor>R$ 399,00 por mês</span></dd></div>
+              <div class="resumo__linha"><dt>Hoje</dt><dd>R$ 0,00</dd></div>
+            </dl>
+            <ol class="teste-trilha" style="margin-top: 1.5rem">
+              <li class="teste-no" data-ativa>
+                <span class="teste-bolinha"></span>
+                <div>
+                  <p class="teste-rotulo">Hoje, <span data-r-hoje></span></p>
+                  <p class="teste-apoio">O teste começa. Nada é cobrado.</p>
+                </div>
+              </li>
+              <li class="teste-no">
+                <span class="teste-bolinha"></span>
+                <div>
+                  <p class="teste-rotulo" data-r-ultimo></p>
+                  <p class="teste-apoio">Último dia do teste. Cancelar até aqui não custa nada.</p>
+                </div>
+              </li>
+              <li class="teste-no">
+                <span class="teste-bolinha"></span>
+                <div>
+                  <p class="teste-rotulo" data-r-cobranca></p>
+                  <p class="teste-apoio">Primeira cobrança, de <span data-r-primeira>R$ 399,00</span>.</p>
+                </div>
+              </li>
+            </ol>
+          </aside>
+        </div>
+      </main>
+    </div>
+
+    <script type="module" src="/lp/assinar/assinar.js"></script>
+  </body>
+</html>

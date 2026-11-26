@@ -124,6 +124,10 @@
          nela é verdade.
      7 · Permissões (escuro) — seis cartões, um por função.
      8 · Segurança (claro, superfície branca) — quatro cards.
+   8-A · Planos (claro, slate-50) — os três planos, mensal e anual, a lista do
+         que vem em todos e a trilha do teste. Entrou em 26/11/2026 com a
+         assinatura self-service (prototypes/assinatura.html, tela 1), no
+         ritmo de "Como começa": slate-50 com cartões brancos.
      9 · Como começa (claro) — quatro passos numerados.
     10 · Perguntas frequentes (claro) — accordion.
   10-A · Depoimentos (escuro) — carrossel de quatro depoimentos, um por função
@@ -365,8 +369,14 @@
     julgar quanto espaço o bloco pede — e mesmo simulado ele não tem rosto nem
     marca. Ver "CONTEÚDO SIMULADO".
   · NAV COM MÚLTIPLOS PRODUTOS. É um produto só.
-  · Nada de preço, teste grátis, trial de 14 dias, cancelamento a qualquer
-    momento, app mobile ou integração — nenhum deles existe para ser prometido.
+  · Nada de app mobile ou integração — nenhum deles existe para ser prometido.
+    PREÇO, TESTE GRÁTIS DE 14 DIAS E CANCELAMENTO SAÍRAM DESTA LISTA em
+    26/11/2026, com aprovação do usuário (docs/ARCHITECTURE.md, "Assinatura
+    self-service pela LP"; prototypes/assinatura.html). A partir da assinatura
+    pelo Stripe os três passam a ser verdade: há três planos com preço, o
+    teste de 14 dias com cartão é o começo de toda assinatura, e o cancelamento
+    é feito pelo próprio escritório no portal do Stripe. Por isso podem
+    aparecer, e aparecem na seção 8-A (Planos).
   · Nada no plural sobre clientes, e NENHUM nome de escritório. A procedência
     aparece como credencial ("Validado por arquitetos"), não como referência
     nomeada.
@@ -375,7 +385,7 @@
   DECISÕES DE RITMO (alternância de fundo)
   ---------------------------------------------------------------------------
   escuro(2) → claro(3) → escuro(4) → claro(5) → BRANCO(5-A) → escuro(6+7)
-  → branco(8) → claro(9+10) → ESCURO(10-A + 11 + 12)
+  → branco(8) → claro(8-A + 9 + 10) → ESCURO(10-A + 11 + 12)
 
   · 6 e 7 ficam JUNTAS no escuro, como um movimento só. ORIGEM é texto
     editorial, quase sem objeto gráfico; são os seis cartões de função da 7 que
@@ -1537,6 +1547,152 @@
               </p>
             </li>
           </ul>
+        </div>
+      </section>
+
+      <!-- ===================================================================
+           8-A · PLANOS (claro, slate-50, cartões brancos) — prototypes/
+           assinatura.html, tela 1. Entra antes de "Como começa", no mesmo
+           ritmo dela.
+
+           OS PREÇOS ESTÃO ESCRITOS AQUI, E NÃO LIDOS DO BANCO. A tabela
+           `plans` (0133) guarda chave, nome e limite de usuários; o valor em
+           reais mora só no Stripe (scripts/stripe-setup.mjs). Sem preço no
+           banco, um cartão montado a partir de `plans` não teria o número
+           que é o motivo do cartão existir, e um plano novo no banco
+           apareceria sem preço. Então os três cartões são estáticos, com os
+           nomes e limites da 0133 e os valores de stripe-setup.mjs
+           (R$ 199 / 399 / 799 por mês, anual = 10 meses). A mesma tabela,
+           para o JS, mora em src/lib/plan-catalog.ts. MUDAR PREÇO É MUDAR
+           OS TRÊS: stripe-setup.mjs, plan-catalog.ts e este markup.
+
+           Os valores são o RASCUNHO aprovado no protótipo. Lá cada preço
+           leva a etiqueta "rascunho", que é chrome de protótipo e não vem
+           para a página.
+
+           O markup é o estado MENSAL. O seletor troca para o anual pelo JS
+           (lp.js); sem JS a página mostra o mensal inteiro e o botão leva ao
+           formulário com ciclo=mensal.
+           =================================================================== -->
+      <section
+        id="planos"
+        class="sec-light borda-secao bg-background py-[clamp(4.5rem,9vw,8rem)]"
+      >
+        <div class="mx-auto max-w-container px-5 sm:px-8">
+          <p class="t-eyebrow text-muted-foreground">Planos</p>
+          <h2 class="titulo-duplo t-h2" style="margin-top: 1.25rem; max-width: 46rem">
+            Todos os módulos em todos os planos.
+            <span class="destaque">O que muda é o tamanho da equipe.</span>
+          </h2>
+          <p class="t-lead text-soft" style="margin-top: 1.25rem; max-width: 42rem">
+            14 dias grátis para usar com a equipe inteira. O cartão é cadastrado no início, e a
+            primeira cobrança só acontece no 15º dia.
+          </p>
+
+          <div style="margin-top: 2rem">
+            <div class="ciclo" role="group" aria-label="Ciclo de cobrança" data-ciclo>
+              <button type="button" data-v="mensal" aria-pressed="true">Mensal</button>
+              <button type="button" data-v="anual" aria-pressed="false">
+                Anual <span class="ciclo__selo">2 meses grátis</span>
+              </button>
+            </div>
+          </div>
+
+          <ul class="planos">
+            <li class="rounded-xl border border-border bg-card cartao plano" data-plano="essencial">
+              <p class="plano__nome">Essencial</p>
+              <p class="plano__limite">Até 5 usuários</p>
+              <div class="plano__preco">
+                <span class="plano__numero" data-plano-valor>R$ 199</span>
+                <span class="plano__por" data-plano-por>por mês</span>
+              </div>
+              <p class="plano__equiv" data-plano-equiv>ou R$ 1.990 por ano no anual</p>
+              <div style="flex: 1"></div>
+              <a
+                href="/lp/assinar/?plano=essencial&amp;ciclo=mensal"
+                class="plano__cta btn-seta inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-primary px-6 text-sm leading-normal font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+                data-plano-cta
+                >Começar teste grátis <i data-lucide="arrow-right" class="h-4 w-4"></i
+              ></a>
+            </li>
+            <li class="rounded-xl border border-border bg-card cartao plano" data-plano="profissional">
+              <p class="plano__nome">Profissional</p>
+              <p class="plano__limite">Até 15 usuários</p>
+              <div class="plano__preco">
+                <span class="plano__numero" data-plano-valor>R$ 399</span>
+                <span class="plano__por" data-plano-por>por mês</span>
+              </div>
+              <p class="plano__equiv" data-plano-equiv>ou R$ 3.990 por ano no anual</p>
+              <div style="flex: 1"></div>
+              <a
+                href="/lp/assinar/?plano=profissional&amp;ciclo=mensal"
+                class="plano__cta btn-seta inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-primary px-6 text-sm leading-normal font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+                data-plano-cta
+                >Começar teste grátis <i data-lucide="arrow-right" class="h-4 w-4"></i
+              ></a>
+            </li>
+            <li class="rounded-xl border border-border bg-card cartao plano" data-plano="escritorio">
+              <p class="plano__nome">Escritório</p>
+              <p class="plano__limite">Sem limite de usuários</p>
+              <div class="plano__preco">
+                <span class="plano__numero" data-plano-valor>R$ 799</span>
+                <span class="plano__por" data-plano-por>por mês</span>
+              </div>
+              <p class="plano__equiv" data-plano-equiv>ou R$ 7.990 por ano no anual</p>
+              <div style="flex: 1"></div>
+              <a
+                href="/lp/assinar/?plano=escritorio&amp;ciclo=mensal"
+                class="plano__cta btn-seta inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-primary px-6 text-sm leading-normal font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+                data-plano-cta
+                >Começar teste grátis <i data-lucide="arrow-right" class="h-4 w-4"></i
+              ></a>
+            </li>
+          </ul>
+
+          <div class="rounded-xl border border-border bg-card incluso">
+            <p class="t-eyebrow text-muted-foreground">Em todos os planos</p>
+            <ul class="incluso__lista">
+              <li><span class="ico-box"><i data-lucide="users"></i></span>CRM e funil comercial</li>
+              <li><span class="ico-box"><i data-lucide="file-text"></i></span>Contratos e propostas</li>
+              <li><span class="ico-box"><i data-lucide="folder-kanban"></i></span>Projetos e Fluxo do Projeto</li>
+              <li><span class="ico-box"><i data-lucide="notebook-pen"></i></span>Diário do Projeto</li>
+              <li><span class="ico-box"><i data-lucide="wallet"></i></span>Recebíveis e pagamentos</li>
+              <li><span class="ico-box"><i data-lucide="store"></i></span>Fornecedores e orçamento</li>
+              <li><span class="ico-box"><i data-lucide="map-pin"></i></span>Mapa de projetos</li>
+              <li><span class="ico-box"><i data-lucide="shield-check"></i></span>Permissão por função</li>
+            </ul>
+          </div>
+
+          <div style="margin-top: 3rem; max-width: 56rem">
+            <p class="t-eyebrow text-muted-foreground" style="margin-bottom: 1.25rem">Como funciona o teste</p>
+            <ol class="teste-trilha teste-trilha--h">
+              <li class="teste-no" data-ativa>
+                <span class="teste-bolinha"></span>
+                <div>
+                  <p class="teste-rotulo">Hoje</p>
+                  <p class="teste-apoio">Você cadastra o cartão. Nada é cobrado.</p>
+                </div>
+              </li>
+              <li class="teste-no">
+                <span class="teste-bolinha"></span>
+                <div>
+                  <p class="teste-rotulo">14 dias</p>
+                  <p class="teste-apoio">Tudo liberado, com a sua equipe e os seus projetos.</p>
+                </div>
+              </li>
+              <li class="teste-no">
+                <span class="teste-bolinha"></span>
+                <div>
+                  <p class="teste-rotulo">15º dia</p>
+                  <p class="teste-apoio">Primeira cobrança. Cancelou antes, não paga nada.</p>
+                </div>
+              </li>
+            </ol>
+          </div>
+
+          <p class="text-faint" style="margin-top: 2.5rem; font-size: 0.75rem">
+            Preços em reais. Cobrança no cartão de crédito, processada pelo Stripe.
+          </p>
         </div>
       </section>
 
