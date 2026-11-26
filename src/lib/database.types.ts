@@ -2928,6 +2928,42 @@ export type Database = {
          e ACEITA pelo usuario em 21/10/2026 - e mais oito objetos de migrations
          que tambem estao a frente. Essa regeneracao completa e um passo
          separado, com o ambiente de dev de pe. */
+      plans: {
+        Row: {
+          active: boolean
+          created_at: string
+          display_order: number
+          key: string
+          max_users: number | null
+          name: string
+          stripe_lookup_key_monthly: string
+          stripe_lookup_key_yearly: string
+          updated_at: string
+        }
+        Insert: {
+          active?: boolean
+          created_at?: string
+          display_order: number
+          key: string
+          max_users?: number | null
+          name: string
+          stripe_lookup_key_monthly: string
+          stripe_lookup_key_yearly: string
+          updated_at?: string
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          display_order?: number
+          key?: string
+          max_users?: number | null
+          name?: string
+          stripe_lookup_key_monthly?: string
+          stripe_lookup_key_yearly?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       platform_admins: {
         Row: {
           created_at: string
@@ -3908,6 +3944,105 @@ export type Database = {
           },
         ]
       }
+      stripe_webhook_events: {
+        Row: {
+          error: string | null
+          id: string
+          processed_at: string | null
+          received_at: string
+          result: string | null
+          type: string
+        }
+        Insert: {
+          error?: string | null
+          id: string
+          processed_at?: string | null
+          received_at?: string
+          result?: string | null
+          type: string
+        }
+        Update: {
+          error?: string | null
+          id?: string
+          processed_at?: string | null
+          received_at?: string
+          result?: string | null
+          type?: string
+        }
+        Relationships: []
+      }
+      subscription_intents: {
+        Row: {
+          billing_interval: Database["public"]["Enums"]["subscription_interval"]
+          contact_name: string
+          converted_at: string | null
+          created_at: string
+          email: string
+          id: string
+          office_name: string
+          paid_at: string | null
+          plan_key: string
+          status: Database["public"]["Enums"]["subscription_intent_status"]
+          stripe_checkout_session_id: string | null
+          stripe_customer_id: string | null
+          tenant_id: string | null
+          terms_accepted_at: string
+          terms_version: string
+          updated_at: string
+        }
+        Insert: {
+          billing_interval: Database["public"]["Enums"]["subscription_interval"]
+          contact_name: string
+          converted_at?: string | null
+          created_at?: string
+          email: string
+          id?: string
+          office_name: string
+          paid_at?: string | null
+          plan_key: string
+          status?: Database["public"]["Enums"]["subscription_intent_status"]
+          stripe_checkout_session_id?: string | null
+          stripe_customer_id?: string | null
+          tenant_id?: string | null
+          terms_accepted_at: string
+          terms_version: string
+          updated_at?: string
+        }
+        Update: {
+          billing_interval?: Database["public"]["Enums"]["subscription_interval"]
+          contact_name?: string
+          converted_at?: string | null
+          created_at?: string
+          email?: string
+          id?: string
+          office_name?: string
+          paid_at?: string | null
+          plan_key?: string
+          status?: Database["public"]["Enums"]["subscription_intent_status"]
+          stripe_checkout_session_id?: string | null
+          stripe_customer_id?: string | null
+          tenant_id?: string | null
+          terms_accepted_at?: string
+          terms_version?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "subscription_intents_plan_key_fkey"
+            columns: ["plan_key"]
+            isOneToOne: false
+            referencedRelation: "plans"
+            referencedColumns: ["key"]
+          },
+          {
+            foreignKeyName: "subscription_intents_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       supplier_brands: {
         Row: {
           created_at: string
@@ -4395,6 +4530,75 @@ export type Database = {
           },
         ]
       }
+      tenant_subscriptions: {
+        Row: {
+          billing_interval:
+            Database["public"]["Enums"]["subscription_interval"] | null
+          cancel_at_period_end: boolean
+          canceled_at: string | null
+          created_at: string
+          current_period_end: string | null
+          ended_at: string | null
+          past_due_since: string | null
+          plan_key: string | null
+          status: Database["public"]["Enums"]["subscription_status"]
+          stripe_customer_id: string | null
+          stripe_subscription_id: string | null
+          tenant_id: string
+          trial_end: string | null
+          updated_at: string
+        }
+        Insert: {
+          billing_interval?:
+            Database["public"]["Enums"]["subscription_interval"] | null
+          cancel_at_period_end?: boolean
+          canceled_at?: string | null
+          created_at?: string
+          current_period_end?: string | null
+          ended_at?: string | null
+          past_due_since?: string | null
+          plan_key?: string | null
+          status: Database["public"]["Enums"]["subscription_status"]
+          stripe_customer_id?: string | null
+          stripe_subscription_id?: string | null
+          tenant_id: string
+          trial_end?: string | null
+          updated_at?: string
+        }
+        Update: {
+          billing_interval?:
+            Database["public"]["Enums"]["subscription_interval"] | null
+          cancel_at_period_end?: boolean
+          canceled_at?: string | null
+          created_at?: string
+          current_period_end?: string | null
+          ended_at?: string | null
+          past_due_since?: string | null
+          plan_key?: string | null
+          status?: Database["public"]["Enums"]["subscription_status"]
+          stripe_customer_id?: string | null
+          stripe_subscription_id?: string | null
+          tenant_id?: string
+          trial_end?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tenant_subscriptions_plan_key_fkey"
+            columns: ["plan_key"]
+            isOneToOne: false
+            referencedRelation: "plans"
+            referencedColumns: ["key"]
+          },
+          {
+            foreignKeyName: "tenant_subscriptions_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: true
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tenant_users: {
         Row: {
           created_at: string
@@ -4862,6 +5066,17 @@ export type Database = {
       increment_contract_number: { Args: { p_atual: string }; Returns: string }
       is_active_collaborator: { Args: never; Returns: boolean }
       is_platform_admin: { Args: never; Returns: boolean }
+      my_tenant_access: {
+        Args: never
+        Returns: {
+          access: string
+          data_retained_until: string | null
+          grace_until: string | null
+          is_director: boolean
+          reason: string | null
+          tenant_name: string
+        }[]
+      }
       revoke_platform_admin: { Args: { p_user_id: string }; Returns: boolean }
       grant_platform_admin: {
         Args: { p_note?: string; p_user_id: string }
@@ -4959,6 +5174,7 @@ export type Database = {
         Returns: boolean
       }
       suggest_contract_number: { Args: never; Returns: string }
+      tenant_access_state: { Args: { p_tenant_id: string }; Returns: string }
       update_own_profile: {
         Args: { p_avatar_path?: string; p_name: string; p_phone?: string }
         Returns: {
@@ -5216,6 +5432,18 @@ export type Database = {
         | "delivery"
         | "survey"
         | "other"
+      subscription_intent_status: "pending" | "paid" | "expired" | "converted"
+      subscription_interval: "month" | "year"
+      subscription_status:
+        | "incomplete"
+        | "incomplete_expired"
+        | "trialing"
+        | "active"
+        | "past_due"
+        | "canceled"
+        | "unpaid"
+        | "paused"
+        | "courtesy"
       supplier_category:
         | "ceramics_porcelain"
         | "fixtures_sanitaryware"
@@ -5625,6 +5853,19 @@ export const Constants = {
         "delivery",
         "survey",
         "other",
+      ],
+      subscription_intent_status: ["pending", "paid", "expired", "converted"],
+      subscription_interval: ["month", "year"],
+      subscription_status: [
+        "incomplete",
+        "incomplete_expired",
+        "trialing",
+        "active",
+        "past_due",
+        "canceled",
+        "unpaid",
+        "paused",
+        "courtesy",
       ],
       supplier_category: [
         "ceramics_porcelain",
