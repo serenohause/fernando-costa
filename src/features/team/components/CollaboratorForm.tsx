@@ -56,6 +56,7 @@ export default function CollaboratorForm({
   isLoading,
   variant = 'collaborator',
   temLogin = false,
+  errorMessage = null,
 }: {
   open: boolean
   onClose: () => void
@@ -64,6 +65,11 @@ export default function CollaboratorForm({
   isLoading?: boolean
   variant?: 'collaborator' | 'approval'
   temLogin?: boolean
+  /* Recusa do servidor que pertence ao formulário, e não a um toast: hoje, o
+     limite de usuários do plano conferido ao salvar (prototypes/
+     assinatura.html, tela 9: "o formulário mostra o mesmo texto como erro em
+     text-destructive"). */
+  errorMessage?: string | null
 }) {
   const [formData, setFormData] = useState<CollaboratorFormValues>({ ...EMPTY, ...initialData })
 
@@ -262,6 +268,12 @@ export default function CollaboratorForm({
               placeholder="40"
             />
           </div>
+
+          {errorMessage && (
+            <p className="text-sm text-destructive" role="alert">
+              {errorMessage}
+            </p>
+          )}
 
           <div className="flex justify-end gap-3 pt-4">
             <Button type="button" variant="outline" onClick={onClose}>

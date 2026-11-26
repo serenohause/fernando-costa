@@ -19,6 +19,8 @@ import ErrorState from '@/components/shared/ErrorState'
 import { useCurrentCollaborator } from '@/features/auth/hooks'
 import AcessoNegado from './AcessoNegado'
 import CollaboratorForm, { type CollaboratorFormValues } from './CollaboratorForm'
+import SeatLimitDialog from '@/features/subscription/components/SeatLimitDialog'
+import { useSeatLimit } from '@/features/subscription/hooks'
 import {
   useAccessRequests,
   useApproveAccessRequest,
@@ -59,6 +61,8 @@ export default function AprovacoesAcesso() {
   const collaboratorsQuery = useCollaborators()
 
   const aprovarMutation = useApproveAccessRequest()
+  const seat = useSeatLimit()
+  const [seatDialogOpen, setSeatDialogOpen] = useState(false)
   const recusarMutation = useRejectAccessRequest()
 
   /*
@@ -102,6 +106,14 @@ export default function AprovacoesAcesso() {
         (c) => c.email.toLowerCase() === solicitacao.email.toLowerCase(),
       ) ?? null
 
+    /* Aprovar põe a pessoa em atividade. Com o plano cheio, no lugar do
+       formulário vem o aviso de limite (prototypes/assinatura.html, tela 9).
+       Quem já está Ativo não ocupa lugar novo. */
+    if (seat.full && existingCollab?.status !== 'active') {
+      setSeatDialogOpen(true)
+      return
+    }
+
     setCollaboratorToApprove(existingCollab)
     setSelectedSolicitacao(solicitacao)
     setShowCollaboratorForm(true)
@@ -141,6 +153,9 @@ export default function AprovacoesAcesso() {
           setCollaboratorToApprove(null)
         },
         onError: (error) => {
+          /* A edge function de aprovação devolve 500 genérico para o limite do
+             plano (não está no mapa de erros dela); a conferência de antes, em
+             handleAprovar, é o que cobre o caso normal. */
           toast.error(
             error instanceof Error ? error.message : 'Erro ao aprovar solicitação',
           )
@@ -295,6 +310,8 @@ export default function AprovacoesAcesso() {
           ))}
         </div>
       )}
+
+      <SeatLimitDialog open={seatDialogOpen} onOpenChange={setSeatDialogOpen} limit={seat.limit} />
 
       {showCollaboratorForm && (
         <CollaboratorForm

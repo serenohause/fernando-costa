@@ -27,6 +27,9 @@ import {
 } from '@/components/ui/alert-dialog'
 import { useCurrentCollaborator } from '@/features/auth/hooks'
 import AcessarComoDialog from '@/features/impersonation/components/AcessarComoDialog'
+import SeatLimitDialog from '@/features/subscription/components/SeatLimitDialog'
+import { useSeatLimit } from '@/features/subscription/hooks'
+import { isSeatLimitError, seatLimitSentence } from '@/features/subscription/model'
 import { acessarComoDisponivel } from '@/features/impersonation/hooks'
 import { COLLABORATOR_AREA, COLLABORATOR_ROLE, COLLABORATOR_STATUS, labelOf } from '@/lib/enums'
 import AcessoNegado from './AcessoNegado'
@@ -88,6 +91,26 @@ export default function Collaborators() {
     [editingCollaborator],
   )
 
+  /*
+    O LIMITE DO PLANO (prototypes/assinatura.html, tela 9). Conferido aqui
+    antes de abrir o formulário, e de novo pelo banco ao salvar (trigger da
+    0135): se duas pessoas cadastrarem ao mesmo tempo, a recusa do banco vira
+    o mesmo texto, em vermelho, dentro do formulário.
+  */
+  const seat = useSeatLimit()
+  const [seatDialogOpen, setSeatDialogOpen] = useState(false)
+  const [formError, setFormError] = useState<string | null>(null)
+  const seatErrorText = seat.limit
+    ? seatLimitSentence(seat.limit)
+    : 'O plano do escritório chegou ao limite de usuários. Veja a assinatura em Configurações.'
+  const onWriteError = (prefixo: string) => (error: unknown) => {
+    if (isSeatLimitError(error)) {
+      setFormError(seatErrorText)
+      return
+    }
+    toast.error(prefixo + describeDatabaseError(error))
+  }
+
   const createMutation = useCreateCollaborator()
   const updateMutation = useUpdateCollaborator()
   const deleteMutation = useDeleteCollaborator()
@@ -115,7 +138,13 @@ export default function Collaborators() {
   }
 
   const handleSubmit = (data: CollaboratorInput, senhaProvisoria: string) => {
+    setFormError(null)
     if (editingCollaborator) {
+      /* A volta de Férias/Afastado para Ativo ocupa um lugar do plano. */
+      if (seat.full && editingCollaborator.status !== 'active' && data.status === 'active') {
+        setSeatDialogOpen(true)
+        return
+      }
       const id = editingCollaborator.id
       updateMutation.mutate(
         { id, input: data },
@@ -128,9 +157,7 @@ export default function Collaborators() {
               definirSenha(id, senhaProvisoria, 'Cadastro salvo, mas a senha não entrou: ')
             }
           },
-          onError: (error) => {
-            toast.error('Erro ao atualizar: ' + describeDatabaseError(error))
-          },
+          onError: onWriteError('Erro ao atualizar: '),
         },
       )
       return
@@ -149,9 +176,7 @@ export default function Collaborators() {
           definirSenha(criado.id, senhaProvisoria, 'Colaborador criado, mas o login não: ')
         }
       },
-      onError: (error) => {
-        toast.error('Erro ao criar: ' + describeDatabaseError(error))
-      },
+      onError: onWriteError('Erro ao criar: '),
     })
   }
 
@@ -160,6 +185,7 @@ export default function Collaborators() {
       toast.error('Você não tem permissão para executar esta ação.')
       return
     }
+    setFormError(null)
     setEditingCollaborator(collaborator)
     setFormOpen(true)
   }
@@ -177,6 +203,12 @@ export default function Collaborators() {
       toast.error('Você não tem permissão para criar colaboradores.')
       return
     }
+    /* Cadastro novo nasce Ativo: com o plano cheio, o aviso no lugar do formulário. */
+    if (seat.full) {
+      setSeatDialogOpen(true)
+      return
+    }
+    setFormError(null)
     setEditingCollaborator(null)
     setFormOpen(true)
   }
@@ -428,8 +460,11 @@ export default function Collaborators() {
         onSubmit={handleSubmit}
         initialData={formInitialData}
         temLogin={Boolean(editingCollaborator?.user_id)}
+        errorMessage={formError}
         isLoading={createMutation.isPending || updateMutation.isPending || senhaMutation.isPending}
       />
+
+      <SeatLimitDialog open={seatDialogOpen} onOpenChange={setSeatDialogOpen} limit={seat.limit} />
 
       <Dialog
         open={permissoesDialog.open}

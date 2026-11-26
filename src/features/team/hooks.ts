@@ -8,6 +8,7 @@ import {
   type DatabaseErrorMessages,
 } from '@/lib/db-errors'
 import { authKeys, useCurrentCollaborator } from '@/features/auth/hooks'
+import { subscriptionKeys } from '@/features/subscription/hooks'
 import { MENUS_SISTEMA } from './permissions-matrix'
 import {
   approveAccessRequestSchema,
@@ -146,6 +147,8 @@ export function useCreateCollaborator() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: teamKeys.collaborators() })
+      /* A conta de lugares ocupados do plano (assinatura) muda junto. */
+      void queryClient.invalidateQueries({ queryKey: subscriptionKeys.activeSeats() })
     },
   })
 }
@@ -168,6 +171,8 @@ export function useUpdateCollaborator() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: teamKeys.collaborators() })
+      /* A conta de lugares ocupados do plano (assinatura) muda junto. */
+      void queryClient.invalidateQueries({ queryKey: subscriptionKeys.activeSeats() })
       /* Editar a si mesmo muda função e área que a sidebar já leu. */
       void queryClient.invalidateQueries({ queryKey: authKeys.all })
     },
@@ -197,6 +202,8 @@ export function useDeleteCollaborator() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: teamKeys.collaborators() })
+      /* A conta de lugares ocupados do plano (assinatura) muda junto. */
+      void queryClient.invalidateQueries({ queryKey: subscriptionKeys.activeSeats() })
     },
   })
 }
@@ -239,6 +246,8 @@ export function useSaveCollaboratorPermissions(collaborator: Collaborator | null
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: authKeys.permissions(collaborator?.id) })
       void queryClient.invalidateQueries({ queryKey: teamKeys.collaborators() })
+      /* A conta de lugares ocupados do plano (assinatura) muda junto. */
+      void queryClient.invalidateQueries({ queryKey: subscriptionKeys.activeSeats() })
     },
   })
 }
@@ -284,6 +293,7 @@ export function useApproveAccessRequest() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: teamKeys.all })
+      void queryClient.invalidateQueries({ queryKey: subscriptionKeys.activeSeats() })
     },
   })
 }
