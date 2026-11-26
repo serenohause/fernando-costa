@@ -26,6 +26,7 @@ import Settings from '@/features/settings/components/Settings'
 import Perfil from '@/features/profile/components/Perfil'
 import HelpCenter from '@/features/help/components/HelpCenter'
 import LeadsShell from '@/features/leads/components/LeadsShell'
+import CriarSenha from '@/features/subscription/components/CriarSenha'
 
 /*
   O shell já está de pé; as telas de conteúdo entram módulo a módulo, na ordem
@@ -71,6 +72,13 @@ export function AppRoutes() {
         um Diretor possa conceder, porque não é dele para dar.
       */}
       <Route path="/Leads" element={<LeadsShell />} />
+      {/*
+        CRIE SUA SENHA, o destino do link do e-mail do Diretor que nasceu por
+        assinatura (prototypes/assinatura.html, tela 5). Fora do AppLayout: a
+        sessão chega no próprio link, e o layout mostraria a parede de senha
+        provisória com o texto de quem recebeu senha do Diretor.
+      */}
+      <Route path="/criar-senha" element={<CriarSenha />} />
       <Route element={<AppLayout />}>
         {/*
           `pages.config.js` do original declara `mainPage: "Dashboard"`, ou seja:
