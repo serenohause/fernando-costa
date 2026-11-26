@@ -153,9 +153,9 @@ export default function AprovacoesAcesso() {
           setCollaboratorToApprove(null)
         },
         onError: (error) => {
-          /* A edge function de aprovação devolve 500 genérico para o limite do
-             plano (não está no mapa de erros dela); a conferência de antes, em
-             handleAprovar, é o que cobre o caso normal. */
+          /* O limite do plano chega como 409 `seat_limit_reached`, com a
+             mensagem pronta. A conferência de antes, em handleAprovar, cobre o
+             caso normal; isto é a corrida de dois cadastros. */
           toast.error(
             error instanceof Error ? error.message : 'Erro ao aprovar solicitação',
           )

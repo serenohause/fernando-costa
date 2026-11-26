@@ -170,8 +170,8 @@ export function seatLimitAdvice(limit: SeatLimit): string {
 /*
   O ERRO DO TRIGGER (0135): P0001 com a mensagem estável `seat_limit_reached`.
   Chega assim pela Data API (cadastro e edição de colaborador). Pela edge
-  function de aprovação de acesso ele NÃO chega: a função devolve 500 genérico
-  para qualquer erro do banco que não esteja no mapa dela.
+  function de aprovação de acesso ele vem traduzido: 409 com o código
+  `seat_limit_reached` e a mensagem pronta.
 */
 export function isSeatLimitError(error: unknown): boolean {
   const e = error as { code?: string; message?: string } | null

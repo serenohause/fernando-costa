@@ -78,6 +78,14 @@ const RPC_ERRORS: Record<string, { status: number; code: string; message: string
     code: 'forbidden',
     message: 'Apenas um Diretor ativo do escritório pode aprovar solicitações de acesso.',
   },
+  /* O trigger de limite do plano (0135). A tela confere antes de aprovar; isto
+     cobre a corrida de dois cadastros ao mesmo tempo. */
+  seat_limit_reached: {
+    status: 409,
+    code: 'seat_limit_reached',
+    message:
+      'O plano do escritório chegou ao limite de usuários. Mude de plano ou desative quem saiu do escritório antes de aprovar.',
+  },
   user_already_linked: {
     status: 409,
     code: 'user_already_linked',
