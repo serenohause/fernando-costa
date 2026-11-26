@@ -612,6 +612,48 @@ item obrigatório desta doc — com um só, o escritório fica sem quem administ
 primeiro afastamento. O comando avisa isso no fim; o segundo Diretor entra pela
 tela de Controle de Acesso.
 
+## Assinatura self-service pela LP — decisões do usuário (26/11/2026)
+
+A LP deixa de ser só captação: qualquer pessoa assina, paga no Stripe e recebe
+o escritório com o primeiro Diretor. Isso **revê** a decisão acima de que
+escritório só nasce por comando, sem desfazer o motivo dela: continua sem
+existir tela que crie tenant. Quem cria é uma edge function disparada pelo
+webhook do Stripe, com a assinatura digital conferida, e só com pagamento (ou
+teste com cartão) confirmado. O comando `create-tenant` continua para casos
+especiais, e a lógica dele é a base da função.
+
+Negócio:
+
+- **Três planos por faixa de usuários** (sugestão inicial: Essencial até 5,
+  Profissional até 15, Escritório sem limite). Preços e limites moram no
+  Stripe e numa tabela de planos, não no código.
+- **Mensal e anual**, anual com desconto equivalente a dois meses.
+- **Teste grátis de 14 dias com cartão** cadastrado no início; primeira
+  cobrança no 15º dia.
+- **Pagamento falhou: 7 dias de tolerância**, com aviso no sistema; depois o
+  escritório é suspenso até regularizar.
+- **Nota fiscal por emissor automático** (NFS-e) ligado ao pagamento
+  confirmado. Pode entrar numa segunda fase; até lá, emissão manual.
+- **Termos de uso, privacidade e contrato de dados (LGPD):** rascunho escrito
+  a partir do que o sistema faz, revisão de advogado antes de produção.
+- **Escritório Fernando Costa: cortesia**, sem assinatura no Stripe e fora da
+  suspensão; pode virar assinatura paga depois.
+- **Assinatura cancelada: dados guardados por 90 dias**, depois apagados. O
+  prazo vai escrito nos termos.
+
+Técnico (recomendação aceita como ponto de partida):
+
+- Escritório nasce no **webhook do Stripe**, idempotente pelo id do evento.
+- **Provedor de e-mail (Resend)** passa a ser obrigatório: o Diretor novo
+  recebe o link para criar a senha, e recuperação de senha passa a existir.
+  Revê a decisão "sem provedor de e-mail, por ora".
+- **Suspensão pelo claim do JWT:** escritório suspenso deixa de receber o
+  `tenant_id` no token, e toda a RLS existente nega sozinha. Nenhuma policy
+  muda.
+- **Limite de usuários conferido no servidor** ao cadastrar colaborador.
+- Dev usa o **modo de teste** do Stripe; prod, o modo real. Webhook e chaves
+  por ambiente.
+
 ## Segurança — estado e decisões
 
 Auditoria do módulo 1 rodada antes do primeiro deploy. Resumo do que foi
