@@ -166,6 +166,21 @@ const TOO_LARGE = new HttpError(
 )
 
 export async function readJsonBody(req: Request): Promise<unknown> {
+  const raw = await readRawBody(req)
+  if (raw.trim() === '') return {}
+  try {
+    return JSON.parse(raw)
+  } catch {
+    throw new HttpError(400, 'invalid_body', 'Corpo da requisição não é um JSON válido.')
+  }
+}
+
+/*
+  O texto cru, com o mesmo teto. Existe para o webhook do Stripe: a assinatura
+  é calculada sobre os bytes recebidos, e qualquer parse antes da conferência
+  os mudaria.
+*/
+export async function readRawBody(req: Request): Promise<string> {
   const declared = req.headers.get('content-length')
   if (declared !== null) {
     const size = Number(declared)
@@ -178,13 +193,7 @@ export async function readJsonBody(req: Request): Promise<unknown> {
     }
   }
 
-  const raw = await readTextCapped(req)
-  if (raw.trim() === '') return {}
-  try {
-    return JSON.parse(raw)
-  } catch {
-    throw new HttpError(400, 'invalid_body', 'Corpo da requisição não é um JSON válido.')
-  }
+  return await readTextCapped(req)
 }
 
 async function readTextCapped(req: Request): Promise<string> {

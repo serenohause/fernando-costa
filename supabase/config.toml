@@ -641,3 +641,42 @@ verify_jwt = true
 [functions.asaas-webhook]
 enabled = true
 verify_jwt = false
+
+# Edge Functions da ASSINATURA self-service com Stripe (migrations 0133-0139).
+# Decisoes em docs/ARCHITECTURE.md, "Assinatura self-service pela LP".
+#
+# Tres das quatro sao portas publicas (verify_jwt = false), cada uma por um
+# motivo:
+#   - start-subscription: o formulario da LP, de quem ainda nao tem login. Mesmo
+#     desenho de capture-lead: limite por origem no banco (0027), corpo recortado
+#     por schema com teto de 64 KB, escrita so com service_role em tabela sem
+#     policy de escrita, plano conferido no servidor, preco lido do Stripe pela
+#     lookup key. Ela NAO cria escritorio: so grava a intencao e abre o Checkout.
+#   - stripe-webhook: quem chama e o Stripe, que nao carrega JWT. O que faz o
+#     papel da sessao e o Stripe-Signature (HMAC-SHA256 com STRIPE_WEBHOOK_SECRET,
+#     tolerancia de 5 min), conferido antes de qualquer parse ou escrita. Sem
+#     limite por origem, pelo mesmo motivo do asaas-webhook: 429 numa rajada
+#     legitima do provedor atrasaria a criacao de escritorio pago; sem a
+#     assinatura, um atacante ganha um 400 e nenhuma escrita.
+#   - resend-setup-link: quem pede ainda nao tem senha, entao nao tem sessao.
+#     Limite por origem e por e-mail, resposta igual exista ou nao a conta, e so
+#     o Diretor nascido por assinatura e sem senha recebe (0139).
+# billing-portal e autenticada: so Diretor active, com o escritorio lido do
+# vinculo e nao do claim (o Diretor de escritorio suspenso nao tem tenant_id no
+# token e e ele quem precisa pagar).
+
+[functions.start-subscription]
+enabled = true
+verify_jwt = false
+
+[functions.stripe-webhook]
+enabled = true
+verify_jwt = false
+
+[functions.resend-setup-link]
+enabled = true
+verify_jwt = false
+
+[functions.billing-portal]
+enabled = true
+verify_jwt = true
