@@ -659,6 +659,43 @@ Técnico (recomendação aceita como ponto de partida):
 - Dev usa o **modo de teste** do Stripe; prod, o modo real. Webhook e chaves
   por ambiente.
 
+### As edge functions da assinatura (26/11/2026)
+
+`start-subscription` (pública) grava a intenção e abre o Checkout;
+`stripe-webhook` (pública, assinatura do Stripe conferida) cria o escritório e
+espelha a assinatura; `billing-portal` (só Diretor) abre o portal;
+`resend-setup-link` (pública) reenvia o link de criar senha. O cabeçalho de
+cada uma tem o desenho completo. Decisões que valem registrar aqui:
+
+- **E-mail que já tem conta é recusado em `start-subscription`, e a recusa
+  revela que a conta existe** (409 `email_unavailable`, "Se você já tem conta
+  no HausOne, entre pelo login"). Resposta neutra não é possível: o caminho
+  normal devolve a URL do Checkout, e o recusado não pode. Aceito porque o
+  cadastro aberto do Auth já responde a mesma pergunta, a frase não diz
+  escritório nem papel, e o limite (8 por 10 min por origem) encarece
+  varredura. Quando o Resend existir: responder sempre igual e avisar por
+  e-mail.
+- **Webhook sem SDK do Stripe**: HMAC-SHA256 manual com tolerância de 5 min,
+  e chamadas REST form-encoded (`_shared/stripe.ts`). Nenhuma dependência nova.
+  O estado da assinatura é sempre relido da API, nunca tirado do evento.
+- **O escritório nasce pelos mesmos passos do `create-tenant`**, reescritos em
+  `_shared/provision-tenant.ts` com desfazer pelo banco (tenant por id, usuário
+  do Auth por e-mail). O script não foi tocado; quem muda um muda o outro.
+- **O link de criar senha sai pelo Supabase Auth** (`resetPasswordForEmail`,
+  redirect `<APP_URL>/criar-senha`) depois de o escritório existir. Falha de
+  envio não desfaz nada: o evento fica `processed` com `setup_email_failed` no
+  `error`. Enquanto o SMTP próprio não existir, o envio falha ou não chega.
+  Reenviar: "Mandar o link de novo" (`resend-setup-link`) com o e-mail do
+  Diretor, inclusive chamada manual à função.
+- **Reenvio só para quem ainda não escolheu a senha**: Diretor nascido por
+  assinatura com `user_metadata.senha_provisoria = true` (0139/0140). O hash de
+  senha não serve de critério: o Auth grava um mesmo para conta criada sem
+  senha (medido). Resposta sempre igual e envio depois da resposta.
+- **Contrato com o frontend**: `success_url` =
+  `<APP_URL>/assinatura/confirmada?session_id=...`; `cancel_url` =
+  `<APP_URL>/lp/assinar/?plano=<chave>&ciclo=<mensal|anual>&checkout=cancelado`;
+  `return_url` do portal = `<APP_URL>/Settings?section=subscription`.
+
 ## Segurança — estado e decisões
 
 Auditoria do módulo 1 rodada antes do primeiro deploy. Resumo do que foi
