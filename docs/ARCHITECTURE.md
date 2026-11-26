@@ -626,7 +626,12 @@ Negócio:
 
 - **Três planos por faixa de usuários** (sugestão inicial: Essencial até 5,
   Profissional até 15, Escritório sem limite). Preços e limites moram no
-  Stripe e numa tabela de planos, não no código.
+  Stripe e numa tabela de planos, não no código. **Os planos diferem só no
+  número de usuários**: todos os módulos em todos os planos.
+- **O limite conta todo colaborador em atividade**, com ou sem login. Quem
+  assina é o gestor; contar só quem tem login deixaria todo escritório no
+  plano básico. A trava fica no cadastro de colaborador, na aprovação de
+  acesso e na volta de Férias/Afastado para Ativo.
 - **Mensal e anual**, anual com desconto equivalente a dois meses.
 - **Teste grátis de 14 dias com cartão** cadastrado no início; primeira
   cobrança no 15º dia.
