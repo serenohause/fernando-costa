@@ -532,6 +532,47 @@ select pg_temp.rec('7.5', 'RLS ligada nas duas', 'true',
   ((select relrowsecurity from pg_class where oid = 'public.kanban_columns'::regclass)
    and (select relrowsecurity from pg_class where oid = 'public.kanban_boards'::regclass))::text);
 
+-- 8. O escritorio sai inteiro; a etapa estrutural, sozinha, nao (0137) ---------
+--
+--    O gatilho libera a etapa estrutural SO quando o tenant da linha ja nao
+--    existe, que e a cascata do escritorio sendo apagado. Os casos 4.6 e 4.7
+--    provam a Diretora; estes provam que nem postgres (dono, sem RLS) apaga a
+--    etapa ou o QUADRO com o escritorio de pe - o quadro e o que a saida
+--    "o quadro pai ainda existe?" teria deixado passar. Fica por ultimo porque
+--    apaga o escritorio A.
+
+select pg_temp.rec('8.1', 'nem postgres exclui "Finalizado" com o escritório de pé', 'ERR:P0001',
+  pg_temp.exec_pg(format(
+    $q$delete from public.kanban_columns where key = 'finished' and tenant_id = %L$q$, (select tenant_b from ids))));
+
+select pg_temp.rec('8.2', 'nem exclui o QUADRO (a cascata do quadro não é a do escritório)', 'ERR:P0001',
+  pg_temp.exec_pg(format(
+    $q$delete from public.kanban_boards where tenant_id = %L$q$, (select tenant_b from ids))));
+
+select pg_temp.rec('8.3', 'CONTROLE: B continua com as quinze etapas', '15',
+  (select count(*)::text from public.kanban_columns where tenant_id = (select tenant_b from ids)));
+
+select pg_temp.rec('8.4', 'Diretora de A não apaga o próprio escritório (sem grant de DELETE)', 'ERR:42501',
+  pg_temp.exec_as((select user_dir_a from ids), (select tenant_a from ids),
+    format($q$delete from public.tenants where id = %L$q$, (select tenant_a from ids))));
+
+select pg_temp.rec('8.5', 'apagar o escritório A (com projeto e tarefa) cascateia limpo', '1',
+  pg_temp.exec_pg(format(
+    $q$delete from public.tenants where id = %L$q$, (select tenant_a from ids))));
+
+select pg_temp.rec('8.6', 'nada de A sobra em quadro, etapa, projeto ou tarefa', '0|0|0|0',
+  (select count(*) from public.kanban_boards where tenant_id = (select tenant_a from ids))::text || '|' ||
+  (select count(*) from public.kanban_columns where tenant_id = (select tenant_a from ids))::text || '|' ||
+  (select count(*) from public.projects where tenant_id = (select tenant_a from ids))::text || '|' ||
+  (select count(*) from public.tasks where tenant_id = (select tenant_a from ids))::text);
+
+select pg_temp.rec('8.7', 'CONTROLE: B intocado pela saída de A', '15',
+  (select count(*)::text from public.kanban_columns where tenant_id = (select tenant_b from ids)));
+
+select pg_temp.rec('8.8', 'o gatilho é SECURITY DEFINER com search_path vazio', 'true|search_path=""',
+  (select prosecdef::text || '|' || array_to_string(proconfig, ',')
+     from pg_proc where oid = 'public.protect_structural_kanban_columns'::regproc));
+
 select case when observed = expected then 'PASS' else 'FAIL' end as status,
        caso, descricao, expected, observed
 from res order by seq;

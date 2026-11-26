@@ -19,7 +19,8 @@
 --      clients, projects, collaborators, tenants e tenant_subscriptions do
 --      proprio escritorio: zero linhas. my_tenant_access() responde sobre o
 --      proprio usuario e mais ninguem. Controle: o mesmo escritorio em grace
---      recebe o tenant_id de volta e le.
+--      recebe o tenant_id de volta e le. incomplete tem prazo (0138): grace ate
+--      48h depois de updated_at, suspended depois (5.19 a 5.23).
 --   6. LIMITE DE USUARIOS (secao 6): o trigger da 0135 nao e contornado pelo
 --      Diretor (UPDATE de status, INSERT direto, INSERT em Ferias + UPDATE, dois
 --      ativados num UPDATE so com uma vaga), nem pelo service_role, nem pela
@@ -619,6 +620,52 @@ select pg_temp.rec('5.17', 'CONTROLE: Diretora de S em grace le as cinco (inclus
 
 select pg_temp.rec('5.18', 'CONTROLE: Arquiteto de S em grace le o negocio e NAO a assinatura', '1|1|2|1|0',
   pg_temp.le_negocio_s(pg_temp.token_do_hook((select user_sergio from ids), (select tenant_s from ids))));
+
+/* INCOMPLETE TEM PRAZO (0138): grace ate 48h depois de updated_at. Se o
+   incomplete_expired do Stripe se perder, o escritorio nao fica em grace para
+   sempre. A linha de S e trocada por uma incomplete com os carimbos dados e
+   tudo se desfaz no fim (RL001): o gatilho set_updated_at reescreveria
+   updated_at num UPDATE, entao a idade so se planta por INSERT. Devolve o
+   estado e o tenant_access que o hook poria no token. */
+create or replace function pg_temp.incomplete_com(p_created interval, p_updated interval)
+returns text language plpgsql as $$
+declare v_out text; msg text;
+begin
+  begin
+    delete from public.tenant_subscriptions where tenant_id = (select tenant_s from ids);
+    insert into public.tenant_subscriptions
+      (tenant_id, plan_key, status, billing_interval, stripe_customer_id, stripe_subscription_id, created_at, updated_at)
+    values ((select tenant_s from ids), 'essencial', 'incomplete', 'month', 'cus_136SSS', 'sub_136SSS',
+            now() - p_created, now() - p_updated);
+    raise exception using errcode = 'RL001', message =
+      public.tenant_access_state((select tenant_s from ids)) || '|' ||
+      coalesce(pg_temp.token_do_hook((select user_sara from ids), (select tenant_s from ids))
+                 -> 'app_metadata' ->> 'tenant_access', '<ausente>');
+  exception
+    when sqlstate 'RL001' then
+      get stacked diagnostics msg = message_text;
+      v_out := msg;
+  end;
+  return v_out;
+end; $$;
+
+select pg_temp.rec('5.19', 'incomplete ha 1h: grace, e o hook diz grace', 'grace|grace',
+  pg_temp.incomplete_com(interval '1 hour', interval '1 hour'));
+
+select pg_temp.rec('5.20', 'incomplete ha 47h: ainda grace (o Stripe expira em ~23h; folga do webhook)', 'grace|grace',
+  pg_temp.incomplete_com(interval '47 hours', interval '47 hours'));
+
+select pg_temp.rec('5.21', 'incomplete ha 49h (incomplete_expired perdido): suspended, e o hook tira o acesso', 'suspended|suspended',
+  pg_temp.incomplete_com(interval '49 hours', interval '49 hours'));
+
+/* O relogio e updated_at: quem cancelou e assina de novo reusa a linha, com
+   created_at antigo. A assinatura nova nao pode nascer suspensa. */
+select pg_temp.rec('5.22', 'linha antiga (created_at 200 dias) que acabou de virar incomplete: grace', 'grace|grace',
+  pg_temp.incomplete_com(interval '200 days', interval '1 hour'));
+
+select pg_temp.rec('5.23', 'CONTROLE: a troca se desfez, S continua past_due em grace', 'past_due|grace',
+  (select status::text from public.tenant_subscriptions where tenant_id = (select tenant_s from ids))
+  || '|' || public.tenant_access_state((select tenant_s from ids)));
 
 -- 6. Limite de usuarios: o trigger nao e contornado ---------------------------
 
