@@ -37,6 +37,14 @@ import AcessoIndisponivel from '@/features/auth/components/AcessoIndisponivel'
 import AcessoPendente from '@/features/auth/components/AcessoPendente'
 import TrocarSenhaProvisoria from '@/features/auth/components/TrocarSenhaProvisoria'
 import TenantName from '@/features/auth/components/TenantName'
+import EscritorioSuspenso from '@/features/subscription/components/EscritorioSuspenso'
+import SubscriptionBanner, {
+  useSubscriptionBannerProps,
+} from '@/features/subscription/components/SubscriptionBanner'
+import {
+  useInvalidateOnAccessChange,
+  useTenantAccessClaim,
+} from '@/features/subscription/hooks'
 import { MAIN_MENU_PAGES, redirectTargetFor } from '@/features/auth/access'
 import {
   useAppNavigation,
@@ -59,21 +67,22 @@ function TabNavigationContent({
   children,
   breadcrumbItems,
   currentPageName,
+  bannerCount,
 }: {
   children: ReactNode
   breadcrumbItems: BreadcrumbItem[]
   currentPageName: string
+  bannerCount: number
 }) {
   const { scrollContainerRef } = useTabNavigation()
   const queryClient = useQueryClient()
-  /* A faixa de sessao assumida empurra o shell inteiro 3,5rem para baixo. */
-  const acessarComo = useAcessarComoAtivo()
 
   return (
     <main
       ref={scrollContainerRef}
       className="p-3 sm:p-4 lg:p-8 pb-24 md:pb-8 overscroll-none overflow-y-auto overflow-x-hidden"
-      style={{ height: acessarComo ? 'calc(100vh - 7.5rem)' : 'calc(100vh - 4rem)' }}
+      /* Cada faixa do topo (sessão assumida, assinatura) empurra o shell 3,5rem. */
+      style={{ height: `calc(100vh - ${4 + bannerCount * 3.5}rem)` }}
     >
       <PullToRefresh
         onRefresh={async () => {
@@ -128,6 +137,17 @@ export default function AppLayout() {
 
   const isDirector = currentCollaborator?.role === 'director'
   const loadingPermissions = collaboratorQuery.isLoading || navigationQuery.isLoading
+
+  /*
+    ASSINATURA (prototypes/assinatura.html, telas 7 e 8). O claim do token diz
+    se o escritório está suspenso; a faixa do topo diz o que vem antes disso.
+    As duas faixas (sessão assumida e assinatura) empilham, cada uma com 3,5rem.
+  */
+  const tenantAccess = useTenantAccessClaim()
+  useInvalidateOnAccessChange(tenantAccess)
+  const subscriptionBanner = useSubscriptionBannerProps(isDirector)
+  const bannerCount = (acessarComo ? 1 : 0) + (subscriptionBanner ? 1 : 0)
+  const shellTop = ['top-0', 'top-14', 'top-28'][bannerCount]
 
   // Redirecionar usuários com função Arquiteto ou Estagiário para MinhasAtividades
   useEffect(() => {
@@ -260,6 +280,15 @@ export default function AppLayout() {
     return <TrocarSenhaProvisoria userEmail={currentUser.email} />
   }
 
+  /*
+    ESCRITÓRIO SUSPENSO vem antes do colaborador: com o token sem tenant_id a
+    RLS nega a leitura do próprio cadastro, e sem este degrau a pessoa cairia
+    em "Aguardando Liberação", que manda esperar algo que não vem.
+  */
+  if (tenantAccess === 'suspended') {
+    return <EscritorioSuspenso userEmail={currentUser.email} />
+  }
+
   if (collaboratorQuery.isError || navigationQuery.isError) {
     return (
       <AcessoIndisponivel
@@ -293,6 +322,9 @@ export default function AppLayout() {
           um numero so em todas as larguras.
         */}
         {acessarComo && <ImpersonationBanner estado={acessarComo} />}
+        {subscriptionBanner && (
+          <SubscriptionBanner {...subscriptionBanner} top={acessarComo ? '3.5rem' : '0'} />
+        )}
 
         {/* Mobile sidebar overlay */}
         <AnimatePresence>
@@ -313,7 +345,7 @@ export default function AppLayout() {
         <aside
           className={`
           fixed left-0 w-72 bg-sidebar border-r border-sidebar-border
-          ${acessarComo ? 'top-14 h-[calc(100%-3.5rem)]' : 'top-0 h-full'}
+          ${['top-0 h-full', 'top-14 h-[calc(100%-3.5rem)]', 'top-28 h-[calc(100%-7rem)]'][bannerCount]}
           transform transition-transform duration-300 ease-out
           lg:translate-x-0
           ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
@@ -572,7 +604,7 @@ export default function AppLayout() {
         <div className="lg:pl-72">
           {/* Top bar */}
           <header
-            className={`h-16 bg-card border-b border-border sticky ${acessarComo ? 'top-14' : 'top-0'}`}
+            className={`h-16 bg-card border-b border-border sticky ${shellTop}`}
             style={{ paddingTop: 'env(safe-area-inset-top)', zIndex: 'var(--z-header)' }}
           >
             <div className="h-full flex items-center justify-between px-4 lg:px-8">
@@ -611,6 +643,7 @@ export default function AppLayout() {
             <TabNavigationContent
               breadcrumbItems={breadcrumbItems}
               currentPageName={currentPageName}
+              bannerCount={bannerCount}
             >
               <Outlet />
             </TabNavigationContent>

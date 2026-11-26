@@ -1,6 +1,9 @@
-import { useState } from 'react'
-import { Columns3, Plug, Tag, Wrench } from 'lucide-react'
-import { useMenuPermissions } from '@/features/auth/hooks'
+import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router'
+import { Columns3, CreditCard, Plug, Tag, Wrench } from 'lucide-react'
+import { useCurrentCollaborator, useMenuPermissions } from '@/features/auth/hooks'
+import SubscriptionSection from '@/features/subscription/components/SubscriptionSection'
+import { useMySubscription, useRefreshTenantAccess } from '@/features/subscription/hooks'
 import ServiceTypesSection from './ServiceTypesSection'
 import IntegrationsSection from './IntegrationsSection'
 import KanbanSection from './KanbanSection'
@@ -47,11 +50,52 @@ const SECTIONS = [
   },
 ] as const
 
-type SectionKey = (typeof SECTIONS)[number]['key']
+/*
+  ASSINATURA (prototypes/assinatura.html, tela 6): por último, e só para o
+  Diretor. Quem decide de verdade é a policy de tenant_subscriptions (0136);
+  aqui só se decide o item.
+
+  ESCRITÓRIO SEM LINHA DE ASSINATURA NÃO VÊ O ITEM. É o escritório criado por
+  comando antes da assinatura existir (ver 0133): sem plano, sem limite, sem
+  cobrança. O protótipo não desenhou esse caso, e uma seção vazia diria menos
+  que nenhuma. Erro de leitura mostra o item, com o erro dentro.
+*/
+const SUBSCRIPTION_SECTION = {
+  key: 'subscription',
+  label: 'Assinatura',
+  description: 'Plano, pagamento e usuários',
+  icon: CreditCard,
+} as const
+
+type SectionKey = (typeof SECTIONS)[number]['key'] | 'subscription'
 
 export default function Settings() {
   const { canEdit } = useMenuPermissions('settings')
-  const [section, setSection] = useState<SectionKey>('service_types')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [section, setSection] = useState<SectionKey>(
+    searchParams.get('section') === 'subscription' ? 'subscription' : 'service_types',
+  )
+
+  const isDirector = useCurrentCollaborator().data?.role === 'director'
+  const subscriptionQuery = useMySubscription(isDirector)
+  const showSubscription = isDirector && (Boolean(subscriptionQuery.data) || subscriptionQuery.isError)
+  const sections = showSubscription ? [...SECTIONS, SUBSCRIPTION_SECTION] : SECTIONS
+
+  /*
+    A VOLTA DO PORTAL DO STRIPE cai aqui (return_url de billing-portal:
+    /Settings?section=subscription). O que mudou lá chega pelo webhook, e o
+    token só reflete na próxima emissão: refresh agora, e o parâmetro sai da
+    URL para um F5 não repetir.
+  */
+  const refreshAccess = useRefreshTenantAccess()
+  const { mutate: refresh } = refreshAccess
+  useEffect(() => {
+    if (searchParams.get('section') !== 'subscription') return
+    refresh()
+    const next = new URLSearchParams(searchParams)
+    next.delete('section')
+    setSearchParams(next, { replace: true })
+  }, [searchParams, setSearchParams, refresh])
 
   return (
     <div>
@@ -65,7 +109,7 @@ export default function Settings() {
       <div className="flex flex-col lg:flex-row gap-6">
         <nav className="lg:w-64 shrink-0" data-tour="settings-sections">
           <div className="bg-card rounded-xl border border-border p-2 space-y-1">
-            {SECTIONS.map((item) => {
+            {sections.map((item) => {
               const Icon = item.icon
               const active = item.key === section
               return (
@@ -97,6 +141,7 @@ export default function Settings() {
           {section === 'kanban' && <KanbanSection canEdit={canEdit} />}
           {section === 'operational_tags' && <OperationalTagsSection canEdit={canEdit} />}
           {section === 'integrations' && <IntegrationsSection canEdit={canEdit} />}
+          {section === 'subscription' && showSubscription && <SubscriptionSection />}
         </div>
       </div>
     </div>

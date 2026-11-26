@@ -28,6 +28,13 @@ const TONS = {
     caixa: 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900',
     tinta: 'text-amber-700 dark:text-amber-400',
   },
+  /* Azul, a família de informação do StatusBadge. Entrou com a assinatura
+     (prototypes/assinatura.html, tela 6: teste em andamento e cortesia), que
+     usa esta mesma faixa no bloco de Configurações. */
+  info: {
+    caixa: 'bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-900',
+    tinta: 'text-blue-700 dark:text-blue-400',
+  },
 } as const
 
 export default function AsaasFaixa({
