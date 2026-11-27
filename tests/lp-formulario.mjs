@@ -5,10 +5,9 @@
     supabase/tests/leads.sql prova o banco; supabase/tests/capture-lead-http.sh
     prova a porta pública pela HTTP. Falta a metade que só existe na tela:
 
-      - o caminho feliz dos DOIS formulários, incluindo que o painel de sucesso
-        recebe o foco (quem usa leitor de tela precisa saber que enviou);
-      - cada formulário manda o próprio `placement`, e só o do CTA manda o nome
-        do escritório;
+      - o caminho feliz do formulário da conversa, incluindo que o painel de
+        sucesso recebe o foco (quem usa leitor de tela precisa saber que enviou);
+      - ele manda o próprio `placement` ("conversa"), e é o único da página;
       - as TRÊS recusas têm texto diferente e certo: e-mail inválido (decidido
         no navegador, sem ida à rede), limite de requisição (texto do servidor,
         não "erro interno") e rede caída (fala de conexão, não de campo);
@@ -144,16 +143,15 @@ const abrir = async () => {
 }
 
 /*
-  O TOPO NAO ENVIA MAIS. Desde a migration 0124 o lead exige nome, telefone,
-  e-mail e escritorio, e quatro campos na primeira dobra mudariam a cara da
-  pagina. Entao o formulario do topo rola ate o de baixo, e TODO caso de envio
-  deste arquivo mira `#cta-form`.
+  UM FORMULARIO SO. Desde 27/11/2026 a LP leva a assinar, e a captacao de lead
+  ficou na conversa do fim (#interesse). TODO caso de envio deste arquivo mira
+  `#conversa-form`.
 */
 const COMPLETO = {
-  '#nome-cta': 'Joana Arquiteta',
-  '#telefone-cta': '62 99999-0000',
-  '#email-cta': 'completo@navegador.test',
-  '#escritorio-cta': 'Escritorio do Teste',
+  '#nome-conversa': 'Joana Arquiteta',
+  '#telefone-conversa': '62 99999-0000',
+  '#email-conversa': 'completo@navegador.test',
+  '#escritorio-conversa': 'Escritorio do Teste',
 }
 
 const preencher = async (p, troca = {}) => {
@@ -166,10 +164,10 @@ const preencher = async (p, troca = {}) => {
 {
   const { ctx, p, erros } = await abrir()
   await preencher(p)
-  await p.click('#cta-form button[type=submit]')
-  await p.waitForSelector('#cta-form [data-form-sucesso]:not([hidden])', { timeout: 15000 })
-  caso('envio: painel de sucesso aparece', 'true', await p.isVisible('#cta-form [data-form-sucesso]'))
-  caso('envio: entrada desaparece', 'false', await p.isVisible('#cta-form [data-form-entrada]'))
+  await p.click('#conversa-form button[type=submit]')
+  await p.waitForSelector('#conversa-form [data-form-sucesso]:not([hidden])', { timeout: 15000 })
+  caso('envio: painel de sucesso aparece', 'true', await p.isVisible('#conversa-form [data-form-sucesso]'))
+  caso('envio: entrada desaparece', 'false', await p.isVisible('#conversa-form [data-form-entrada]'))
   /* O foco é o que avisa quem usa leitor de tela que o envio deu certo. */
   caso(
     'envio: o foco vai para o painel de sucesso',
@@ -178,7 +176,7 @@ const preencher = async (p, troca = {}) => {
   )
   caso(
     'envio: gravou os QUATRO campos, o bloco e a origem',
-    'Joana Arquiteta|62 99999-0000|Escritorio do Teste|cta-final|lp-hausone|new',
+    'Joana Arquiteta|62 99999-0000|Escritorio do Teste|conversa|lp-hausone|new',
     DB(
       "select name||'|'||phone||'|'||office_name||'|'||placement||'|'||source||'|'||status" +
         " from public.product_leads where email='completo@navegador.test';",
@@ -188,31 +186,15 @@ const preencher = async (p, troca = {}) => {
   await ctx.close()
 }
 
-/* 2. O topo leva até o formulário de baixo, com o e-mail junto. */
+/* 2. Desde 27/11/2026 a página tem UM formulário, o da conversa no fim.
+   O topo pede a assinatura (botões para #planos), não o e-mail. */
 {
-  const { ctx, p } = await abrir()
-  await p.fill('#email-hero', 'veio-de-cima@navegador.test')
-  await p.click('#hero-form button[type=submit]')
-  await p.waitForTimeout(1200)
-  caso(
-    'topo: o e-mail digitado chega preenchido embaixo',
-    'veio-de-cima@navegador.test',
-    await p.inputValue('#email-cta'),
-  )
-  /* O topo não envia: se enviasse, teria gravado antes de rolar. */
-  caso(
-    'topo: nada foi gravado',
-    '0',
-    DB("select count(*) from public.product_leads where email='veio-de-cima@navegador.test';"),
-  )
-  caso('topo: e o formulário de baixo não some', 'true', await p.isVisible('#cta-form [data-form-entrada]'))
-  /* O foco cai no primeiro campo VAZIO, e não no primeiro campo: quem já
-     digitou o e-mail em cima precisa continuar de onde parou. */
-  caso(
-    'topo: o foco vai para o primeiro campo vazio',
-    'nome-cta',
-    await p.evaluate(() => document.activeElement?.id),
-  )
+  const { ctx, p, erros } = await abrir()
+  caso('página: um formulário de lead só', '1', await p.locator('[data-form]').count())
+  caso('página: e ele é o da conversa', 'conversa', await p.getAttribute('[data-form]', 'data-origem'))
+  caso('topo: nenhum campo no hero', '0', await p.locator('#hero input').count())
+  caso('topo: o botão principal leva aos planos', '#planos', await p.getAttribute('#hero a.bg-primary', 'href'))
+  caso('página: zero erro no console', '', erros.join(' | '))
   await ctx.close()
 }
 
@@ -222,16 +204,16 @@ const preencher = async (p, troca = {}) => {
    adivinhar qual, e isso é metade das desistências. */
 {
   const casos = [
-    ['#nome-cta', 'Informe o seu nome.', 'nome-cta'],
-    ['#telefone-cta', 'Informe o seu telefone.', 'telefone-cta'],
-    ['#escritorio-cta', 'Informe o nome do escritório.', 'escritorio-cta'],
+    ['#nome-conversa', 'Informe o seu nome.', 'nome-conversa'],
+    ['#telefone-conversa', 'Informe o seu telefone.', 'telefone-conversa'],
+    ['#escritorio-conversa', 'Informe o nome do escritório.', 'escritorio-conversa'],
   ]
   for (const [sel, frase, foco] of casos) {
     const { ctx, p } = await abrir()
-    await preencher(p, { [sel]: '', '#email-cta': `falta${foco}@navegador.test` })
-    await p.click('#cta-form button[type=submit]')
-    await p.waitForSelector('#cta-form [data-erro]:not(.hidden)', { timeout: 10000 })
-    caso(`obrigatório: ${sel} tem frase própria`, frase, (await p.textContent('#cta-form [data-erro-texto]')).trim())
+    await preencher(p, { [sel]: '', '#email-conversa': `falta${foco}@navegador.test` })
+    await p.click('#conversa-form button[type=submit]')
+    await p.waitForSelector('#conversa-form [data-erro]:not(.hidden)', { timeout: 10000 })
+    caso(`obrigatório: ${sel} tem frase própria`, frase, (await p.textContent('#conversa-form [data-erro-texto]')).trim())
     caso(`obrigatório: ${sel} recebe o foco`, foco, await p.evaluate(() => document.activeElement?.id))
     caso(
       `obrigatório: ${sel} vazio não grava`,
@@ -245,25 +227,25 @@ const preencher = async (p, troca = {}) => {
 /* 4. E-mail inválido é decidido no navegador e não chega a sair. */
 {
   const { ctx, p } = await abrir()
-  await preencher(p, { '#email-cta': 'nao-e-email' })
-  await p.click('#cta-form button[type=submit]')
-  await p.waitForSelector('#cta-form [data-erro]:not(.hidden)', { timeout: 10000 })
+  await preencher(p, { '#email-conversa': 'nao-e-email' })
+  await p.click('#conversa-form button[type=submit]')
+  await p.waitForSelector('#conversa-form [data-erro]:not(.hidden)', { timeout: 10000 })
   caso(
     'inválido: o texto é o de e-mail',
     'Digite um e-mail válido.',
-    (await p.textContent('#cta-form [data-erro-texto]')).trim(),
+    (await p.textContent('#conversa-form [data-erro-texto]')).trim(),
   )
-  caso('inválido: o campo é marcado', 'true', await p.getAttribute('#email-cta', 'aria-invalid'))
+  caso('inválido: o campo é marcado', 'true', await p.getAttribute('#email-conversa', 'aria-invalid'))
   caso(
     'inválido: nada foi gravado',
     '0',
     DB("select count(*) from public.product_leads where email like 'nao-e-email%';"),
   )
-  await p.fill('#email-cta', 'corrigido@navegador.test')
+  await p.fill('#email-conversa', 'corrigido@navegador.test')
   caso(
     'corrigir o campo apaga o erro sozinho',
     'true',
-    await p.evaluate(() => document.querySelector('#cta-form [data-erro]').classList.contains('hidden')),
+    await p.evaluate(() => document.querySelector('#conversa-form [data-erro]').classList.contains('hidden')),
   )
   await ctx.close()
 }
@@ -276,27 +258,27 @@ const preencher = async (p, troca = {}) => {
    com overflow hidden, numa página sem rolagem horizontal. */
 {
   const { ctx, p } = await abrir()
-  const box = await p.locator('#observacao-cta').boundingBox()
+  const box = await p.locator('#observacao-conversa').boundingBox()
   caso('armadilha: a caixa está inteira fora da tela', 'true', box.x + box.width <= 0)
   caso(
     'armadilha: a página não rola para alcançá-la',
     '0',
     await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
   )
-  caso('armadilha: fora da ordem de tabulação', '-1', await p.getAttribute('#observacao-cta', 'tabindex'))
+  caso('armadilha: fora da ordem de tabulação', '-1', await p.getAttribute('#observacao-conversa', 'tabindex'))
   caso(
     'armadilha: escondida do leitor de tela',
     'true',
-    await p.evaluate(() => !!document.querySelector('#observacao-cta').closest('[aria-hidden="true"]')),
+    await p.evaluate(() => !!document.querySelector('#observacao-conversa').closest('[aria-hidden="true"]')),
   )
 
   await p.evaluate(() => {
-    document.querySelector('#observacao-cta').value = 'http://spam.example'
+    document.querySelector('#observacao-conversa').value = 'http://spam.example'
   })
-  await preencher(p, { '#email-cta': 'robo@navegador.test' })
-  await p.click('#cta-form button[type=submit]')
-  await p.waitForSelector('#cta-form [data-form-sucesso]:not([hidden])', { timeout: 15000 })
-  caso('armadilha: a pessoa vê sucesso', 'true', await p.isVisible('#cta-form [data-form-sucesso]'))
+  await preencher(p, { '#email-conversa': 'robo@navegador.test' })
+  await p.click('#conversa-form button[type=submit]')
+  await p.waitForSelector('#conversa-form [data-form-sucesso]:not([hidden])', { timeout: 15000 })
+  caso('armadilha: a pessoa vê sucesso', 'true', await p.isVisible('#conversa-form [data-form-sucesso]'))
   caso(
     'armadilha: e nada é gravado',
     '0',
@@ -325,16 +307,16 @@ const preencher = async (p, troca = {}) => {
       [URL_FUNCAO, i],
     )
   }
-  await preencher(p, { '#email-cta': 'passou-do-teto@navegador.test' })
-  await p.click('#cta-form button[type=submit]')
-  await p.waitForSelector('#cta-form [data-erro]:not(.hidden)', { timeout: 15000 })
+  await preencher(p, { '#email-conversa': 'passou-do-teto@navegador.test' })
+  await p.click('#conversa-form button[type=submit]')
+  await p.waitForSelector('#conversa-form [data-erro]:not(.hidden)', { timeout: 15000 })
   caso(
     'limite: a tela mostra o texto do servidor',
     'Muitas tentativas seguidas. Aguarde um minuto e tente de novo.',
-    (await p.textContent('#cta-form [data-erro-texto]')).trim(),
+    (await p.textContent('#conversa-form [data-erro-texto]')).trim(),
   )
   /* Recusa não queima o formulário: a pessoa precisa poder tentar de novo. */
-  caso('limite: o formulário continua utilizável', 'true', await p.isVisible('#cta-form [data-form-entrada]'))
+  caso('limite: o formulário continua utilizável', 'true', await p.isVisible('#conversa-form [data-form-entrada]'))
   await ctx.close()
 }
 
@@ -342,15 +324,15 @@ const preencher = async (p, troca = {}) => {
 {
   const { ctx, p } = await abrir()
   await p.route('**/functions/v1/capture-lead', (rota) => rota.abort('failed'))
-  await preencher(p, { '#email-cta': 'offline@navegador.test' })
-  await p.click('#cta-form button[type=submit]')
-  await p.waitForSelector('#cta-form [data-erro]:not(.hidden)', { timeout: 15000 })
+  await preencher(p, { '#email-conversa': 'offline@navegador.test' })
+  await p.click('#conversa-form button[type=submit]')
+  await p.waitForSelector('#conversa-form [data-erro]:not(.hidden)', { timeout: 15000 })
   caso(
     'rede caída: o texto fala de conexão',
     'Não foi possível enviar agora. Confira sua conexão e tente de novo.',
-    (await p.textContent('#cta-form [data-erro-texto]')).trim(),
+    (await p.textContent('#conversa-form [data-erro-texto]')).trim(),
   )
-  caso('rede caída: não mostra sucesso', 'false', await p.isVisible('#cta-form [data-form-sucesso]'))
+  caso('rede caída: não mostra sucesso', 'false', await p.isVisible('#conversa-form [data-form-sucesso]'))
   await ctx.close()
 }
 

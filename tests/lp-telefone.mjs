@@ -96,10 +96,10 @@ p.on('console', (m) => m.type() === 'error' && problemas.push(m.text()))
 await p.goto('http://localhost:5199/lp/', { waitUntil: 'networkidle' })
 
 const digitar = async (texto) => {
-  await p.fill('#telefone-cta', '')
-  await p.click('#telefone-cta')
-  await p.type('#telefone-cta', texto, { delay: 15 })
-  return p.inputValue('#telefone-cta')
+  await p.fill('#telefone-conversa', '')
+  await p.click('#telefone-conversa')
+  await p.type('#telefone-conversa', texto, { delay: 15 })
+  return p.inputValue('#telefone-conversa')
 }
 
 /* Colar é um `input` com `inputType: 'insertFromPaste'`, e é por esse campo que
@@ -107,13 +107,13 @@ const digitar = async (texto) => {
    o tolerante. */
 const colar = async (texto) => {
   await p.evaluate((t) => {
-    const campo = document.querySelector('#telefone-cta')
+    const campo = document.querySelector('#telefone-conversa')
     campo.value = ''
     campo.focus()
     campo.value = t
     campo.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste', data: t }))
   }, texto)
-  return p.inputValue('#telefone-cta')
+  return p.inputValue('#telefone-conversa')
 }
 
 caso('digitar 11 dígitos vira celular', '(62) 99888-1111', await digitar('62998881111'))
@@ -124,9 +124,9 @@ caso('o 12º dígito NÃO entra', '(62) 99888-1111', await digitar('629988811119
 /* Backspace em cima de um separador tem que comer o dígito da esquerda. A
    máscara ingênua devolveria o mesmo texto e a tecla pareceria não funcionar. */
 await digitar('62998881111')
-await p.evaluate(() => document.querySelector('#telefone-cta').setSelectionRange(4, 4))
-await p.press('#telefone-cta', 'Backspace')
-caso('backspace sobre separador come o dígito', '(69) 9888-1111', await p.inputValue('#telefone-cta'))
+await p.evaluate(() => document.querySelector('#telefone-conversa').setSelectionRange(4, 4))
+await p.press('#telefone-conversa', 'Backspace')
+caso('backspace sobre separador come o dígito', '(69) 9888-1111', await p.inputValue('#telefone-conversa'))
 
 caso('colar 11 dígitos é mascarado', '(62) 99888-1111', await colar('62998881111'))
 caso('colar já mascarado fica igual', '(62) 3251-8890', await colar('(62) 3251-8890'))
@@ -182,7 +182,7 @@ caso('sem zero na frente, nada muda', '(62) 99888-1111', await digitar('62998881
   function já cobra (`z.string().trim().max(40)`): sem ele, um colar de 200KB
   viaja a rede só para o servidor recusar.
 */
-caso('o campo declara o mesmo teto do servidor', '40', await p.getAttribute('#telefone-cta', 'maxlength'))
+caso('o campo declara o mesmo teto do servidor', '40', await p.getAttribute('#telefone-conversa', 'maxlength'))
 
 caso('nenhum erro de console na página', '', problemas.join(' | '))
 

@@ -353,47 +353,6 @@ document.querySelectorAll('[data-form]').forEach((form) => {
 })
 
 /* ------------------------------------------------------------------
-   O FORMULARIO DO TOPO LEVA ATE O DE BAIXO, em vez de enviar.
-
-   Desde a migration 0124 o lead exige nome, telefone, e-mail e escritorio.
-   Quatro campos na primeira dobra mudariam a cara da pagina e pediriam tudo a
-   quem ainda nao decidiu nada, entao o topo continua sendo a pilula de e-mail
-   aprovada no prototipo e o botao rola ate o formulario completo.
-
-   O QUE A PESSOA DIGITOU NAO SE PERDE. O e-mail viaja junto e chega preenchido
-   la embaixo; sem isso ela digitaria duas vezes e teria razao em desistir.
-
-   O foco vai para o PRIMEIRO campo vazio, e nao sempre para o primeiro campo:
-   quem ja digitou o e-mail em cima cai no nome, que e o que falta.
-   ------------------------------------------------------------------ */
-document.querySelectorAll('[data-rolar-para]').forEach((form) => {
-  const alvo = document.querySelector(form.dataset.rolarPara)
-  if (!alvo) return
-
-  form.addEventListener('submit', (evento) => {
-    evento.preventDefault()
-
-    const digitado = form.querySelector('[data-email]')?.value.trim() ?? ''
-    const destinoEmail = alvo.querySelector('[data-email]')
-    if (digitado && destinoEmail && destinoEmail.value.trim() === '') {
-      destinoEmail.value = digitado
-    }
-
-    alvo.scrollIntoView({ behavior: 'smooth', block: 'center' })
-
-    /* Depois da rolagem, nao durante: focar antes faz o navegador saltar e a
-       animacao que acabou de comecar vira um corte. 500ms e o fim do `smooth`
-       em tela de tamanho normal, e quem pediu menos movimento nao espera. */
-    const atraso = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 500
-    window.setTimeout(() => {
-      const campos = Array.from(alvo.querySelectorAll('input:not([tabindex="-1"])'))
-      const vazio = campos.find((entrada) => entrada.value.trim() === '')
-      ;(vazio ?? campos[0])?.focus({ preventScroll: true })
-    }, atraso)
-  })
-})
-
-/* ------------------------------------------------------------------
    REVELAÇÃO AO ROLAR. Opacidade e 12px para cima, escalonado dentro de
    cada grade com teto de 280ms — sem teto, o oitavo card chegaria meio
    segundo depois do primeiro e a seção pareceria lenta.
