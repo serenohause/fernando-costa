@@ -1,0 +1,1407 @@
+<!doctype html>
+<!--
+  ============================================================================
+  PROTÓTIPO: E-MAILS DO LOGIN (SUPABASE AUTH, ENVIADOS PELO RESEND) · HausOne
+  ============================================================================
+
+  Fonte da verdade do HTML que vai para Authentication > Email Templates. Os
+  cinco modelos estão LITERAIS neste arquivo, cada um num
+  <script type="text/template" id="tpl-..."> com o assunto em data-subject. As
+  molduras e os blocos "Colar no Supabase" leem dali: o que se vê na moldura é
+  o mesmo texto que se copia, só com as variáveis trocadas por exemplo.
+
+    tpl-recovery      Reset password          (criar OU redefinir senha)
+    tpl-email_change  Change email address
+    tpl-confirmation  Confirm signup          (não usado hoje)
+    tpl-invite        Invite user             (não usado hoje)
+    tpl-magic_link    Magic link              (não usado hoje)
+
+  Remetente (configurado no SMTP do Auth, não no template):
+    HausOne <nao-responda@mail.hausone.com.br>
+
+  ----------------------------------------------------------------------------
+  `{{ .Data }}` FUNCIONA NOS TEMPLATES, E O ASSUNTO TAMBÉM É TEMPLATE
+  ----------------------------------------------------------------------------
+  Doc do Supabase (guides/auth/auth-email-templates, tabela "Template
+  variables"): `{{ .Data }}` "Contains metadata from auth.users.user_metadata".
+  Conferido no código do Auth (supabase/auth, internal/mailer/templatemailer/
+  templatemailer.go): todo e-mail monta `"Data": user.UserMetaData`, e
+  template.go executa o ASSUNTO e o CORPO com o mesmo mapa. Então:
+
+    {{ if .Data.senha_provisoria }} ... {{ else }} ... {{ end }}
+
+  serve no assunto, no pré-cabeçalho e no corpo. Chave ausente = falso (mapa
+  Go), então conta antiga sem a marca cai no "redefinir". A marca nasce em
+  _shared/provision-tenant.ts (Diretor da assinatura, com full_name) e em
+  create-collaborator-login (colaborador com senha provisória, sem full_name).
+  O texto do ramo "criar" NÃO fala em escritório nem em Diretor, porque o
+  colaborador também tem a marca. `{{ with .Data.full_name }}` põe o "Olá,
+  Ana Ribeiro." só quando o nome existe.
+
+  ACHADO QUE MUDOU O BOTÃO: o Auth renderiza com `html/template` do Go, que
+  APAGA COMENTÁRIOS HTML. O botão clássico do Outlook com VML dentro de
+  `<!--[if mso]>` sumiria no envio. O botão daqui é o "à prova de Outlook" sem
+  comentário: célula com bgcolor + `mso-padding-alt` (o Outlook pinta a
+  pílula como retângulo e respeita o padding), link com padding para o resto.
+  Pelo mesmo motivo nenhum template tem comentário dentro.
+
+  O MESMO html/template escapa o que vem de variável: `{{ .Data.full_name }}`
+  é dado do usuário e sai escapado. Não trocar por nada que desligue isso.
+
+  ----------------------------------------------------------------------------
+  PALETA (toda da LP, lp/lp.css; nada inventado)
+  ----------------------------------------------------------------------------
+  Claro (escopo .sec-light):
+    papel     #F8FAFC  hsl(210 40% 98%)      fundo externo
+    cartão    #FFFFFF                        corpo do e-mail
+    navy      #182838  hsl(210 40% 15.7%)    faixa da logo + botão (--primary)
+    tinta     #121F2B  hsl(210 40% 12%)      --foreground: destaque do título
+    suave     #475569  hsl(215.3 19.3% 34.5%) --text-soft: texto e título apagado
+    mudo      #64748B  hsl(215.4 16.3% 46.9%) --muted-foreground: rodapé, avisos
+    borda     #E2E8F0  hsl(214.3 31.8% 91.4%)
+    latão     #856818  hsl(44 69.4% 30.8%)   5,03 sobre o papel
+  Escuro (escopo .sec-dark, via prefers-color-scheme):
+    fundo #0E1720 (9%) · cartão #172431 (14%) · borda #324252 (26%)
+    texto #F8FAFC · suave #CDD6DF · mudo/apagado #A6B3BF
+    botão vira papel #F8FAFC com texto #121F2B (--primary do .sec-dark)
+    latão #C9A227  hsl(45.6 67.5% 47.1%)    7,47 sobre o fundo escuro
+  A faixa da logo é navy FIXO nos dois modos.
+
+  O LATÃO TEM UM LUGAR SÓ: o sublinhado da expressão destacada do título.
+  É o `.sublinhado-trilha` do hero da LP (lá, gradiente; aqui, borda sólida de
+  3px, porque gradiente em borda não passa em cliente de e-mail). O nó aceso
+  da trilha não entra: e-mail não tem trilha.
+
+  ----------------------------------------------------------------------------
+  TIPOGRAFIA
+  ----------------------------------------------------------------------------
+  Só fonte de sistema (-apple-system, Segoe UI, Roboto, Helvetica, Arial). A
+  Plus Jakarta Sans da LP fica de fora: webfont em e-mail carrega em poucos
+  clientes e o resto cai no fallback de qualquer jeito. Os papéis vêm da
+  escala da LP:
+    .t-eyebrow  12px 600 caixa-alta 0.12em  → sobrelinha ("Boas-vindas ao HausOne")
+    .t-h3       24px 700 -0.02em (22px no celular) → título duplo
+    .t-body     16px / 26px                → parágrafo
+    rótulo de dado do app (11px caixa-alta 0.05em) → "E-mail atual / Novo e-mail".
+      No app é text-faint; aqui sobe para o mudo, porque #94A3B8 dá 2,4 sobre
+      o papel e reprova.
+  Botão: a pílula de CTA da LP (rounded-full, h-12 = 14px de padding em cima
+  e embaixo com linha de 20px, px-6 → 28px aqui, text-sm 600).
+
+  ----------------------------------------------------------------------------
+  ASSINATURA: O TÍTULO DE DOIS VALORES COM O SUBLINHADO DE LATÃO
+  ----------------------------------------------------------------------------
+  "Falta um passo: criar a sua senha." A primeira metade cai um degrau (o
+  `.titulo-duplo` da LP), a ação volta à tinta cheia com o latão embaixo. É a
+  mesma frase da tela 4 de prototypes/assinatura.html ("Falta um passo: abrir
+  o seu e-mail."), continuada: a página manda abrir o e-mail, o e-mail manda
+  criar a senha, a tela 5 se chama "Crie sua senha" e mostra "Conta:
+  ana@example.com" — linha que o e-mail repete igual.
+
+  ----------------------------------------------------------------------------
+  MODO ESCURO E A LOGO
+  ----------------------------------------------------------------------------
+  Três comportamentos de cliente, três defesas:
+    1. Apple Mail, Outlook.com, Outlook app: respeitam `prefers-color-scheme`
+       (Outlook.com via [data-ogsc]/[data-ogsb]). Recebem a paleta .sec-dark.
+    2. Gmail app (iOS/Android): ignora a media query e inverte as cores
+       sozinho. Fundo, texto e botão invertem e ficam legíveis; a faixa da
+       logo tem `background-image: linear-gradient(#182838,#182838)`, que o
+       Gmail não inverte (ele não mexe em imagem de fundo).
+    3. Cliente que inverte até a faixa: a logo é um PNG com o navy assado
+       dentro, cantos de 8px (--radius). Imagem não é invertida por nenhum
+       cliente, então no pior caso a logo vira um selo navy sobre faixa clara,
+       legível. Por isso a versão é a ESCURA (papel + latão claro): a clara
+       (navy sobre transparente) some no fundo escuro, 1,30 de contraste,
+       como o cabeçalho de lp/index.html mediu.
+  Imagem bloqueada: o alt "HausOne" sai em papel, 20px 700, sobre o navy.
+
+  A LOGO POR URL. E-mail não carrega arquivo local. Nos templates:
+      src="{{ .SiteURL }}/email/logo-hausone.png"   (176×64, arquivo 352×128)
+  O app vai servir esse arquivo em public/email/logo-hausone.png (NÃO criado
+  agora). A fonte é prototypes/emails/logo-hausone-email.png, que é
+  prototypes/lp-hausone/logo-hausone-escuro.png sobre navy #182838 com 24px de
+  folga, gerado para este protótipo. Atenção: o Site URL do projeto no Auth
+  precisa estar SEM barra no fim, senão a URL vira "//email/...". No
+  protótipo, a moldura troca a URL pelo caminho relativo.
+
+  ----------------------------------------------------------------------------
+  REGRAS DO HTML (valem para qualquer modelo novo)
+  ----------------------------------------------------------------------------
+  Layout em tabela, estilo inline, cartão de 560px (100% abaixo de 600px: media query max-width 599px), sem
+  JS, sem CSS externo, sem webfont, sem comentário HTML (ver html/template).
+  Link do botão repetido como texto copiável. Pré-cabeçalho escondido com
+  preenchimento para o cliente não puxar o resto do corpo para a prévia.
+  Rodapé: quem manda, por que a pessoa recebeu, "respostas não são lidas".
+  Nenhum endereço físico.
+
+  PRAZO DO LINK: "1 hora" vem de supabase/config.toml (otp_expiry = 3600). O
+  valor do projeto hospedado (Authentication > Providers > Email > Email OTP
+  Expiration) tem de ser o mesmo, senão o texto mente.
+  TROCA DE E-MAIL NOS DOIS ENDEREÇOS: vem de double_confirm_changes = true
+  (no hospedado, "Secure email change"). O texto diz isso; se a opção for
+  desligada, a frase sai.
+
+  ----------------------------------------------------------------------------
+  AUTOCRÍTICA DO PLANO (o que mudou antes de construir)
+  ----------------------------------------------------------------------------
+  - Logo centralizada em fundo branco, título centralizado, botão azul,
+    rodapé cinza: o e-mail de qualquer SaaS. Caiu. Faixa navy (o --primary
+    da LP, que é o navy do traço da logo), texto alinhado à esquerda como o
+    painel da tela 4, título de dois valores da LP.
+  - Círculo com ícone (o KeyRound da tela 5): caiu. Gmail não mostra SVG, e
+    um PNG por ícone por modelo é peso e manutenção para enfeite.
+  - Latão no botão para "chamar atenção": caiu. A LP dá ao latão dois lugares
+    e nenhum é botão; o botão é a pílula navy, que é o CTA da LP.
+  - Um texto único "criar ou redefinir" para os dois casos (o modelo
+    provisório no ar): caiu, porque `.Data` funciona. Quem acabou de assinar
+    lê boas-vindas; quem esqueceu lê "redefinir".
+  - VML para o Outlook: caiu depois de ler o código do Auth (comentários
+    apagados). Ver acima.
+
+  ----------------------------------------------------------------------------
+  CONTEÚDO
+  ----------------------------------------------------------------------------
+  Tudo fictício: Ana Ribeiro, ana@example.com, Ateliê Exemplo. O link de
+  exemplo aponta para um projeto Supabase inventado.
+  ============================================================================
+-->
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Protótipo · E-mails do login · HausOne</title>
+    <link rel="icon" type="image/png" href="lp-hausone/simbolo-hausone-claro.png" />
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+      /* Casca do protótipo: tokens .sec-light de lp/lp.css. */
+      :root {
+        --background: 210 40% 98%;
+        --foreground: 210 40% 12%;
+        --card: 0 0% 100%;
+        --muted: 210 40% 96.1%;
+        --muted-foreground: 215.4 16.3% 46.9%;
+        --border: 214.3 31.8% 91.4%;
+        --ring: 210 40% 15.7%;
+        --text-soft: 215.3 19.3% 34.5%;
+        --text-faint: 215 20.2% 65.1%;
+        --primary: 210 40% 15.7%;
+        --primary-foreground: 210 40% 98%;
+        --radius: 0.5rem;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        scroll-padding-top: 6rem;
+      }
+      body {
+        margin: 0;
+        font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        background: hsl(var(--background));
+        color: hsl(var(--foreground));
+        -webkit-font-smoothing: antialiased;
+      }
+      code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 0.75rem;
+      }
+      a:focus-visible,
+      button:focus-visible,
+      textarea:focus-visible,
+      input:focus-visible,
+      summary:focus-visible {
+        outline: 2px solid hsl(var(--ring));
+        outline-offset: 2px;
+        border-radius: var(--radius);
+      }
+      .proto-page {
+        max-width: 108rem;
+        margin: 0 auto;
+        padding: 2rem 1rem 6rem;
+      }
+      .proto-title {
+        font-size: 1.125rem;
+        font-weight: 300;
+        letter-spacing: 0.15em;
+        text-transform: uppercase;
+        margin: 0;
+      }
+      .proto-kicker {
+        font-size: 10px;
+        letter-spacing: 0.3em;
+        color: hsl(var(--muted-foreground));
+        margin: 0.25rem 0 0;
+      }
+      .proto-lede {
+        max-width: 50rem;
+        font-size: 0.875rem;
+        color: hsl(var(--muted-foreground));
+        margin-top: 1rem;
+      }
+      .proto-controls {
+        position: sticky;
+        top: 0;
+        z-index: 50;
+        margin: 1.5rem 0 0;
+        border: 1px dashed hsl(var(--text-faint));
+        border-radius: calc(var(--radius) + 4px);
+        padding: 0.75rem 1rem;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.625rem 1.5rem;
+        font-size: 0.8125rem;
+        color: hsl(var(--text-soft));
+        background: hsl(var(--background) / 0.96);
+        backdrop-filter: blur(6px);
+      }
+      .proto-controls__tag {
+        font-size: 0.6875rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+      }
+      .proto-controls__tag svg {
+        width: 0.875rem;
+        height: 0.875rem;
+      }
+      .proto-controls__group {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+      }
+      .proto-jump {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem;
+      }
+      .proto-jump a {
+        font-size: 0.75rem;
+        text-decoration: none;
+        padding: 0.125rem 0.5rem;
+        border-radius: calc(var(--radius) - 4px);
+        color: hsl(var(--text-soft));
+        border: 1px dashed transparent;
+      }
+      .proto-jump a:hover {
+        border-color: hsl(var(--text-faint));
+      }
+      .proto-seg {
+        display: inline-flex;
+        flex-wrap: wrap;
+        border: 1px dashed hsl(var(--text-faint));
+        border-radius: calc(var(--radius) - 2px);
+        padding: 2px;
+        gap: 2px;
+      }
+      .proto-seg button {
+        border: 0;
+        background: transparent;
+        color: hsl(var(--text-soft));
+        font: inherit;
+        font-size: 0.75rem;
+        font-weight: 500;
+        padding: 0.25rem 0.625rem;
+        border-radius: calc(var(--radius) - 4px);
+        cursor: pointer;
+      }
+      .proto-seg button[aria-pressed='true'] {
+        background: hsl(var(--muted));
+        color: hsl(var(--foreground));
+      }
+      .proto-section {
+        margin-top: 3.5rem;
+        padding-top: 1.5rem;
+        border-top: 1px solid hsl(var(--border));
+      }
+      .proto-label {
+        font-size: 0.75rem;
+        font-weight: 500;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+        margin: 0 0 0.25rem;
+      }
+      .proto-h {
+        font-size: 1.25rem;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        margin: 0;
+      }
+      .proto-note {
+        font-size: 0.8125rem;
+        color: hsl(var(--text-soft));
+        margin: 0.5rem 0 1rem;
+        max-width: 56rem;
+      }
+      .proto-callouts {
+        margin: 1.25rem 0 0;
+        padding-left: 1.25rem;
+        list-style: disc;
+        font-size: 0.8125rem;
+        color: hsl(var(--text-soft));
+        max-width: 60rem;
+      }
+      .proto-callouts li + li {
+        margin-top: 0.375rem;
+      }
+
+      /* Linha da caixa de entrada: remetente, assunto e pré-cabeçalho como o
+         cliente mostra na lista. Chrome de protótipo, tracejada. */
+      .inbox {
+        display: flex;
+        gap: 0.75rem;
+        align-items: baseline;
+        flex-wrap: wrap;
+        border: 1px dashed hsl(var(--text-faint));
+        border-radius: var(--radius);
+        padding: 0.625rem 0.875rem;
+        font-size: 0.8125rem;
+        background: hsl(var(--card));
+        max-width: 72rem;
+      }
+      .inbox__from {
+        font-weight: 700;
+        white-space: nowrap;
+      }
+      .inbox__from small {
+        font-weight: 400;
+        color: hsl(var(--muted-foreground));
+      }
+      .inbox__subject {
+        font-weight: 600;
+      }
+      .inbox__pre {
+        color: hsl(var(--muted-foreground));
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        flex: 1 1 16rem;
+      }
+
+      /* As três molduras. 600px de painel de leitura + 375px de celular. Entre
+         1200 e 1700px as duas de computador encolhem a 80% para as três
+         caberem lado a lado; o rótulo diz isso. */
+      .frames {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 1.5rem;
+        margin-top: 1rem;
+        align-items: flex-start;
+      }
+      .frame {
+        margin: 0;
+      }
+      .frame figcaption {
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        font-size: 0.6875rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+        margin-bottom: 0.5rem;
+      }
+      .frame figcaption svg {
+        width: 0.875rem;
+        height: 0.875rem;
+      }
+      .frame figcaption .scale {
+        font-weight: 400;
+        text-transform: none;
+        letter-spacing: 0;
+        display: none;
+      }
+      .frame__box {
+        border: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) + 4px);
+        overflow: hidden;
+        background: #fff;
+        max-width: 100%;
+      }
+      .frame iframe {
+        display: block;
+        border: 0;
+        width: 600px;
+        max-width: 100%;
+        height: 700px;
+      }
+      .frame--phone .frame__box {
+        border-radius: 28px;
+        border: 8px solid hsl(210 40% 15.7%);
+      }
+      .frame--phone iframe {
+        width: 375px;
+      }
+      @media (min-width: 1200px) and (max-width: 1699px) {
+        .frame--desk iframe {
+          zoom: 0.8;
+        }
+        .frame--desk figcaption .scale {
+          display: inline;
+        }
+      }
+
+      /* Bloco "Colar no Supabase" */
+      .paste {
+        margin-top: 1.5rem;
+        border: 1px dashed hsl(var(--text-faint));
+        border-radius: calc(var(--radius) + 4px);
+        background: hsl(var(--card));
+        max-width: 72rem;
+      }
+      .paste summary {
+        cursor: pointer;
+        padding: 0.875rem 1rem;
+        font-size: 0.8125rem;
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        list-style: none;
+      }
+      .paste summary::-webkit-details-marker {
+        display: none;
+      }
+      .paste summary svg {
+        width: 1rem;
+        height: 1rem;
+      }
+      .paste summary .where {
+        font-weight: 400;
+        color: hsl(var(--muted-foreground));
+      }
+      .paste__body {
+        padding: 0 1rem 1rem;
+        display: grid;
+        gap: 0.875rem;
+      }
+      .paste__row {
+        display: grid;
+        gap: 0.375rem;
+      }
+      .paste__label {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        font-size: 0.6875rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+      }
+      .paste input,
+      .paste textarea {
+        width: 100%;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 0.75rem;
+        line-height: 1.5;
+        color: hsl(var(--foreground));
+        background: hsl(var(--background));
+        border: 1px solid hsl(var(--border));
+        border-radius: var(--radius);
+        padding: 0.5rem 0.75rem;
+      }
+      .paste textarea {
+        height: 16rem;
+        resize: vertical;
+        white-space: pre;
+      }
+      .copy {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        font: inherit;
+        font-size: 0.75rem;
+        font-weight: 500;
+        text-transform: none;
+        letter-spacing: 0;
+        color: hsl(var(--text-soft));
+        background: transparent;
+        border: 1px dashed hsl(var(--text-faint));
+        border-radius: calc(var(--radius) - 2px);
+        padding: 0.25rem 0.625rem;
+        cursor: pointer;
+      }
+      .copy svg {
+        width: 0.875rem;
+        height: 0.875rem;
+      }
+      .paste__keys {
+        font-size: 0.75rem;
+        color: hsl(var(--text-soft));
+        margin: 0;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+          animation: none !important;
+        }
+        html {
+          scroll-behavior: auto;
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        html {
+          scroll-behavior: smooth;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="proto-page">
+      <h1 class="proto-title">E-mails do login</h1>
+      <p class="proto-kicker">PROTÓTIPO · SUPABASE AUTH + RESEND · HAUSONE</p>
+      <p class="proto-lede">
+        Os cinco modelos de e-mail do Supabase Auth, com a identidade da LP. Cada um aparece em três
+        molduras (cliente claro, cliente escuro simulado, celular de 375px) e termina num bloco
+        "Colar no Supabase" com o assunto e o HTML exatos, com as variáveis do Go. A moldura renderiza
+        o mesmo texto que o bloco copia, com Ana Ribeiro e ana@example.com no lugar das variáveis.
+      </p>
+
+      <nav class="proto-controls" aria-label="Controles do protótipo">
+        <span class="proto-controls__tag"><i data-lucide="sliders-horizontal"></i>Protótipo</span>
+        <div class="proto-jump">
+          <a href="#e-recovery">1 Senha</a>
+          <a href="#e-email_change">2 Troca de e-mail</a>
+          <a href="#e-confirmation">3 Confirmar cadastro</a>
+          <a href="#e-invite">4 Convite</a>
+          <a href="#e-magic_link">5 Link mágico</a>
+        </div>
+        <div class="proto-controls__group">
+          <span><code>senha_provisoria</code>:</span>
+          <div class="proto-seg" data-seg="prov">
+            <button type="button" data-v="1" aria-pressed="true">true (assinou agora)</button>
+            <button type="button" data-v="0" aria-pressed="false">ausente (esqueceu)</button>
+          </div>
+        </div>
+        <div class="proto-controls__group">
+          <span>Moldura escura:</span>
+          <div class="proto-seg" data-seg="dark">
+            <button type="button" data-v="css" aria-pressed="true">CSS do e-mail (Apple Mail, Outlook.com)</button>
+            <button type="button" data-v="invert" aria-pressed="false">Inversão forçada (Gmail app)</button>
+          </div>
+        </div>
+        <div class="proto-controls__group">
+          <span>Imagens:</span>
+          <div class="proto-seg" data-seg="img">
+            <button type="button" data-v="on" aria-pressed="true">carregadas</button>
+            <button type="button" data-v="off" aria-pressed="false">bloqueadas</button>
+          </div>
+        </div>
+      </nav>
+
+      <!-- 1 ============================================================ -->
+      <section class="proto-section" id="e-recovery" data-email="recovery" data-type="recovery">
+        <p class="proto-label">1 · Reset password · o principal</p>
+        <h2 class="proto-h">Criar ou redefinir a senha</h2>
+        <p class="proto-note">
+          Sai de <code>resetPasswordForEmail</code> (<code>_shared/setup-link.ts</code>, redirect
+          <code>/criar-senha</code>) e da recuperação de senha. O controle <code>senha_provisoria</code>
+          lá em cima troca o ramo: <strong>true</strong> é quem acabou de assinar (ou colaborador com
+          senha provisória), <strong>ausente</strong> é quem esqueceu.
+        </p>
+        <div data-inbox></div>
+        <div class="frames" data-frames></div>
+        <ul class="proto-callouts">
+          <li>
+            Ramo "criar" continua a tela 4 de <code>assinatura.html</code>: "Falta um passo: abrir o seu
+            e-mail." → "Falta um passo: criar a sua senha." → tela 5 "Crie sua senha". Botão mantém o
+            "Criar minha senha" do modelo provisório.
+          </li>
+          <li>
+            "Conta: ana@example.com" é a mesma linha da tela 5, para a pessoa reconhecer o endereço
+            quando a página abrir.
+          </li>
+          <li>
+            "Se vencer, a página que ele abre deixa pedir outro" vale porque <code>/criar-senha</code> tem
+            o cartão "Este link venceu" com "Mandar novo link". Se a recuperação de senha passar a
+            redirecionar para outra rota sem esse cartão, a frase precisa mudar junto.
+          </li>
+          <li>
+            Sem nome do escritório: <code>user_metadata</code> não tem o escritório, e o colaborador com
+            senha provisória também cai neste ramo.
+          </li>
+        </ul>
+        <script type="text/template" id="tpl-recovery" data-subject="{{ if .Data.senha_provisoria }}Crie sua senha do HausOne{{ else }}Redefina sua senha do HausOne{{ end }}">
+<!doctype html>
+<html lang="pt-BR" xmlns="http://www.w3.org/1999/xhtml">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="x-apple-disable-message-reformatting" />
+    <meta name="format-detection" content="telephone=no, date=no, address=no, email=no" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="supported-color-schemes" content="light dark" />
+    <title>HausOne</title>
+    <style>
+      :root { color-scheme: light dark; supported-color-schemes: light dark; }
+      body { margin: 0; padding: 0; width: 100% !important; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
+      table { border-collapse: collapse; }
+      img { border: 0; outline: none; text-decoration: none; }
+      a[x-apple-data-detectors] { color: inherit !important; text-decoration: none !important; }
+      @media (max-width: 599px) {
+        .hx-wrap { width: 100% !important; }
+        .hx-outer { padding: 12px 8px !important; }
+        .hx-px { padding-left: 24px !important; padding-right: 24px !important; }
+        .hx-head { padding-left: 12px !important; padding-right: 12px !important; }
+        .hx-h1 { font-size: 22px !important; line-height: 28px !important; }
+        .hx-btn { width: 100% !important; }
+        .hx-btn-a { display: block !important; }
+      }
+      @media (prefers-color-scheme: dark) {
+        .hx-bg { background-color: #0E1720 !important; }
+        .hx-card { background-color: #172431 !important; border-color: #324252 !important; }
+        .hx-head { border-bottom: 1px solid #324252 !important; }
+        .hx-chip { background-color: #0E1720 !important; border-color: #324252 !important; }
+        .hx-rule { border-color: #324252 !important; }
+        .hx-fg { color: #F8FAFC !important; }
+        .hx-dim { color: #A6B3BF !important; }
+        .hx-soft { color: #CDD6DF !important; }
+        .hx-muted { color: #A6B3BF !important; }
+        .hx-mark { border-bottom-color: #C9A227 !important; }
+        .hx-btn-td { background-color: #F8FAFC !important; }
+        .hx-btn-a { color: #121F2B !important; }
+        .hx-link { color: #CDD6DF !important; }
+      }
+      [data-ogsc] .hx-fg { color: #F8FAFC !important; }
+      [data-ogsc] .hx-dim, [data-ogsc] .hx-muted { color: #A6B3BF !important; }
+      [data-ogsc] .hx-soft, [data-ogsc] .hx-link { color: #CDD6DF !important; }
+      [data-ogsc] .hx-btn-a { color: #121F2B !important; }
+      [data-ogsb] .hx-bg { background-color: #0E1720 !important; }
+      [data-ogsb] .hx-card { background-color: #172431 !important; }
+      [data-ogsb] .hx-chip { background-color: #0E1720 !important; }
+      [data-ogsb] .hx-btn-td { background-color: #F8FAFC !important; }
+    </style>
+  </head>
+  <body class="hx-bg" style="margin:0;padding:0;background-color:#F8FAFC;">
+    <div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;color:#F8FAFC;">{{ if .Data.senha_provisoria }}Sua conta está pronta. Falta só escolher a senha para entrar.{{ else }}Recebemos um pedido para trocar a senha da sua conta.{{ end }}&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="hx-bg" bgcolor="#F8FAFC" style="width:100%;background-color:#F8FAFC;">
+      <tr>
+        <td align="center" class="hx-outer" style="padding:32px 16px;">
+          <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" class="hx-wrap hx-card" bgcolor="#FFFFFF" style="width:560px;max-width:560px;background-color:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;border-collapse:separate;">
+            <tr>
+              <td class="hx-head" bgcolor="#182838" style="padding:12px 28px;background-color:#182838;background-image:linear-gradient(#182838,#182838);border-radius:11px 11px 0 0;">
+                <a href="{{ .SiteURL }}" target="_blank" style="text-decoration:none;"><img src="{{ .SiteURL }}/email/logo-hausone.png" width="176" height="64" alt="HausOne" style="display:block;width:176px;height:64px;border:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:20px;line-height:64px;font-weight:700;color:#F8FAFC;" /></a>
+              </td>
+            </tr>
+            <tr>
+              <td class="hx-px" style="padding:36px 40px 0;">
+                <p class="hx-muted" style="margin:0 0 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:16px;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:#64748B;">{{ if .Data.senha_provisoria }}Boas-vindas ao HausOne{{ else }}Acesso à conta{{ end }}</p>
+                <h1 class="hx-h1 hx-dim" style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:24px;line-height:30px;font-weight:700;letter-spacing:-0.02em;color:#475569;">{{ if .Data.senha_provisoria }}Falta um passo:{{ else }}Esqueceu a senha?{{ end }} <span class="hx-fg hx-mark" style="color:#121F2B;border-bottom:3px solid #856818;">{{ if .Data.senha_provisoria }}criar a sua senha.{{ else }}Crie uma nova.{{ end }}</span></h1>
+                <p class="hx-soft" style="margin:16px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:26px;color:#475569;">{{ with .Data.full_name }}Olá, {{ . }}. {{ end }}{{ if .Data.senha_provisoria }}Sua conta no HausOne está pronta. Falta só a senha que você vai usar para entrar: escolha a sua pelo botão abaixo.{{ else }}Recebemos um pedido para trocar a senha da sua conta no HausOne. Escolha a nova pelo botão abaixo.{{ end }}</p>
+                    <p class="hx-muted" style="margin:16px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:20px;color:#64748B;">Conta: <strong class="hx-fg" style="font-weight:600;color:#121F2B;">{{ .Email }}</strong></p>
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0" class="hx-btn" style="margin:28px 0 0;border-collapse:separate;">
+                  <tr>
+                    <td class="hx-btn-td" align="center" bgcolor="#182838" style="background-color:#182838;border-radius:9999px;mso-padding-alt:14px 28px;">
+                      <a class="hx-btn-a" href="{{ .ConfirmationURL }}" target="_blank" style="display:inline-block;padding:14px 28px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:20px;font-weight:600;color:#F8FAFC;text-decoration:none;border-radius:9999px;">{{ if .Data.senha_provisoria }}Criar minha senha{{ else }}Criar nova senha{{ end }}</a>
+                    </td>
+                  </tr>
+                </table>
+                <p class="hx-muted" style="margin:24px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:22px;color:#64748B;">O link vale por 1 hora e só funciona uma vez. Se vencer, a página que ele abre deixa pedir outro.</p>
+                <p class="hx-muted" style="margin:8px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:22px;color:#64748B;">{{ if .Data.senha_provisoria }}Não reconhece este cadastro? Pode ignorar este e-mail: sem a senha, ninguém entra na conta.{{ else }}Não pediu a troca? Pode ignorar este e-mail: a sua senha atual continua valendo.{{ end }}</p>
+              </td>
+            </tr>
+            <tr>
+              <td class="hx-px" style="padding:28px 40px 36px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td class="hx-rule" style="padding-top:20px;border-top:1px solid #E2E8F0;">
+                      <p class="hx-muted" style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:20px;color:#64748B;">Se o botão não abrir, copie e cole este endereço no navegador:</p>
+                      <p style="margin:6px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:20px;word-break:break-all;"><a class="hx-link" href="{{ .ConfirmationURL }}" target="_blank" style="color:#475569;text-decoration:underline;word-break:break-all;">{{ .ConfirmationURL }}</a></p>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          </table>
+          <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" class="hx-wrap" style="width:560px;max-width:560px;">
+            <tr>
+              <td class="hx-px" style="padding:24px 40px 8px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:18px;color:#64748B;">
+                <p class="hx-muted" style="margin:0;color:#64748B;"><strong class="hx-fg" style="color:#121F2B;">HausOne</strong> · Gestão para escritório de arquitetura.</p>
+                <p class="hx-muted" style="margin:8px 0 0;color:#64748B;">Você recebeu este e-mail porque foi pedido um link de acesso para {{ .Email }} no HausOne.</p>
+                <p class="hx-muted" style="margin:8px 0 0;color:#64748B;">Mensagem automática. Respostas a este endereço não são lidas.</p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>
+</script>
+      </section>
+
+      <!-- 2 ============================================================ -->
+      <section class="proto-section" id="e-email_change" data-email="email_change" data-type="email_change">
+        <p class="proto-label">2 · Change email address</p>
+        <h2 class="proto-h">Confirmar o novo e-mail</h2>
+        <p class="proto-note">
+          Sai do Perfil, quando a pessoa troca o e-mail. Com a troca segura ligada
+          (<code>double_confirm_changes = true</code>), o Auth manda este mesmo modelo para o endereço
+          atual e para o novo, cada um com o seu link. O texto serve aos dois.
+        </p>
+        <div data-inbox></div>
+        <div class="frames" data-frames></div>
+        <ul class="proto-callouts">
+          <li>
+            Os dois endereços no bloco "E-mail atual / Novo e-mail", com o rótulo de dado do app. Quem
+            lê no endereço antigo vê para onde a conta está indo antes de clicar.
+          </li>
+          <li>
+            "Não foi você? ... troque a sua senha": o único caminho que a pessoa tem sem depender de
+            suporte.
+          </li>
+        </ul>
+        <script type="text/template" id="tpl-email_change" data-subject="Confirme a troca de e-mail no HausOne">
+<!doctype html>
+<html lang="pt-BR" xmlns="http://www.w3.org/1999/xhtml">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="x-apple-disable-message-reformatting" />
+    <meta name="format-detection" content="telephone=no, date=no, address=no, email=no" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="supported-color-schemes" content="light dark" />
+    <title>HausOne</title>
+    <style>
+      :root { color-scheme: light dark; supported-color-schemes: light dark; }
+      body { margin: 0; padding: 0; width: 100% !important; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
+      table { border-collapse: collapse; }
+      img { border: 0; outline: none; text-decoration: none; }
+      a[x-apple-data-detectors] { color: inherit !important; text-decoration: none !important; }
+      @media (max-width: 599px) {
+        .hx-wrap { width: 100% !important; }
+        .hx-outer { padding: 12px 8px !important; }
+        .hx-px { padding-left: 24px !important; padding-right: 24px !important; }
+        .hx-head { padding-left: 12px !important; padding-right: 12px !important; }
+        .hx-h1 { font-size: 22px !important; line-height: 28px !important; }
+        .hx-btn { width: 100% !important; }
+        .hx-btn-a { display: block !important; }
+      }
+      @media (prefers-color-scheme: dark) {
+        .hx-bg { background-color: #0E1720 !important; }
+        .hx-card { background-color: #172431 !important; border-color: #324252 !important; }
+        .hx-head { border-bottom: 1px solid #324252 !important; }
+        .hx-chip { background-color: #0E1720 !important; border-color: #324252 !important; }
+        .hx-rule { border-color: #324252 !important; }
+        .hx-fg { color: #F8FAFC !important; }
+        .hx-dim { color: #A6B3BF !important; }
+        .hx-soft { color: #CDD6DF !important; }
+        .hx-muted { color: #A6B3BF !important; }
+        .hx-mark { border-bottom-color: #C9A227 !important; }
+        .hx-btn-td { background-color: #F8FAFC !important; }
+        .hx-btn-a { color: #121F2B !important; }
+        .hx-link { color: #CDD6DF !important; }
+      }
+      [data-ogsc] .hx-fg { color: #F8FAFC !important; }
+      [data-ogsc] .hx-dim, [data-ogsc] .hx-muted { color: #A6B3BF !important; }
+      [data-ogsc] .hx-soft, [data-ogsc] .hx-link { color: #CDD6DF !important; }
+      [data-ogsc] .hx-btn-a { color: #121F2B !important; }
+      [data-ogsb] .hx-bg { background-color: #0E1720 !important; }
+      [data-ogsb] .hx-card { background-color: #172431 !important; }
+      [data-ogsb] .hx-chip { background-color: #0E1720 !important; }
+      [data-ogsb] .hx-btn-td { background-color: #F8FAFC !important; }
+    </style>
+  </head>
+  <body class="hx-bg" style="margin:0;padding:0;background-color:#F8FAFC;">
+    <div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;color:#F8FAFC;">A conta passa de {{ .Email }} para {{ .NewEmail }} depois da confirmação.&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="hx-bg" bgcolor="#F8FAFC" style="width:100%;background-color:#F8FAFC;">
+      <tr>
+        <td align="center" class="hx-outer" style="padding:32px 16px;">
+          <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" class="hx-wrap hx-card" bgcolor="#FFFFFF" style="width:560px;max-width:560px;background-color:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;border-collapse:separate;">
+            <tr>
+              <td class="hx-head" bgcolor="#182838" style="padding:12px 28px;background-color:#182838;background-image:linear-gradient(#182838,#182838);border-radius:11px 11px 0 0;">
+                <a href="{{ .SiteURL }}" target="_blank" style="text-decoration:none;"><img src="{{ .SiteURL }}/email/logo-hausone.png" width="176" height="64" alt="HausOne" style="display:block;width:176px;height:64px;border:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:20px;line-height:64px;font-weight:700;color:#F8FAFC;" /></a>
+              </td>
+            </tr>
+            <tr>
+              <td class="hx-px" style="padding:36px 40px 0;">
+                <p class="hx-muted" style="margin:0 0 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:16px;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:#64748B;">Segurança da conta</p>
+                <h1 class="hx-h1 hx-dim" style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:24px;line-height:30px;font-weight:700;letter-spacing:-0.02em;color:#475569;">Troca de e-mail: <span class="hx-fg hx-mark" style="color:#121F2B;border-bottom:3px solid #856818;">confirme que foi você.</span></h1>
+                <p class="hx-soft" style="margin:16px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:26px;color:#475569;">{{ with .Data.full_name }}Olá, {{ . }}. {{ end }}Foi pedida a troca do e-mail de acesso da sua conta no HausOne.</p>
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="hx-chip" bgcolor="#F8FAFC" style="margin:20px 0 0;background-color:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;border-collapse:separate;">
+                      <tr>
+                        <td class="" style="padding:12px 16px;">
+                          <p class="hx-muted" style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:11px;line-height:16px;font-weight:600;letter-spacing:0.05em;text-transform:uppercase;color:#64748B;">E-mail atual</p>
+                          <p class="hx-fg" style="margin:2px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:22px;font-weight:600;color:#121F2B;word-break:break-all;">{{ .Email }}</p>
+                        </td>
+                      </tr>
+                      <tr>
+                        <td class="hx-rule" style="padding:12px 16px;border-top:1px solid #E2E8F0;">
+                          <p class="hx-muted" style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:11px;line-height:16px;font-weight:600;letter-spacing:0.05em;text-transform:uppercase;color:#64748B;">Novo e-mail</p>
+                          <p class="hx-fg" style="margin:2px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:22px;font-weight:600;color:#121F2B;word-break:break-all;">{{ .NewEmail }}</p>
+                        </td>
+                      </tr>
+                    </table>
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0" class="hx-btn" style="margin:28px 0 0;border-collapse:separate;">
+                  <tr>
+                    <td class="hx-btn-td" align="center" bgcolor="#182838" style="background-color:#182838;border-radius:9999px;mso-padding-alt:14px 28px;">
+                      <a class="hx-btn-a" href="{{ .ConfirmationURL }}" target="_blank" style="display:inline-block;padding:14px 28px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:20px;font-weight:600;color:#F8FAFC;text-decoration:none;border-radius:9999px;">Confirmar a troca</a>
+                    </td>
+                  </tr>
+                </table>
+                <p class="hx-muted" style="margin:24px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:22px;color:#64748B;">Este aviso vai para os dois endereços, e a troca só vale depois que os dois confirmarem. Até lá, você continua entrando com o e-mail atual. O link vale por 1 hora.</p>
+                <p class="hx-muted" style="margin:8px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:22px;color:#64748B;">Não foi você? Não clique no botão. Entre no HausOne e troque a sua senha.</p>
+              </td>
+            </tr>
+            <tr>
+              <td class="hx-px" style="padding:28px 40px 36px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td class="hx-rule" style="padding-top:20px;border-top:1px solid #E2E8F0;">
+                      <p class="hx-muted" style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:20px;color:#64748B;">Se o botão não abrir, copie e cole este endereço no navegador:</p>
+                      <p style="margin:6px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:20px;word-break:break-all;"><a class="hx-link" href="{{ .ConfirmationURL }}" target="_blank" style="color:#475569;text-decoration:underline;word-break:break-all;">{{ .ConfirmationURL }}</a></p>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          </table>
+          <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" class="hx-wrap" style="width:560px;max-width:560px;">
+            <tr>
+              <td class="hx-px" style="padding:24px 40px 8px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:18px;color:#64748B;">
+                <p class="hx-muted" style="margin:0;color:#64748B;"><strong class="hx-fg" style="color:#121F2B;">HausOne</strong> · Gestão para escritório de arquitetura.</p>
+                <p class="hx-muted" style="margin:8px 0 0;color:#64748B;">Você recebeu este e-mail porque foi pedida a troca do e-mail de acesso de uma conta do HausOne que usa este endereço.</p>
+                <p class="hx-muted" style="margin:8px 0 0;color:#64748B;">Mensagem automática. Respostas a este endereço não são lidas.</p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>
+</script>
+      </section>
+
+      <!-- 3 ============================================================ -->
+      <section class="proto-section" id="e-confirmation" data-email="confirmation" data-type="signup">
+        <p class="proto-label">3 · Confirm signup · não usado hoje</p>
+        <h2 class="proto-h">Confirmar o cadastro</h2>
+        <p class="proto-note">
+          Só sai se "Confirm email" estiver ligado e alguém se cadastrar pelo Auth. Traduzido e na mesma
+          casca, para nenhum e-mail em inglês escapar se um dia for ligado.
+        </p>
+        <div data-inbox></div>
+        <div class="frames" data-frames></div>
+        <script type="text/template" id="tpl-confirmation" data-subject="Confirme seu e-mail no HausOne">
+<!doctype html>
+<html lang="pt-BR" xmlns="http://www.w3.org/1999/xhtml">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="x-apple-disable-message-reformatting" />
+    <meta name="format-detection" content="telephone=no, date=no, address=no, email=no" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="supported-color-schemes" content="light dark" />
+    <title>HausOne</title>
+    <style>
+      :root { color-scheme: light dark; supported-color-schemes: light dark; }
+      body { margin: 0; padding: 0; width: 100% !important; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
+      table { border-collapse: collapse; }
+      img { border: 0; outline: none; text-decoration: none; }
+      a[x-apple-data-detectors] { color: inherit !important; text-decoration: none !important; }
+      @media (max-width: 599px) {
+        .hx-wrap { width: 100% !important; }
+        .hx-outer { padding: 12px 8px !important; }
+        .hx-px { padding-left: 24px !important; padding-right: 24px !important; }
+        .hx-head { padding-left: 12px !important; padding-right: 12px !important; }
+        .hx-h1 { font-size: 22px !important; line-height: 28px !important; }
+        .hx-btn { width: 100% !important; }
+        .hx-btn-a { display: block !important; }
+      }
+      @media (prefers-color-scheme: dark) {
+        .hx-bg { background-color: #0E1720 !important; }
+        .hx-card { background-color: #172431 !important; border-color: #324252 !important; }
+        .hx-head { border-bottom: 1px solid #324252 !important; }
+        .hx-chip { background-color: #0E1720 !important; border-color: #324252 !important; }
+        .hx-rule { border-color: #324252 !important; }
+        .hx-fg { color: #F8FAFC !important; }
+        .hx-dim { color: #A6B3BF !important; }
+        .hx-soft { color: #CDD6DF !important; }
+        .hx-muted { color: #A6B3BF !important; }
+        .hx-mark { border-bottom-color: #C9A227 !important; }
+        .hx-btn-td { background-color: #F8FAFC !important; }
+        .hx-btn-a { color: #121F2B !important; }
+        .hx-link { color: #CDD6DF !important; }
+      }
+      [data-ogsc] .hx-fg { color: #F8FAFC !important; }
+      [data-ogsc] .hx-dim, [data-ogsc] .hx-muted { color: #A6B3BF !important; }
+      [data-ogsc] .hx-soft, [data-ogsc] .hx-link { color: #CDD6DF !important; }
+      [data-ogsc] .hx-btn-a { color: #121F2B !important; }
+      [data-ogsb] .hx-bg { background-color: #0E1720 !important; }
+      [data-ogsb] .hx-card { background-color: #172431 !important; }
+      [data-ogsb] .hx-chip { background-color: #0E1720 !important; }
+      [data-ogsb] .hx-btn-td { background-color: #F8FAFC !important; }
+    </style>
+  </head>
+  <body class="hx-bg" style="margin:0;padding:0;background-color:#F8FAFC;">
+    <div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;color:#F8FAFC;">Último passo para ativar a sua conta.&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="hx-bg" bgcolor="#F8FAFC" style="width:100%;background-color:#F8FAFC;">
+      <tr>
+        <td align="center" class="hx-outer" style="padding:32px 16px;">
+          <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" class="hx-wrap hx-card" bgcolor="#FFFFFF" style="width:560px;max-width:560px;background-color:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;border-collapse:separate;">
+            <tr>
+              <td class="hx-head" bgcolor="#182838" style="padding:12px 28px;background-color:#182838;background-image:linear-gradient(#182838,#182838);border-radius:11px 11px 0 0;">
+                <a href="{{ .SiteURL }}" target="_blank" style="text-decoration:none;"><img src="{{ .SiteURL }}/email/logo-hausone.png" width="176" height="64" alt="HausOne" style="display:block;width:176px;height:64px;border:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:20px;line-height:64px;font-weight:700;color:#F8FAFC;" /></a>
+              </td>
+            </tr>
+            <tr>
+              <td class="hx-px" style="padding:36px 40px 0;">
+                <p class="hx-muted" style="margin:0 0 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:16px;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:#64748B;">Cadastro</p>
+                <h1 class="hx-h1 hx-dim" style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:24px;line-height:30px;font-weight:700;letter-spacing:-0.02em;color:#475569;">Último passo: <span class="hx-fg hx-mark" style="color:#121F2B;border-bottom:3px solid #856818;">confirmar o seu e-mail.</span></h1>
+                <p class="hx-soft" style="margin:16px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:26px;color:#475569;">{{ with .Data.full_name }}Olá, {{ . }}. {{ end }}Use o botão abaixo para confirmar que este endereço é seu e ativar a sua conta no HausOne.</p>
+                    <p class="hx-muted" style="margin:16px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:20px;color:#64748B;">Conta: <strong class="hx-fg" style="font-weight:600;color:#121F2B;">{{ .Email }}</strong></p>
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0" class="hx-btn" style="margin:28px 0 0;border-collapse:separate;">
+                  <tr>
+                    <td class="hx-btn-td" align="center" bgcolor="#182838" style="background-color:#182838;border-radius:9999px;mso-padding-alt:14px 28px;">
+                      <a class="hx-btn-a" href="{{ .ConfirmationURL }}" target="_blank" style="display:inline-block;padding:14px 28px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:20px;font-weight:600;color:#F8FAFC;text-decoration:none;border-radius:9999px;">Confirmar e-mail</a>
+                    </td>
+                  </tr>
+                </table>
+                <p class="hx-muted" style="margin:24px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:22px;color:#64748B;">O link vale por 1 hora e só funciona uma vez.</p>
+                <p class="hx-muted" style="margin:8px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:22px;color:#64748B;">Não fez este cadastro? Pode ignorar este e-mail: sem a confirmação, a conta não é ativada.</p>
+              </td>
+            </tr>
+            <tr>
+              <td class="hx-px" style="padding:28px 40px 36px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td class="hx-rule" style="padding-top:20px;border-top:1px solid #E2E8F0;">
+                      <p class="hx-muted" style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:20px;color:#64748B;">Se o botão não abrir, copie e cole este endereço no navegador:</p>
+                      <p style="margin:6px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:20px;word-break:break-all;"><a class="hx-link" href="{{ .ConfirmationURL }}" target="_blank" style="color:#475569;text-decoration:underline;word-break:break-all;">{{ .ConfirmationURL }}</a></p>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          </table>
+          <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" class="hx-wrap" style="width:560px;max-width:560px;">
+            <tr>
+              <td class="hx-px" style="padding:24px 40px 8px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:18px;color:#64748B;">
+                <p class="hx-muted" style="margin:0;color:#64748B;"><strong class="hx-fg" style="color:#121F2B;">HausOne</strong> · Gestão para escritório de arquitetura.</p>
+                <p class="hx-muted" style="margin:8px 0 0;color:#64748B;">Você recebeu este e-mail porque {{ .Email }} foi usado num cadastro no HausOne.</p>
+                <p class="hx-muted" style="margin:8px 0 0;color:#64748B;">Mensagem automática. Respostas a este endereço não são lidas.</p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>
+</script>
+      </section>
+
+      <!-- 4 ============================================================ -->
+      <section class="proto-section" id="e-invite" data-email="invite" data-type="invite">
+        <p class="proto-label">4 · Invite user · não usado hoje</p>
+        <h2 class="proto-h">Convite</h2>
+        <p class="proto-note">
+          Sai de <code>inviteUserByEmail</code>, que o app não chama hoje (a equipe recebe login pelo
+          Diretor). Pronto para o dia em que chamar.
+        </p>
+        <div data-inbox></div>
+        <div class="frames" data-frames></div>
+        <script type="text/template" id="tpl-invite" data-subject="Convite para o HausOne">
+<!doctype html>
+<html lang="pt-BR" xmlns="http://www.w3.org/1999/xhtml">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="x-apple-disable-message-reformatting" />
+    <meta name="format-detection" content="telephone=no, date=no, address=no, email=no" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="supported-color-schemes" content="light dark" />
+    <title>HausOne</title>
+    <style>
+      :root { color-scheme: light dark; supported-color-schemes: light dark; }
+      body { margin: 0; padding: 0; width: 100% !important; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
+      table { border-collapse: collapse; }
+      img { border: 0; outline: none; text-decoration: none; }
+      a[x-apple-data-detectors] { color: inherit !important; text-decoration: none !important; }
+      @media (max-width: 599px) {
+        .hx-wrap { width: 100% !important; }
+        .hx-outer { padding: 12px 8px !important; }
+        .hx-px { padding-left: 24px !important; padding-right: 24px !important; }
+        .hx-head { padding-left: 12px !important; padding-right: 12px !important; }
+        .hx-h1 { font-size: 22px !important; line-height: 28px !important; }
+        .hx-btn { width: 100% !important; }
+        .hx-btn-a { display: block !important; }
+      }
+      @media (prefers-color-scheme: dark) {
+        .hx-bg { background-color: #0E1720 !important; }
+        .hx-card { background-color: #172431 !important; border-color: #324252 !important; }
+        .hx-head { border-bottom: 1px solid #324252 !important; }
+        .hx-chip { background-color: #0E1720 !important; border-color: #324252 !important; }
+        .hx-rule { border-color: #324252 !important; }
+        .hx-fg { color: #F8FAFC !important; }
+        .hx-dim { color: #A6B3BF !important; }
+        .hx-soft { color: #CDD6DF !important; }
+        .hx-muted { color: #A6B3BF !important; }
+        .hx-mark { border-bottom-color: #C9A227 !important; }
+        .hx-btn-td { background-color: #F8FAFC !important; }
+        .hx-btn-a { color: #121F2B !important; }
+        .hx-link { color: #CDD6DF !important; }
+      }
+      [data-ogsc] .hx-fg { color: #F8FAFC !important; }
+      [data-ogsc] .hx-dim, [data-ogsc] .hx-muted { color: #A6B3BF !important; }
+      [data-ogsc] .hx-soft, [data-ogsc] .hx-link { color: #CDD6DF !important; }
+      [data-ogsc] .hx-btn-a { color: #121F2B !important; }
+      [data-ogsb] .hx-bg { background-color: #0E1720 !important; }
+      [data-ogsb] .hx-card { background-color: #172431 !important; }
+      [data-ogsb] .hx-chip { background-color: #0E1720 !important; }
+      [data-ogsb] .hx-btn-td { background-color: #F8FAFC !important; }
+    </style>
+  </head>
+  <body class="hx-bg" style="margin:0;padding:0;background-color:#F8FAFC;">
+    <div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;color:#F8FAFC;">Um acesso foi criado para você. Aceite o convite para ativar a conta.&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="hx-bg" bgcolor="#F8FAFC" style="width:100%;background-color:#F8FAFC;">
+      <tr>
+        <td align="center" class="hx-outer" style="padding:32px 16px;">
+          <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" class="hx-wrap hx-card" bgcolor="#FFFFFF" style="width:560px;max-width:560px;background-color:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;border-collapse:separate;">
+            <tr>
+              <td class="hx-head" bgcolor="#182838" style="padding:12px 28px;background-color:#182838;background-image:linear-gradient(#182838,#182838);border-radius:11px 11px 0 0;">
+                <a href="{{ .SiteURL }}" target="_blank" style="text-decoration:none;"><img src="{{ .SiteURL }}/email/logo-hausone.png" width="176" height="64" alt="HausOne" style="display:block;width:176px;height:64px;border:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:20px;line-height:64px;font-weight:700;color:#F8FAFC;" /></a>
+              </td>
+            </tr>
+            <tr>
+              <td class="hx-px" style="padding:36px 40px 0;">
+                <p class="hx-muted" style="margin:0 0 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:16px;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:#64748B;">Convite</p>
+                <h1 class="hx-h1 hx-dim" style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:24px;line-height:30px;font-weight:700;letter-spacing:-0.02em;color:#475569;">Você tem um convite: <span class="hx-fg hx-mark" style="color:#121F2B;border-bottom:3px solid #856818;">entrar no HausOne.</span></h1>
+                <p class="hx-soft" style="margin:16px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:26px;color:#475569;">{{ with .Data.full_name }}Olá, {{ . }}. {{ end }}Um acesso ao HausOne foi criado para este endereço. Aceite o convite pelo botão abaixo para ativar a sua conta.</p>
+                    <p class="hx-muted" style="margin:16px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:20px;color:#64748B;">Conta: <strong class="hx-fg" style="font-weight:600;color:#121F2B;">{{ .Email }}</strong></p>
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0" class="hx-btn" style="margin:28px 0 0;border-collapse:separate;">
+                  <tr>
+                    <td class="hx-btn-td" align="center" bgcolor="#182838" style="background-color:#182838;border-radius:9999px;mso-padding-alt:14px 28px;">
+                      <a class="hx-btn-a" href="{{ .ConfirmationURL }}" target="_blank" style="display:inline-block;padding:14px 28px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:20px;font-weight:600;color:#F8FAFC;text-decoration:none;border-radius:9999px;">Aceitar convite</a>
+                    </td>
+                  </tr>
+                </table>
+                <p class="hx-muted" style="margin:24px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:22px;color:#64748B;">O link vale por 1 hora e só funciona uma vez. Se vencer, peça um novo convite a quem cadastrou você.</p>
+                <p class="hx-muted" style="margin:8px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:22px;color:#64748B;">Não esperava este convite? Pode ignorar este e-mail: sem aceitar, o acesso não é ativado.</p>
+              </td>
+            </tr>
+            <tr>
+              <td class="hx-px" style="padding:28px 40px 36px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td class="hx-rule" style="padding-top:20px;border-top:1px solid #E2E8F0;">
+                      <p class="hx-muted" style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:20px;color:#64748B;">Se o botão não abrir, copie e cole este endereço no navegador:</p>
+                      <p style="margin:6px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:20px;word-break:break-all;"><a class="hx-link" href="{{ .ConfirmationURL }}" target="_blank" style="color:#475569;text-decoration:underline;word-break:break-all;">{{ .ConfirmationURL }}</a></p>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          </table>
+          <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" class="hx-wrap" style="width:560px;max-width:560px;">
+            <tr>
+              <td class="hx-px" style="padding:24px 40px 8px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:18px;color:#64748B;">
+                <p class="hx-muted" style="margin:0;color:#64748B;"><strong class="hx-fg" style="color:#121F2B;">HausOne</strong> · Gestão para escritório de arquitetura.</p>
+                <p class="hx-muted" style="margin:8px 0 0;color:#64748B;">Você recebeu este e-mail porque um acesso ao HausOne foi criado para {{ .Email }}.</p>
+                <p class="hx-muted" style="margin:8px 0 0;color:#64748B;">Mensagem automática. Respostas a este endereço não são lidas.</p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>
+</script>
+      </section>
+
+      <!-- 5 ============================================================ -->
+      <section class="proto-section" id="e-magic_link" data-email="magic_link" data-type="magiclink">
+        <p class="proto-label">5 · Magic link · não usado hoje</p>
+        <h2 class="proto-h">Entrar sem senha</h2>
+        <p class="proto-note">
+          Sai de <code>signInWithOtp</code>, que o app não usa. Traduzido e padronizado pelo mesmo
+          motivo do cadastro.
+        </p>
+        <div data-inbox></div>
+        <div class="frames" data-frames></div>
+        <script type="text/template" id="tpl-magic_link" data-subject="Seu link para entrar no HausOne">
+<!doctype html>
+<html lang="pt-BR" xmlns="http://www.w3.org/1999/xhtml">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="x-apple-disable-message-reformatting" />
+    <meta name="format-detection" content="telephone=no, date=no, address=no, email=no" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="supported-color-schemes" content="light dark" />
+    <title>HausOne</title>
+    <style>
+      :root { color-scheme: light dark; supported-color-schemes: light dark; }
+      body { margin: 0; padding: 0; width: 100% !important; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
+      table { border-collapse: collapse; }
+      img { border: 0; outline: none; text-decoration: none; }
+      a[x-apple-data-detectors] { color: inherit !important; text-decoration: none !important; }
+      @media (max-width: 599px) {
+        .hx-wrap { width: 100% !important; }
+        .hx-outer { padding: 12px 8px !important; }
+        .hx-px { padding-left: 24px !important; padding-right: 24px !important; }
+        .hx-head { padding-left: 12px !important; padding-right: 12px !important; }
+        .hx-h1 { font-size: 22px !important; line-height: 28px !important; }
+        .hx-btn { width: 100% !important; }
+        .hx-btn-a { display: block !important; }
+      }
+      @media (prefers-color-scheme: dark) {
+        .hx-bg { background-color: #0E1720 !important; }
+        .hx-card { background-color: #172431 !important; border-color: #324252 !important; }
+        .hx-head { border-bottom: 1px solid #324252 !important; }
+        .hx-chip { background-color: #0E1720 !important; border-color: #324252 !important; }
+        .hx-rule { border-color: #324252 !important; }
+        .hx-fg { color: #F8FAFC !important; }
+        .hx-dim { color: #A6B3BF !important; }
+        .hx-soft { color: #CDD6DF !important; }
+        .hx-muted { color: #A6B3BF !important; }
+        .hx-mark { border-bottom-color: #C9A227 !important; }
+        .hx-btn-td { background-color: #F8FAFC !important; }
+        .hx-btn-a { color: #121F2B !important; }
+        .hx-link { color: #CDD6DF !important; }
+      }
+      [data-ogsc] .hx-fg { color: #F8FAFC !important; }
+      [data-ogsc] .hx-dim, [data-ogsc] .hx-muted { color: #A6B3BF !important; }
+      [data-ogsc] .hx-soft, [data-ogsc] .hx-link { color: #CDD6DF !important; }
+      [data-ogsc] .hx-btn-a { color: #121F2B !important; }
+      [data-ogsb] .hx-bg { background-color: #0E1720 !important; }
+      [data-ogsb] .hx-card { background-color: #172431 !important; }
+      [data-ogsb] .hx-chip { background-color: #0E1720 !important; }
+      [data-ogsb] .hx-btn-td { background-color: #F8FAFC !important; }
+    </style>
+  </head>
+  <body class="hx-bg" style="margin:0;padding:0;background-color:#F8FAFC;">
+    <div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;color:#F8FAFC;">Entre com um clique. O link vale por 1 hora e só funciona uma vez.&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="hx-bg" bgcolor="#F8FAFC" style="width:100%;background-color:#F8FAFC;">
+      <tr>
+        <td align="center" class="hx-outer" style="padding:32px 16px;">
+          <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" class="hx-wrap hx-card" bgcolor="#FFFFFF" style="width:560px;max-width:560px;background-color:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;border-collapse:separate;">
+            <tr>
+              <td class="hx-head" bgcolor="#182838" style="padding:12px 28px;background-color:#182838;background-image:linear-gradient(#182838,#182838);border-radius:11px 11px 0 0;">
+                <a href="{{ .SiteURL }}" target="_blank" style="text-decoration:none;"><img src="{{ .SiteURL }}/email/logo-hausone.png" width="176" height="64" alt="HausOne" style="display:block;width:176px;height:64px;border:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:20px;line-height:64px;font-weight:700;color:#F8FAFC;" /></a>
+              </td>
+            </tr>
+            <tr>
+              <td class="hx-px" style="padding:36px 40px 0;">
+                <p class="hx-muted" style="margin:0 0 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:16px;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:#64748B;">Acesso à conta</p>
+                <h1 class="hx-h1 hx-dim" style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:24px;line-height:30px;font-weight:700;letter-spacing:-0.02em;color:#475569;">Entrar no HausOne: <span class="hx-fg hx-mark" style="color:#121F2B;border-bottom:3px solid #856818;">um clique, sem senha.</span></h1>
+                <p class="hx-soft" style="margin:16px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:26px;color:#475569;">{{ with .Data.full_name }}Olá, {{ . }}. {{ end }}Use o botão abaixo para entrar na sua conta.</p>
+                    <p class="hx-muted" style="margin:16px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:20px;color:#64748B;">Conta: <strong class="hx-fg" style="font-weight:600;color:#121F2B;">{{ .Email }}</strong></p>
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0" class="hx-btn" style="margin:28px 0 0;border-collapse:separate;">
+                  <tr>
+                    <td class="hx-btn-td" align="center" bgcolor="#182838" style="background-color:#182838;border-radius:9999px;mso-padding-alt:14px 28px;">
+                      <a class="hx-btn-a" href="{{ .ConfirmationURL }}" target="_blank" style="display:inline-block;padding:14px 28px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:20px;font-weight:600;color:#F8FAFC;text-decoration:none;border-radius:9999px;">Entrar no HausOne</a>
+                    </td>
+                  </tr>
+                </table>
+                <p class="hx-muted" style="margin:24px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:22px;color:#64748B;">O link vale por 1 hora e só funciona uma vez.</p>
+                <p class="hx-muted" style="margin:8px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:22px;color:#64748B;">Não pediu? Pode ignorar este e-mail: sem este link, ninguém entra na sua conta.</p>
+              </td>
+            </tr>
+            <tr>
+              <td class="hx-px" style="padding:28px 40px 36px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td class="hx-rule" style="padding-top:20px;border-top:1px solid #E2E8F0;">
+                      <p class="hx-muted" style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:20px;color:#64748B;">Se o botão não abrir, copie e cole este endereço no navegador:</p>
+                      <p style="margin:6px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:20px;word-break:break-all;"><a class="hx-link" href="{{ .ConfirmationURL }}" target="_blank" style="color:#475569;text-decoration:underline;word-break:break-all;">{{ .ConfirmationURL }}</a></p>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          </table>
+          <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" class="hx-wrap" style="width:560px;max-width:560px;">
+            <tr>
+              <td class="hx-px" style="padding:24px 40px 8px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:18px;color:#64748B;">
+                <p class="hx-muted" style="margin:0;color:#64748B;"><strong class="hx-fg" style="color:#121F2B;">HausOne</strong> · Gestão para escritório de arquitetura.</p>
+                <p class="hx-muted" style="margin:8px 0 0;color:#64748B;">Você recebeu este e-mail porque foi pedido um link de entrada para {{ .Email }} no HausOne.</p>
+                <p class="hx-muted" style="margin:8px 0 0;color:#64748B;">Mensagem automática. Respostas a este endereço não são lidas.</p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>
+</script>
+      </section>
+    </main>
+
+    <script>
+      /* Só demonstração. Nada daqui vai para o e-mail. */
+      const PANEL = {
+        recovery: ['Reset password', 'mailer_subjects_recovery', 'mailer_templates_recovery_content', 'recovery'],
+        email_change: ['Change email address', 'mailer_subjects_email_change', 'mailer_templates_email_change_content', 'email_change'],
+        confirmation: ['Confirm signup', 'mailer_subjects_confirmation', 'mailer_templates_confirmation_content', 'confirmation'],
+        invite: ['Invite user', 'mailer_subjects_invite', 'mailer_templates_invite_content', 'invite'],
+        magic_link: ['Magic link', 'mailer_subjects_magic_link', 'mailer_templates_magic_link_content', 'magic_link'],
+      }
+      const state = { prov: '1', dark: 'css', img: 'on' }
+      const LOGO_TPL = '{{ .SiteURL }}/email/logo-hausone.png'
+      const LOGO_LOCAL = 'emails/logo-hausone-email.png'
+
+      function sample(type) {
+        return {
+          SiteURL: 'https://app.exemplo.com.br',
+          Email: 'ana@example.com',
+          NewEmail: 'ana.ribeiro@atelieexemplo.com.br',
+          ConfirmationURL:
+            'https://abcdefghijklmnop.supabase.co/auth/v1/verify?token=pkce_8c1f2e7a9b4d&type=' +
+            type +
+            '&redirect_to=https://app.exemplo.com.br' +
+            (type === 'recovery' ? '/criar-senha' : '/'),
+          Data: state.prov === '1' ? { senha_provisoria: true, full_name: 'Ana Ribeiro' } : {},
+        }
+      }
+
+      /* Mini-avaliador do subconjunto de Go template usado nos modelos:
+         {{ with .Data.x }}...{{ . }}...{{ end }}, {{ if .Data.x }}A{{ else }}B{{ end }}
+         e {{ .Var }}. O Go escapa HTML no valor; aqui também. */
+      const escHtml = (s) =>
+        String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&#34;')
+      function render(tpl, v) {
+        let out = tpl.replace(/\{\{ with \.Data\.(\w+) \}\}([\s\S]*?)\{\{ end \}\}/g, (_, k, body) =>
+          v.Data[k] ? body.replace(/\{\{ \. \}\}/g, escHtml(v.Data[k])) : '',
+        )
+        out = out.replace(
+          /\{\{ if \.Data\.(\w+) \}\}([\s\S]*?)(?:\{\{ else \}\}([\s\S]*?))?\{\{ end \}\}/g,
+          (_, k, a, b) => (v.Data[k] ? a : b || ''),
+        )
+        return out.replace(/\{\{ \.(\w+) \}\}/g, (_, k) => escHtml(v[k] ?? ''))
+      }
+
+      function docFor(key, mode) {
+        const el = document.getElementById('tpl-' + key)
+        const sec = document.querySelector('[data-email="' + key + '"]')
+        let html = el.textContent.trim().split(LOGO_TPL).join(state.img === 'on' ? LOGO_LOCAL : 'data:,')
+        html = render(html, sample(sec.dataset.type))
+        if (mode === 'dark' && state.dark === 'css') {
+          html = html.replace('@media (prefers-color-scheme: dark)', '@media all')
+        }
+        if (mode === 'dark' && state.dark === 'invert') {
+          /* Aproximação da inversão do Gmail app: tudo inverte, menos imagem e
+             fundo com background-image (a faixa da logo). */
+          html = html.replace(
+            '</head>',
+            '<style>html{filter:invert(1) hue-rotate(180deg);background:#fff}.hx-head{filter:invert(1) hue-rotate(180deg)}</style></head>',
+          )
+        }
+        return html
+      }
+
+      function fit(iframe) {
+        const d = iframe.contentDocument
+        if (!d) return
+        iframe.style.height = d.documentElement.scrollHeight + 'px'
+      }
+
+      function frame(key, mode, label, icon, cls) {
+        const fig = document.createElement('figure')
+        fig.className = 'frame ' + cls
+        fig.innerHTML =
+          '<figcaption><i data-lucide="' + icon + '"></i>' + label +
+          (cls === 'frame--desk' ? ' <span class="scale">· a 80%</span>' : '') +
+          '</figcaption><div class="frame__box"><iframe title="' + label + ': ' + key + '"></iframe></div>'
+        const iframe = fig.querySelector('iframe')
+        iframe.dataset.mode = mode
+        iframe.addEventListener('load', () => {
+          fit(iframe)
+          setTimeout(() => fit(iframe), 300)
+        })
+        iframe.srcdoc = docFor(key, mode)
+        return fig
+      }
+
+      function paste(sec, key) {
+        const tpl = document.getElementById('tpl-' + key)
+        const [nome, kSubj, kBody, kToml] = PANEL[key]
+        const d = document.createElement('details')
+        d.className = 'paste'
+        d.innerHTML =
+          '<summary><i data-lucide="clipboard-copy"></i>Colar no Supabase <span class="where">· Authentication › Email Templates › ' + nome + '</span></summary>' +
+          '<div class="paste__body">' +
+          '<div class="paste__row"><span class="paste__label">Assunto (Subject)<button type="button" class="copy" data-copy="subj"><i data-lucide="copy"></i>Copiar assunto</button></span><input readonly spellcheck="false" aria-label="Assunto do modelo ' + nome + '" /></div>' +
+          '<div class="paste__row"><span class="paste__label">Corpo (Message body, HTML)<button type="button" class="copy" data-copy="body"><i data-lucide="copy"></i>Copiar HTML</button></span><textarea readonly spellcheck="false" aria-label="HTML do modelo ' + nome + '"></textarea></div>' +
+          '<p class="paste__keys">Management API: <code>' + kSubj + '</code> e <code>' + kBody + '</code>. Local: <code>[auth.email.template.' + kToml + ']</code> no <code>supabase/config.toml</code>, com <code>subject</code> e <code>content_path</code>.</p>' +
+          '</div>'
+        d.querySelector('input').value = tpl.dataset.subject
+        d.querySelector('textarea').value = tpl.textContent.trim() + '\n'
+        d.querySelectorAll('[data-copy]').forEach((b) =>
+          b.addEventListener('click', async () => {
+            const field = b.dataset.copy === 'subj' ? d.querySelector('input') : d.querySelector('textarea')
+            try {
+              await navigator.clipboard.writeText(field.value)
+            } catch {
+              field.select()
+              document.execCommand('copy')
+            }
+            const old = b.lastChild.textContent
+            b.lastChild.textContent = 'Copiado'
+            setTimeout(() => (b.lastChild.textContent = old), 1500)
+          }),
+        )
+        tpl.after(d)
+      }
+
+      function inbox(sec, key) {
+        const tpl = document.getElementById('tpl-' + key)
+        const v = sample(sec.dataset.type)
+        const subj = render(tpl.dataset.subject, v)
+        const tmp = document.createElement('div')
+        tmp.innerHTML = render(tpl.textContent, v).replace(/^[\s\S]*<body[^>]*>/, '')
+        const pre = (tmp.querySelector('div') || {}).textContent || ''
+        sec.querySelector('[data-inbox]').innerHTML =
+          '<div class="inbox"><span class="inbox__from">HausOne <small>&lt;nao-responda@mail.hausone.com.br&gt;</small></span>' +
+          '<span class="inbox__subject">' + escHtml(subj) + '</span>' +
+          '<span class="inbox__pre">' + escHtml(pre.replace(/[͏‌ ]/g, ' ').trim()) + '</span></div>'
+      }
+
+      function build() {
+        document.querySelectorAll('[data-email]').forEach((sec) => {
+          const key = sec.dataset.email
+          inbox(sec, key)
+          const box = sec.querySelector('[data-frames]')
+          if (!box.childElementCount) {
+            box.append(
+              frame(key, 'light', 'Cliente claro · 600px', 'sun', 'frame--desk'),
+              frame(key, 'dark', 'Cliente escuro (simulado)', 'moon', 'frame--desk'),
+              frame(key, 'phone', 'Celular · 375px', 'smartphone', 'frame--phone'),
+            )
+            paste(sec, key)
+          } else {
+            box.querySelectorAll('iframe').forEach((f) => (f.srcdoc = docFor(key, f.dataset.mode)))
+          }
+        })
+        if (window.lucide) lucide.createIcons()
+      }
+
+      document.querySelectorAll('[data-seg]').forEach((seg) =>
+        seg.addEventListener('click', (e) => {
+          const b = e.target.closest('button')
+          if (!b) return
+          seg.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)))
+          state[seg.dataset.seg] = b.dataset.v
+          build()
+        }),
+      )
+      window.addEventListener('resize', () => document.querySelectorAll('.frame iframe').forEach(fit))
+      build()
+    </script>
+  </body>
+</html>
