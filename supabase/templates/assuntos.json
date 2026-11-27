@@ -1,0 +1,7 @@
+{
+  "recovery": "{{ if .Data.senha_provisoria }}Crie sua senha do HausOne{{ else }}Redefina sua senha do HausOne{{ end }}",
+  "email_change": "Confirme a troca de e-mail no HausOne",
+  "confirmation": "Confirme seu e-mail no HausOne",
+  "invite": "Convite para o HausOne",
+  "magic_link": "Seu link para entrar no HausOne"
+}
