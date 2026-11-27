@@ -129,7 +129,7 @@ menuBotao.addEventListener('click', () => {
   menuBotao.innerHTML = aberto
     ? '<i data-lucide="x" class="h-5 w-5"></i><span class="sr-only">Fechar menu</span>'
     : '<i data-lucide="menu" class="h-5 w-5"></i><span class="sr-only">Abrir menu</span>'
-  lucide.createIcons()
+  createIcons({ icons: { Menu, X } })
 })
 menuPainel.querySelectorAll('a').forEach((link) =>
   link.addEventListener('click', () => {
