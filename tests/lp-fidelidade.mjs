@@ -24,21 +24,31 @@
     (aparato de revisão, que não vai para produção); a comparação corta as duas
     imagens na altura da menor, que é exatamente o fim do rodapé.
 
-  DOIS PROTÓTIPOS, DESDE A ASSINATURA (26/11/2026)
-    A LP ganhou a seção de planos (8-A) e duas páginas novas, o formulário de
-    assinatura e a confirmação do pagamento. A fonte da verdade delas é OUTRO
-    protótipo, prototypes/assinatura.html (telas 1, 2 e 4), e lp-hausone.html
-    não tem nada disso. Então a comparação virou duas:
+  UMA FONTE DA VERDADE POR PÁGINA (27/11/2026)
+    A LP (/lp/) inteira, com a seção de planos (8-A), é prototypes/
+    lp-hausone.html: desde o protótipo "LP com foco na assinatura" a seção de
+    planos mora lá. As duas páginas da assinatura, o formulário (/lp/assinar/)
+    e a confirmação do pagamento (/lp/confirmada/), são prototypes/
+    assinatura.html (telas 2 e 4). Então a comparação é:
 
-      1. LP × lp-hausone.html, como sempre, com a seção #planos ESCONDIDA na
-         captura da LP. Esconder (display: none) tira a seção do fluxo sem
-         mexer em pixel nenhum do resto: o que sobra tem de ser o protótipo
-         antigo, inteiro, como antes. É isso que prova que a seção nova não
-         empurrou nem repintou nada da página aprovada.
-      2. Cada peça nova × a moldura dela em assinatura.html, recorte a recorte
-         (screenshot do elemento): a seção de planos no mensal e no anual, o
-         formulário (primeira vez, erro de envio vazio, volta do Stripe) e a
-         confirmação.
+      1. LP inteira × lp-hausone.html, com #planos e tudo, sem esconder nada.
+         (Até 27/11 a LP era comparada com #planos escondido, porque a seção
+         ainda não existia em lp-hausone.html.)
+      2. A seção de planos no ANUAL × a mesma seção em lp-hausone.html, no
+         anual, recorte contra recorte. A captura da página inteira só vê o
+         estado em que ela nasce (mensal); o anual é texto trocado pelo JS,
+         e cada lado tem o seu (lp.js lê src/lib/plan-catalog.ts, o
+         protótipo tem uma tabela local), então precisa da própria prova.
+      3. Cada página da assinatura × a moldura dela em assinatura.html,
+         recorte a recorte (screenshot do elemento): o formulário (primeira
+         vez, erro de envio vazio, volta do Stripe) e a confirmação.
+
+    OS RECORTES DE PLANOS CONTRA assinatura.html (TELA 1) SAÍRAM. Eles
+    existiam porque lp-hausone.html não tinha a seção; agora ela é comparada
+    dentro da LP inteira, contra a fonte da verdade da LP. Comparar a mesma
+    seção também com a tela 1 seria a mesma prova duas vezes, contra dois
+    protótipos — e no dia em que um deles mudasse sem o outro, o teste
+    acusaria divergência contra o protótipo que deixou de mandar na seção.
 
     A MOLDURA É ESTICADA À LARGURA DA JANELA. No protótipo cada tela mora numa
     moldura tracejada dentro de uma página de 80rem, e as fontes fluidas usam
@@ -208,10 +218,6 @@ for (const [nome, url] of PAGINAS) {
     p.on('requestfailed', (r) => problemas.push(`requisição falhou: ${r.url()}`))
     const resposta = await p.goto(url, { waitUntil: 'networkidle' })
     await p.evaluate(() => document.fonts.ready)
-    /* A seção de planos não existe em lp-hausone.html: sai do fluxo na captura
-       da LP (ver "DOIS PROTÓTIPOS" no cabeçalho). Depois de medir a CSP e os
-       problemas de carga, que valem para a página inteira, com a seção. */
-    if (nome === 'lp') await p.addStyleTag({ content: '#planos { display: none !important; }' })
     await p.waitForTimeout(600)
     medidas[`${nome}-${w}`] = {
       csp: (await resposta.headerValue('content-security-policy')) ?? '',
@@ -278,24 +284,27 @@ const SESSAO_DO_PROTOTIPO = {
   inicio: DIA_DA_ASSINATURA.getTime(),
 }
 
+const PROTO_LP = `http://127.0.0.1:${alvoProto.porta}/prototypes/lp-hausone.html`
+
 /*
   Cada recorte: [nome, página do protótipo, seletor lá, endereço da LP,
   seletor aqui, preparo (recebe a página e de que lado ela é)].
 */
 const RECORTES = [
-  ['planos-mensal', '#t1 .frame > .lp', '/lp/', '#planos', null],
   [
     'planos-anual',
-    '#t1 .frame > .lp',
+    PROTO_LP,
+    '#planos',
     '/lp/',
     '#planos',
     async (p) => {
       await p.click('[data-ciclo] button[data-v="anual"]')
     },
   ],
-  ['assinar', '#t2 .frame > .lp', '/lp/assinar/?plano=profissional&ciclo=mensal', '[data-pagina-assinar]', null],
+  ['assinar', PROTO_ASSINATURA, '#t2 .frame > .lp', '/lp/assinar/?plano=profissional&ciclo=mensal', '[data-pagina-assinar]', null],
   [
     'assinar-erro',
+    PROTO_ASSINATURA,
     '#t2 .frame > .lp',
     '/lp/assinar/?plano=profissional&ciclo=mensal',
     '[data-pagina-assinar]',
@@ -306,6 +315,7 @@ const RECORTES = [
   ],
   [
     'assinar-voltou',
+    PROTO_ASSINATURA,
     '#t2 .frame > .lp',
     '/lp/assinar/?plano=profissional&ciclo=mensal&checkout=cancelado',
     '[data-pagina-assinar]',
@@ -316,11 +326,11 @@ const RECORTES = [
       }
     },
   ],
-  ['confirmada', '#t4 .frame > .lp', '/lp/confirmada/', '[data-pagina-confirmada]', null],
+  ['confirmada', PROTO_ASSINATURA, '#t4 .frame > .lp', '/lp/confirmada/', '[data-pagina-confirmada]', null],
 ]
 
 const recortes = {}
-for (const [nomeRecorte, seletorProto, caminhoLp, seletorLp, preparo] of RECORTES) {
+for (const [nomeRecorte, paginaProto, seletorProto, caminhoLp, seletorLp, preparo] of RECORTES) {
   for (const w of LARGURAS) {
     for (const lado of ['proto', 'lp']) {
       const ctx = await nav.newContext({
@@ -338,7 +348,7 @@ for (const [nomeRecorte, seletorProto, caminhoLp, seletorLp, preparo] of RECORTE
           sessionStorage.setItem('hausone.assinatura', JSON.stringify(dados))
         }, SESSAO_DO_PROTOTIPO)
       }
-      await p.goto(lado === 'proto' ? PROTO_ASSINATURA : `http://127.0.0.1:${alvoLp.porta}${caminhoLp}`, {
+      await p.goto(lado === 'proto' ? paginaProto : `http://127.0.0.1:${alvoLp.porta}${caminhoLp}`, {
         waitUntil: 'networkidle',
       })
       await p.evaluate(() => document.fonts.ready)
@@ -359,7 +369,11 @@ for (const [nomeRecorte, seletorProto, caminhoLp, seletorLp, preparo] of RECORTE
          isolamento logo abaixo move a página: o que fica sob o ponteiro ganha
          hover num lado e não no outro. */
       await p.mouse.move(0, 0)
-      if (lado === 'proto') {
+      /* Lado que é a própria LP (ou lp-hausone.html, que tem a mesma
+         estrutura): isola a seção do mesmo jeito dos dois lados. A área de
+         demonstração do protótipo (o <aside> depois do rodapé) sai junto. */
+      const ehLp = lado === 'lp' || paginaProto === PROTO_LP
+      if (!ehLp) {
         const tela = seletorProto.split(' ')[0]
         await p.addStyleTag({
           content: `${ESTILO_MOLDURA}
@@ -370,8 +384,8 @@ for (const [nomeRecorte, seletorProto, caminhoLp, seletorLp, preparo] of RECORTE
       } else {
         await p.addStyleTag({
           content: `[data-nav] { display: none !important; }
-            body > footer { display: none !important; }
-            main > section:not(${seletorLp}) { display: none !important; }`,
+            body > footer, body > aside { display: none !important; }
+            main > section:not(${lado === 'lp' ? seletorLp : seletorProto}) { display: none !important; }`,
         })
       }
       await p.waitForTimeout(400)
