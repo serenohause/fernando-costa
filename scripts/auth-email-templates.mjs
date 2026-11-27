@@ -12,8 +12,8 @@
   que apaga comentários — inclusive o <!--[if mso]> do Outlook. O script
   recusa arquivo com "<!--".
 
-  O texto diz que o link vale 1 hora: o script confere mailer_otp_exp = 3600
-  e corrige se estiver diferente.
+  O texto diz que o link vale 1 hora: o script grava mailer_otp_exp = 3600.
+  E grava o limite de envio (ver `corpo` abaixo).
 */
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -38,7 +38,10 @@ if (HAUSONE_ENV === 'prod' && !process.argv.includes('--sim-producao')) {
 
 const PASTA = resolve(RAIZ, 'supabase/templates')
 const assuntos = JSON.parse(readFileSync(resolve(PASTA, 'assuntos.json'), 'utf8'))
-const corpo = { mailer_otp_exp: 3600 }
+/* LIMITE DE ENVIO: o padrão do Supabase é 2 e-mails por hora para o projeto
+   inteiro. Com ele, o segundo escritório que assina na mesma hora fica sem o
+   link de criar senha. 30/h cabe no plano grátis do Resend (100/dia). */
+const corpo = { mailer_otp_exp: 3600, rate_limit_email_sent: 30 }
 for (const [tipo, assunto] of Object.entries(assuntos)) {
   const html = readFileSync(resolve(PASTA, `${tipo}.html`), 'utf8')
   if (html.includes('<!--')) {
@@ -68,4 +71,4 @@ for (const tipo of Object.keys(assuntos)) {
   const ok = d[`mailer_templates_${tipo}_content`] === corpo[`mailer_templates_${tipo}_content`]
   console.log(`${ok ? 'ok   ' : 'DIFERE'} ${tipo.padEnd(13)} ${d[`mailer_subjects_${tipo}`].slice(0, 60)}`)
 }
-console.log(`prazo do link: ${d.mailer_otp_exp}s · site_url: ${d.site_url}`)
+console.log(`prazo do link: ${d.mailer_otp_exp}s · limite: ${d.rate_limit_email_sent}/h · site_url: ${d.site_url}`)
