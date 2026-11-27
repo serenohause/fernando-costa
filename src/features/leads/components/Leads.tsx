@@ -86,6 +86,7 @@ const CORES: Record<ProductLeadStatus, string> = {
 const BLOCOS: Record<string, string> = {
   hero: 'Topo da página',
   'cta-final': 'Chamada final',
+  conversa: 'Conversa',
 }
 
 export default function Leads() {

@@ -50,8 +50,22 @@ const FN = 'capture-lead'
 /* Única origem hoje. Ver o cabeçalho: isto é constante, não campo do corpo. */
 const SOURCE = 'lp-hausone'
 
-/* Os dois formulários da página. Lista fechada de propósito. */
-const PLACEMENTS = ['hero', 'cta-final'] as const
+/*
+  Os blocos da página que enviam. Lista fechada de propósito.
+
+  Desde 27/11/2026 a LP tem um formulário só, o da conversa no fim (#interesse).
+
+  "cta-final" CONTINUA ACEITO: era o formulário que enviava até a troca, e aba
+  aberta ou cópia em cache da página antiga ainda manda esse valor com os
+  quatro campos preenchidos. Recusar seria perder um lead completo por causa
+  de um rótulo. Sai quando ninguém mais puder ter a página antiga aberta.
+
+  "hero" SAIU: o formulário do topo não envia nada desde a 0124 (só rolava até
+  o do fim), e a página de antes da 0124, que mandava "hero", mandava só o
+  e-mail: seria recusada de qualquer jeito, por faltar os outros três campos.
+  Os leads antigos com "hero" continuam no banco e com rótulo na tela de Leads.
+*/
+const PLACEMENTS = ['conversa', 'cta-final'] as const
 
 const blankToUndefined = (value: unknown) => {
   if (typeof value !== 'string') return value

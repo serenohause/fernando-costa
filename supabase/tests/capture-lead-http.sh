@@ -85,8 +85,8 @@ codigo_pg() { python3 -c 'import json,sys; print(json.loads(sys.argv[1])["code"]
 ZERA; LIMPA
 
 caso "CONTROLE: e-mail valido e gravado" '{"status":"captured"}|200' \
-  "$(post '{"email":"ok@http.test","name":"Bia","office_name":"Bia Arq","phone":"11999990000","placement":"cta-final"}')"
-caso "origem, bloco, estado e contador iniciais" 'lp-hausone|cta-final|new|1' \
+  "$(post '{"email":"ok@http.test","name":"Bia","office_name":"Bia Arq","phone":"11999990000","placement":"conversa"}')"
+caso "origem, bloco, estado e contador iniciais" 'lp-hausone|conversa|new|1' \
   "$(DB "select source||'|'||placement||'|'||status||'|'||submission_count from public.product_leads where email='ok@http.test';")"
 
 r="$(post '{"email":"nao-e-email","name":"Bia","office_name":"Bia Arq","phone":"11999990000"}')"
@@ -129,6 +129,17 @@ caso "armadilha de robo fica CONTADA" '1' \
 
 caso "bloco fora da lista fechada: 400" '400' \
   "$(post '{"email":"bloco@http.test","name":"Bia","office_name":"Bia Arq","phone":"11999990000","placement":"rodape-novo"}' | sed 's/.*|//')"
+
+# A LISTA DEPOIS DE 27/11/2026: a pagina tem um formulario so, o da conversa.
+# "cta-final" segue aceito para aba aberta e cache da pagina antiga; "hero" saiu,
+# porque o topo nao envia desde a 0124. Ver PLACEMENTS na funcao.
+# ZERA antes: com estes dois o bloco passaria de dez requisicoes no minuto.
+ZERA
+caso "bloco da pagina antiga (cta-final) ainda grava" 'cta-final' \
+  "$(post '{"email":"antiga@http.test","name":"Bia","office_name":"Bia Arq","phone":"11999990000","placement":"cta-final"}' >/dev/null
+     DB "select placement from public.product_leads where email='antiga@http.test';")"
+caso "bloco hero, que saiu da lista: 400" '400' \
+  "$(post '{"email":"topo@http.test","name":"Bia","office_name":"Bia Arq","phone":"11999990000","placement":"hero"}' | sed 's/.*|//')"
 
 # O corpo nao decide nada alem do que o schema recorta.
 caso "campo a mais no corpo nao derruba a requisicao" '200' \
