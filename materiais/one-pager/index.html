@@ -1,0 +1,204 @@
+<!doctype html>
+<!--
+  Apresentação de uma página do HausOne. Gerada em PDF por gerar.mjs.
+  Toda imagem de tela é print real do ambiente de dev (pasta prints/).
+  Cada item listado aqui foi conferido no código da branch dev.
+-->
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>HausOne — apresentação</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=block"
+    />
+    <link rel="stylesheet" href="estilo.css" />
+    <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+  </head>
+  <body>
+    <main class="pagina">
+      <div class="abs cunha"></div>
+
+      <div class="abs marca">
+        <img src="../../prototypes/lp-hausone/logo-hausone-claro.png" alt="HausOne" />
+        <p>GESTÃO PARA ESCRITÓRIO DE ARQUITETURA</p>
+      </div>
+
+      <h1 class="abs titulo">
+        <span class="apagado">Não basta entregar<br />bons projetos.</span><br />
+        <span class="destaque">É preciso saber<br /><span class="sublinhado">onde cada um está.</span></span>
+      </h1>
+
+      <p class="abs lide">
+        Do lead que chegou no direct até a última parcela recebida, o HausOne coloca cliente,
+        contrato, obra, equipe e dinheiro no mesmo lugar.
+      </p>
+
+      <div class="abs notebook">
+        <div class="tampa">
+          <div class="tela"><img src="prints/notebook-fluxo-do-projeto.png" alt="" /></div>
+        </div>
+        <div class="base"></div>
+        <div class="entalhe"></div>
+      </div>
+
+      <div class="abs celular">
+        <div class="tela">
+          <img src="prints/celular-briefing.png" alt="" />
+          <div class="ilha"></div>
+        </div>
+      </div>
+      <p class="abs legenda-celular">Briefing pelo celular, sem login</p>
+
+      <p class="abs resumo">Cliente, proposta, contrato, obra, equipe e dinheiro em um único sistema.</p>
+
+      <div class="abs pilulas">
+        <div class="pilula"><span class="ic"><i data-lucide="square-kanban"></i></span>Fases definidas pelo escritório</div>
+        <div class="pilula"><span class="ic"><i data-lucide="link"></i></span>Briefing por link, sem login</div>
+        <div class="pilula"><span class="ic"><i data-lucide="receipt"></i></span>Parcelas geradas do contrato</div>
+        <div class="pilula"><span class="ic"><i data-lucide="hard-hat"></i></span>Diário de obra com PDF</div>
+        <div class="pilula"><span class="ic"><i data-lucide="lock"></i></span>Acesso por função e por módulo</div>
+      </div>
+
+      <div class="abs caminho">
+        <div class="passo">
+          <span class="ic"><i data-lucide="user"></i></span>
+          <div><b>LEAD</b><span>Pipeline com etapa<br />e motivo de perda</span></div>
+        </div>
+        <span class="seta"><i data-lucide="arrow-right"></i></span>
+        <div class="passo">
+          <span class="ic"><i data-lucide="file-text"></i></span>
+          <div><b>CONTRATO</b><span>Numeração na série<br />do escritório</span></div>
+        </div>
+        <span class="seta"><i data-lucide="arrow-right"></i></span>
+        <div class="passo">
+          <span class="ic"><i data-lucide="square-kanban"></i></span>
+          <div><b>PROJETO</b><span>Quadro por fase,<br />do briefing ao alvará</span></div>
+        </div>
+        <span class="seta"><i data-lucide="arrow-right"></i></span>
+        <div class="passo">
+          <span class="ic"><i data-lucide="hard-hat"></i></span>
+          <div><b>OBRA</b><span>Visita, foto e pendência<br />com histórico</span></div>
+        </div>
+        <span class="seta"><i data-lucide="arrow-right"></i></span>
+        <div class="passo">
+          <span class="ic"><i data-lucide="banknote"></i></span>
+          <div><b>RECEBIMENTO</b><span>Parcelas ligadas ao<br />contrato e ao projeto</span></div>
+        </div>
+      </div>
+
+      <section class="abs cartoes">
+        <article class="cartao">
+          <div class="num">01</div>
+          <h3>CRM e<br />Pipeline</h3>
+          <p class="desc">Cada negociação tem etapa, responsável e valor. Quando perde, o motivo fica registrado.</p>
+          <ul>
+            <li><i data-lucide="circle-check"></i>Cliente sem duplicidade</li>
+            <li><i data-lucide="circle-check"></i>Bloqueio por CPF e CNPJ</li>
+            <li><i data-lucide="circle-check"></i>Cinco etapas de venda</li>
+            <li><i data-lucide="circle-check"></i>Motivo de perda registrado</li>
+          </ul>
+          <div class="recorte"><img src="prints/01-pipeline.png" alt="" /></div>
+        </article>
+
+        <article class="cartao">
+          <div class="num">02</div>
+          <h3>Briefing<br />do cliente</h3>
+          <p class="desc">O cliente preenche por um link. Você confere campo a campo o que entra no cadastro.</p>
+          <ul>
+            <li><i data-lucide="circle-check"></i>Link válido por 24h</li>
+            <li><i data-lucide="circle-check"></i>Sem login, sem instalar</li>
+            <li><i data-lucide="circle-check"></i>Conferência lado a lado</li>
+            <li><i data-lucide="circle-check"></i>Nada entra sozinho</li>
+          </ul>
+          <div class="recorte"><img src="prints/02-conferencia.png" alt="" /></div>
+        </article>
+
+        <article class="cartao">
+          <div class="num">03</div>
+          <h3>Fluxo<br />do projeto</h3>
+          <p class="desc">Proposta aprovada cria o projeto e o primeiro cartão do quadro na mesma hora.</p>
+          <ul>
+            <li><i data-lucide="circle-check"></i>Fases que você define</li>
+            <li><i data-lucide="circle-check"></i>Dois responsáveis por projeto</li>
+            <li><i data-lucide="circle-check"></i>Minhas Atividades por pessoa</li>
+            <li><i data-lucide="circle-check"></i>Produtividade por período</li>
+          </ul>
+          <div class="recorte"><img src="prints/03-minhas-atividades.png" alt="" /></div>
+        </article>
+
+        <article class="cartao">
+          <div class="num">04</div>
+          <h3>Diário<br />de obra</h3>
+          <p class="desc">Cada visita vira registro, com quem resolveu o quê, e relatório em PDF.</p>
+          <ul>
+            <li><i data-lucide="circle-check"></i>Visita, foto e pendência</li>
+            <li><i data-lucide="circle-check"></i>Histórico de quem resolveu</li>
+            <li><i data-lucide="circle-check"></i>Relatório em PDF</li>
+            <li><i data-lucide="circle-check"></i>Obras e terrenos no mapa</li>
+          </ul>
+          <div class="recorte"><img src="prints/04-diario-de-obra.png" alt="" /></div>
+        </article>
+
+        <article class="cartao">
+          <div class="num">05</div>
+          <h3>Financeiro</h3>
+          <p class="desc">As parcelas saem do contrato com um clique e ficam ligadas ao projeto e ao cliente.</p>
+          <ul>
+            <li><i data-lucide="circle-check"></i>A receber por contrato</li>
+            <li><i data-lucide="circle-check"></i>Previsto, recebido ou em atraso</li>
+            <li><i data-lucide="circle-check"></i>A pagar com categoria e recorrência</li>
+            <li><i data-lucide="circle-check"></i>Orçamento por cliente</li>
+          </ul>
+          <div class="recorte"><img src="prints/05-recebiveis.png" alt="" /></div>
+        </article>
+      </section>
+
+      <div class="abs comparativo">
+        <h2>Muito além de um CRM genérico.</h2>
+        <div class="col generico">
+          <b>CRM genérico</b>
+          <div class="chips">
+            <span class="chip fora">Cadastra</span>
+            <span class="chip fora">Etapa 1, 2, 3</span>
+            <span class="chip fora">Lembra</span>
+          </div>
+        </div>
+        <div class="divisor"></div>
+        <div class="col">
+          <b>HausOne</b>
+          <div class="chips">
+            <span class="chip dentro">CRM</span>
+            <span class="chip dentro">Pipeline</span>
+            <span class="chip dentro">Briefing</span>
+            <span class="chip dentro">Contratos</span>
+            <span class="chip dentro">Fluxo do projeto</span>
+            <span class="chip dentro">Diário de obra</span>
+            <span class="chip dentro">Financeiro</span>
+            <span class="chip dentro">Atividades da equipe</span>
+            <span class="chip dentro">Mapa</span>
+            <span class="chip dentro">Fornecedores</span>
+            <span class="chip dentro">Central de ajuda com tour guiado</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="abs cta">
+        <p class="frase">Não nasceu numa reunião de produto.</p>
+        <p class="frase2">Nasceu dentro de um escritório de arquitetura.</p>
+        <span class="botao">Conheça o HausOne <i data-lucide="arrow-right"></i></span>
+        <p class="url">HAUSONE.COM.BR/LP</p>
+      </div>
+    </main>
+
+    <script>
+      lucide.createIcons()
+      Promise.all([
+        document.fonts.ready,
+        ...[...document.images].map((i) => (i.complete ? null : new Promise((r) => (i.onload = i.onerror = r)))),
+      ]).then(() => (window.__pronto = true))
+    </script>
+  </body>
+</html>

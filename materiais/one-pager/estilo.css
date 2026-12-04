@@ -1,0 +1,319 @@
+/*
+  Paleta e tipografia da LP (prototypes/lp-hausone.html, lp/lp.css): um matiz
+  só, 210 40%, em degraus de luminosidade, e o latão da porta da logo como
+  único ponto de cor (aqui só no sublinhado do título, como na LP).
+*/
+:root {
+  --papel: hsl(210 40% 98%);
+  --texto: hsl(210 40% 12%);
+  --marinho: hsl(210 40% 15.7%);
+  --suave: hsl(215.3 19.3% 34.5%);
+  --apagado: hsl(215.4 16.3% 46.9%);
+  --borda: hsl(214.3 31.8% 91.4%);
+  --muted: hsl(210 40% 96.1%);
+  --latao: hsl(44 69.4% 30.8%);
+
+  --e-fundo: hsl(210 40% 9%);
+  --e-cartao: hsl(210 36% 14%);
+  --e-painel: hsl(210 38% 16%);
+  --e-elevado: hsl(210 32% 19%);
+  --e-borda: hsl(210 24% 26%);
+  --e-texto: hsl(210 40% 98%);
+  --e-suave: hsl(210 22% 84%);
+  --e-muted: hsl(210 16% 70%);
+  --e-fraco: hsl(210 14% 58%);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+@page { size: 1345px 896px; margin: 0; }
+
+html, body {
+  width: 1345px;
+  height: 896px;
+  overflow: hidden;
+  background: var(--papel);
+  color: var(--texto);
+  font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.pagina { position: relative; width: 1345px; height: 896px; overflow: hidden; }
+.abs { position: absolute; }
+
+/* ---------- topo esquerdo ---------- */
+.marca { left: 40px; top: 38px; }
+.marca img { height: 42px; display: block; }
+.marca p {
+  margin-top: 9px;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  color: var(--apagado);
+}
+
+.titulo {
+  left: 40px;
+  top: 128px;
+  width: 440px;
+  font-size: 41px;
+  line-height: 1.06;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+.titulo .apagado { color: var(--suave); }
+.titulo .destaque { color: var(--marinho); }
+.titulo .sublinhado {
+  text-decoration: underline;
+  text-decoration-color: var(--latao);
+  text-decoration-thickness: 4px;
+  text-underline-offset: 7px;
+}
+
+.lide {
+  left: 40px;
+  top: 330px;
+  width: 400px;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--suave);
+}
+
+/* ---------- área escura do topo direito ---------- */
+.cunha {
+  right: 0;
+  top: 0;
+  width: 420px;
+  height: 428px;
+  background: var(--e-fundo);
+  clip-path: polygon(22% 0, 100% 0, 100% 100%, 42% 100%);
+}
+
+.resumo {
+  left: 1124px;
+  top: 34px;
+  width: 200px;
+  padding-left: 14px;
+  border-left: 1px solid var(--e-borda);
+  font-size: 16px;
+  line-height: 1.32;
+  font-weight: 500;
+  color: var(--e-texto);
+}
+
+.pilulas { left: 1124px; top: 140px; width: 200px; display: flex; flex-direction: column; gap: 9px; }
+.pilula {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  height: 46px;
+  padding: 0 12px 0 8px;
+  border-radius: 12px;
+  background: #fff;
+  font-size: 12px;
+  line-height: 1.25;
+  font-weight: 600;
+  color: var(--texto);
+}
+.pilula .ic {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--marinho);
+  color: var(--e-texto);
+  display: grid;
+  place-items: center;
+}
+.pilula svg { width: 15px; height: 15px; stroke-width: 2; }
+
+/* ---------- notebook ---------- */
+.notebook { left: 452px; top: 44px; width: 540px; }
+.notebook .tampa {
+  margin: 0 auto;
+  width: 500px;
+  padding: 10px 10px 12px;
+  border-radius: 14px 14px 4px 4px;
+  background: var(--e-fundo);
+  box-shadow: 0 18px 40px -18px hsl(210 40% 9% / 0.55);
+}
+.notebook .tela {
+  width: 480px;
+  height: 300px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: #fff;
+}
+.notebook .tela img { width: 100%; height: 100%; object-fit: cover; object-position: top left; display: block; }
+.notebook .base {
+  height: 13px;
+  border-radius: 2px 2px 12px 12px;
+  background: linear-gradient(180deg, hsl(214 25% 86%), hsl(214 20% 74%));
+  box-shadow: 0 10px 22px -10px hsl(210 40% 9% / 0.45);
+}
+.notebook .entalhe { width: 70px; height: 5px; margin: 0 auto; border-radius: 0 0 6px 6px; background: hsl(214 18% 68%); }
+
+/* ---------- celular ---------- */
+.celular {
+  left: 912px;
+  top: 64px;
+  width: 182px;
+  height: 376px;
+  padding: 7px;
+  border-radius: 30px;
+  background: var(--e-fundo);
+  border: 1.5px solid var(--e-borda);
+  box-shadow: 0 24px 44px -16px hsl(210 40% 9% / 0.6);
+}
+.celular .tela { width: 100%; height: 100%; border-radius: 23px; overflow: hidden; background: #fff; position: relative; }
+.celular .tela img { width: 100%; display: block; }
+.celular .ilha {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 52px;
+  height: 14px;
+  border-radius: 10px;
+  background: var(--e-fundo);
+}
+.legenda-celular {
+  left: 912px;
+  top: 446px;
+  width: 182px;
+  text-align: center;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--apagado);
+}
+
+/* ---------- caminho ---------- */
+.caminho {
+  left: 28px;
+  top: 462px;
+  width: 1290px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.passo { display: flex; align-items: center; gap: 12px; width: 220px; }
+.passo .ic {
+  flex: none;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--marinho);
+  color: var(--e-texto);
+  display: grid;
+  place-items: center;
+}
+.passo .ic svg { width: 21px; height: 21px; stroke-width: 1.8; }
+.passo b { display: block; font-size: 15px; font-weight: 800; letter-spacing: 0.01em; color: var(--marinho); }
+.passo span { display: block; margin-top: 2px; font-size: 11px; line-height: 1.3; color: var(--suave); }
+.seta { color: var(--apagado); }
+.seta svg { width: 18px; height: 18px; }
+
+/* ---------- cartões ---------- */
+.cartoes {
+  left: 22px;
+  top: 522px;
+  width: 1301px;
+  height: 242px;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+}
+.cartao {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  background: linear-gradient(165deg, var(--e-painel), var(--e-fundo) 75%);
+  color: var(--e-texto);
+  padding: 13px 0 12px 15px;
+}
+.cartao .num { font-size: 20px; font-weight: 300; line-height: 1; color: var(--e-fraco); }
+.cartao h3 { margin-top: 5px; width: 114px; font-size: 14.5px; line-height: 1.15; font-weight: 700; letter-spacing: -0.01em; }
+.cartao .desc { margin-top: 5px; width: 114px; font-size: 9.2px; line-height: 1.35; color: var(--e-muted); }
+.cartao ul { margin-top: 7px; width: 116px; list-style: none; display: flex; flex-direction: column; gap: 3.5px; }
+.cartao li { display: flex; gap: 4px; font-size: 9px; line-height: 1.22; color: var(--e-suave); }
+.cartao li svg { flex: none; width: 11px; height: 11px; margin-top: 0.5px; color: var(--e-texto); stroke-width: 2.4; }
+
+.recorte {
+  position: absolute;
+  top: 12px;
+  right: 9px;
+  bottom: 12px;
+  width: 106px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--papel);
+  box-shadow: 0 0 0 1px hsl(210 24% 26% / 0.6);
+}
+.recorte img { width: 100%; display: block; }
+.recorte .rotulo {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 14px 6px 5px;
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--suave);
+  background: linear-gradient(180deg, hsl(210 40% 98% / 0), hsl(210 40% 98%) 55%);
+}
+
+/* ---------- rodapé ---------- */
+.comparativo {
+  left: 22px;
+  top: 776px;
+  width: 880px;
+  height: 102px;
+  border-radius: 14px;
+  background: #fff;
+  border: 1px solid var(--borda);
+  display: flex;
+  align-items: center;
+  padding: 0 26px;
+  gap: 26px;
+}
+.comparativo h2 { width: 215px; flex: none; font-size: 22px; line-height: 1.12; font-weight: 800; letter-spacing: -0.02em; color: var(--marinho); }
+.comparativo .col { display: flex; flex-direction: column; gap: 7px; }
+.comparativo .col > b { font-size: 11.5px; font-weight: 700; color: var(--texto); }
+.comparativo .generico { width: 150px; flex: none; }
+.comparativo .divisor { width: 1px; align-self: stretch; margin: 18px 0; background: var(--borda); }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.chip { font-size: 10px; font-weight: 600; padding: 4px 8px; border-radius: 5px; white-space: nowrap; }
+.chip.fora { border: 1px solid var(--borda); color: var(--apagado); background: var(--muted); }
+.chip.dentro { background: var(--marinho); color: var(--e-texto); }
+
+.cta {
+  right: 0;
+  bottom: 0;
+  width: 438px;
+  height: 140px;
+  background: var(--e-fundo);
+  clip-path: polygon(6% 0, 100% 0, 100% 100%, 0 100%);
+  color: var(--e-texto);
+  text-align: center;
+  padding: 16px 0 0 26px;
+}
+.cta .frase { font-size: 13.5px; font-weight: 700; }
+.cta .frase2 { margin-top: 3px; font-size: 12px; color: var(--e-muted); }
+.cta .botao {
+  margin: 12px auto 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 22px;
+  border-radius: 999px;
+  background: var(--e-texto);
+  color: var(--marinho);
+  font-size: 15px;
+  font-weight: 800;
+}
+.cta .botao svg { width: 17px; height: 17px; stroke-width: 2.4; }
+.cta .url { margin-top: 9px; font-size: 10px; font-weight: 600; letter-spacing: 0.24em; color: var(--e-fraco); }
