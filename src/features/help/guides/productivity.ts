@@ -20,10 +20,11 @@ export const productivityGuide: Guide = {
     {
       title: 'Escolher o recorte',
       steps: [
-        'No cartão Filtros, o período começa em Este mês. As opções são Hoje, Esta semana, Este mês, Todas e Customizado.',
-        'Em Customizado, preencha Data início e Data fim.',
+        'No alto, à direita do título, o botão de período começa em Este mês. As opções são Hoje, Ontem, Últimos 7, 15 e 30 dias, Este mês, Mês anterior, Todo o período e Personalizado. Num mês, as setas ‹ › andam mês a mês.',
+        'Em Personalizado, escolha os dias De e Até no calendário ou digite as datas.',
         'O período olha a data em que a atividade foi concluída.',
-        'Filtre também por colaborador, projeto e prioridade.',
+        'No campo Buscar, digite parte do título da atividade. Não precisa de acento.',
+        'Em Filtros, escolha Colaborador, Projeto e Prioridade. Cada filtro ativo aparece embaixo, com um X para tirar. O endereço da página guarda tudo.',
       ],
     },
     {

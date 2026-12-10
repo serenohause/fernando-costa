@@ -1,36 +1,40 @@
-import { useMemo, useState } from 'react'
-import { Award, Calendar, Clock, Filter, Target, TrendingUp } from 'lucide-react'
+import { useMemo } from 'react'
+import { z } from 'zod'
+import { Award, Calendar, Clock, Target, TrendingUp } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import PageHeader from '@/components/shared/PageHeader'
 import DataTable, { type Column } from '@/components/shared/DataTable'
 import ErrorState from '@/components/shared/ErrorState'
+import {
+  ActiveFilterChips,
+  FilterBar,
+  FilterEmptyState,
+  FiltersPopover,
+  Highlight,
+  PeriodPicker,
+  SearchInput,
+  useFilterParams,
+  type ActiveFilter,
+  type FilterField,
+} from '@/components/shared/filter-bar'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useMenuPermissions } from '@/features/auth/hooks'
 import { useCollaborators } from '@/features/team/hooks'
 import { useProjects } from '@/features/projects/hooks'
-import { PRIORITY_LEVEL, labelOf, optionsOf, type PriorityLevel } from '@/lib/enums'
+import { PRIORITY_LEVEL, labelOf, type PriorityLevel } from '@/lib/enums'
+import { describeActiveFilters, periodBit, searchBit } from '@/lib/filter-text'
+import { presetToPeriod, rangeOf, todayLocal } from '@/lib/period'
 import {
-  filterByPeriod,
   groupByProject,
   rankByCollaborator,
   reportMetrics,
   wasLate,
   type CollaboratorRanking,
   type ProjectProductivity,
-  type ReportPeriod,
 } from '../productivity'
-import { useCompletedActivities } from '../hooks'
+import { useCompletedActivities, type ProductivityFilters } from '../hooks'
 import { PRIORITY_REPORT_BADGE, PROJECT_BADGE } from './priority-styles'
 import type { ActivityRow } from '../types'
 
@@ -66,45 +70,125 @@ import type { ActivityRow } from '../types'
      então o número em tela não muda hoje.
   2. "Atrasada" passa a ser conclusão depois do FIM do dia do prazo, e não depois
      da meia-noite em UTC — ver o comentário de `wasLate` em productivity.ts.
-*/
-export default function RelatorioProdutividade() {
-  const [period, setPeriod] = useState<ReportPeriod>('mes')
-  const [customStart, setCustomStart] = useState('')
-  const [customEnd, setCustomEnd] = useState('')
-  const [collaboratorFilter, setCollaboratorFilter] = useState('all')
-  const [projectFilter, setProjectFilter] = useState('all')
-  const [priorityFilter, setPriorityFilter] = useState<PriorityLevel | 'all'>('all')
 
+  O PADRÃO DE FILTRO (prototypes/filtros.html) substituiu o cartão "Filtros"
+  (select de período Hoje/Esta semana/Este mês/Todas/Customizado com De/Até e
+  três selects):
+
+  - Busca no título da atividade; período por DATA DE CONCLUSÃO, padrão "Este
+    mês", sem os "Próximos" (conclusão é passado), com "Todo o período" no
+    lugar de "Todas" e "Personalizado" no de "Customizado"; "Esta semana" não
+    existe nos presets aprovados — "Últimos 7 dias" é o vizinho. Filtros:
+    Colaborador, Projeto, Prioridade. Tudo na URL.
+  - Tudo roda no BANCO (`useCompletedActivities`), e os cartões e as três abas
+    (Ranking, Por Projeto, Detalhamento) saem do mesmo recorte, como antes.
+*/
+const PRIORITY_PARAMS = ['urgent', 'high', 'medium', 'low'] as const
+
+const FILTER_SCHEMA = z.object({
+  q: z.string(),
+  colaborador: z.guid(),
+  projeto: z.guid(),
+  prioridade: z.enum(PRIORITY_PARAMS),
+})
+
+const FILTER_DEFAULTS = { q: '', colaborador: '', projeto: '', prioridade: '' }
+
+const PERIOD_OPTIONS = { future: false, all: true }
+
+export default function RelatorioProdutividade() {
   const { canEdit, isLoading: permissionsLoading } = useMenuPermissions('activities')
 
-  const activitiesQuery = useCompletedActivities()
+  const today = todayLocal()
+  const periodDefault = useMemo(() => presetToPeriod('este-mes', today), [today])
+  const periodConfig = useMemo(() => ({ default: periodDefault, options: PERIOD_OPTIONS }), [periodDefault])
+  const filter = useFilterParams(FILTER_SCHEMA, FILTER_DEFAULTS, periodConfig)
+  const period = filter.period ?? periodDefault
+
+  const reportFilters = useMemo<ProductivityFilters>(
+    () => ({
+      range: rangeOf(period, today),
+      search: filter.values.q.trim(),
+      collaboratorId: filter.values.colaborador,
+      projectId: filter.values.projeto,
+      priority: filter.values.prioridade as PriorityLevel | '',
+    }),
+    [period, today, filter.values.q, filter.values.colaborador, filter.values.projeto, filter.values.prioridade],
+  )
+
+  const activitiesQuery = useCompletedActivities(reportFilters)
   const collaboratorsQuery = useCollaborators()
   const projectsQuery = useProjects()
 
-  const filtered = useMemo(() => {
-    const inPeriod = filterByPeriod(
-      activitiesQuery.data ?? [],
-      period,
-      customStart,
-      customEnd,
-    )
-    return inPeriod.filter((activity) => {
-      if (collaboratorFilter !== 'all' && activity.collaborator_id !== collaboratorFilter) {
-        return false
-      }
-      if (projectFilter !== 'all' && activity.project_id !== projectFilter) return false
-      if (priorityFilter !== 'all' && activity.priority !== priorityFilter) return false
-      return true
-    })
-  }, [
-    activitiesQuery.data,
-    period,
-    customStart,
-    customEnd,
-    collaboratorFilter,
-    projectFilter,
-    priorityFilter,
-  ])
+  const filtered = useMemo(() => activitiesQuery.data ?? [], [activitiesQuery.data])
+
+  const collaboratorOptions = (collaboratorsQuery.data ?? []).map((c) => ({ value: c.id, label: c.name }))
+  const projectOptions = (projectsQuery.data ?? []).map((p) => ({ value: p.id, label: p.name }))
+  const priorityOptions = PRIORITY_PARAMS.map((value) => ({ value, label: PRIORITY_LEVEL[value] }))
+  const collaboratorName = collaboratorOptions.find((o) => o.value === filter.values.colaborador)?.label ?? ''
+  const projectName = projectOptions.find((o) => o.value === filter.values.projeto)?.label ?? ''
+  const priorityName = filter.values.prioridade
+    ? labelOf(PRIORITY_LEVEL, filter.values.prioridade as PriorityLevel)
+    : ''
+
+  const clearPopoverFilters = () => filter.set({ colaborador: '', projeto: '', prioridade: '' })
+
+  const filterFields: FilterField[] = [
+    {
+      type: 'select',
+      key: 'colaborador',
+      label: 'Colaborador',
+      all: 'Todos colaboradores',
+      options: collaboratorOptions,
+      value: filter.values.colaborador,
+      onChange: (colaborador) => filter.set({ colaborador }),
+    },
+    {
+      type: 'combo',
+      key: 'projeto',
+      label: 'Projeto',
+      all: 'Todos projetos',
+      options: projectOptions,
+      value: filter.values.projeto,
+      onChange: (projeto) => filter.set({ projeto }),
+      emptyText: 'Nenhum projeto com esse nome',
+    },
+    {
+      type: 'select',
+      key: 'prioridade',
+      label: 'Prioridade',
+      all: 'Todas prioridades',
+      options: priorityOptions,
+      value: filter.values.prioridade,
+      onChange: (prioridade) => filter.set({ prioridade }),
+    },
+  ]
+
+  const activeFilters: ActiveFilter[] = [
+    ...(filter.values.colaborador
+      ? [
+          {
+            key: 'colaborador',
+            label: 'Colaborador',
+            value: collaboratorName,
+            onRemove: () => filter.set({ colaborador: '' }),
+          },
+        ]
+      : []),
+    ...(filter.values.projeto
+      ? [{ key: 'projeto', label: 'Projeto', value: projectName, onRemove: () => filter.set({ projeto: '' }) }]
+      : []),
+    ...(filter.values.prioridade
+      ? [
+          {
+            key: 'prioridade',
+            label: 'Prioridade',
+            value: priorityName,
+            onRemove: () => filter.set({ prioridade: '' }),
+          },
+        ]
+      : []),
+  ]
 
   const metrics = useMemo(() => reportMetrics(filtered), [filtered])
   const ranking = useMemo(() => rankByCollaborator(filtered), [filtered])
@@ -170,7 +254,9 @@ export default function RelatorioProdutividade() {
       header: 'Atividade',
       cell: (row) => (
         <div>
-          <p className="font-medium text-foreground">{row.description}</p>
+          <p className="font-medium text-foreground">
+            <Highlight text={row.description} query={filter.values.q} />
+          </p>
         </div>
       ),
     },
@@ -250,100 +336,34 @@ export default function RelatorioProdutividade() {
         title="Relatório de Produtividade"
         subtitle="Análise de desempenho e métricas de execução"
         icon={TrendingUp}
+        tools={
+          <FilterBar label="Filtrar Relatório de Produtividade">
+            <SearchInput
+              value={filter.values.q}
+              onChange={(q) => filter.set({ q })}
+              searchIn="atividade"
+              dataTour="productivity-search"
+            />
+            <PeriodPicker
+              value={period}
+              onChange={filter.setPeriod}
+              options={PERIOD_OPTIONS}
+              dateBy="por conclusão"
+              today={today}
+              dataTour="productivity-period"
+            />
+            <FiltersPopover
+              fields={filterFields}
+              title="Relatório de Produtividade"
+              resultCount={filtered.length}
+              onClear={clearPopoverFilters}
+              dataTour="productivity-filters"
+            />
+          </FilterBar>
+        }
       />
 
-      <Card className="mb-6 border-0 shadow-xs">
-        <CardHeader>
-          <CardTitle className="text-base flex items-center gap-2">
-            <Filter className="w-4 h-4" />
-            Filtros
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-            <Select value={period} onValueChange={(value) => setPeriod(value as ReportPeriod)}>
-              <SelectTrigger>
-                <SelectValue placeholder="Período" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="hoje">Hoje</SelectItem>
-                <SelectItem value="semana">Esta semana</SelectItem>
-                <SelectItem value="mes">Este mês</SelectItem>
-                <SelectItem value="todas">Todas</SelectItem>
-                <SelectItem value="custom">Customizado</SelectItem>
-              </SelectContent>
-            </Select>
-
-            {period === 'custom' && (
-              <>
-                <div className="space-y-1">
-                  <Label className="text-xs">Data início</Label>
-                  <Input
-                    type="date"
-                    value={customStart}
-                    onChange={(e) => setCustomStart(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">Data fim</Label>
-                  <Input
-                    type="date"
-                    value={customEnd}
-                    onChange={(e) => setCustomEnd(e.target.value)}
-                  />
-                </div>
-              </>
-            )}
-
-            {/* Mesma tradução dos filtros da tela de Atividades: o original usa
-                `value={null}` na opção "todos", que o Select do Radix recusa. */}
-            <Select value={collaboratorFilter} onValueChange={setCollaboratorFilter}>
-              <SelectTrigger>
-                <SelectValue placeholder="Todos colaboradores" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todos colaboradores</SelectItem>
-                {(collaboratorsQuery.data ?? []).map((collaborator) => (
-                  <SelectItem key={collaborator.id} value={collaborator.id}>
-                    {collaborator.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            <Select value={projectFilter} onValueChange={setProjectFilter}>
-              <SelectTrigger>
-                <SelectValue placeholder="Todos projetos" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todos projetos</SelectItem>
-                {(projectsQuery.data ?? []).map((project) => (
-                  <SelectItem key={project.id} value={project.id}>
-                    {project.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            <Select
-              value={priorityFilter}
-              onValueChange={(value) => setPriorityFilter(value as PriorityLevel | 'all')}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Todas prioridades" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todas prioridades</SelectItem>
-                {[...optionsOf(PRIORITY_LEVEL)].reverse().map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </CardContent>
-      </Card>
+      <ActiveFilterChips items={activeFilters} onClear={clearPopoverFilters} />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <Card className="border-0 shadow-xs">
@@ -410,6 +430,17 @@ export default function RelatorioProdutividade() {
           onRetry={() => {
             void activitiesQuery.refetch()
           }}
+        />
+      ) : !activitiesQuery.isLoading && filtered.length === 0 && !filter.isDefault ? (
+        <FilterEmptyState
+          description={describeActiveFilters([
+            searchBit(filter.values.q),
+            periodBit(period, today),
+            collaboratorName ? `colaborador ${collaboratorName}` : null,
+            projectName ? `projeto ${projectName}` : null,
+            priorityName ? `prioridade ${priorityName}` : null,
+          ])}
+          onReset={filter.reset}
         />
       ) : (
         <Tabs defaultValue="ranking" className="space-y-4">

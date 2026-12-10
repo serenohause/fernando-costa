@@ -3,6 +3,7 @@ import { supabase } from '@/lib/supabase'
 import { fetchAllPages, mergeById } from '@/lib/fetch-all'
 import { accentInsensitivePattern } from '@/lib/search-pattern'
 import type { PriorityLevel } from '@/lib/enums'
+import { instantRangeOf, type DateRange } from '@/lib/period'
 import {
   assertRowAffected,
   describeDatabaseError as describeError,
@@ -334,21 +335,47 @@ export function useMyActivities(collaboratorId: string | undefined) {
   justamente o trabalho que foi jogado fora por decisão de terceiro, que é o pior
   lugar para uma pessoa perder crédito.
 */
-export function useCompletedActivities() {
-  return useQuery({
-    queryKey: activityKeys.completed(),
-    queryFn: async (): Promise<ActivityRow[]> => {
-      const { data, error } = await supabase
-        .from('activities')
-        .select(ACTIVITIES_SELECT)
-        .eq('status', 'completed')
-        .not('started_at', 'is', null)
-        .not('completed_at', 'is', null)
-        .order('completed_at', { ascending: false })
-        .limit(LIST_LIMIT)
+export type ProductivityFilters = {
+  /* O recorte por DATA DE CONCLUSÃO, em dia local; nulo = "Todo o período". */
+  range: DateRange | null
+  search: string
+  collaboratorId: string
+  projectId: string
+  priority: PriorityLevel | ''
+}
 
-      if (error) throw error
-      return (data ?? []) as unknown as ActivityRow[]
+/*
+  O RELATÓRIO DEPOIS DO PADRÃO DE FILTRO (prototypes/filtros.html): período por
+  conclusão, busca no título da atividade, Colaborador, Projeto e Prioridade —
+  tudo WHERE. `completed_at` é instante, então o dia local vira as duas pontas
+  de `instantRangeOf`. Antes a lista descia com teto de 500 e era peneirada aqui
+  (`filterByPeriod`); "Todas" num escritório com histórico parava em silêncio no
+  500º registro. Agora vem inteira, em páginas.
+*/
+export function useCompletedActivities(filters: ProductivityFilters) {
+  return useQuery({
+    queryKey: [...activityKeys.completed(), filters] as const,
+    placeholderData: keepPreviousData,
+    queryFn: (): Promise<ActivityRow[]> => {
+      const pattern = filters.search ? accentInsensitivePattern(filters.search) : ''
+      const bounds = filters.range ? instantRangeOf(filters.range) : null
+      return fetchAllPages<ActivityRow>((from, to) => {
+        let query = supabase
+          .from('activities')
+          .select(ACTIVITIES_SELECT)
+          .eq('status', 'completed')
+          .not('started_at', 'is', null)
+          .not('completed_at', 'is', null)
+        if (bounds) query = query.gte('completed_at', bounds.gte).lt('completed_at', bounds.lt)
+        if (filters.collaboratorId) query = query.eq('collaborator_id', filters.collaboratorId)
+        if (filters.projectId) query = query.eq('project_id', filters.projectId)
+        if (filters.priority) query = query.eq('priority', filters.priority)
+        if (pattern) query = query.filter('description', 'imatch', pattern)
+        return query
+          .order('completed_at', { ascending: false })
+          .order('id')
+          .range(from, to) as unknown as PromiseLike<{ data: ActivityRow[] | null; error: unknown }>
+      })
     },
   })
 }
