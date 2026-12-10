@@ -2,7 +2,6 @@ import { useMemo } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { useCurrentCollaborator } from '@/features/auth/hooks'
-import { periodRange } from '@/features/activities/productivity'
 import { useCollaborators } from '@/features/team/hooks'
 import { useContracts } from '@/features/contracts/hooks'
 import { useNegotiations } from '@/features/pipeline/hooks'
@@ -22,6 +21,7 @@ import {
   funnelMetrics,
   funnelStageTotals,
   homeTargetFor,
+  OPERATIONAL_ROLES,
   operationalMetrics,
   overdueUtcDateBound,
   overviewFinancial,
@@ -29,7 +29,6 @@ import {
   projectResponsibleMap,
   scopeProjects,
   teamMetrics,
-  todayLocalDate,
   upcomingDeliveries,
   velocityMetrics,
 } from './list'
@@ -41,6 +40,7 @@ import {
   conversionBetween,
   paidUntil,
 } from './overview'
+import { activityWindows, attentionRows, lateAt, phaseBars, teamCapacity, type ActivityWindow } from './executive'
 import type {
   ActivityCounts,
   DashboardActivity,
@@ -102,8 +102,11 @@ export const dashboardKeys = {
     virado. É o limite do WHERE, na granularidade em que ele muda: dia LOCAL para
     atividade, dia UTC para tarefa e negociação (ver os dois limites em list.ts).
   */
-  activityCounts: (filters: ExecutiveFilters, day: string) =>
-    [...dashboardKeys.all, 'activity-counts', filters, day] as const,
+  activityCounts: (
+    scope: { projectId: string | null; collaboratorId: string | null },
+    from: string,
+    to: string,
+  ) => [...dashboardKeys.all, 'activity-counts', scope, from, to] as const,
   projectsAtRisk: (bound: string) => [...dashboardKeys.all, 'projects-at-risk', bound] as const,
   projectsAwaitingClient: () =>
     [...dashboardKeys.all, 'projects-awaiting-client'] as const,
@@ -170,104 +173,73 @@ const aliveActivityCountQuery = () => activityCountQuery().is('deleted_at', null
 /*
   O RECORTE DE PROJETO E COLABORADOR da barra do topo, em WHERE — era
   `scopedActivities` (dashboards/list.ts), que peneirava a lista de 500 em
-  memória.
-
-  VALE PARA OS QUATRO CARTÕES, e no original valia para dois. "Em Andamento" e
-  "Atrasadas" contavam o escritório inteiro com os três seletores logo acima
-  deles; filtrar por um projeto e ver o número não se mexer é engano. O PERÍODO
-  continua entrando só onde tem significado — ver `activityMetrics`.
+  memória. Vale para todas as contagens de atividade do painel.
 */
-function scopedActivityCount(filters: ExecutiveFilters) {
+export type ActivityScope = Pick<ExecutiveFilters, 'projectId' | 'collaboratorId'>
+
+function scopedActivityCount(scope: ActivityScope) {
   let query = aliveActivityCountQuery()
 
-  if (filters.projectId) query = query.eq('project_id', filters.projectId)
-  if (filters.collaboratorId) query = query.eq('collaborator_id', filters.collaboratorId)
+  if (scope.projectId) query = query.eq('project_id', scope.projectId)
+  if (scope.collaboratorId) query = query.eq('collaborator_id', scope.collaboratorId)
 
   return query
 }
 
 /*
-  O PERÍODO PELA DATA DE CONCLUSÃO — o recorte do cartão "Concluídas".
-
-  AS DUAS PONTAS SÃO AS MESMAS do Relatório de Produtividade, e não uma segunda
-  escrita delas: `periodRange` é a função que `filterByPeriod` usa por dentro
-  (activities/productivity.ts). "Concluídas nesta semana" no painel e no relatório
-  são literalmente o mesmo intervalo, inclusive na borda do domingo.
-  `isWithinInterval` inclui as duas pontas, por isso `gte`/`lte`.
+  "NÃO CONCLUÍDA ATÉ O FIM DO DIA DE CORTE": `status != completed` OU concluída
+  depois do fim da janela — `completedBy` de executive.ts, em WHERE. A linha
+  importada concluída sem data (`completed_at` nulo, migration 0062) não passa
+  em nenhuma das duas metades, e conta como concluída, igual à função pura. O
+  valor vai entre aspas porque o ISO tem `:` e `.`, que a árvore do `or` do
+  PostgREST lê como sintaxe.
 */
-function completedInPeriod(filters: ExecutiveFilters, now: Date) {
-  const query = scopedActivityCount(filters)
-  const range = periodRange(filters.period, '', '', now)
-  if (!range) return query
-
-  return query
-    .gte('completed_at', range.start.toISOString())
-    .lte('completed_at', range.end.toISOString())
+function openAtEnd(scope: ActivityScope, window: ActivityWindow) {
+  return scopedActivityCount(scope).or(`status.neq.completed,completed_at.gt."${window.endIso}"`)
 }
 
 /*
-  O PERÍODO PELO PRAZO — o conjunto "previstas para o período", que é o
-  denominador de "Produtividade" (ver `activityMetrics`).
+  As cinco contagens de atividade de UMA janela (executive.ts), no banco. O
+  painel pede duas: a do período escolhido e a de comparação.
 
-  `end_date` é coluna `date`, e as duas pontas de `periodRange` são início e fim
-  de dia LOCAL: comparar as datas puras é a mesma pergunta, sem fuso no meio —
-  mesmo raciocínio de `todayLocalDate`.
+  CADA WHERE E A RÉGUA QUE ELE REPRODUZ (o porquê de cada uma está no
+  cabeçalho de executive.ts):
+
+  1. Em andamento — começada (`started_at`) até o fim do dia de corte e não
+     concluída até lá.
+  2. Atrasadas — prazo antes do dia de corte e não concluída até o fim dele
+     (`lateAt`). No mês corrente o corte é hoje, e isto é exatamente o
+     `isOverdue` de activities/list.ts, que a tela de Atividades usa.
+  3. Concluídas — `completed_at` dentro da janela.
+  4 e 5. As duas pontas de "Produtividade": as PREVISTAS da janela (prazo dentro
+     dela, concluída ou não) e a parte delas concluída até o fim da janela. O
+     numerador é subconjunto do denominador; ver `activityMetrics` para por que a
+     conta do original ficava presa em 100%.
+
+  AS CINCO NUMA CHAMADA SÓ, em paralelo: são requisições sem corpo, e esperá-las
+  em série faria o bloco piscar cinco vezes.
+
+  A JANELA ENTRA NA CHAVE inteira (`from`/`to`): no mês corrente o dia de corte
+  é hoje, e a aba deixada aberta na virada do dia pede a contagem de novo.
 */
-function dueInPeriod(filters: ExecutiveFilters, now: Date) {
-  const query = scopedActivityCount(filters)
-  const range = periodRange(filters.period, '', '', now)
-  if (!range) return query
-
-  return query
-    .gte('end_date', todayLocalDate(range.start))
-    .lte('end_date', todayLocalDate(range.end))
-}
-
-/*
-  Os quatro números do bloco "Visão Geral" do Painel Executivo, contados no banco.
-  Substituem as quatro somas de lista que estavam em `activityMetrics`
-  (dashboards/list.ts), que hoje só faz a divisão de "Produtividade".
-
-  CADA WHERE E A LINHA QUE ELE REPRODUZ:
-
-  1. "Em Andamento" — `alive.filter(status === 'in_progress')`. `alive` é
-     `deleted_at == null`, o mesmo filtro que todas as telas de atividade aplicam.
-  2. "Atrasadas" — `alive.filter(isOverdue)`, com `isOverdue` de
-     activities/list.ts: `status !== 'completed'` e prazo antes de hoje. A
-     comparação de lá é entre meia-noite LOCAL do prazo e meia-noite LOCAL de
-     hoje, ou seja, comparação de datas puras — aqui é `end_date < hoje`, com o
-     "hoje" de `todayLocalDate`. Nenhum fuso no meio, nos dois lados.
-  3. "Concluídas" — `scoped.filter(status === 'completed' && completed_at != null)`.
-     As duas condições continuam escritas apesar de o check
-     `activities_completed_at_matches_status_check` (migration 0037) já as amarrar
-     uma na outra: o critério é o da função, não o que o schema deixa passar.
-  4 e 5. As duas pontas de "Produtividade": as PREVISTAS do período (prazo dentro
-     dele, concluída ou não) e a parte delas que foi concluída. No original o
-     denominador era o recorte por data de CONCLUSÃO mais `prazo_inicio <= hoje`,
-     o que o deixava praticamente igual ao numerador — ver `activityMetrics`.
-
-  AS CINCO NUMA CHAMADA SÓ, em paralelo: são cinco requisições sem corpo, e
-  esperá-las em série faria o bloco piscar cinco vezes.
-
-  DIFERENÇA EM RELAÇÃO AO ORIGINAL: mexer nos filtros do topo dispara consulta, e
-  lá era recorte em memória sobre o cache. São contagens sem linha nenhuma no
-  corpo — e é o preço de o número não depender de quais 500 linhas desceram.
-*/
-export function useActivityCounts(filters: ExecutiveFilters) {
-  const now = new Date()
-  const today = todayLocalDate(now)
-
+export function useActivityCounts(scope: ActivityScope, window: ActivityWindow) {
   return useQuery({
-    queryKey: dashboardKeys.activityCounts(filters, today),
+    queryKey: dashboardKeys.activityCounts(scope, window.from, window.to),
     queryFn: async (): Promise<ActivityCounts> => {
+      const due = () =>
+        scopedActivityCount(scope).gte('end_date', window.from).lte('end_date', window.to)
+
       const [inProgress, overdue, completed, forecast, forecastCompleted] = await Promise.all([
-        countOf(scopedActivityCount(filters).eq('status', 'in_progress')),
-        countOf(scopedActivityCount(filters).neq('status', 'completed').lt('end_date', today)),
+        countOf(openAtEnd(scope, window).not('started_at', 'is', null).lte('started_at', window.endIso)),
+        countOf(openAtEnd(scope, window).lt('end_date', window.to)),
         countOf(
-          completedInPeriod(filters, now).eq('status', 'completed').not('completed_at', 'is', null),
+          scopedActivityCount(scope)
+            .eq('status', 'completed')
+            .gte('completed_at', window.startIso)
+            .lte('completed_at', window.endIso),
         ),
-        countOf(dueInPeriod(filters, now)),
-        countOf(dueInPeriod(filters, now).eq('status', 'completed')),
+        countOf(due()),
+        countOf(due().eq('status', 'completed').lte('completed_at', window.endIso)),
       ])
 
       return { inProgress, completed, overdue, forecast, forecastCompleted }
@@ -760,42 +732,44 @@ export function useOverviewDashboard(period: MonthYear) {
 /* ── Painel 2: "Painel Executivo" ──────────────────────────────────────── */
 
 /*
-  Um hook para o painel inteiro (DashboardExecutivo.jsx).
+  Um hook para o painel inteiro — o redesenho aprovado em
+  prototypes/paineis.html (tela #executivo).
 
-  QUATRO CONSULTAS DO ORIGINAL NÃO FORAM PORTADAS, e a ausência é a decisão:
-  recebíveis, pagamentos, negociações e contratos são baixados lá (linhas 57-75)
-  e NENHUM dos quatro é usado em cálculo ou em tela. O único efeito que tinham
-  era segurar o esqueleto de carregamento até as quatro chegarem. Portá-las
-  significaria baixar quatro listas inteiras para atrasar a renderização.
+  O QUE O MÊS ALCANÇA está no cabeçalho de executive.ts: projeto é estado atual,
+  atividade é a fotografia no fim do período. Aqui isso vira duas janelas
+  (`activityWindows`): a do mês escolhido e a de comparação, cada uma com as
+  suas cinco contagens no banco.
 
-  OS FILTROS DO TOPO ALCANÇAM O PAINEL INTEIRO, e no original alcançavam dois
-  cartões e um bloco. As contagens de atividade que dependem deles são feitas no
-  banco (ver `useActivityCounts`); o recorte de PROJETO é `scopeProjects`,
-  aplicado uma vez e usado por todos os blocos de projeto — no original ele
-  existia só dentro de "Capacidade do Time", e por isso "Total Ativo" e "Projetos
-  Ativos" discordavam na mesma tela.
+  OS FILTROS DE PROJETO E COLABORADOR ALCANÇAM O PAINEL INTEIRO: o recorte de
+  projeto é `scopeProjects`, aplicado uma vez e usado por todos os blocos; o de
+  atividade entra no WHERE das contagens e no recorte da lista da capacidade.
 
-  `useProjects` já traz o recorte "visível no fluxo"; `activeFlowProjects` aplica
-  a segunda metade de `getActiveFlowProjects`. `useTasks` traz todas as tarefas e
-  `flowTasks` as reduz às dos projetos visíveis — que é o que
-  `getFlowTasks` faz no original.
+  `useProjects` já traz o recorte "visível no fluxo"; `activeFlowProjects`
+  aplica a segunda metade de `getActiveFlowProjects`. `useTasks` traz as
+  tarefas, e `flowTasks` as reduz às dos projetos visíveis: elas alimentam o
+  mapa de responsáveis do Fluxo e o motivo / "parado há" da tabela "Precisa de
+  atenção" (`attentionRows`).
 
-  `useTasks` CONTINUA SENDO CARREGADO, mesmo com "Em Risco" vindo do banco: o
-  mapa de responsáveis do Fluxo (`projectResponsibleMap`) usa as tarefas quando o
-  projeto não tem responsável operacional na coluna, e três blocos do painel
-  dependem dele. O que deixou de existir é a soma da lista para produzir um
-  cartão.
+  `allProjects` SAI CRU para o seletor de projetos: filtrar por um projeto não
+  pode esvaziar a lista de opções do próprio filtro.
 
-  `allProjects` SAI CRU para o seletor de projetos da barra de filtros: filtrar
-  por um projeto não pode esvaziar a lista de opções do próprio filtro.
+  CARREGAMENTO POR BLOCO, como na Visão Geral: cada bloco tem o próprio
+  `loading`, e o esqueleto cobre só o que ainda não chegou.
 */
 export function useExecutiveDashboard(filters: ExecutiveFilters) {
+  const windows = useMemo(() => activityWindows(filters.period), [filters.period])
+  const scope = useMemo(
+    () => ({ projectId: filters.projectId, collaboratorId: filters.collaboratorId }),
+    [filters.projectId, filters.collaboratorId],
+  )
+
   const projectsQuery = useProjects()
   const tasksQuery = useTasks()
   const progressQuery = useProjectProgress()
   const collaboratorsQuery = useCollaborators()
   const activitiesQuery = useDashboardActivities()
-  const activityCountsQuery = useActivityCounts(filters)
+  const countsQuery = useActivityCounts(scope, windows.current)
+  const previousCountsQuery = useActivityCounts(scope, windows.previous)
   const atRiskQuery = useAtRiskProjectIds()
   const awaitingClientQuery = useAwaitingClientProjectIds()
 
@@ -814,9 +788,6 @@ export function useExecutiveDashboard(filters: ExecutiveFilters) {
   )
 
   const activeProjects = useMemo(() => activeFlowProjects(allProjects), [allProjects])
-  /* O mapa de responsáveis cruza a coluna do projeto com as tarefas do FLUXO, e
-     é usado por três blocos — capacidade do time, drill-down e evolução.
-     Calculado uma vez. */
   const tasks = useMemo(() => flowTasks(allTasks, allProjects), [allTasks, allProjects])
   const responsibleByProject = useMemo(
     () => projectResponsibleMap(tasks, allProjects),
@@ -829,21 +800,21 @@ export function useExecutiveDashboard(filters: ExecutiveFilters) {
     [activeProjects, responsibleByProject, filters],
   )
 
-  /* Zerado enquanto a contagem não chega, que é o que o painel mostrava com a
-     lista ainda vazia. */
+  /* Zerado enquanto a contagem não chega; a tela cobre com esqueleto. */
   const activity = useMemo(
-    () => activityMetrics(activityCountsQuery.data ?? EMPTY_ACTIVITY_COUNTS),
-    [activityCountsQuery.data],
+    () => activityMetrics(countsQuery.data ?? EMPTY_ACTIVITY_COUNTS),
+    [countsQuery.data],
   )
-  /*
-    AS BARRAS DO GRÁFICO SÃO AS ETAPAS DO QUADRO desde a migration 0094. Antes
-    saíam do enum, e com a etapa passando a ser uma linha do escritório isso
-    deixaria um projeto na etapa nova fora de TODA barra — o gráfico somaria
-    menos que o total, sem nada acusar.
+  const previousActivity = useMemo(
+    () => activityMetrics(previousCountsQuery.data ?? EMPTY_ACTIVITY_COUNTS),
+    [previousCountsQuery.data],
+  )
 
-    "Finalizado" fica de fora porque projeto finalizado não é projeto ativo. As
-    ocultas entram: o projeto continua nelas, e não mostrar a barra é o mesmo
-    buraco de contagem.
+  /*
+    AS FASES SÃO AS ETAPAS DO QUADRO desde a migration 0094 — com o rótulo que o
+    escritório deu a cada uma. "Finalizado" fica de fora porque projeto
+    finalizado não é projeto ativo; as ocultas entram, porque o projeto continua
+    nelas.
   */
   const kanbanBoard = useKanbanBoard('project_flow')
 
@@ -866,18 +837,58 @@ export function useExecutiveDashboard(filters: ExecutiveFilters) {
       operationalMetrics(projects, progressByProject, atRiskIds, awaitingClientIds, phaseOptions),
     [projects, progressByProject, atRiskIds, awaitingClientIds, phaseOptions],
   )
+  const phases = useMemo(() => phaseBars(operational.byPhase), [operational.byPhase])
+
+  const attention = useMemo(
+    () =>
+      attentionRows(projects, { atRiskIds, progressByProject, tasks, responsibleByProject }),
+    [projects, atRiskIds, progressByProject, tasks, responsibleByProject],
+  )
+
+  /* As atividades no recorte da barra — o mesmo WHERE de `scopedActivityCount`,
+     em memória, para a capacidade e a gaveta de "Atividades atrasadas". */
+  const scopedActivities = useMemo(
+    () =>
+      activities.filter(
+        (activity) =>
+          (!scope.projectId || activity.project_id === scope.projectId) &&
+          (!scope.collaboratorId || activity.collaborator_id === scope.collaboratorId),
+      ),
+    [activities, scope],
+  )
+
   const team = useMemo(
     () => teamMetrics(collaborators, projects, responsibleByProject),
     [collaborators, projects, responsibleByProject],
   )
+  const capacity = useMemo(() => {
+    const operationalPeople = collaborators.filter(
+      (collaborator) =>
+        collaborator.status === 'active' &&
+        OPERATIONAL_ROLES.includes(collaborator.role) &&
+        (!scope.collaboratorId || collaborator.id === scope.collaboratorId),
+    )
+    return teamCapacity(operationalPeople, team.byCollaborator, scopedActivities, windows.current)
+  }, [collaborators, team.byCollaborator, scopedActivities, windows, scope.collaboratorId])
+
+  /* A gaveta do ladrilho "Atividades atrasadas": os projetos do recorte com
+     alguma atividade atrasada no fim do período. */
+  const lateActivityProjects = useMemo(() => {
+    const ids = new Set(
+      scopedActivities
+        .filter((activity) => activity.project_id && lateAt(activity, windows.current))
+        .map((activity) => activity.project_id as string),
+    )
+    return projects.filter((project) => ids.has(project.id))
+  }, [scopedActivities, windows, projects])
+
   const progress = useMemo(
     () => progressMetrics(projects, progressByProject, responsibleByProject, activities),
     [projects, progressByProject, responsibleByProject, activities],
   )
 
   return {
-    /* Os projetos do recorte saem crus também: os quatro cartões do bloco 2
-       abrem drill-down com o subconjunto que cada um conta. */
+    windows,
     projects,
     allProjects: activeProjects,
     atRiskIds,
@@ -886,16 +897,44 @@ export function useExecutiveDashboard(filters: ExecutiveFilters) {
     responsibleByProject,
     collaborators,
     activity,
+    previousActivity,
     operational,
-    team,
+    phases,
+    attention,
+    capacity,
+    lateActivityProjects,
     progress,
+    loading: {
+      filters: projectsQuery.isLoading || collaboratorsQuery.isLoading,
+      alerts:
+        projectsQuery.isLoading ||
+        progressQuery.isLoading ||
+        atRiskQuery.isLoading ||
+        awaitingClientQuery.isLoading ||
+        tasksQuery.isLoading ||
+        countsQuery.isLoading,
+      attention:
+        projectsQuery.isLoading ||
+        tasksQuery.isLoading ||
+        progressQuery.isLoading ||
+        atRiskQuery.isLoading,
+      capacity:
+        projectsQuery.isLoading ||
+        tasksQuery.isLoading ||
+        collaboratorsQuery.isLoading ||
+        activitiesQuery.isLoading,
+      phases: projectsQuery.isLoading || tasksQuery.isLoading,
+      progress: projectsQuery.isLoading || tasksQuery.isLoading || progressQuery.isLoading,
+      productivity: countsQuery.isLoading || previousCountsQuery.isLoading,
+    },
     ...combine([
       projectsQuery,
       tasksQuery,
       progressQuery,
       collaboratorsQuery,
       activitiesQuery,
-      activityCountsQuery,
+      countsQuery,
+      previousCountsQuery,
       atRiskQuery,
       awaitingClientQuery,
     ]),

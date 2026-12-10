@@ -2,7 +2,7 @@ import type { Tables } from '@/lib/database.types'
 import type { CollaboratorRole, FunnelStage, PhaseKey } from '@/lib/enums'
 import type { NegotiationRow } from '@/features/pipeline/types'
 import type { ProjectRow, TaskRow } from '@/features/projects/types'
-import type { ReportPeriod } from '@/features/activities/productivity'
+import type { MonthYear } from '@/features/financial/types'
 
 /*
   MÓDULO 10 — os três painéis. SEM TABELA NOVA: tudo aqui é agregação sobre os
@@ -16,8 +16,8 @@ import type { ReportPeriod } from '@/features/activities/productivity'
 
   O que vem de função pura já escrita e não é reescrito:
   - `summarizeFinancial` (financial/hooks.ts) — os quatro cartões do financeiro
-  - `periodRange`/`filterByPeriod` (activities/productivity.ts) — o recorte
-    hoje/semana/mês
+  - `comparisonWindow` (overview.ts) — o mês escolhido e a janela de
+    comparação, a mesma da Visão Geral
   - `isOverdue` (activities/list.ts), `isTaskOverdue` (projects/list.ts),
     `isExpectedCloseOverdue` (pipeline/filters.ts)
 
@@ -93,14 +93,12 @@ export type OverdueReceivable = {
 /* ── Painel 2: "Painel Executivo" (DashboardExecutivo.jsx) ─────────────── */
 
 /*
-  O select de período do painel. É o de `ReportPeriod` (Relatório de
-  Produtividade) MENOS `custom`, que o painel não oferece — declarado como
-  recorte do outro para que os dois nunca aceitem conjuntos diferentes de valor.
+  A barra de filtros do painel: o mês (o mesmo seletor "Mês Ano" da Visão
+  Geral — ver o cabeçalho de executive.ts para o que ele alcança), projeto e
+  colaborador.
 */
-export type ExecutivePeriod = Exclude<ReportPeriod, 'custom'>
-
 export type ExecutiveFilters = {
-  period: ExecutivePeriod
+  period: MonthYear
   /* `null` = "Todos projetos" / "Todos colaboradores", como no original. */
   projectId: string | null
   collaboratorId: string | null

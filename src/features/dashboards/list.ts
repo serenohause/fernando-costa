@@ -14,6 +14,7 @@ import { monthRange, summarizeFinancial } from '@/features/financial/hooks'
 import type { MonthYear, PayableRow, ReceivableRow } from '@/features/financial/types'
 import { isExpectedCloseOverdue } from '@/features/pipeline/filters'
 import { closedContractsBetween, closedNegotiationsBetween } from './overview'
+import { isProjectBlocked, productivityPercent } from './executive'
 import type { NegotiationRow } from '@/features/pipeline/types'
 import type { ProjectProgress, ProjectRow, TaskRow } from '@/features/projects/types'
 import type { Collaborator } from '@/features/team/types'
@@ -397,25 +398,9 @@ export function projectResponsibleMap(
   return map
 }
 
-/*
-  `isProjectBlocked`: checklist obrigatório incompleto.
-
-  LÊ DA VIEW, e é o ponto do módulo. No original os dois números vêm de
-  `tarefas_total_obrigatorias` / `tarefas_concluidas_obrigatorias`, colunas de
-  `Project` que o navegador gravava de volta a cada mudança de tarefa. Elas não
-  existem no schema (migration 0034/0035): quem conta item obrigatório é
-  `project_progress`. Assim o "Bloqueados" do painel e o contador
-  "X de Y itens obrigatórios" do kanban são a mesma conta, feita uma vez.
-
-  Projeto sem linha na view não existe — ela devolve uma por projeto, inclusive
-  sem tarefa nenhuma. O `undefined` aqui é o projeto que não veio na página de
-  500 linhas, e nesse caso não bloqueia, como não bloqueia projeto sem item.
-*/
-export function isProjectBlocked(progress: ProjectProgress | undefined): boolean {
-  const total = progress?.required_items_total ?? 0
-  const done = progress?.required_items_completed ?? 0
-  return total > 0 && done < total
-}
+/* `isProjectBlocked` mudou para executive.ts (lógica pura testável em Node) e
+   continua exportado daqui para quem já o importa deste arquivo. */
+export { isProjectBlocked }
 
 /* ═══ Painel 2: "Painel Executivo" ═══════════════════════════════════════ */
 
@@ -433,9 +418,8 @@ export function isProjectBlocked(progress: ProjectProgress | undefined): boolean
   não muda o número ao lado é engano, e aqui ele tinha até um contraexemplo na
   própria tela.
 
-  O PERÍODO NÃO ENTRA — e não é omissão: `period` é o recorte de ATIVIDADE
-  (hoje/semana/mês pela data de conclusão), e projeto não tem data de conclusão
-  para peneirar. É o mesmo alcance que o filtro tinha no bloco 4 do original.
+  O MÊS NÃO ENTRA — e não é omissão: `period` é o recorte de ATIVIDADE, e
+  projeto é estado atual. Ver o cabeçalho de executive.ts.
 
   COLABORADOR É PELO RESPONSÁVEL NO FLUXO, não pelo responsável comercial — ver
   `projectResponsibleMap`.
@@ -475,11 +459,9 @@ export function scopeProjects(
   barra logo acima deles dizendo o contrário — filtrar por um projeto e ver o
   número não se mexer é engano puro. Os WHERE estão em `useActivityCounts`.
 
-  O PERÍODO CONTINUA FORA DESSES DOIS, e a razão é que ele não teria como entrar:
-  "Em Andamento" e "Atrasadas" são fotografia de AGORA, e as quatro opções do
-  seletor (Hoje, Esta semana, Este mês, Todas) contêm todas o dia de hoje.
-  Recortar "atrasada" por "prazo dentro de hoje" daria zero por construção — todo
-  atraso está no passado. Está no relatório do módulo.
+  O MÊS DO SELETOR ALCANÇA OS QUATRO desde o redesenho (prototypes/paineis.html):
+  cada número é a fotografia no fim do período — hoje, no mês corrente. A régua
+  inteira está no cabeçalho de executive.ts; as consultas, em `useActivityCounts`.
 
   "PRODUTIVIDADE" DEIXOU DE MARCAR ~100% SEMPRE. A conta do original é
   `concluídas / previstas`, mas "previstas" saía do MESMO recorte já filtrado por
@@ -510,8 +492,7 @@ export function activityMetrics(counts: ActivityCounts): ActivityMetrics {
     inProgress: counts.inProgress,
     completed: counts.completed,
     overdue: counts.overdue,
-    productivity:
-      counts.forecast > 0 ? Math.round((counts.forecastCompleted / counts.forecast) * 100) : 0,
+    productivity: productivityPercent(counts.forecast, counts.forecastCompleted),
   }
 }
 
