@@ -173,6 +173,19 @@ export function rangeOf(p: Period, today: string): DateRange | null {
   }
 }
 
+/*
+  O MESMO RECORTE PARA COLUNA DE INSTANTE (`created_at`, timestamptz): o dia é o
+  LOCAL, então os limites são a meia-noite local de `from` (inclusive) e a do dia
+  seguinte a `to` (exclusive), em ISO/UTC. `T00:00:00` sem fuso é lido como hora
+  local — é o único `new Date` de string deste arquivo, e de propósito.
+*/
+export function instantRangeOf(range: DateRange): { gte: string; lt: string } {
+  return {
+    gte: new Date(`${range.from}T00:00:00`).toISOString(),
+    lt: new Date(`${addDays(range.to, 1)}T00:00:00`).toISOString(),
+  }
+}
+
 /* Qual preset está marcado. Um mês qualquer andado pelas setas não é preset. */
 export function presetKeyOf(p: Period, today: string): PresetKey | null {
   if (p.k === 'month') {

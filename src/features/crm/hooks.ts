@@ -2,6 +2,9 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { supabase } from '@/lib/supabase'
 import { formatAddress } from './address'
 import { semAcento } from '@/lib/text'
+import { fetchAllPages } from '@/lib/fetch-all'
+import { instantRangeOf, type DateRange } from '@/lib/period'
+import { accentInsensitivePattern, foldText } from '@/lib/search-pattern'
 import {
   assertRowAffected,
   describeDatabaseError as describeError,
@@ -422,21 +425,31 @@ async function comVinculos(clientes: ClientListRow[]): Promise<ClientListRow[]> 
 
   const ids = clientes.map((cliente) => cliente.id)
 
+  /* Em lotes: sem o teto de 500, a lista inteira do escritório cabe aqui, e
+     mil ids num `in(...)` estouram o tamanho de URL do GET. */
+  const lotes = emLotes(ids, ID_BATCH)
   const [pessoas, contratos] = await Promise.all([
-    supabase
-      .from('client_people')
-      .select('id, client_id, name, relationship, email, phone')
-      .in('client_id', ids),
-    supabase.from('contracts').select('client_id').in('client_id', ids),
+    Promise.all(
+      lotes.map((lote) =>
+        supabase
+          .from('client_people')
+          .select('id, client_id, name, relationship, email, phone')
+          .in('client_id', lote),
+      ),
+    ),
+    Promise.all(
+      lotes.map((lote) => supabase.from('contracts').select('client_id').in('client_id', lote)),
+    ),
   ])
 
-  if (pessoas.error) throw pessoas.error
-  if (contratos.error) throw contratos.error
+  for (const resposta of [...pessoas, ...contratos]) if (resposta.error) throw resposta.error
 
-  const comContrato = new Set((contratos.data ?? []).flatMap((c) => (c.client_id ? [c.client_id] : [])))
+  const comContrato = new Set(
+    contratos.flatMap((r) => (r.data ?? []).flatMap((c) => (c.client_id ? [c.client_id] : []))),
+  )
   const porId = new Map(clientes.map((cliente) => [cliente.id, cliente]))
 
-  const linhasDePessoa: ClientListRow[] = (pessoas.data ?? []).flatMap((pessoa) => {
+  const linhasDePessoa: ClientListRow[] = pessoas.flatMap((r) => r.data ?? []).flatMap((pessoa) => {
     const titular = porId.get(pessoa.client_id)
     if (!titular) return []
     return [
@@ -456,6 +469,138 @@ async function comVinculos(clientes: ClientListRow[]): Promise<ClientListRow[]> 
     ...clientes.map((cliente) => ({ ...cliente, hasContract: comContrato.has(cliente.id) })),
     ...linhasDePessoa,
   ].sort((a, b) => a.name.localeCompare(b.name))
+}
+
+const ID_BATCH = 150
+
+function emLotes<T>(lista: T[], tamanho: number): T[][] {
+  const out: T[][] = []
+  for (let i = 0; i < lista.length; i += tamanho) out.push(lista.slice(i, i + tamanho))
+  return out
+}
+
+/*
+  A LISTA DA TELA DO CRM NO PADRÃO DE FILTRO (prototypes/filtros.html): busca,
+  período por data de cadastro, Cidade e Origem, tudo no BANCO, e sem o teto de
+  500 linhas de `useClients` — a lista vem inteira, em páginas (`fetchAllPages`).
+
+  `useClients` continua como está: é ele que alimenta os seletores de cliente do
+  resto do sistema, e mexer no recorte dele mudaria quatro telas.
+
+  - BUSCA: a mesma de `useClients` — `search_plain` (0105, sem acento, cobre
+    nome, e-mail, telefone, cidade e CPF/CNPJ) e as pessoas vinculadas em
+    `client_people` (0102). O cadastro que entra pela pessoa passa pelos mesmos
+    filtros de período, cidade e origem.
+  - PERÍODO: `created_at`, dia local (`instantRangeOf`).
+  - CIDADE: a mesma cidade escrita com ou sem acento, em qualquer caixa, é uma
+    cidade só ("Goiania" e "Goiânia") — o filtro é a expressão sem acento
+    ancorada nas duas pontas, e não um `eq`.
+*/
+export type ClientListFilters = {
+  search: string
+  range: DateRange | null
+  city: string
+  origin: string
+}
+
+function clientListQuery(filters: ClientListFilters) {
+  let query = supabase.from('clients').select(CLIENTS_LIST_COLUMNS)
+  if (filters.range) {
+    const { gte, lt } = instantRangeOf(filters.range)
+    query = query.gte('created_at', gte).lt('created_at', lt)
+  }
+  if (filters.city) query = query.filter('address_city', 'imatch', cityPattern(filters.city))
+  if (filters.origin) query = query.eq('lead_source', filters.origin as Client['lead_source'] & string)
+  return query
+}
+
+function cityPattern(city: string): string {
+  return `^ *${accentInsensitivePattern(city)} *$`
+}
+
+export function useClientList(filters: ClientListFilters) {
+  return useQuery({
+    queryKey: [...crmKeys.all, 'client-list', filters] as const,
+    placeholderData: keepPreviousData,
+    queryFn: async (): Promise<ClientListRow[]> => {
+      const term = filters.search.trim()
+      const plain = term ? `%${escapeLikePattern(semAcento(term))}%` : ''
+
+      const encontrados = await fetchAllPages<ClientListRow>((from, to) => {
+        let query = clientListQuery(filters)
+        if (plain) query = query.ilike('search_plain', plain)
+        return query.order('name', { ascending: true }).order('id').range(from, to)
+      })
+      if (!term) return comVinculos(encontrados)
+
+      const digitos = term.replace(/\D/g, '')
+      const consultas = [
+        fetchAllPages<{ client_id: string }>((from, to) =>
+          supabase.from('client_people').select('client_id').ilike('name_plain', plain).order('id').range(from, to),
+        ),
+      ]
+      if (digitos.length >= 3) {
+        consultas.push(
+          fetchAllPages<{ client_id: string }>((from, to) =>
+            supabase
+              .from('client_people')
+              .select('client_id')
+              .ilike('tax_id_digits', `%${digitos}%`)
+              .order('id')
+              .range(from, to),
+          ),
+        )
+      }
+      const respostas = await Promise.all(consultas)
+
+      const jaNaLista = new Set(encontrados.map((cliente) => cliente.id))
+      const faltando = [...new Set(respostas.flat().map((linha) => linha.client_id))].filter(
+        (id) => !jaNaLista.has(id),
+      )
+      if (faltando.length === 0) return comVinculos(encontrados)
+
+      const extras = await Promise.all(
+        emLotes(faltando, ID_BATCH).map(async (lote) => {
+          const { data, error } = await clientListQuery(filters).in('id', lote)
+          if (error) throw error
+          return data ?? []
+        }),
+      )
+
+      return comVinculos(
+        [...encontrados, ...extras.flat()].sort((a, b) => a.name.localeCompare(b.name)),
+      )
+    },
+  })
+}
+
+/*
+  AS CIDADES DO FILTRO: as que existem no cadastro, uma por grafia sem acento e
+  sem caixa. A grafia mostrada é a mais usada ("Goiânia" ganha de "goiania" se
+  aparecer mais vezes).
+*/
+export function useClientCities() {
+  return useQuery({
+    queryKey: [...crmKeys.all, 'client-cities'] as const,
+    staleTime: 5 * 60_000,
+    queryFn: async (): Promise<string[]> => {
+      const rows = await fetchAllPages<{ address_city: string | null }>((from, to) =>
+        supabase.from('clients').select('address_city, id').order('id').range(from, to),
+      )
+      const porChave = new Map<string, Map<string, number>>()
+      for (const row of rows) {
+        const city = row.address_city?.trim()
+        if (!city) continue
+        const key = foldText(city)
+        const grafias = porChave.get(key) ?? new Map<string, number>()
+        grafias.set(city, (grafias.get(city) ?? 0) + 1)
+        porChave.set(key, grafias)
+      }
+      return [...porChave.values()]
+        .map((grafias) => [...grafias.entries()].sort((a, b) => b[1] - a[1])[0][0])
+        .sort((a, b) => a.localeCompare(b, 'pt-BR'))
+    },
+  })
 }
 
 /*

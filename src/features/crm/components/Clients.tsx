@@ -1,15 +1,27 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { Mail, MapPin, MoreVertical, Pencil, Phone, Search, Trash2, Users } from 'lucide-react'
+import { z } from 'zod'
+import { Mail, MapPin, MoreVertical, Pencil, Phone, Trash2, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import PageHeader from '@/components/shared/PageHeader'
 import DataTable, { type Column } from '@/components/shared/DataTable'
 import EmptyState from '@/components/shared/EmptyState'
 import ErrorState from '@/components/shared/ErrorState'
+import {
+  ActiveFilterChips,
+  FilterBar,
+  FilterEmptyState,
+  FiltersPopover,
+  Highlight,
+  PeriodPicker,
+  SearchInput,
+  useFilterParams,
+  type ActiveFilter,
+  type FilterField,
+} from '@/components/shared/filter-bar'
 import { useNavigation } from '@/components/shared/useNavigation'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -27,16 +39,18 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { useMenuPermissions } from '@/features/auth/hooks'
-import { CLIENT_TYPE, LEAD_SOURCE, labelOf } from '@/lib/enums'
+import { CLIENT_TYPE, LEAD_SOURCE, labelOf, optionsOf, type LeadSource } from '@/lib/enums'
+import { describeActiveFilters, periodBit, searchBit } from '@/lib/filter-text'
+import { rangeOf, type Period } from '@/lib/period'
 import { relationshipLabel } from '../people'
 import { createPageUrl } from '@/lib/page-url'
-import { useDebouncedValue } from '@/lib/use-debounced-value'
 import ClientForm, { toFormValues } from './ClientForm'
 import {
   DuplicateClientError,
   describeDatabaseError,
   fetchClient,
-  useClients,
+  useClientCities,
+  useClientList,
   useCreateClient,
   useDeleteClient,
   useUpdateClient,
@@ -58,7 +72,32 @@ import type { Client, ClientInput, ClientListRow } from '../types'
   - Escrita é `can_edit` no menu `crm` OU ser Diretor — `can_edit_menu()`,
     migration 0019, a mesma regra de `usePermissions.jsx:43`. Sem isso os botões
     de ação não aparecem, e ainda assim o banco é quem recusa.
+
+  O PADRÃO DE FILTRO (prototypes/filtros.html) substituiu o campo de busca solto:
+  busca em nome, e-mail, telefone, cidade e CPF/CNPJ (a mesma `search_plain` de
+  antes, sem acento); período por data de cadastro, sem "Próximos", padrão "Todo
+  o período"; Filtros com Cidade e Origem. Tudo no BANCO (`useClientList`), sem
+  o teto de 500, e na URL.
+
+  SEM CHIPS DE STATUS: o cadastro não distingue "cliente" de "lead" — não há
+  coluna para isso, e o escritório pediu que todos sejam tratados como lead, com
+  o selo "Com contrato" como único sinal (0102).
 */
+
+const LEAD_SOURCE_KEYS = Object.keys(LEAD_SOURCE) as [LeadSource, ...LeadSource[]]
+
+const FILTER_SCHEMA = z.object({
+  q: z.string(),
+  cidade: z.string().max(120),
+  origem: z.enum(LEAD_SOURCE_KEYS),
+})
+
+const FILTER_DEFAULTS = { q: '', cidade: '', origem: '' as string }
+
+const PERIOD_DEFAULT: Period = { k: 'all' }
+const PERIOD_OPTIONS = { future: false, all: true }
+const PERIOD_CONFIG = { default: PERIOD_DEFAULT, options: PERIOD_OPTIONS }
+
 export default function Clients() {
   const [formOpen, setFormOpen] = useState(false)
   const [editingClient, setEditingClient] = useState<Client | null>(null)
@@ -66,7 +105,6 @@ export default function Clients() {
     open: false,
     client: null,
   })
-  const [searchQuery, setSearchQuery] = useState('')
   /* Recusa por unicidade da última gravação, para o formulário mostrar de quem é o documento. */
   const [duplicate, setDuplicate] = useState<DuplicateClientError | null>(null)
 
@@ -79,10 +117,71 @@ export default function Clients() {
     saveOrigin()
   }, [saveOrigin])
 
-  const debouncedSearch = useDebouncedValue(searchQuery)
+  const filter = useFilterParams(FILTER_SCHEMA, FILTER_DEFAULTS, PERIOD_CONFIG)
+  const today = filter.today
+  const period = filter.period ?? PERIOD_DEFAULT
+  const search = filter.values.q
+
   /* A única tela que mostra também as pessoas vinculadas ao cadastro (0102). */
-  const clientsQuery = useClients(debouncedSearch, { comVinculados: true })
+  const clientsQuery = useClientList({
+    search: search.trim(),
+    range: rangeOf(period, today),
+    city: filter.values.cidade,
+    origin: filter.values.origem,
+  })
   const clients = clientsQuery.data ?? []
+  const citiesQuery = useClientCities()
+
+  const cityOptions = useMemo(
+    () => (citiesQuery.data ?? []).map((city) => ({ value: city, label: city })),
+    [citiesQuery.data],
+  )
+  const originLabel = filter.values.origem
+    ? labelOf(LEAD_SOURCE, filter.values.origem as LeadSource)
+    : ''
+
+  const clearPopoverFilters = () => filter.set({ cidade: '', origem: '' })
+
+  const filterFields: FilterField[] = [
+    {
+      type: 'combo',
+      key: 'cidade',
+      label: 'Cidade',
+      all: 'Todas as cidades',
+      options: cityOptions,
+      value: filter.values.cidade,
+      onChange: (cidade) => filter.set({ cidade }),
+      emptyText: 'Nenhuma cidade com esse nome',
+    },
+    {
+      type: 'select',
+      key: 'origem',
+      label: 'Origem',
+      all: 'Todas as origens',
+      options: optionsOf(LEAD_SOURCE),
+      value: filter.values.origem,
+      onChange: (origem) => filter.set({ origem }),
+    },
+  ]
+
+  const activeFilters = ([
+    filter.values.cidade
+      ? {
+          key: 'cidade',
+          label: 'Cidade',
+          value: filter.values.cidade,
+          onRemove: () => filter.set({ cidade: '' }),
+        }
+      : null,
+    filter.values.origem
+      ? {
+          key: 'origem',
+          label: 'Origem',
+          value: originLabel,
+          onRemove: () => filter.set({ origem: '' }),
+        }
+      : null,
+  ] as (ActiveFilter | null)[]).filter((item): item is ActiveFilter => item !== null)
 
   /*
     Referência estável de propósito: ClientForm reinicia o formulário quando
@@ -196,7 +295,9 @@ export default function Clients() {
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <p className="font-medium text-foreground">{row.name}</p>
+              <p className="font-medium text-foreground">
+                <Highlight text={row.name} query={search} />
+              </p>
               {/* Contrato associado ao cadastro — o único sinal que o escritório
                   pediu na lista (0102). Vale para o titular e para quem está
                   vinculado a ele. */}
@@ -226,13 +327,13 @@ export default function Clients() {
           {row.email && (
             <div className="flex items-center gap-2 text-sm text-soft">
               <Mail className="w-4 h-4 text-faint" />
-              {row.email}
+              <Highlight text={row.email} query={search} />
             </div>
           )}
           {row.phone && (
             <div className="flex items-center gap-2 text-sm text-soft">
               <Phone className="w-4 h-4 text-faint" />
-              {row.phone}
+              <Highlight text={row.phone} query={search} />
             </div>
           )}
         </div>
@@ -319,14 +420,10 @@ export default function Clients() {
   ]
 
   /*
-    A busca virou consulta ao banco, então "lista vazia" passou a ter dois
-    significados: escritório sem cliente nenhum e busca sem resultado. O original
-    não precisava distinguir (filtrava em memória, `clients` era sempre a lista
-    inteira). Aqui o termo ativo é o que separa os dois casos — e é ele também
-    que mantém o campo de busca na tela quando o resultado é vazio, senão o campo
-    desapareceria justamente com o texto que causou o vazio dentro dele.
+    "Lista vazia" tem dois significados: escritório sem cliente nenhum (pede
+    cadastro) e recorte sem resultado (pede mudar o filtro). Fora do padrão da
+    tela, vazio é o primeiro caso.
   */
-  const isSearching = debouncedSearch.trim() !== ''
   const hasClients = clients.length > 0
 
   return (
@@ -337,22 +434,34 @@ export default function Clients() {
         actionLabel={canEdit ? 'Novo Lead' : undefined}
         onAction={canEdit ? handleCreateClick : undefined}
         actionTour="crm-new"
+        tools={
+          <FilterBar label="Filtrar CRM">
+            <SearchInput
+              value={search}
+              onChange={(q) => filter.set({ q })}
+              searchIn="nome, e-mail, telefone, cidade, CPF/CNPJ"
+              dataTour="crm-search"
+            />
+            <PeriodPicker
+              value={period}
+              onChange={filter.setPeriod}
+              options={PERIOD_OPTIONS}
+              dateBy="por data de cadastro"
+              today={today}
+              dataTour="crm-period"
+            />
+            <FiltersPopover
+              fields={filterFields}
+              title="CRM"
+              resultCount={clients.length}
+              onClear={clearPopoverFilters}
+              dataTour="crm-filters"
+            />
+          </FilterBar>
+        }
       />
 
-      {(hasClients || isSearching) && (
-        <div className="mb-6">
-          <div className="relative" data-tour="crm-search">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-faint w-4 h-4" />
-            <Input
-              type="text"
-              placeholder="Buscar por nome, email, telefone, cidade ou CPF/CNPJ..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-10"
-            />
-          </div>
-        </div>
-      )}
+      <ActiveFilterChips items={activeFilters} onClear={clearPopoverFilters} />
 
       {clientsQuery.isError ? (
         <ErrorState
@@ -363,13 +472,23 @@ export default function Clients() {
             void clientsQuery.refetch()
           }}
         />
-      ) : !hasClients && !isSearching && !clientsQuery.isLoading ? (
+      ) : !hasClients && filter.isDefault && !clientsQuery.isLoading ? (
         <EmptyState
           icon={Users}
           title="Nenhum cliente cadastrado"
           description="Comece adicionando seu primeiro cliente para gerenciar projetos e contratos."
           actionLabel={canEdit ? 'Adicionar Cliente' : undefined}
           onAction={canEdit ? handleCreateClick : undefined}
+        />
+      ) : !hasClients && !clientsQuery.isLoading ? (
+        <FilterEmptyState
+          description={describeActiveFilters([
+            searchBit(search),
+            periodBit(period, today),
+            filter.values.cidade ? `a cidade ${filter.values.cidade}` : null,
+            originLabel ? `a origem ${originLabel}` : null,
+          ])}
+          onReset={filter.reset}
         />
       ) : (
         <DataTable

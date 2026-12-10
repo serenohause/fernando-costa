@@ -11,7 +11,10 @@ export const crmGuide: Guide = {
     {
       title: 'Encontrar um cliente',
       steps: [
-        'Digite no campo Buscar por nome, email, telefone, cidade ou CPF/CNPJ...',
+        'No campo Buscar, digite nome, e-mail, telefone, cidade ou CPF/CNPJ. Não precisa de acento.',
+        'Clique no período para recortar pela data de cadastro. A tela abre em Todo o período.',
+        'Em Filtros, escolha a Cidade e a Origem. Cada filtro ativo aparece embaixo, com um X para tirar.',
+        'O endereço da página guarda os filtros: copie e envie para abrir a mesma lista.',
         'A busca também acha as pessoas de Titulares e contatos. A linha delas diz de quem são, por exemplo "Cônjuge de" e o nome do titular.',
         'O selo Com contrato marca quem já tem contrato com o escritório.',
         'Clique na linha para abrir a ficha do cliente.',
@@ -74,7 +77,17 @@ export const crmGuide: Guide = {
     {
       target: 'crm-search',
       title: 'Encontrar um cliente',
-      body: 'Busque por nome, email, telefone, cidade ou CPF/CNPJ. A busca também acha as pessoas de Titulares e contatos.',
+      body: 'Busque por nome, e-mail, telefone, cidade ou CPF/CNPJ, sem precisar de acento. A busca também acha as pessoas de Titulares e contatos.',
+    },
+    {
+      target: 'crm-period',
+      title: 'O período',
+      body: 'Recorta pela data de cadastro do cliente. A tela abre em Todo o período.',
+    },
+    {
+      target: 'crm-filters',
+      title: 'Filtros',
+      body: 'Escolha a Cidade e a Origem do lead.',
     },
     {
       target: 'crm-client',
