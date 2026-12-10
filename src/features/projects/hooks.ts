@@ -1,4 +1,5 @@
 import {
+  keepPreviousData,
   useMutation,
   useQuery,
   useQueryClient,
@@ -6,6 +7,9 @@ import {
   type QueryClient,
 } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
+import { fetchAllPages, mergeById } from '@/lib/fetch-all'
+import type { DateRange } from '@/lib/period'
+import { accentInsensitivePattern } from '@/lib/search-pattern'
 import {
   assertRowAffected,
   describeDatabaseError as describeError,
@@ -184,21 +188,78 @@ const PROJECTS_SELECT = `
   A diferença é onde o filtro roda: lá a lista inteira desce para o navegador e é
   peneirada em memória; aqui é `WHERE visible_in_list`, que é justamente o
   recorte do índice parcial `projects_tenant_id_display_order_idx`. Mesmo
-  resultado em tela, sem trazer o que a tela vai jogar fora.
+  Mesmo resultado em tela, sem trazer o que a tela vai jogar fora.
+
+  A lista vem INTEIRA, em páginas (`fetchAllPages`), e não mais com o teto de
+  500: os chips de status da tela de Projetos contam a partir dela
+  (prototypes/filtros.html), e o teto cortaria em silêncio.
 */
 export function useProjects() {
   return useQuery({
     queryKey: projectKeys.list(),
-    queryFn: async (): Promise<ProjectRow[]> => {
-      const { data, error } = await supabase
-        .from('projects')
-        .select(PROJECTS_SELECT)
-        .eq('visible_in_list', true)
-        .order('created_at', { ascending: false })
-        .limit(LIST_LIMIT)
+    queryFn: async (): Promise<ProjectRow[]> =>
+      fetchAllPages<ProjectRow>(
+        (from, to) =>
+          supabase
+            .from('projects')
+            .select(PROJECTS_SELECT)
+            .eq('visible_in_list', true)
+            .order('created_at', { ascending: false })
+            .order('id')
+            .range(from, to) as unknown as PromiseLike<{ data: ProjectRow[] | null; error: unknown }>,
+      ),
+  })
+}
 
-      if (error) throw error
-      return (data ?? []) as unknown as ProjectRow[]
+/*
+  O RECORTE DO PADRÃO DE FILTRO (prototypes/filtros.html) NO BANCO: busca
+  (projeto, cliente — sem acento), período por data de início, Responsável e
+  Fase. Devolve só os IDS — mesmo desenho de `useContractMatches`: a tela desenha
+  a partir de `useProjects()`, que é onde o arraste de reordenação calcula a
+  posição (a ordem gravada é a da lista INTEIRA) e faz a atualização otimista.
+
+  RESPONSÁVEL é `commercial_responsible_id`, o nome que a linha mostra. PERÍODO
+  é `start_date`, coluna `date`: projeto sem início sai do recorte quando o
+  período limita. FASE é `current_phase`, a etapa do Fluxo do Projeto.
+*/
+export type ProjectListFilters = {
+  range: DateRange | null
+  search: string
+  ownerId: string
+  phase: string
+}
+
+export function useProjectMatches(filters: ProjectListFilters, enabled: boolean) {
+  return useQuery({
+    queryKey: [...projectKeys.all, 'matches', filters] as const,
+    enabled,
+    placeholderData: keepPreviousData,
+    queryFn: async (): Promise<Set<string>> => {
+      const pattern = filters.search ? accentInsensitivePattern(filters.search) : ''
+      const read = (by: 'own' | 'client' | null) =>
+        fetchAllPages<{ id: string }>((from, to) => {
+          const embeds =
+            by === 'client' ? ['client:clients!projects_client_id_fkey!inner(id)'] : []
+          let query = supabase
+            .from('projects')
+            .select(['id', ...embeds].join(', '))
+            .eq('visible_in_list', true)
+          if (filters.range) {
+            query = query.gte('start_date', filters.range.from).lte('start_date', filters.range.to)
+          }
+          if (filters.ownerId) query = query.eq('commercial_responsible_id', filters.ownerId)
+          if (filters.phase) query = query.eq('current_phase', filters.phase)
+          if (by === 'own') query = query.filter('name', 'imatch', pattern)
+          if (by === 'client') query = query.filter('client.name', 'imatch', pattern)
+          return query
+            .order('created_at', { ascending: false })
+            .order('id')
+            .range(from, to) as unknown as PromiseLike<{ data: { id: string }[] | null; error: unknown }>
+        })
+      const rows = pattern
+        ? mergeById(...(await Promise.all([read('own'), read('client')])))
+        : await read(null)
+      return new Set(rows.map((row) => row.id))
     },
   })
 }

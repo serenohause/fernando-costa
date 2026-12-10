@@ -186,9 +186,9 @@ const tela = (...alvos) => {
   return (target) => set.has(target)
 }
 const titulos = (r) => r.steps.map((s) => s.title)
-const PROJ_EDITA = tela('projects-new', 'projects-search', 'projects-tabs', 'projects-grip', 'projects-client', 'projects-menu', 'header-help')
+const PROJ_EDITA = tela('projects-new', 'projects-search', 'projects-period', 'projects-filters', 'projects-status', 'projects-grip', 'projects-client', 'projects-menu', 'header-help')
 /* Quem só vê: Projects.tsx esconde Novo Projeto e o menu; a alça continua. */
-const PROJ_SO_VE = tela('projects-search', 'projects-tabs', 'projects-grip', 'projects-client', 'header-help')
+const PROJ_SO_VE = tela('projects-search', 'projects-period', 'projects-filters', 'projects-status', 'projects-grip', 'projects-client', 'header-help')
 
 eq('T1  tela do tour pela rota', ['projects', 'pipeline', 'my_activities', 'crm', null],
   ['Projects', 'Negociacoes', 'MinhasAtividades', 'Clients', 'Ajuda'].map(tourGuideKeyForPage))
@@ -210,21 +210,21 @@ eq('T4  data-tour sem repetição dentro do tour', COM_TOUR.map(() => true),
   }))
 
 const tDir = resolveTour(dir, GUIDES.projects, PROJ_EDITA)
-eq('T5  Diretor, Projetos: os sete passos', 7, tDir.steps.length)
+eq('T5  Diretor, Projetos: os nove passos', 9, tDir.steps.length)
 eq('T6  Diretor, Projetos: nenhum de edição fora', 0, tDir.editOut)
-eq('T7  Arquiteto (Perfil Projetos edita): os sete', 7, resolveTour(arq, GUIDES.projects, PROJ_EDITA).steps.length)
+eq('T7  Arquiteto (Perfil Projetos edita): os nove', 9, resolveTour(arq, GUIDES.projects, PROJ_EDITA).steps.length)
 
 const tCom = resolveTour(com, GUIDES.projects, PROJ_SO_VE)
-eq('T8  só ver, Projetos: de 7 vão a 4', ['Encontrar um projeto', 'Filtrar por status', 'Abrir o cliente', 'Ver de novo'], titulos(tCom))
+eq('T8  só ver, Projetos: de 9 vão a 6', ['Encontrar um projeto', 'O período', 'Filtros', 'Filtrar por status', 'Abrir o cliente', 'Ver de novo'], titulos(tCom))
 eq('T9  só ver, Projetos: três de edição fora (o 1º balão avisa)', 3, tCom.editOut)
 eq('T10 só ver: a alça na tela não segura o passo de arrastar', 'edit',
   tCom.all.find((s) => s.step.target === 'projects-grip').status)
-eq('T11 só ver: passo de edição sai mesmo com o elemento na tela', 4,
+eq('T11 só ver: passo de edição sai mesmo com o elemento na tela', 6,
   resolveTour(com, GUIDES.projects, PROJ_EDITA).steps.length)
 eq('T12 quem edita, elemento fora da tela: pula sem contar como edição',
-  { n: 6, editOut: 0, status: 'absent' },
+  { n: 8, editOut: 0, status: 'absent' },
   (() => {
-    const r = resolveTour(dir, GUIDES.projects, tela('projects-search', 'projects-tabs', 'projects-grip', 'projects-client', 'projects-menu', 'header-help'))
+    const r = resolveTour(dir, GUIDES.projects, tela('projects-search', 'projects-period', 'projects-filters', 'projects-status', 'projects-grip', 'projects-client', 'projects-menu', 'header-help'))
     return { n: r.steps.length, editOut: r.editOut, status: r.all[0].status }
   })())
 

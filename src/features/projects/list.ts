@@ -1,5 +1,4 @@
 import { isBefore, parseISO, startOfDay } from 'date-fns'
-import type { ProjectStatus } from '@/lib/enums'
 import type { ProjectRow, TaskRow } from './types'
 
 /*
@@ -44,7 +43,9 @@ export function isTaskOverdue(
 }
 
 /*
-  A ordenação e os filtros da lista de projetos, fora do componente.
+  A ordenação da lista de projetos, fora do componente. A busca e o filtro de
+  status saíram com o padrão de filtro (prototypes/filtros.html): busca, período
+  e Filtros rodam no banco (`useProjectMatches`), e o chip recorta na tela.
 
   ORDEM: projeto arrastado tem `display_order` e vem primeiro, na ordem em que
   foi arrastado; o resto vem do MAIS RECENTE PARA O MAIS ANTIGO.
@@ -78,33 +79,6 @@ export function sortProjects(projects: ProjectRow[]): ProjectRow[] {
     const byCreation = b.created_at.localeCompare(a.created_at)
     return byCreation !== 0 ? byCreation : a.id.localeCompare(b.id)
   })
-}
-
-export type ProjectStatusFilter = ProjectStatus | 'all'
-
-/*
-  Busca e filtro em memória, como no original (Projects.jsx:215-227): nome do
-  projeto e nome do cliente. O nome do cliente vem do embed — `client_name` saiu
-  do schema porque a lista quer o nome ATUAL do cadastro.
-*/
-export function filterProjects(
-  projects: ProjectRow[],
-  statusFilter: ProjectStatusFilter,
-  searchTerm: string,
-): ProjectRow[] {
-  const filtered =
-    statusFilter === 'all'
-      ? projects
-      : projects.filter((project) => project.status === statusFilter)
-
-  const term = searchTerm.trim().toLowerCase()
-  if (!term) return filtered
-
-  return filtered.filter(
-    (project) =>
-      project.name?.toLowerCase().includes(term) ||
-      project.client?.name?.toLowerCase().includes(term),
-  )
 }
 
 /*
