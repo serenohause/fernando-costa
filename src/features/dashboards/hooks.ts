@@ -1114,8 +1114,6 @@ export function useCommercialDashboard(period: MonthYear) {
     result,
     previousResult,
     wonLost,
-    /* TEMPORÁRIO: a tela antiga ainda lê; sai junto com ela. */
-    velocity: { stalled, averageDaysToClose: 0 },
     loading: {
       funnel: negotiationsQuery.isLoading || funnelCountsQuery.isLoading || historyQuery.isLoading,
       stages: negotiationsQuery.isLoading || historyQuery.isLoading,
