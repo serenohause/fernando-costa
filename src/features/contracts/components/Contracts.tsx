@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
+import { z } from 'zod'
 import { DragDropContext, Draggable, Droppable, type DropResult } from '@hello-pangea/dnd'
 import {
   Calendar,
+  Columns3,
   FileText,
   GripVertical,
+  List,
   MoreVertical,
   Pencil,
   Plus,
   Receipt,
-  Search,
   Trash2,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -17,6 +19,19 @@ import PageHeader from '@/components/shared/PageHeader'
 import EmptyState from '@/components/shared/EmptyState'
 import ErrorState from '@/components/shared/ErrorState'
 import StatusBadge from '@/components/shared/StatusBadge'
+import {
+  ActiveFilterChips,
+  FilterBar,
+  FilterEmptyState,
+  FiltersPopover,
+  Highlight,
+  PeriodPicker,
+  SearchInput,
+  StatusChips,
+  useFilterParams,
+  type ActiveFilter,
+  type FilterField,
+} from '@/components/shared/filter-bar'
 import { useNavigation } from '@/components/shared/useNavigation'
 import { useFocusParam } from '@/components/shared/useFocusParam'
 import { Badge } from '@/components/ui/badge'
@@ -26,7 +41,6 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -53,6 +67,7 @@ import {
 } from '@/components/ui/dialog'
 import { useMenuPermissions } from '@/features/auth/hooks'
 import { useClients } from '@/features/crm/hooks'
+import { useCollaborators } from '@/features/team/hooks'
 import { useGenerateContractInstallments } from '@/features/financial/hooks'
 import {
   describeInstallmentPlan,
@@ -61,12 +76,15 @@ import {
 } from '@/features/financial/installments'
 import { CONTRACT_STATUS, CONTRACT_TYPE, INSTALLMENT_FREQUENCY, labelOf, type ContractStatus } from '@/lib/enums'
 import { formatCurrencyBRL, formatDateBR } from '@/lib/format'
-import { filterContracts, sortContracts, type StatusFilter } from '../list'
+import { describeActiveFilters, periodBit, searchBit } from '@/lib/filter-text'
+import { rangeOf, todayLocal, type Period } from '@/lib/period'
+import { sortContracts } from '../list'
 import {
   describeContractFunctionError,
   describeDatabaseError,
   useApproveContract,
   useChangeContractStatus,
+  useContractMatches,
   useContracts,
   useCreateContract,
   useDeleteContract,
@@ -74,6 +92,7 @@ import {
   useUpdateContract,
   type ContractDeleteBlock,
   type ContractDeleteResult,
+  type ContractListFilters,
 } from '../hooks'
 import ContractKanban from './ContractKanban'
 import ContractForm, {
@@ -134,7 +153,63 @@ import type { ContractInput, ContractRow } from '../types'
     deste módulo — e escreve em `clients`, exigindo permissão do menu `crm`, a
     partir de uma tela de contratos. Fica de fora; a conferência campo a campo
     entre dado recebido e cadastro já existe no módulo 3 (BriefingReview).
+
+  O PADRÃO DE FILTRO (prototypes/filtros.html) substituiu a busca solta e as
+  abas: busca em nº, cliente e projeto; período por assinatura (ou criação),
+  sem "Próximos" (assinatura é data passada), padrão "Todo o período"; Filtros
+  com Responsável; chips Todos / Em negociação / Aprovados / Em execução /
+  Concluídos / Rescindidos (Rescindidos ganhou chip — antes só aparecia em
+  Todos); e o Kanban deixou de ser uma aba no meio dos status para virar o
+  seletor Lista/Kanban à direita dos chips. O Kanban respeita os chips. Tudo
+  na URL (`visao=kanban` inclusive).
+
+  Busca, período e Responsável rodam no BANCO (`useContractMatches`, que
+  devolve os ids); a ordem, o status e o arraste continuam saindo da lista
+  completa de `useContracts()` — o porquê está no hook. Os chips recortam
+  aqui, e as contagens deles respeitam busca, período e Filtros, não o
+  próprio chip.
 */
+
+const STATUS_PARAMS = [
+  'all',
+  'negociacao',
+  'aprovados',
+  'execucao',
+  'concluidos',
+  'rescindidos',
+] as const
+type StatusParam = (typeof STATUS_PARAMS)[number]
+
+const STATUS_OF: Record<Exclude<StatusParam, 'all'>, ContractStatus> = {
+  negociacao: 'negotiating',
+  aprovados: 'approved',
+  execucao: 'in_progress',
+  concluidos: 'completed',
+  rescindidos: 'terminated',
+}
+
+const STATUS_LABEL: Record<StatusParam, string> = {
+  all: 'Todos',
+  negociacao: 'Em negociação',
+  aprovados: 'Aprovados',
+  execucao: 'Em execução',
+  concluidos: 'Concluídos',
+  rescindidos: 'Rescindidos',
+}
+
+const FILTER_SCHEMA = z.object({
+  q: z.string(),
+  responsavel: z.guid(),
+  status: z.enum(STATUS_PARAMS),
+  visao: z.enum(['lista', 'kanban']),
+})
+
+const FILTER_DEFAULTS = { q: '', responsavel: '', status: 'all' as string, visao: 'lista' as string }
+
+const PERIOD_DEFAULT: Period = { k: 'all' }
+const PERIOD_OPTIONS = { future: false, all: true }
+const PERIOD_CONFIG = { default: PERIOD_DEFAULT, options: PERIOD_OPTIONS }
+
 function describeCount(n: number, singular: string, plural: string): string {
   return `${n} ${n === 1 ? singular : plural}`
 }
@@ -188,8 +263,6 @@ export default function Contracts() {
     oferecê-la fora dela seria oferecer um caminho que sempre falha.
   */
   const [complimentary, setComplimentary] = useState(false)
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
-  const [searchTerm, setSearchTerm] = useState('')
 
   const { saveOrigin } = useNavigation()
   const { canEdit } = useMenuPermissions('contracts')
@@ -200,17 +273,105 @@ export default function Contracts() {
     saveOrigin()
   }, [saveOrigin])
 
+  const today = todayLocal()
+  const filter = useFilterParams(FILTER_SCHEMA, FILTER_DEFAULTS, PERIOD_CONFIG)
+  const period = filter.period ?? PERIOD_DEFAULT
+  const statusParam = filter.values.status as StatusParam
+  const isKanban = filter.values.visao === 'kanban'
+
+  const listFilters = useMemo<ContractListFilters>(
+    () => ({
+      range: rangeOf(period, today),
+      search: filter.values.q.trim(),
+      ownerId: filter.values.responsavel,
+    }),
+    [period, today, filter.values.q, filter.values.responsavel],
+  )
+  const narrows = Boolean(listFilters.range || listFilters.search || listFilters.ownerId)
+
   const contractsQuery = useContracts()
+  const matchesQuery = useContractMatches(listFilters, narrows)
   const clientsQuery = useClients('')
+  const collaboratorsQuery = useCollaborators()
 
   const contracts = useMemo(
     () => sortContracts(contractsQuery.data ?? []),
     [contractsQuery.data],
   )
-  const filteredContracts = useMemo(
-    () => filterContracts(contracts, statusFilter, searchTerm),
-    [contracts, statusFilter, searchTerm],
+
+  /* O recorte de busca, período e Filtros — sem o chip de status. */
+  const matchedContracts = useMemo(() => {
+    if (!narrows) return contracts
+    const ids = matchesQuery.data
+    return ids ? contracts.filter((contract) => ids.has(contract.id)) : []
+  }, [contracts, narrows, matchesQuery.data])
+
+  const statusCounts = useMemo(() => {
+    const counts: Record<StatusParam, number> = {
+      all: matchedContracts.length,
+      negociacao: 0,
+      aprovados: 0,
+      execucao: 0,
+      concluidos: 0,
+      rescindidos: 0,
+    }
+    for (const contract of matchedContracts) {
+      const key = (Object.keys(STATUS_OF) as Exclude<StatusParam, 'all'>[]).find(
+        (k) => STATUS_OF[k] === contract.status,
+      )
+      if (key) counts[key] += 1
+    }
+    return counts
+  }, [matchedContracts])
+
+  const visibleContracts = useMemo(
+    () =>
+      statusParam === 'all'
+        ? matchedContracts
+        : matchedContracts.filter((contract) => contract.status === STATUS_OF[statusParam]),
+    [matchedContracts, statusParam],
   )
+
+  const isListLoading = contractsQuery.isLoading || (narrows && matchesQuery.isLoading)
+  const listError = contractsQuery.isError
+    ? contractsQuery
+    : narrows && matchesQuery.isError
+      ? matchesQuery
+      : null
+
+  const ownerOptions = useMemo(
+    () =>
+      (collaboratorsQuery.data ?? [])
+        .filter((collaborator) => collaborator.status === 'active')
+        .map((collaborator) => ({ value: collaborator.id, label: collaborator.name })),
+    [collaboratorsQuery.data],
+  )
+  const ownerName = ownerOptions.find((o) => o.value === filter.values.responsavel)?.label ?? ''
+
+  const clearPopoverFilters = () => filter.set({ responsavel: '' })
+
+  const filterFields: FilterField[] = [
+    {
+      type: 'select',
+      key: 'responsavel',
+      label: 'Responsável',
+      all: 'Todos responsáveis',
+      options: ownerOptions,
+      value: filter.values.responsavel,
+      onChange: (responsavel) => filter.set({ responsavel }),
+    },
+  ]
+
+  const activeFilters: ActiveFilter[] = filter.values.responsavel
+    ? [
+        {
+          key: 'responsavel',
+          label: 'Responsável',
+          value: ownerName,
+          onRemove: () => filter.set({ responsavel: '' }),
+        },
+      ]
+    : []
 
   /*
     SOLTAR EM "APROVADO" PERGUNTA ANTES, e as outras colunas não.
@@ -471,8 +632,8 @@ export default function Contracts() {
     if (!result.destination) return
     if (result.destination.index === result.source.index) return
 
-    const movedId = filteredContracts[result.source.index].id
-    const targetId = filteredContracts[result.destination.index].id
+    const movedId = visibleContracts[result.source.index].id
+    const targetId = visibleContracts[result.destination.index].id
 
     const reordered = [...contracts]
     const from = reordered.findIndex((contract) => contract.id === movedId)
@@ -539,71 +700,94 @@ export default function Contracts() {
               }
             : undefined
         }
+        tools={
+          <FilterBar label="Filtrar Contratos & Propostas">
+            <SearchInput
+              value={filter.values.q}
+              onChange={(q) => filter.set({ q })}
+              searchIn="nº, cliente, projeto"
+              dataTour="contracts-search"
+            />
+            <PeriodPicker
+              value={period}
+              onChange={filter.setPeriod}
+              options={PERIOD_OPTIONS}
+              dateBy="por assinatura (ou criação)"
+              today={today}
+              dataTour="contracts-period"
+            />
+            <FiltersPopover
+              fields={filterFields}
+              title="Contratos & Propostas"
+              resultCount={visibleContracts.length}
+              onClear={clearPopoverFilters}
+              dataTour="contracts-filters"
+            />
+          </FilterBar>
+        }
       />
 
-      {hasContracts && (
-        <div className="mb-6 space-y-4">
-          <div className="relative" data-tour="contracts-search">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-faint" />
-            <Input
-              type="text"
-              placeholder="Buscar por nº do contrato, cliente ou projeto..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-10 bg-card"
-            />
+      <StatusChips
+        dataTour="contracts-status"
+        value={statusParam}
+        onChange={(status) => filter.set({ status })}
+        noun={['contrato', 'contratos']}
+        chips={[
+          { key: 'all', label: 'Todos', count: statusCounts.all },
+          { key: 'negociacao', label: 'Em negociação', tone: 'amber', count: statusCounts.negociacao },
+          { key: 'aprovados', label: 'Aprovados', tone: 'blue', count: statusCounts.aprovados },
+          { key: 'execucao', label: 'Em execução', tone: 'blue', count: statusCounts.execucao },
+          { key: 'concluidos', label: 'Concluídos', tone: 'emerald', count: statusCounts.concluidos },
+          { key: 'rescindidos', label: 'Rescindidos', tone: 'rose', count: statusCounts.rescindidos },
+        ]}
+        aside={
+          <div
+            role="group"
+            aria-label="Visualização"
+            data-tour="contracts-view"
+            className="inline-flex gap-0.5 rounded-lg border border-border bg-card p-[3px]"
+          >
+            {(
+              [
+                ['lista', 'Lista', List],
+                ['kanban', 'Kanban', Columns3],
+              ] as const
+            ).map(([value, label, Icon]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={filter.values.visao === value}
+                aria-label={label}
+                onClick={() => filter.set({ visao: value })}
+                className="inline-flex h-[1.875rem] cursor-pointer items-center gap-1.5 rounded-[calc(var(--radius)-3px)] px-2.5 text-[0.8125rem] font-medium text-soft aria-pressed:bg-muted aria-pressed:text-foreground max-sm:px-2"
+              >
+                <Icon className="h-[0.9375rem] w-[0.9375rem]" />
+                <span className="max-sm:hidden">{label}</span>
+              </button>
+            ))}
           </div>
+        }
+      />
 
-          {/*
-            As cinco abas do original, com os mesmos rótulos — inclusive o fato
-            de não haver aba para "Rescindido". Contrato rescindido continua
-            aparecendo em "Todos".
-          */}
-          <Tabs value={statusFilter} onValueChange={(value) => setStatusFilter(value as StatusFilter)}>
-            <TabsList className="bg-card border" data-tour="contracts-tabs">
-              <TabsTrigger value="all">Todos</TabsTrigger>
-              <TabsTrigger value="negotiating">{CONTRACT_STATUS.negotiating}</TabsTrigger>
-              <TabsTrigger value="approved">Aprovados</TabsTrigger>
-              <TabsTrigger value="in_progress">{CONTRACT_STATUS.in_progress}</TabsTrigger>
-              <TabsTrigger value="completed">Concluídos</TabsTrigger>
-              {/*
-                A aba do quadro fica no FIM, e não no começo: as cinco anteriores
-                são recortes da mesma lista e a ordem delas veio do original.
-                Entrar no meio delas mudaria o gesto de quem já usa a tela.
-              */}
-              <TabsTrigger value="kanban" data-tour="contracts-tab-kanban">
-                Kanban
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-        </div>
-      )}
+      <ActiveFilterChips items={activeFilters} onClear={clearPopoverFilters} />
 
       {/*
-        Três estados explícitos. O original só distingue dois — lista vazia e
-        lista cheia — e falha de leitura nele deixa a tela igualzinha a "não há
-        contrato nenhum".
+        Quatro estados. O original só distingue dois — lista vazia e lista
+        cheia — e falha de leitura nele deixa a tela igualzinha a "não há
+        contrato nenhum". "Nenhum contrato cadastrado" é o escritório sem
+        contrato e pede cadastro; o vazio do recorte pede mudar o filtro, e é o
+        do padrão de filtro.
       */}
-      {statusFilter === 'kanban' && !contractsQuery.isError && !contractsQuery.isLoading ? (
-        <ContractKanban
-          contracts={filteredContracts}
-          canEdit={canEdit}
-          onOpen={(contract) => {
-            setEditing(contract)
-            setFormOpen(true)
-          }}
-          onStatusChange={handleKanbanStatusChange}
-        />
-      ) : contractsQuery.isError ? (
+      {listError ? (
         <ErrorState
           title="Não foi possível carregar os contratos"
           description="A lista de contratos não pôde ser lida agora."
-          error={contractsQuery.error}
+          error={listError.error}
           onRetry={() => {
-            void contractsQuery.refetch()
+            void listError.refetch()
           }}
         />
-      ) : contractsQuery.isLoading ? (
+      ) : isListLoading ? (
         <div className="space-y-2">
           {[...Array(5)].map((_, index) => (
             <Card key={index} className="border-0 shadow-xs">
@@ -621,12 +805,33 @@ export default function Contracts() {
           actionLabel={canEdit ? 'Criar Contrato' : undefined}
           onAction={canEdit ? () => setFormOpen(true) : undefined}
         />
+      ) : visibleContracts.length === 0 ? (
+        <FilterEmptyState
+          description={describeActiveFilters([
+            searchBit(filter.values.q),
+            periodBit(period, today),
+            ownerName ? `responsável ${ownerName}` : null,
+            statusParam !== 'all' ? `o status ${STATUS_LABEL[statusParam]}` : null,
+          ])}
+          onReset={filter.reset}
+        />
+      ) : isKanban ? (
+        <ContractKanban
+          contracts={visibleContracts}
+          canEdit={canEdit}
+          highlight={filter.values.q}
+          onOpen={(contract) => {
+            setEditing(contract)
+            setFormOpen(true)
+          }}
+          onStatusChange={handleKanbanStatusChange}
+        />
       ) : (
         <DragDropContext onDragEnd={handleDragEnd}>
           <Droppable droppableId="contracts" isDropDisabled={!canEdit}>
             {(provided) => (
               <div ref={provided.innerRef} {...provided.droppableProps} className="space-y-2">
-                {filteredContracts.map((contract, index) => (
+                {visibleContracts.map((contract, index) => (
                   <Draggable
                     key={contract.id}
                     draggableId={contract.id}
@@ -660,7 +865,7 @@ export default function Contracts() {
                           <div className="flex-1 min-w-0 grid grid-cols-1 md:grid-cols-6 gap-4 items-center">
                             <div>
                               <p className="font-medium text-foreground">
-                                {contract.contract_number}
+                                <Highlight text={contract.contract_number} query={filter.values.q} />
                               </p>
                               {/* Nome ATUAL do cadastro, via join. O nome congelado
                                   na assinatura é `client_legal_name`, e os dois
@@ -669,6 +874,7 @@ export default function Contracts() {
                                 <ClientLink
                                   clientId={contract.client?.id}
                                   name={contract.client?.name}
+                                  highlight={filter.values.q}
                                 />
                               </p>
                               {contract.origin === 'referral' && contract.referrer_name && (
@@ -680,7 +886,9 @@ export default function Contracts() {
 
                             <div>
                               {contract.project_name ? (
-                                <span className="text-sm text-soft">{contract.project_name}</span>
+                                <span className="text-sm text-soft">
+                                  <Highlight text={contract.project_name} query={filter.values.q} />
+                                </span>
                               ) : (
                                 <span className="text-faint">-</span>
                               )}

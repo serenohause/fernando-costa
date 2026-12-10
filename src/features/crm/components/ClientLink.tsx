@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router'
 import CardLink from '@/components/shared/CardLink'
+import { Highlight } from '@/components/shared/filter-bar/Highlight'
 import { useMenuPermissions } from '@/features/auth/hooks'
 import { createPageUrl } from '@/lib/page-url'
 
@@ -27,6 +28,7 @@ export default function ClientLink({
   fallback = 'Sem cliente',
   className,
   dataTour,
+  highlight,
 }: {
   clientId: string | null | undefined
   name: string | null | undefined
@@ -35,6 +37,8 @@ export default function ClientLink({
   className?: string
   /* `data-tour` para o tour guiado da tela. */
   dataTour?: string
+  /* Termo buscado, marcado no nome (padrão de filtro). */
+  highlight?: string
 }) {
   const navigate = useNavigate()
   const { canView: canViewCrm } = useMenuPermissions('crm')
@@ -46,7 +50,7 @@ export default function ClientLink({
       className={className}
       dataTour={dataTour}
     >
-      {name ?? fallback}
+      {name != null && highlight ? <Highlight text={name} query={highlight} /> : (name ?? fallback)}
     </CardLink>
   )
 }
