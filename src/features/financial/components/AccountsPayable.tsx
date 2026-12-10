@@ -123,8 +123,8 @@ import type {
   - "Em atraso" vem de `is_overdue`, calculado pela view (migration 0043). O
     original repete a expressão em seis lugares, com dois critérios diferentes
     entre o cartão e o crachá.
-  - `sortPayables` continua sendo aplicado AQUI: "Folha" no fim, o resto por
-    criação decrescente. O PostgREST não ordena por expressão.
+  - `sortPayables` é aplicado AQUI: vencimento crescente, igual a Recebíveis
+    (decisão do usuário em 2026-12-10; o original punha "Folha" no fim).
 
   O QUE NÃO FOI PORTADO, E POR QUÊ:
 

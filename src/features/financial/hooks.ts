@@ -306,9 +306,6 @@ const payablesSelect = (inner: 'project' | null) => `
   project:projects!accounts_payable_project_id_fkey${inner === 'project' ? '!inner' : ''}(id, name)
 `
 
-const byCreatedDesc = <T extends { created_at: string; id: string }>(rows: T[]) =>
-  rows.sort((a, b) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id))
-
 export function useReceivableList(filters: ReceivableListFilters) {
   return useQuery({
     queryKey: [...financialKeys.receivables(), 'filtered', filters] as const,
@@ -361,14 +358,15 @@ export function usePayableList(filters: PayableListFilters) {
           if (by === 'supplier') query = query.filter('supplier_name', 'imatch', pattern)
           if (by === 'project') query = query.filter('project.name', 'imatch', pattern)
           return query
-            .order('created_at', { ascending: false })
+            .order('due_date')
+            .order('created_at')
             .order('id')
             .range(from, to) as unknown as PromiseLike<{ data: PayableRow[] | null; error: unknown }>
         })
 
       if (!pattern) return read(null)
       const [bySupplier, byProject] = await Promise.all([read('supplier'), read('project')])
-      return byCreatedDesc(mergeById(bySupplier, byProject))
+      return mergeById(bySupplier, byProject).sort(compareReceivables)
     },
   })
 }
@@ -427,20 +425,17 @@ function applyStatusFilter<T extends StatusFilterable<T>>(
 }
 
 /*
-  A ordem em que a tela de Pagamentos desenha as linhas
-  (AccountsPayable.jsx:722-736): "Folha" no fim, o resto por data de criação
-  decrescente. Não vira `.order()` porque o PostgREST não ordena por expressão, e
-  é a ordem que o original mostra — a tela aplica isto sobre o que o hook devolve.
+  A ORDEM DA LISTA DE PAGAMENTOS: a mesma de Recebíveis — vencimento crescente,
+  desempate pela ordem de cadastro e por `id` (`compareReceivables`).
+
+  Decisão do usuário em 2026-12-10. O original (AccountsPayable.jsx:722-736)
+  jogava "Folha" para o fim e ordenava o resto por criação decrescente; as duas
+  telas-irmãs passam a ler na mesma ordem, a do vencimento.
 */
 export function sortPayables(rows: PayableRow[]): PayableRow[] {
-  return [...rows].sort((a, b) => {
-    const aPayroll = a.category === 'payroll'
-    const bPayroll = b.category === 'payroll'
-    if (aPayroll && !bPayroll) return 1
-    if (!aPayroll && bPayroll) return -1
-    return (b.created_at ?? '').localeCompare(a.created_at ?? '')
-  })
+  return [...rows].sort(compareReceivables)
 }
+
 
 /*
   "ESTE ESCRITÓRIO NÃO TEM NENHUMA CONTA" É OUTRA PERGUNTA, e as duas telas

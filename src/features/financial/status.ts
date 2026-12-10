@@ -110,8 +110,8 @@ export function countFinancialByStatus(rows: FinancialLike[]): FinancialStatusCo
   busca (cliente + projeto) saírem na mesma ordem.
 
   Decisão do usuário em 2026-12-10. O original ordena por criação decrescente
-  (`sortedReceivables`, AccountsReceivable.jsx:219-226); Pagamentos continua com
-  a ordem dele (`sortPayables`).
+  (`sortedReceivables`, AccountsReceivable.jsx:219-226). Pagamentos usa a mesma
+  chave (`sortPayables`).
 */
 type ReceivableOrderable = { due_date: string; created_at: string; id: string }
 
