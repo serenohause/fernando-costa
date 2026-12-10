@@ -1,0 +1,2802 @@
+<!doctype html>
+<!--
+  ============================================================================
+  PROTÓTIPO: OS TRÊS PAINÉIS  (Visão Geral, Painel Executivo, Painel Comercial)
+  ============================================================================
+
+  REDESENHO APROVADO PELO USUÁRIO. Cada painel responde a UMA pergunta:
+  - Visão Geral (/Dashboard) ............ "como está o escritório hoje?"
+  - Painel Executivo (/DashboardExecutivo) "a entrega anda? o time aguenta?"
+  - Painel Comercial (/DashboardComercial) "o funil vira dinheiro?"
+  Alternar: botões da moldura do protótipo, itens da barra lateral, ou hash
+  #geral  #executivo  #comercial.
+
+  ----------------------------------------------------------------------------
+  PALETA  (nenhum hex inventado; tudo HSL de src/index.css ou família Tailwind
+  que o app já escreve na mão)
+  ----------------------------------------------------------------------------
+  Superfície e texto: --background, --card, --muted, --border, --foreground,
+  --muted-foreground, --text-soft, --text-faint, --elevated, --radius,
+  --sidebar-*, --chart-axis (rótulo de eixo, claro e escuro).
+
+  SÉRIES de gráfico (o que distingue uma série da outra, nunca um estado):
+  - --chart-sky    : série principal (Recebido, Ganho, Em andamento, funil,
+                     barras de fase, atividades em dia, progresso)
+  - --chart-slate  : série de contraste (Pago, Perdido, Não iniciado)
+  - --chart-indigo : terceira série (Finalizado, na barra segmentada)
+
+  STATUS (reservados; NUNCA usados como série nem como decoração de número):
+  - ok       : família emerald (50/200/700; escuro 950/900/400) — a do StatsCard
+  - atenção  : família amber   (50/200/700; escuro 950/900/400) — a do StatsCard
+  - crítico  : --species-late-* (rose 50/200/600), o "em atraso" do sino
+  Sempre com ícone + texto (circle-check / triangle-alert / circle-alert).
+  Delta de KPI: só a seta + % fica verde/vermelho (ícone trending-up/down);
+  o número do KPI é sempre --foreground.
+
+  TIPOGRAFIA: sem webfont, de propósito (o app não carrega nenhuma; mesma
+  exceção dos outros protótipos). ui-sans-serif/system-ui.
+  - número herói: 2.25rem bold tracking-tight tabular-nums
+  - número de KPI: 1.5rem bold tabular-nums (o text-2xl do StatsCard)
+  - rótulo de KPI: text-sm font-medium --muted-foreground (StatsCard)
+  - título de seção: text-base font-semibold + ícone Lucide (como hoje)
+  - rótulo de bloco: text-xs uppercase tracking-wider (o "PERFORMANCE
+    COMERCIAL" de hoje)
+  - dado/legenda/eixo: text-xs tabular-nums
+
+  ----------------------------------------------------------------------------
+  ELEMENTO DE ASSINATURA
+  ----------------------------------------------------------------------------
+  A FAIXA DE ATENÇÃO no topo de cada painel: ladrilhos clicáveis com estado
+  (Crítico / Atenção / Em dia), ícone + palavra + número + chevron. É a mesma
+  peça nos três painéis, e é o que o diretor lê primeiro. No Comercial, a
+  assinatura secundária é o FUNIL de verdade: barra horizontal por etapa com a
+  conversão entre etapas escrita entre as barras.
+
+  ----------------------------------------------------------------------------
+  AUTOCRÍTICA (o que mudou no caminho)
+  ----------------------------------------------------------------------------
+  - Primeira ideia: barras do caixa em verde/vermelho. Descartado: verde e
+    vermelho são STATUS; Recebido/Pago são SÉRIES. Ficou sky x slate.
+  - Barra de progresso colorida por faixa (vermelha <30%, verde >80%), como
+    hoje: descartado. Progresso baixo não é "erro"; a faixa vira texto no
+    resumo ("3 abaixo de 30%").
+  - Ladrilho de ícone colorido em todo KPI (StatsCard de hoje): descartado.
+    Era a principal fonte de "cor decorativa". O ícone colorido fica só onde
+    significa estado (faixa de atenção).
+  - Mês corrente comparado com o mês anterior INTEIRO dava -59% em dia 10.
+    Delta do mês corrente compara com o MESMO PERÍODO do mês anterior.
+-->
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Protótipo · Painéis · HausOne</title>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+      /* ===================================================================
+         TOKENS — valores copiados de src/index.css, sem alteração.
+         =================================================================== */
+      :root {
+        --background: 210 40% 98%;
+        --foreground: 222.2 84% 4.9%;
+        --card: 0 0% 100%;
+        --popover: 0 0% 100%;
+        --primary: 222.2 47.4% 11.2%;
+        --primary-foreground: 210 40% 98%;
+        --muted: 210 40% 96.1%;
+        --muted-foreground: 215.4 16.3% 46.9%;
+        --accent: 210 40% 96.1%;
+        --accent-foreground: 222.2 47.4% 11.2%;
+        --border: 214.3 31.8% 91.4%;
+        --input: 214.3 31.8% 91.4%;
+        --ring: 222.2 84% 4.9%;
+        --elevated: 210 40% 98%;
+        --text-soft: 215.3 19.3% 34.5%;
+        --text-faint: 215 20.2% 65.1%;
+        --radius: 0.5rem;
+
+        --chart-sky: 198.6 88.7% 48.4%;
+        --chart-slate: 215 20.2% 65.1%;
+        --chart-indigo: 238.7 83.5% 66.7%;
+        --chart-axis: 0 0% 40%;
+
+        --sidebar-background: 0 0% 100%;
+        --sidebar-foreground: 215.4 16.3% 36%;
+        --sidebar-primary: 222.2 47.4% 11.2%;
+        --sidebar-primary-foreground: 210 40% 98%;
+        --sidebar-accent: 210 40% 94%;
+        --sidebar-accent-foreground: 222.2 47.4% 11.2%;
+        --sidebar-border: 214.3 31.8% 91.4%;
+
+        /* Estado crítico = o "em atraso" do sino (--species-late-*). */
+        --status-crit-surface: 355.7 100% 97.3%; /* rose-50  */
+        --status-crit-border: 352.7 96.1% 90%; /* rose-200 */
+        --status-crit-ink: 346.8 77.2% 49.8%; /* rose-600 */
+        /* Atenção = amber do StatsCard; tinta no 700 para texto pequeno. */
+        --status-warn-surface: 48 100% 96.1%; /* amber-50  */
+        --status-warn-border: 48 96.6% 76.7%; /* amber-200 */
+        --status-warn-ink: 26 90.5% 37.1%; /* amber-700 */
+        /* Ok = emerald do StatsCard; tinta no 700 para texto pequeno. */
+        --status-ok-surface: 151.8 81% 95.9%; /* emerald-50  */
+        --status-ok-border: 149.3 80.4% 80%; /* emerald-200 */
+        --status-ok-ink: 162.9 93.5% 24.3%; /* emerald-700 */
+      }
+
+      .dark {
+        --background: 222 8% 4.5%;
+        --foreground: 210 14% 96%;
+        --card: 222 8% 8%;
+        --popover: 222 8% 10%;
+        --primary: 210 14% 96%;
+        --primary-foreground: 222 10% 10%;
+        --muted: 222 7% 13%;
+        --muted-foreground: 215 9% 67%;
+        --accent: 222 7% 16%;
+        --accent-foreground: 210 14% 96%;
+        --border: 222 8% 20%;
+        --input: 222 8% 22%;
+        --ring: 213 12% 70%;
+        --elevated: 222 8% 12%;
+        --text-soft: 215 11% 81%;
+        --text-faint: 215 8% 55%;
+        --chart-axis: 215 9% 67%;
+
+        --sidebar-background: 222 8% 6%;
+        --sidebar-foreground: 215 10% 78%;
+        --sidebar-primary: 210 14% 96%;
+        --sidebar-primary-foreground: 222 10% 10%;
+        --sidebar-accent: 222 7% 14%;
+        --sidebar-accent-foreground: 210 14% 96%;
+        --sidebar-border: 222 8% 17%;
+
+        --status-crit-surface: 343.1 87.7% 15.9%;
+        --status-crit-border: 341.5 74.6% 30.4%;
+        --status-crit-ink: 351 95% 71%;
+        --status-warn-surface: 20.9 91.7% 14.1%; /* amber-950 */
+        --status-warn-border: 21.7 77.8% 26.5%; /* amber-900 */
+        --status-warn-ink: 43.3 96.4% 56.3%; /* amber-400 */
+        --status-ok-surface: 165.7 91.3% 9%; /* emerald-950 */
+        --status-ok-border: 164.2 85.7% 16.5%; /* emerald-900 */
+        --status-ok-ink: 158.1 64.4% 51.6%; /* emerald-400 */
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        border-color: hsl(var(--border));
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+        font-size: 16px;
+        line-height: 1.5;
+        background: hsl(var(--background));
+        color: hsl(var(--foreground));
+      }
+      button,
+      select {
+        font-family: inherit;
+      }
+      :focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 1px hsl(var(--ring));
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          transition-duration: 0.01ms !important;
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+          scroll-behavior: auto !important;
+        }
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+      svg.lucide {
+        flex-shrink: 0;
+      }
+      .num {
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* ===================================================================
+         MOLDURA DO PROTÓTIPO — não é produto. Tracejada de propósito.
+         =================================================================== */
+      .proto-bar {
+        position: relative;
+        z-index: 60;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem 1.25rem;
+        padding: 0.5rem 1rem;
+        border-bottom: 1px dashed hsl(var(--text-faint));
+        background: hsl(var(--background));
+        font-size: 0.75rem;
+        color: hsl(var(--text-soft));
+      }
+      .proto-bar__tag {
+        font-size: 0.6875rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+      }
+      .proto-group {
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+      }
+      .proto-seg {
+        display: inline-flex;
+        border: 1px dashed hsl(var(--text-faint));
+        border-radius: calc(var(--radius) - 2px);
+        padding: 2px;
+        gap: 2px;
+      }
+      .proto-seg button {
+        border: 0;
+        background: transparent;
+        color: hsl(var(--text-soft));
+        font-size: 0.75rem;
+        font-weight: 500;
+        padding: 0.1875rem 0.5rem;
+        border-radius: calc(var(--radius) - 4px);
+        cursor: pointer;
+      }
+      .proto-seg button[aria-pressed='true'] {
+        background: hsl(var(--muted));
+        color: hsl(var(--foreground));
+      }
+
+      /* ===================================================================
+         CASCA — AppLayout.tsx: sidebar w-72, header h-16, bottom nav md:hidden.
+         =================================================================== */
+      .sb {
+        position: fixed;
+        top: var(--proto-h, 0px);
+        left: 0;
+        bottom: 0;
+        width: 18rem;
+        max-width: 100%;
+        background: hsl(var(--sidebar-background));
+        border-right: 1px solid hsl(var(--sidebar-border));
+        transform: translateX(-100%);
+        transition: transform 0.3s ease-out;
+        z-index: 70;
+        display: flex;
+        flex-direction: column;
+      }
+      .sb.is-open {
+        transform: none;
+      }
+      .sb__logo {
+        height: 4rem;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        padding: 0 1.5rem;
+        border-bottom: 1px solid hsl(var(--sidebar-border));
+      }
+      .sb__brand {
+        text-align: center;
+        width: 100%;
+        min-width: 0;
+      }
+      .sb__tenant {
+        font-weight: 300;
+        font-size: 1.125rem;
+        letter-spacing: 0.15em;
+        line-height: 1.25;
+        text-transform: uppercase;
+        margin: 0;
+        white-space: nowrap;
+      }
+      .sb__product {
+        font-size: 10px;
+        letter-spacing: 0.3em;
+        color: hsl(var(--muted-foreground));
+        margin: 0.25rem 0 0;
+      }
+      .sb__close {
+        border: 0;
+        background: transparent;
+        padding: 0.375rem;
+        border-radius: var(--radius);
+        color: hsl(var(--muted-foreground));
+        cursor: pointer;
+        display: inline-flex;
+      }
+      .sb__nav {
+        flex: 1;
+        overflow-y: auto;
+        padding: 1.5rem 1rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+      }
+      .nav-item {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.75rem 1rem;
+        border: 0;
+        background: transparent;
+        border-radius: calc(var(--radius) + 4px);
+        font-size: 0.875rem;
+        font-weight: 500;
+        color: hsl(var(--sidebar-foreground));
+        cursor: pointer;
+        text-align: left;
+        text-decoration: none;
+        transition: all 0.2s;
+      }
+      .nav-item svg {
+        width: 1.25rem;
+        height: 1.25rem;
+        color: hsl(var(--text-faint));
+      }
+      .nav-item:hover {
+        background: hsl(var(--sidebar-accent));
+        color: hsl(var(--sidebar-accent-foreground));
+      }
+      .nav-item.is-active {
+        background: hsl(var(--sidebar-primary));
+        color: hsl(var(--sidebar-primary-foreground));
+        box-shadow:
+          0 10px 15px -3px rgb(15 23 42 / 0.2),
+          0 4px 6px -4px rgb(15 23 42 / 0.2);
+      }
+      .nav-item.is-active svg {
+        color: hsl(var(--sidebar-primary-foreground));
+      }
+      .nav-item__chev {
+        margin-left: auto;
+        display: inline-flex;
+      }
+      .nav-item__chev svg {
+        width: 1rem;
+        height: 1rem;
+      }
+      .sb__user {
+        padding: 1rem;
+        border-top: 1px solid hsl(var(--sidebar-border));
+      }
+      .user-card {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.5rem 1rem;
+      }
+      .avatar {
+        width: 36px;
+        height: 36px;
+        border-radius: 9999px;
+        background: hsl(var(--muted));
+        color: hsl(var(--text-soft));
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.75rem;
+        font-weight: 600;
+      }
+      .user-card__name {
+        display: block;
+        font-size: 0.875rem;
+        font-weight: 500;
+      }
+      .user-card__area {
+        display: block;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .scrim {
+        position: fixed;
+        inset: 0;
+        background: rgb(0 0 0 / 0.2);
+        backdrop-filter: blur(4px);
+        z-index: 65;
+      }
+      .scrim[hidden] {
+        display: none;
+      }
+
+      .hdr {
+        position: sticky;
+        top: 0;
+        height: 4rem;
+        background: hsl(var(--card));
+        border-bottom: 1px solid hsl(var(--border));
+        display: flex;
+        align-items: center;
+        padding: 0 1rem;
+        z-index: 20;
+      }
+      .hdr__burger,
+      .icon-button {
+        height: 2.25rem;
+        width: 2.25rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        background: transparent;
+        color: hsl(var(--foreground));
+        border-radius: calc(var(--radius) - 2px);
+        cursor: pointer;
+      }
+      .hdr__burger {
+        color: hsl(var(--text-soft));
+      }
+      .hdr__burger:hover,
+      .icon-button:hover {
+        background: hsl(var(--accent));
+      }
+      .hdr__burger svg,
+      .icon-button svg {
+        width: 1.25rem;
+        height: 1.25rem;
+      }
+      .hdr__spacer {
+        flex: 1;
+      }
+      .hdr__actions {
+        display: flex;
+        gap: 0.5rem;
+      }
+
+      .content {
+        padding: 0.75rem 0.75rem 6rem;
+      }
+      .bnav {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 4rem;
+        background: hsl(var(--card));
+        border-top: 1px solid hsl(var(--border));
+        display: flex;
+        z-index: 20;
+      }
+      .bnav button {
+        flex: 1;
+        border: 0;
+        background: transparent;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        color: hsl(var(--text-faint));
+        font-size: 0.75rem;
+        cursor: pointer;
+      }
+      .bnav button.is-active {
+        color: hsl(var(--foreground));
+      }
+      .bnav svg {
+        width: 1.5rem;
+        height: 1.5rem;
+        margin-bottom: 0.25rem;
+      }
+
+      @media (min-width: 40rem) {
+        .content {
+          padding: 1rem 1rem 6rem;
+        }
+      }
+      @media (min-width: 48rem) {
+        .bnav {
+          display: none;
+        }
+        .content {
+          padding-bottom: 2rem;
+        }
+      }
+      @media (min-width: 64rem) {
+        .sb {
+          transform: none;
+          z-index: 30;
+        }
+        .sb__close,
+        .hdr__burger,
+        .scrim {
+          display: none;
+        }
+        .main {
+          padding-left: 18rem;
+        }
+        .hdr {
+          padding: 0 2rem;
+        }
+        .content {
+          padding: 2rem;
+        }
+      }
+
+      /* ===================================================================
+         PÁGINA
+         =================================================================== */
+      .crumbs {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-size: 0.875rem;
+        color: hsl(var(--text-soft));
+        margin-bottom: 1rem;
+      }
+      .crumbs svg {
+        width: 0.875rem;
+        height: 0.875rem;
+      }
+      .crumbs strong {
+        color: hsl(var(--foreground));
+        font-weight: 500;
+      }
+      .page-head {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        margin-bottom: 1.5rem;
+      }
+      .page-head h1 {
+        font-size: 1.5rem;
+        line-height: 2rem;
+        font-weight: 700;
+        letter-spacing: -0.025em;
+        margin: 0;
+      }
+      .page-head p {
+        color: hsl(var(--muted-foreground));
+        margin: 0.25rem 0 0;
+      }
+      @media (min-width: 64rem) {
+        .page-head {
+          flex-direction: row;
+          align-items: flex-start;
+          justify-content: space-between;
+        }
+      }
+
+      /* BARRA DE FILTROS — igual nos três painéis. Select do shadcn:
+         h-9, border-input, bg-card, rounded-md, text-sm. */
+      .filters {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        flex-shrink: 0;
+      }
+      .select {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+      }
+      .select svg {
+        position: absolute;
+        width: 1rem;
+        height: 1rem;
+        pointer-events: none;
+        color: hsl(var(--text-faint));
+      }
+      .select .select__lead {
+        left: 0.75rem;
+      }
+      .select .select__chev {
+        right: 0.625rem;
+      }
+      .select select {
+        appearance: none;
+        height: 2.25rem;
+        padding: 0 2rem 0 2.25rem;
+        border: 1px solid hsl(var(--input));
+        border-radius: calc(var(--radius) - 2px);
+        background: hsl(var(--card));
+        color: hsl(var(--foreground));
+        font-size: 0.875rem;
+        cursor: pointer;
+        width: 13rem;
+        text-overflow: ellipsis;
+      }
+      @media (max-width: 39.99rem) {
+        .filters .select {
+          flex: 1 1 100%;
+        }
+        .filters .select select {
+          width: 100%;
+        }
+      }
+
+      .stack {
+        display: flex;
+        flex-direction: column;
+        gap: 1.5rem;
+      }
+      @media (min-width: 64rem) {
+        .stack {
+          gap: 2rem;
+        }
+      }
+
+      .block-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 0.25rem 1rem;
+        margin: 0 0 0.75rem;
+      }
+      .block-head h2 {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-size: 1rem;
+        font-weight: 600;
+        margin: 0;
+      }
+      .block-head h2 svg {
+        width: 1.125rem;
+        height: 1.125rem;
+        color: hsl(var(--text-soft));
+      }
+      .block-head p {
+        margin: 0;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .block-label {
+        font-size: 0.75rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+        margin: 0 0 0.75rem;
+      }
+
+      /* Bloco do Comercial: cabeçalho forte, separado do bloco anterior. */
+      .zone + .zone {
+        margin-top: 0.5rem;
+        padding-top: 1.75rem;
+        border-top: 1px solid hsl(var(--border));
+      }
+      .zone__head {
+        margin-bottom: 1rem;
+      }
+      .zone__head h2 {
+        font-size: 1.125rem;
+        font-weight: 700;
+        letter-spacing: -0.015em;
+        margin: 0;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+      .zone__head h2 svg {
+        width: 1.25rem;
+        height: 1.25rem;
+        color: hsl(var(--text-soft));
+      }
+      .zone__head p {
+        margin: 0.125rem 0 0;
+        font-size: 0.8125rem;
+        color: hsl(var(--muted-foreground));
+      }
+
+      /* Card: rounded-xl, bg-card, borda, shadow-sm. */
+      .card {
+        background: hsl(var(--card));
+        border: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) + 4px);
+        box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+        min-width: 0;
+      }
+      .card__head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 1.125rem 1.25rem 0.75rem;
+      }
+      .card__title {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-size: 0.9375rem;
+        font-weight: 600;
+        margin: 0;
+      }
+      .card__title svg {
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-soft));
+      }
+      .card__title .count {
+        font-weight: 400;
+        color: hsl(var(--muted-foreground));
+      }
+      .card__sub {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        margin: 0.125rem 0 0;
+      }
+      .card__body {
+        padding: 0 1.25rem 1.25rem;
+      }
+      .card__foot {
+        border-top: 1px solid hsl(var(--border));
+        padding: 0.625rem 1.25rem;
+        display: flex;
+        justify-content: flex-end;
+      }
+      .link {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        font-size: 0.8125rem;
+        font-weight: 500;
+        color: hsl(var(--text-soft));
+        text-decoration: none;
+        border-radius: calc(var(--radius) - 4px);
+        padding: 0.125rem 0.25rem;
+      }
+      .link:hover {
+        color: hsl(var(--foreground));
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      .link svg {
+        width: 0.875rem;
+        height: 0.875rem;
+      }
+
+      /* ===================================================================
+         FAIXA DE ATENÇÃO — elemento de assinatura.
+         =================================================================== */
+      .attn {
+        display: grid;
+        gap: 0.5rem;
+      }
+      @media (min-width: 48rem) {
+        .attn {
+          grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
+          gap: 0.75rem;
+        }
+      }
+      .attn-item {
+        position: relative;
+        display: grid;
+        grid-template-columns: auto 1fr auto;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.75rem 0.75rem 0.75rem 0.875rem;
+        background: hsl(var(--card));
+        border: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) + 4px);
+        text-align: left;
+        color: inherit;
+        cursor: pointer;
+        width: 100%;
+        transition:
+          background-color 0.15s,
+          border-color 0.15s;
+      }
+      .attn-item:hover {
+        background: hsl(var(--elevated));
+        border-color: hsl(var(--text-faint));
+      }
+      .attn-item__tile {
+        width: 2.25rem;
+        height: 2.25rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: calc(var(--radius) - 2px);
+        border: 1px solid;
+      }
+      .attn-item__tile svg {
+        width: 1.125rem;
+        height: 1.125rem;
+      }
+      .attn-item__text {
+        min-width: 0;
+      }
+      .attn-item__label {
+        display: block;
+        font-size: 0.8125rem;
+        font-weight: 500;
+        color: hsl(var(--text-soft));
+      }
+      .attn-item__value {
+        display: flex;
+        align-items: baseline;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+        margin-top: 0.125rem;
+      }
+      .attn-item__value strong {
+        font-size: 1.375rem;
+        line-height: 1.2;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        font-variant-numeric: tabular-nums;
+      }
+      .attn-item__value span {
+        font-size: 0.8125rem;
+        color: hsl(var(--text-soft));
+        font-variant-numeric: tabular-nums;
+      }
+      .attn-item__chev {
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+      }
+      .attn-item:hover .attn-item__chev {
+        color: hsl(var(--foreground));
+      }
+
+      /* Status: superfície + borda + tinta. Sempre com ícone e palavra. */
+      .st-crit {
+        --s-surface: var(--status-crit-surface);
+        --s-border: var(--status-crit-border);
+        --s-ink: var(--status-crit-ink);
+      }
+      .st-warn {
+        --s-surface: var(--status-warn-surface);
+        --s-border: var(--status-warn-border);
+        --s-ink: var(--status-warn-ink);
+      }
+      .st-ok {
+        --s-surface: var(--status-ok-surface);
+        --s-border: var(--status-ok-border);
+        --s-ink: var(--status-ok-ink);
+      }
+      .st-tile {
+        background: hsl(var(--s-surface));
+        border-color: hsl(var(--s-border));
+        color: hsl(var(--s-ink));
+      }
+      .attn-item__label .st-word {
+        display: flex;
+        margin-bottom: 0.0625rem;
+      }
+      .st-word {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        font-size: 0.6875rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--s-ink));
+      }
+      .st-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        padding: 0.0625rem 0.5rem;
+        border-radius: 9999px;
+        border: 1px solid hsl(var(--s-border));
+        background: hsl(var(--s-surface));
+        color: hsl(var(--s-ink));
+        font-size: 0.75rem;
+        font-weight: 500;
+        white-space: nowrap;
+      }
+      .st-chip svg,
+      .st-inline svg {
+        width: 0.8125rem;
+        height: 0.8125rem;
+      }
+      .st-inline {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        color: hsl(var(--s-ink));
+        font-weight: 500;
+        white-space: nowrap;
+      }
+
+      /* ===================================================================
+         KPI
+         =================================================================== */
+      .kpis {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.75rem;
+      }
+      @media (min-width: 64rem) {
+        .kpis {
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          gap: 1rem;
+        }
+        .kpis--hero-last {
+          grid-template-columns: 1fr 1fr 1fr 1.35fr;
+        }
+        .kpis--hero-2nd {
+          grid-template-columns: 1fr 1.5fr 1fr 1fr;
+        }
+      }
+      .kpi {
+        padding: 1rem 1.125rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+      }
+      @media (min-width: 64rem) {
+        .kpi {
+          padding: 1.25rem 1.5rem;
+        }
+      }
+      .kpi__label {
+        font-size: 0.875rem;
+        font-weight: 500;
+        color: hsl(var(--muted-foreground));
+        margin: 0;
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        flex-wrap: wrap;
+      }
+      .kpi__value {
+        font-size: 1.5rem;
+        line-height: 2rem;
+        font-weight: 700;
+        letter-spacing: -0.025em;
+        font-variant-numeric: tabular-nums;
+        margin: 0;
+        color: hsl(var(--foreground));
+        white-space: nowrap;
+      }
+      .kpi__value small {
+        font-size: 0.875rem;
+        font-weight: 500;
+        letter-spacing: 0;
+        color: hsl(var(--text-soft));
+        margin-left: 0.25rem;
+      }
+      .kpi--hero {
+        background: hsl(var(--elevated));
+      }
+      .kpi--hero .kpi__value {
+        font-size: 2.25rem;
+        line-height: 2.5rem;
+      }
+      .kpi__foot {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        margin: 0;
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        flex-wrap: wrap;
+      }
+      @media (max-width: 63.99rem) {
+        .kpi--hero,
+        .kpi--span-m {
+          grid-column: span 2;
+        }
+        .kpi--hero {
+          order: -1;
+        }
+        .kpi--hero .kpi__value {
+          font-size: 2rem;
+        }
+      }
+
+      /* Delta: a ÚNICA coisa verde/vermelha num KPI. */
+      .delta {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.1875rem;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .delta svg {
+        width: 0.875rem;
+        height: 0.875rem;
+      }
+      .delta--good {
+        color: hsl(var(--status-ok-ink));
+      }
+      .delta--bad {
+        color: hsl(var(--status-crit-ink));
+      }
+      .delta--flat {
+        color: hsl(var(--muted-foreground));
+      }
+      .delta-ref {
+        white-space: nowrap;
+      }
+
+      /* ===================================================================
+         GRÁFICOS
+         =================================================================== */
+      .chart {
+        position: relative;
+        width: 100%;
+      }
+      .chart svg {
+        display: block;
+        overflow: visible;
+      }
+      .chart .grid line {
+        stroke: hsl(var(--border));
+        stroke-width: 1;
+      }
+      .chart .axis text {
+        fill: hsl(var(--chart-axis));
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+      }
+      .chart .hit {
+        fill: transparent;
+        cursor: default;
+      }
+      .chart g.col:hover .hit,
+      .chart g.col:focus .hit,
+      .chart g.col.is-hot .hit {
+        fill: hsl(var(--muted));
+      }
+      .chart g.col:focus {
+        outline: none;
+      }
+      .chart g.col:focus .hit {
+        stroke: hsl(var(--ring));
+        stroke-width: 1;
+      }
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem 1rem;
+        font-size: 0.75rem;
+        color: hsl(var(--text-soft));
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .legend li {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+      }
+      .swatch {
+        width: 0.625rem;
+        height: 0.625rem;
+        border-radius: 2px;
+        flex-shrink: 0;
+      }
+      .note {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        margin: 0.5rem 0 0;
+      }
+
+      .tip {
+        position: fixed;
+        z-index: 100;
+        pointer-events: none;
+        min-width: 10rem;
+        max-width: 16rem;
+        background: hsl(var(--popover));
+        color: hsl(var(--foreground));
+        border: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) - 2px);
+        box-shadow:
+          0 4px 6px -1px rgb(0 0 0 / 0.1),
+          0 2px 4px -2px rgb(0 0 0 / 0.1);
+        padding: 0.5rem 0.625rem;
+        font-size: 0.75rem;
+      }
+      .tip[hidden] {
+        display: none;
+      }
+      .tip__title {
+        font-weight: 600;
+        margin: 0 0 0.25rem;
+      }
+      .tip__row {
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        justify-content: space-between;
+      }
+      .tip__row span:first-child {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        color: hsl(var(--text-soft));
+      }
+      .tip__row strong {
+        font-variant-numeric: tabular-nums;
+        font-weight: 600;
+      }
+      .tip__sep {
+        border-top: 1px solid hsl(var(--border));
+        margin: 0.25rem 0;
+      }
+
+      /* Barra horizontal genérica (fases, capacidade, progresso). */
+      .hbar {
+        position: relative;
+        height: 0.5rem;
+        border-radius: 4px;
+        background: hsl(var(--muted));
+        overflow: hidden;
+        display: flex;
+        gap: 2px;
+      }
+      .hbar > span {
+        display: block;
+        height: 100%;
+        border-radius: 4px;
+      }
+
+      /* ===================================================================
+         VISÃO GERAL
+         =================================================================== */
+      .two-col {
+        display: grid;
+        gap: 1.5rem;
+      }
+      @media (min-width: 64rem) {
+        .two-col {
+          grid-template-columns: 1fr 1fr;
+        }
+        .two-col--wide-left {
+          grid-template-columns: 3fr 2fr;
+        }
+      }
+      .two-col > .card {
+        display: flex;
+        flex-direction: column;
+      }
+      .two-col > .card > .card__body {
+        flex: 1;
+      }
+
+      .mini-kpis {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.75rem;
+      }
+      .mini-kpi__label {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        margin: 0;
+      }
+      .mini-kpi__value {
+        font-size: 1.25rem;
+        line-height: 1.75rem;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        font-variant-numeric: tabular-nums;
+        margin: 0.125rem 0;
+        white-space: nowrap;
+      }
+      .mini-kpi .delta {
+        font-size: 0.75rem;
+      }
+
+      .seg {
+        display: flex;
+        gap: 2px;
+        height: 0.75rem;
+        margin: 0.25rem 0 1rem;
+      }
+      .seg span {
+        display: block;
+        height: 100%;
+      }
+      .seg span:first-child {
+        border-radius: 4px 0 0 4px;
+      }
+      .seg span:last-child {
+        border-radius: 0 4px 4px 0;
+      }
+      .seg-legend {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.75rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .seg-legend li {
+        display: flex;
+        flex-direction: column;
+        gap: 0.125rem;
+      }
+      .seg-legend .lbl {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        font-size: 0.75rem;
+        color: hsl(var(--text-soft));
+      }
+      .seg-legend strong {
+        font-size: 1.25rem;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+      .seg-legend strong small {
+        font-size: 0.75rem;
+        font-weight: 500;
+        color: hsl(var(--muted-foreground));
+        margin-left: 0.25rem;
+      }
+
+      .rows {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: auto 1fr auto;
+        align-items: center;
+        gap: 0.875rem;
+        padding: 0.625rem 0.5rem;
+        border-top: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) - 2px);
+        cursor: pointer;
+      }
+      .row:first-child {
+        border-top: 0;
+      }
+      .row:hover {
+        background: hsl(var(--muted));
+      }
+      .date-chip {
+        width: 2.75rem;
+        text-align: center;
+        line-height: 1.1;
+        padding: 0.25rem 0;
+        border-radius: calc(var(--radius) - 2px);
+        background: hsl(var(--muted));
+      }
+      .date-chip b {
+        display: block;
+        font-size: 1rem;
+        font-variant-numeric: tabular-nums;
+      }
+      .date-chip span {
+        font-size: 0.6875rem;
+        color: hsl(var(--muted-foreground));
+        text-transform: lowercase;
+      }
+      .row__main {
+        min-width: 0;
+      }
+      .row__title {
+        display: block;
+        font-size: 0.875rem;
+        font-weight: 500;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .row__meta {
+        display: block;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .row__side {
+        text-align: right;
+        font-size: 0.8125rem;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .row__side small {
+        display: block;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .empty-line {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-size: 0.875rem;
+        color: hsl(var(--muted-foreground));
+        padding: 0.25rem 0;
+        margin: 0;
+      }
+      .empty-line svg {
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+      }
+
+      /* ===================================================================
+         EXECUTIVO
+         =================================================================== */
+      .table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.875rem;
+      }
+      .table th {
+        text-align: left;
+        font-size: 0.75rem;
+        font-weight: 500;
+        color: hsl(var(--muted-foreground));
+        padding: 0.5rem 0.75rem;
+        border-bottom: 1px solid hsl(var(--border));
+        white-space: nowrap;
+      }
+      .table td {
+        padding: 0.75rem;
+        border-bottom: 1px solid hsl(var(--border));
+        vertical-align: top;
+      }
+      .table tr:last-child td {
+        border-bottom: 0;
+      }
+      .table tbody tr {
+        cursor: pointer;
+      }
+      .table tbody tr:hover td {
+        background: hsl(var(--elevated));
+      }
+      .table .t-num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .table .t-sub {
+        display: block;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .table .t-strong {
+        font-weight: 500;
+      }
+      @media (max-width: 47.99rem) {
+        .table thead {
+          display: none;
+        }
+        .table,
+        .table tbody,
+        .table tr,
+        .table td {
+          display: block;
+        }
+        .table tr {
+          padding: 0.75rem 0;
+          border-bottom: 1px solid hsl(var(--border));
+          display: grid;
+          grid-template-columns: 1fr auto;
+          gap: 0.25rem 0.75rem;
+        }
+        .table tr:last-child {
+          border-bottom: 0;
+        }
+        .table td {
+          border: 0;
+          padding: 0;
+        }
+        .table td.t-proj {
+          grid-column: 1;
+        }
+        .table td.t-status {
+          grid-column: 2;
+          grid-row: 1;
+          text-align: right;
+        }
+        .table td.t-why,
+        .table td.t-meta {
+          grid-column: 1 / -1;
+          font-size: 0.8125rem;
+          color: hsl(var(--text-soft));
+        }
+        .table td.t-phase,
+        .table td.t-resp,
+        .table td.t-num {
+          display: none;
+        }
+      }
+      .t-meta {
+        display: none;
+      }
+      @media (max-width: 47.99rem) {
+        .table td.t-meta {
+          display: block;
+          font-size: 0.75rem;
+          color: hsl(var(--muted-foreground));
+        }
+      }
+
+      .bars {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+      }
+      .bar-row {
+        display: grid;
+        grid-template-columns: minmax(7rem, 11rem) 1fr 2rem;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.375rem 0.5rem;
+        border-radius: calc(var(--radius) - 2px);
+        cursor: pointer;
+        font-size: 0.8125rem;
+      }
+      .bar-row:hover,
+      .bar-row:focus-visible {
+        background: hsl(var(--muted));
+      }
+      .bar-row__label {
+        color: hsl(var(--text-soft));
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .bar-row__n {
+        text-align: right;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .cap-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 0.375rem 1rem;
+        padding: 0.625rem 0.5rem;
+        border-radius: calc(var(--radius) - 2px);
+        cursor: pointer;
+      }
+      .cap-row:hover,
+      .cap-row:focus-visible {
+        background: hsl(var(--muted));
+      }
+      .cap-row + .cap-row {
+        border-top: 1px solid hsl(var(--border));
+      }
+      .cap-row__who {
+        font-size: 0.875rem;
+        font-weight: 500;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .cap-row__who small {
+        font-weight: 400;
+        color: hsl(var(--muted-foreground));
+        margin-left: 0.375rem;
+      }
+      .cap-row__nums {
+        font-size: 0.75rem;
+        color: hsl(var(--text-soft));
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        display: inline-flex;
+        gap: 0.625rem;
+        align-items: center;
+        justify-content: flex-end;
+      }
+      .cap-row__nums b {
+        color: hsl(var(--foreground));
+        font-weight: 600;
+      }
+      .cap-row .hbar {
+        grid-column: 1 / -1;
+        background: transparent;
+      }
+      @media (max-width: 39.99rem) {
+        .cap-row {
+          grid-template-columns: 1fr;
+        }
+        .cap-row__nums {
+          justify-content: flex-start;
+        }
+      }
+
+      .summary-line {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem 1.5rem;
+        padding: 0.75rem 1rem;
+        border-radius: calc(var(--radius) - 2px);
+        background: hsl(var(--elevated));
+        border: 1px solid hsl(var(--border));
+        font-size: 0.875rem;
+        color: hsl(var(--text-soft));
+        margin-bottom: 0.75rem;
+      }
+      .summary-line b {
+        color: hsl(var(--foreground));
+        font-size: 1rem;
+        font-variant-numeric: tabular-nums;
+      }
+      .summary-line button {
+        border: 0;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        padding: 0;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: baseline;
+        gap: 0.375rem;
+        border-radius: 4px;
+      }
+      .summary-line button:hover {
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+
+      .prog-row {
+        display: grid;
+        grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(6rem, 1.4fr) 2.75rem;
+        align-items: center;
+        gap: 1rem;
+        padding: 0.5rem;
+        border-top: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) - 2px);
+        font-size: 0.8125rem;
+        cursor: pointer;
+      }
+      .prog-row:first-child {
+        border-top: 0;
+      }
+      .prog-row:hover {
+        background: hsl(var(--muted));
+      }
+      .prog-row__name {
+        min-width: 0;
+      }
+      .prog-row__name b {
+        display: block;
+        font-weight: 500;
+        font-size: 0.875rem;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .prog-row__name span,
+      .prog-row__cell {
+        display: block;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .prog-row__cell {
+        font-size: 0.8125rem;
+        color: hsl(var(--text-soft));
+      }
+      .prog-row__pct {
+        text-align: right;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      @media (max-width: 47.99rem) {
+        .prog-row {
+          grid-template-columns: 1fr 2.75rem;
+          gap: 0.25rem 0.75rem;
+        }
+        .prog-row__name {
+          grid-column: 1;
+        }
+        .prog-row__pct {
+          grid-column: 2;
+          grid-row: 1;
+        }
+        .prog-row__cell {
+          display: none;
+        }
+        .prog-row .hbar {
+          grid-column: 1 / -1;
+        }
+      }
+
+      .prod {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.75rem 2rem;
+        padding: 0.875rem 1.25rem;
+      }
+      .prod__title {
+        font-size: 0.8125rem;
+        font-weight: 600;
+        color: hsl(var(--text-soft));
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        margin: 0;
+        flex: 1 1 100%;
+      }
+      .prod__title svg {
+        width: 0.875rem;
+        height: 0.875rem;
+      }
+      .prod__item {
+        display: flex;
+        align-items: baseline;
+        gap: 0.5rem;
+        font-size: 0.8125rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .prod__item b {
+        font-size: 1.125rem;
+        color: hsl(var(--foreground));
+        font-variant-numeric: tabular-nums;
+      }
+      .prod__item .delta {
+        font-size: 0.75rem;
+      }
+      @media (min-width: 64rem) {
+        .prod__title {
+          flex: 0 0 auto;
+          margin-right: 0.5rem;
+        }
+      }
+
+      /* ===================================================================
+         COMERCIAL — o funil
+         =================================================================== */
+      .funnel {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .f-row {
+        display: grid;
+        grid-template-columns: 9.5rem 1fr 11rem;
+        align-items: center;
+        gap: 1rem;
+        padding: 0.5rem;
+        border-radius: calc(var(--radius) - 2px);
+        cursor: pointer;
+      }
+      .f-row:hover,
+      .f-row:focus-visible {
+        background: hsl(var(--muted));
+      }
+      .f-row__stage {
+        font-size: 0.875rem;
+        font-weight: 500;
+      }
+      .f-row__track {
+        height: 1.5rem;
+        display: flex;
+        align-items: center;
+      }
+      .f-row__bar {
+        height: 100%;
+        border-radius: 4px;
+        background: hsl(var(--chart-sky));
+        min-width: 4px;
+      }
+      .f-row__bar.is-zero {
+        background: transparent;
+        border: 1px dashed hsl(var(--text-faint));
+        min-width: 0;
+        width: 1.5rem !important;
+      }
+      .f-row__nums {
+        display: flex;
+        justify-content: flex-end;
+        align-items: baseline;
+        gap: 0.75rem;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .f-row__nums b {
+        font-size: 1rem;
+      }
+      .f-row__nums span {
+        font-size: 0.8125rem;
+        color: hsl(var(--text-soft));
+        min-width: 5.5rem;
+        text-align: right;
+      }
+      .f-conv {
+        display: grid;
+        grid-template-columns: 9.5rem 1fr 11rem;
+        gap: 1rem;
+        padding: 0 0.5rem;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .f-conv__txt {
+        grid-column: 2;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        line-height: 1.25rem;
+      }
+      .f-conv__txt svg {
+        width: 0.8125rem;
+        height: 0.8125rem;
+        color: hsl(var(--text-faint));
+      }
+      .f-conv__txt b {
+        color: hsl(var(--foreground));
+        font-variant-numeric: tabular-nums;
+      }
+      @media (max-width: 47.99rem) {
+        .f-row {
+          grid-template-columns: 1fr auto;
+          gap: 0.25rem 0.75rem;
+        }
+        .f-row__track {
+          grid-column: 1 / -1;
+          grid-row: 2;
+          height: 1rem;
+        }
+        .f-row__nums span {
+          min-width: 0;
+        }
+        .f-conv {
+          grid-template-columns: 1fr;
+        }
+        .f-conv__txt {
+          grid-column: 1;
+        }
+      }
+
+      .stalled {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.875rem;
+      }
+      .stalled th {
+        text-align: left;
+        font-size: 0.75rem;
+        font-weight: 500;
+        color: hsl(var(--muted-foreground));
+        padding: 0.5rem 0.75rem;
+        border-bottom: 1px solid hsl(var(--border));
+        white-space: nowrap;
+      }
+      .stalled td {
+        padding: 0.625rem 0.75rem;
+        border-bottom: 1px solid hsl(var(--border));
+        white-space: nowrap;
+      }
+      .stalled td.wrap {
+        white-space: normal;
+      }
+      .stalled tr:last-child td {
+        border-bottom: 0;
+      }
+      .stalled tbody tr {
+        cursor: pointer;
+      }
+      .stalled tbody tr:hover td {
+        background: hsl(var(--elevated));
+      }
+      .stalled .r {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .stalled .muted {
+        color: hsl(var(--muted-foreground));
+      }
+      @media (max-width: 47.99rem) {
+        .stalled thead {
+          display: none;
+        }
+        .stalled,
+        .stalled tbody {
+          display: block;
+        }
+        .stalled tr {
+          display: grid;
+          grid-template-columns: 1fr auto;
+          gap: 0.125rem 0.75rem;
+          padding: 0.625rem 0;
+          border-bottom: 1px solid hsl(var(--border));
+        }
+        .stalled tr:last-child {
+          border-bottom: 0;
+        }
+        .stalled td {
+          display: block;
+          padding: 0;
+          border: 0;
+          white-space: normal;
+        }
+        .stalled td.c-name {
+          grid-column: 1;
+          font-weight: 500;
+        }
+        .stalled td.c-days {
+          grid-column: 2;
+          grid-row: 1;
+        }
+        .stalled td.c-value {
+          grid-column: 2;
+          grid-row: 2;
+          font-size: 0.8125rem;
+        }
+        .stalled td.c-meta {
+          grid-column: 1;
+          grid-row: 2;
+          font-size: 0.75rem;
+          color: hsl(var(--muted-foreground));
+        }
+        .stalled td.c-client,
+        .stalled td.c-resp,
+        .stalled td.c-stage {
+          display: none;
+        }
+      }
+      .stalled td.c-meta {
+        display: none;
+      }
+      @media (max-width: 47.99rem) {
+        .stalled td.c-meta {
+          display: block;
+        }
+      }
+
+      /* ORDEM NO CELULAR: listas antes de gráficos. */
+      @media (max-width: 47.99rem) {
+        .m-first {
+          order: -1;
+        }
+        .m-mid {
+          order: 5;
+        }
+        .m-late {
+          order: 10;
+        }
+      }
+      .stack > * {
+        min-width: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="proto-bar" aria-label="Controles do protótipo">
+      <span class="proto-bar__tag">Protótipo · Painéis</span>
+      <div class="proto-group">
+        <span>Tela:</span>
+        <div class="proto-seg" id="viewSeg">
+          <button type="button" data-view="geral">Visão Geral</button>
+          <button type="button" data-view="executivo">Executivo</button>
+          <button type="button" data-view="comercial">Comercial</button>
+        </div>
+      </div>
+      <div class="proto-group">
+        <span>Tema:</span>
+        <div class="proto-seg" id="themeSeg">
+          <button type="button" data-theme="light" aria-pressed="true">Claro</button>
+          <button type="button" data-theme="dark" aria-pressed="false">Escuro</button>
+        </div>
+      </div>
+      <div class="proto-group">
+        <span>Próximas entregas:</span>
+        <div class="proto-seg" id="emptySeg">
+          <button type="button" data-empty="0" aria-pressed="true">Com dados</button>
+          <button type="button" data-empty="1" aria-pressed="false">Vazio</button>
+        </div>
+      </div>
+    </div>
+
+    <aside class="sb" id="sidebar" aria-label="Barra lateral">
+      <div class="sb__logo">
+        <div class="sb__brand">
+          <p class="sb__tenant">Escritório Exemplo</p>
+          <p class="sb__product">HAUSONE</p>
+        </div>
+        <button class="sb__close" type="button" id="sbClose" aria-label="Fechar menu"><i data-lucide="x"></i></button>
+      </div>
+      <nav class="sb__nav" id="nav"></nav>
+      <div class="sb__user">
+        <div class="user-card">
+          <span class="avatar">HV</span>
+          <span>
+            <span class="user-card__name">Helena Vasconcelos</span>
+            <span class="user-card__area">Diretoria</span>
+          </span>
+        </div>
+      </div>
+    </aside>
+    <div class="scrim" id="scrim" hidden></div>
+
+    <div class="main">
+      <header class="hdr">
+        <button class="hdr__burger" type="button" id="burger" aria-label="Abrir menu"><i data-lucide="menu"></i></button>
+        <div class="hdr__spacer"></div>
+        <div class="hdr__actions">
+          <button class="icon-button" type="button" aria-label="Notificações" title="Notificações"><i data-lucide="bell"></i></button>
+          <button class="icon-button" type="button" aria-label="Tour guiado desta tela" title="Tour guiado desta tela"><i data-lucide="circle-help"></i></button>
+          <button class="icon-button" type="button" id="themeBtn" aria-label="Alternar tema claro e escuro" title="Alternar tema"><i data-lucide="moon"></i></button>
+          <button class="icon-button" type="button" aria-label="Buscar" title="Buscar"><i data-lucide="search"></i></button>
+          <button class="icon-button" type="button" aria-label="Criar" title="Criar"><i data-lucide="plus"></i></button>
+        </div>
+      </header>
+      <main class="content" id="content" tabindex="-1"></main>
+      <nav class="bnav" aria-label="Navegação inferior">
+        <button type="button" class="is-active"><i data-lucide="layout-dashboard"></i>Início</button>
+        <button type="button"><i data-lucide="users"></i>CRM</button>
+        <button type="button"><i data-lucide="square-check-big"></i>Tarefas</button>
+        <button type="button"><i data-lucide="folder-kanban"></i>Projetos</button>
+      </nav>
+    </div>
+
+    <div class="tip" id="tip" role="tooltip" hidden></div>
+
+    <script>
+      /* =====================================================================
+         DADOS — um objeto só, para os três painéis baterem entre si.
+         Hoje: 10/12/2026. Período padrão: Dezembro 2026 (mês em andamento).
+         ===================================================================== */
+      const D = {
+        monthLabel: 'Dezembro 2026',
+        monthShort: 'dezembro/2026',
+        // Faixa de atenção (Geral)
+        overdue: { count: 19, value: 84200 },
+        projectsAtRisk: 2,
+        activeProjects: 11,
+        stalledDeals: [
+          { name: 'Sede administrativa — Vale do Araguaia', client: 'Agropecuária Vale do Araguaia S/A', resp: 'Helena Vasconcelos', stage: 'Fechamento', days: 103, value: 470000 },
+          { name: 'Contato de evento — sem escopo definido', client: null, resp: 'Helena Vasconcelos', stage: 'Lead recebido', days: 103, value: 0 },
+          { name: 'Geminadas Cidade Vera Cruz — Horizonte Norte', client: 'Construtora Horizonte Norte Ltda', resp: 'Helena Vasconcelos', stage: 'Proposta enviada', days: 87, value: 340000 },
+          { name: 'Reforma de apartamento — Eduardo Vilhena', client: 'Eduardo Sampaio Vilhena', resp: 'Larissa Fontes', stage: 'Qualificado', days: 41, value: 62000 },
+        ],
+        // Dinheiro do mês (até dia 10) e o mesmo período de novembro
+        money: {
+          received: { v: 38400, prev: 31900 },
+          forecast: { v: 96740, prev: 102100 },
+          paid: { v: 21150, prev: 24600 },
+          result: { v: 17250, prev: 7300 },
+        },
+        cash: [
+          { m: 'jul', full: 'Julho 2026', received: 72400, paid: 51200 },
+          { m: 'ago', full: 'Agosto 2026', received: 88100, paid: 49800 },
+          { m: 'set', full: 'Setembro 2026', received: 64900, paid: 58300 },
+          { m: 'out', full: 'Outubro 2026', received: 101300, paid: 55100 },
+          { m: 'nov', full: 'Novembro 2026', received: 93600, paid: 60400 },
+          { m: 'dez*', full: 'Dezembro 2026 (até 10/12)', received: 38400, paid: 21150 },
+        ],
+        // Comercial do mês (= Resultado de dezembro no painel comercial)
+        month: {
+          won: { n: 1, value: 85000, prevN: 1, prevValue: 70000 },
+          lost: { n: 1, value: 48000, prevN: 2, prevValue: 95000 },
+          conversion: { v: 50, prev: 33 },
+          closeDays: { v: 41, prev: 47 },
+        },
+        stages: { notStarted: 2, inProgress: 9, finished: 4 },
+        deliveries: [
+          { d: '12', wd: 'sáb', project: 'Sede administrativa — Vale do Araguaia', task: 'Entrega das pranchas do executivo', resp: 'Larissa Fontes', prio: 'Alta', days: 2 },
+          { d: '16', wd: 'qua', project: 'Interiores Alphaville — Beatriz', task: 'Memorial de acabamentos', resp: 'Camila Nogueira', prio: 'Alta', days: 6 },
+          { d: '19', wd: 'sáb', project: 'Galpão logístico Cajamar', task: 'Protocolo do alvará', resp: 'Rafael Antunes', prio: 'Média', days: 9 },
+          { d: '23', wd: 'qua', project: 'Cobertura Vila Nova Conceição', task: 'Revisão do anteprojeto com o cliente', resp: 'Rafael Antunes', prio: 'Média', days: 13 },
+        ],
+        // Executivo
+        exec: {
+          risk: 2,
+          blocked: 1,
+          awaiting: 3,
+          lateActivities: 6,
+          attention: [
+            { name: 'Escritório Faria Lima', client: 'Construtora Pedra Alta Ltda', phase: 'Projeto Legal', status: 'Bloqueado', why: 'Aguardando parecer da prefeitura', resp: 'Rafael Antunes', days: 21 },
+            { name: 'Interiores Alphaville — Beatriz', client: 'Beatriz Salgado Pinheiro', phase: 'Aprovação Condomínio', status: 'Em risco', why: '3 atividades atrasadas', resp: 'Camila Nogueira', days: 12 },
+            { name: 'Sede administrativa — Vale do Araguaia', client: 'Agropecuária Vale do Araguaia S/A', phase: 'Projeto Executivo', status: 'Em risco', why: 'Entrega em 2 dias, 2 atividades atrasadas', resp: 'Larissa Fontes', days: 6 },
+          ],
+          team: [
+            { name: 'Camila Nogueira', role: 'Arquiteta', projects: 3, open: 11, late: 3 },
+            { name: 'Larissa Fontes', role: 'Coordenadora', projects: 3, open: 9, late: 2 },
+            { name: 'Rafael Antunes', role: 'Arquiteto', projects: 3, open: 7, late: 1 },
+            { name: 'Juliana Prado', role: 'Arquiteta', projects: 2, open: 5, late: 0 },
+            { name: 'Tiago Mello', role: 'Estagiário', projects: 0, open: 3, late: 0 },
+          ],
+          phases: [
+            ['Não iniciado', 2], ['Briefing', 1], ['Estudo preliminar', 0], ['Layout', 0], ['Anteprojeto', 2],
+            ['Perspectivas', 1], ['Revisão', 0], ['Projeto Legal', 1], ['Aprovação Condomínio', 1],
+            ['Projeto Executivo', 2], ['Projetos Complementares', 0], ['Alvará de Construção', 1],
+            ['Em Obra', 0], ['Aguardando Cliente', 0],
+          ],
+          projects: [
+            { name: 'Residência Alto de Pinheiros', client: 'Mariana Rezende Andrade', phase: 'Não iniciado', resp: 'Juliana Prado', p: 12 },
+            { name: 'Clínica odontológica Jardins', client: 'Renata Okamoto', phase: 'Não iniciado', resp: 'Camila Nogueira', p: 5 },
+            { name: 'Reforma de apartamento — Eduardo Vilhena', client: 'Eduardo Sampaio Vilhena', phase: 'Briefing', resp: 'Larissa Fontes', p: 18 },
+            { name: 'Casa de campo Itaipava', client: 'Família Moura', phase: 'Anteprojeto', resp: 'Juliana Prado', p: 38 },
+            { name: 'Cobertura Vila Nova Conceição', client: 'Paulo Teixeira', phase: 'Anteprojeto', resp: 'Rafael Antunes', p: 41 },
+            { name: 'Loja conceito Oscar Freire', client: 'Ateliê Lume Ltda', phase: 'Perspectivas', resp: 'Camila Nogueira', p: 55 },
+            { name: 'Escritório Faria Lima', client: 'Construtora Pedra Alta Ltda', phase: 'Projeto Legal', resp: 'Rafael Antunes', p: 63 },
+            { name: 'Interiores Alphaville — Beatriz', client: 'Beatriz Salgado Pinheiro', phase: 'Aprovação Condomínio', resp: 'Camila Nogueira', p: 75 },
+            { name: 'Geminadas Cidade Vera Cruz — Horizonte Norte', client: 'Construtora Horizonte Norte Ltda', phase: 'Projeto Executivo', resp: 'Larissa Fontes', p: 84 },
+            { name: 'Sede administrativa — Vale do Araguaia', client: 'Agropecuária Vale do Araguaia S/A', phase: 'Projeto Executivo', resp: 'Larissa Fontes', p: 90 },
+            { name: 'Galpão logístico Cajamar', client: 'Construtora Pedra Alta Ltda', phase: 'Alvará de Construção', resp: 'Rafael Antunes', p: 93 },
+          ],
+          productivity: { doing: 14, doingPrev: 12, done: 22, donePrev: 19, pct: 61, pctPrev: 58 },
+        },
+        // Comercial
+        funnel: {
+          active: { v: 12, prev: 10 },
+          value: { v: 1302000, prev: 1205000 },
+          ticket: { v: 108500, prev: 120500 },
+          risk: { v: 5, prev: 3 },
+          stages: [
+            { stage: 'Lead recebido', n: 2, value: 92000 },
+            { stage: 'Qualificado', n: 3, value: 280000 },
+            { stage: 'Proposta enviada', n: 1, value: 340000 },
+            { stage: 'Em negociação', n: 0, value: 0 },
+            { stage: 'Fechamento', n: 6, value: 590000 },
+          ],
+          conv: [64, 58, 71, 80],
+        },
+        history: [
+          { m: 'jul', full: 'Julho 2026', won: 210000, lost: 60000 },
+          { m: 'ago', full: 'Agosto 2026', won: 145000, lost: 180000 },
+          { m: 'set', full: 'Setembro 2026', won: 320000, lost: 40000 },
+          { m: 'out', full: 'Outubro 2026', won: 95000, lost: 120000 },
+          { m: 'nov', full: 'Novembro 2026', won: 260000, lost: 75000 },
+          { m: 'dez*', full: 'Dezembro 2026 (até 10/12)', won: 85000, lost: 48000 },
+        ],
+      }
+
+      /* =====================================================================
+         FORMATAÇÃO
+         ===================================================================== */
+      const nf0 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 })
+      const nf1 = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+      const brl = (v) => 'R$ ' + nf0.format(v)
+      function brlShort(v) {
+        if (v === 0) return 'R$ 0'
+        if (Math.abs(v) >= 1e6) return 'R$ ' + nf1.format(v / 1e6) + ' mi'
+        if (Math.abs(v) >= 1e5) return 'R$ ' + nf0.format(v / 1e3) + ' mil'
+        if (Math.abs(v) >= 1e3) {
+          const k = v / 1e3
+          return 'R$ ' + (Number.isInteger(k) ? nf0.format(k) : nf1.format(k)) + ' mil'
+        }
+        return 'R$ ' + nf0.format(v)
+      }
+      const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+      const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
+
+      /* Delta: kind 'pct' | 'pp' | 'abs' | 'days'. goodWhen: 'up' | 'down'. */
+      function delta(cur, prev, { kind = 'pct', goodWhen = 'up', ref = 'vs nov' } = {}) {
+        let diff, txt
+        if (kind === 'pct') {
+          diff = prev === 0 ? 0 : Math.round(((cur - prev) / prev) * 100)
+          txt = `${Math.abs(diff)}%`
+        } else if (kind === 'pp') {
+          diff = cur - prev
+          txt = `${Math.abs(diff)} p.p.`
+        } else if (kind === 'days') {
+          diff = cur - prev
+          txt = plural(Math.abs(diff), 'dia', 'dias')
+        } else {
+          diff = cur - prev
+          txt = `${Math.abs(diff)}`
+        }
+        if (diff === 0) {
+          return `<span class="delta delta--flat"><i data-lucide="minus"></i>igual</span><span class="delta-ref">${ref}</span>`
+        }
+        const up = diff > 0
+        const good = (up && goodWhen === 'up') || (!up && goodWhen === 'down')
+        const sr = good ? 'melhor' : 'pior'
+        return `<span class="delta ${good ? 'delta--good' : 'delta--bad'}"><i data-lucide="${up ? 'trending-up' : 'trending-down'}"></i>${up ? '+' : '−'}${txt}<span class="sr-only"> (${sr})</span></span><span class="delta-ref">${ref}</span>`
+      }
+
+      const ST = {
+        crit: { cls: 'st-crit', icon: 'circle-alert', word: 'Crítico' },
+        warn: { cls: 'st-warn', icon: 'triangle-alert', word: 'Atenção' },
+        ok: { cls: 'st-ok', icon: 'circle-check', word: 'Em dia' },
+      }
+
+      function attnItem({ status, icon, label, value, sub, hint }) {
+        const s = ST[status]
+        return `<button type="button" class="attn-item ${s.cls}" title="${esc(hint || 'Ver lista')}">
+          <span class="attn-item__tile st-tile"><i data-lucide="${icon || s.icon}"></i></span>
+          <span class="attn-item__text">
+            <span class="attn-item__label"><span class="st-word"><i data-lucide="${s.icon}" style="width:12px;height:12px"></i>${s.word}</span>${esc(label)}</span>
+            <span class="attn-item__value"><strong>${value}</strong>${sub ? `<span>${sub}</span>` : ''}</span>
+          </span>
+          <i data-lucide="chevron-right" class="attn-item__chev"></i>
+        </button>`
+      }
+
+      function kpi({ label, value, foot, hero, extra = '' }) {
+        return `<div class="card kpi ${hero ? 'kpi--hero' : ''} ${extra}">
+          <p class="kpi__label">${label}</p>
+          <p class="kpi__value">${value}</p>
+          <p class="kpi__foot">${foot}</p>
+        </div>`
+      }
+
+      function selectBox(icon, label, options) {
+        return `<label class="select"><span class="sr-only">${esc(label)}</span>
+          <i data-lucide="${icon}" class="select__lead"></i>
+          <select>${options.map((o) => `<option>${esc(o)}</option>`).join('')}</select>
+          <i data-lucide="chevron-down" class="select__chev"></i></label>`
+      }
+
+      const MONTHS = ['Dezembro 2026', 'Novembro 2026', 'Outubro 2026', 'Setembro 2026', 'Agosto 2026', 'Julho 2026', 'Junho 2026', 'Maio 2026', 'Abril 2026', 'Março 2026', 'Fevereiro 2026', 'Janeiro 2026']
+      const periodSelect = () => selectBox('calendar', 'Período', MONTHS)
+
+      function pageHead(crumb, title, subtitle, filters) {
+        return `<nav class="crumbs" aria-label="Trilha de navegação"><i data-lucide="house"></i><i data-lucide="chevron-right"></i><strong>${esc(crumb)}</strong></nav>
+          <div class="page-head"><div><h1>${esc(title)}</h1><p>${esc(subtitle)}</p></div><div class="filters">${filters}</div></div>`
+      }
+
+      /* =====================================================================
+         1. VISÃO GERAL
+         ===================================================================== */
+      function viewGeral() {
+        const m = D.money
+        const stalledValue = D.stalledDeals.reduce((a, d) => a + d.value, 0)
+        const st = D.stages
+        const total = st.notStarted + st.inProgress + st.finished
+        const pct = (n) => Math.round((n / total) * 100)
+        const deliveries = state.empty ? [] : D.deliveries
+        const mo = D.month
+
+        return `${pageHead('Visão Geral', 'Visão Geral', 'Visão executiva consolidada', periodSelect())}
+        <div class="stack">
+          <section aria-label="Precisa de atenção" class="attn" style="--cols:3">
+            ${attnItem({ status: 'crit', icon: 'wallet', label: 'Contas em atraso', value: D.overdue.count, sub: `${brlShort(D.overdue.value)} a receber`, hint: 'Ver recebíveis em atraso' })}
+            ${attnItem({ status: 'warn', icon: 'folder-kanban', label: 'Projetos em risco', value: D.projectsAtRisk, sub: `de ${D.activeProjects} ativos`, hint: 'Ver no Painel Executivo' })}
+            ${attnItem({ status: 'warn', icon: 'hourglass', label: 'Negociações paradas +30 dias', value: D.stalledDeals.length, sub: `${brlShort(stalledValue)} parados`, hint: 'Ver no Painel Comercial' })}
+          </section>
+
+          <section aria-labelledby="h-money">
+            <div class="block-head">
+              <h2 id="h-money"><i data-lucide="wallet"></i>Dinheiro do mês</h2>
+              <p>Até 10/12 · comparado ao mesmo período de novembro</p>
+            </div>
+            <div class="kpis kpis--hero-last">
+              ${kpi({ label: 'Recebido', value: brl(m.received.v), foot: delta(m.received.v, m.received.prev) })}
+              ${kpi({ label: 'Previsto', value: brl(m.forecast.v), foot: delta(m.forecast.v, m.forecast.prev) })}
+              ${kpi({ extra: 'kpi--span-m', label: 'Pago', value: brl(m.paid.v), foot: delta(m.paid.v, m.paid.prev, { goodWhen: 'down' }) })}
+              ${kpi({ hero: true, label: 'Resultado <span style="font-weight:400">(recebido − pago)</span>', value: brl(m.result.v), foot: delta(m.result.v, m.result.prev) })}
+            </div>
+          </section>
+
+          <section class="card m-late" aria-labelledby="h-cash">
+            <div class="card__head">
+              <div>
+                <h2 class="card__title" id="h-cash"><i data-lucide="chart-column"></i>Fluxo de caixa</h2>
+                <p class="card__sub">Últimos 6 meses</p>
+              </div>
+              <ul class="legend">
+                <li><span class="swatch" style="background:hsl(var(--chart-sky))"></span>Recebido</li>
+                <li><span class="swatch" style="background:hsl(var(--chart-slate))"></span>Pago</li>
+              </ul>
+            </div>
+            <div class="card__body">
+              <div class="chart" id="chartCash" data-chart="cash"></div>
+              <p class="note">* Dezembro em andamento, até 10/12.</p>
+            </div>
+          </section>
+
+          <div class="two-col m-mid">
+            <section class="card" aria-labelledby="h-com">
+              <div class="card__head">
+                <div>
+                  <h2 class="card__title" id="h-com"><i data-lucide="briefcase"></i>Comercial do mês</h2>
+                  <p class="card__sub">${esc(D.monthLabel)} · vs mesmo período de novembro</p>
+                </div>
+              </div>
+              <div class="card__body">
+                <div class="mini-kpis">
+                  <div class="mini-kpi"><p class="mini-kpi__label">Contratos fechados</p><p class="mini-kpi__value">${mo.won.n}</p>${delta(mo.won.n, mo.won.prevN, { kind: 'abs', ref: '' })}</div>
+                  <div class="mini-kpi"><p class="mini-kpi__label">Valor fechado</p><p class="mini-kpi__value">${brlShort(mo.won.value)}</p>${delta(mo.won.value, mo.won.prevValue, { ref: '' })}</div>
+                  <div class="mini-kpi"><p class="mini-kpi__label">Conversão</p><p class="mini-kpi__value">${mo.conversion.v}%</p>${delta(mo.conversion.v, mo.conversion.prev, { kind: 'pp', ref: '' })}</div>
+                </div>
+              </div>
+              <div class="card__foot"><a class="link" href="#comercial">Ver painel comercial<i data-lucide="arrow-right"></i></a></div>
+            </section>
+
+            <section class="card" aria-labelledby="h-stage">
+              <div class="card__head">
+                <div>
+                  <h2 class="card__title" id="h-stage"><i data-lucide="folder-kanban"></i>Projetos por etapa <span class="count num">· ${total}</span></h2>
+                  <p class="card__sub">Cada projeto em uma etapa só</p>
+                </div>
+              </div>
+              <div class="card__body">
+                <div class="seg" role="img" aria-label="Não iniciado ${st.notStarted}, Em andamento ${st.inProgress}, Finalizado ${st.finished}">
+                  <span style="flex:${st.notStarted};background:hsl(var(--chart-slate))" data-tip="seg" data-k="0"></span>
+                  <span style="flex:${st.inProgress};background:hsl(var(--chart-sky))" data-tip="seg" data-k="1"></span>
+                  <span style="flex:${st.finished};background:hsl(var(--chart-indigo))" data-tip="seg" data-k="2"></span>
+                </div>
+                <ul class="seg-legend">
+                  <li><span class="lbl"><span class="swatch" style="background:hsl(var(--chart-slate))"></span>Não iniciado</span><strong>${st.notStarted}<small>${pct(st.notStarted)}%</small></strong></li>
+                  <li><span class="lbl"><span class="swatch" style="background:hsl(var(--chart-sky))"></span>Em andamento</span><strong>${st.inProgress}<small>${pct(st.inProgress)}%</small></strong></li>
+                  <li><span class="lbl"><span class="swatch" style="background:hsl(var(--chart-indigo))"></span>Finalizado</span><strong>${st.finished}<small>${pct(st.finished)}%</small></strong></li>
+                </ul>
+              </div>
+              <div class="card__foot"><a class="link" href="#executivo">Ver painel executivo<i data-lucide="arrow-right"></i></a></div>
+            </section>
+          </div>
+
+          <section class="card" aria-labelledby="h-del" id="deliveries">
+            <div class="card__head">
+              <div>
+                <h2 class="card__title" id="h-del"><i data-lucide="clock"></i>Próximas entregas · 15 dias <span class="count num">· ${deliveries.length}</span></h2>
+              </div>
+            </div>
+            <div class="card__body">
+              ${
+                deliveries.length === 0
+                  ? `<p class="empty-line"><i data-lucide="calendar-check"></i>Nenhuma entrega nos próximos 15 dias.</p>`
+                  : `<ul class="rows">${deliveries
+                      .map(
+                        (t) => `<li class="row" tabindex="0">
+                    <span class="date-chip"><b>${t.d}</b><span>${t.wd}</span></span>
+                    <span class="row__main"><span class="row__title">${esc(t.project)}</span><span class="row__meta">${esc(t.task)} · ${esc(t.resp)} · Prioridade ${t.prio}</span></span>
+                    <span class="row__side">${
+                      t.days <= 3
+                        ? `<span class="st-inline st-warn"><i data-lucide="triangle-alert"></i>em ${plural(t.days, 'dia', 'dias')}</span>`
+                        : `em ${plural(t.days, 'dia', 'dias')}`
+                    }</span>
+                  </li>`,
+                      )
+                      .join('')}</ul>`
+              }
+            </div>
+          </section>
+        </div>`
+      }
+
+      /* =====================================================================
+         2. PAINEL EXECUTIVO
+         ===================================================================== */
+      function viewExecutivo() {
+        const e = D.exec
+        const filters =
+          periodSelect() +
+          selectBox('folder-kanban', 'Projeto', ['Todos projetos', ...e.projects.map((p) => p.name)]) +
+          selectBox('users', 'Colaborador', ['Todos colaboradores', ...e.team.map((t) => t.name)])
+
+        const team = [...e.team].sort((a, b) => b.open - a.open)
+        const maxOpen = Math.max(...team.map((t) => t.open))
+        const phases = e.phases.filter((p) => p[1] > 0).sort((a, b) => b[1] - a[1])
+        const emptyPhases = e.phases.filter((p) => p[1] === 0).map((p) => p[0])
+        const maxPhase = Math.max(...phases.map((p) => p[1]))
+        const projects = [...e.projects].sort((a, b) => a.p - b.p)
+        const avg = Math.round(projects.reduce((a, p) => a + p.p, 0) / projects.length)
+        const low = projects.filter((p) => p.p < 30).length
+        const high = projects.filter((p) => p.p > 80).length
+        const attention = [...e.attention].sort((a, b) => b.days - a.days)
+        const pr = e.productivity
+
+        return `${pageHead('Painel Executivo', 'Painel Executivo', 'Consolidação em tempo real de projetos, fluxo e atividades', filters)}
+        <div class="stack">
+          <section aria-label="Alertas" class="attn" style="--cols:4">
+            ${attnItem({ status: 'warn', icon: 'flame', label: 'Em risco', value: e.risk, sub: `de ${D.activeProjects} projetos ativos` })}
+            ${attnItem({ status: 'crit', icon: 'octagon-x', label: 'Bloqueados', value: e.blocked, sub: plural(e.blocked, 'projeto', 'projetos') })}
+            ${attnItem({ status: 'warn', icon: 'user-round-search', label: 'Aguardando cliente', value: e.awaiting, sub: plural(e.awaiting, 'projeto', 'projetos') })}
+            ${attnItem({ status: 'crit', icon: 'calendar-x', label: 'Atividades atrasadas', value: e.lateActivities, sub: 'prazo vencido' })}
+          </section>
+
+          <section class="card" aria-labelledby="h-need">
+            <div class="card__head">
+              <div>
+                <h2 class="card__title" id="h-need"><i data-lucide="siren"></i>Precisa de atenção <span class="count num">· ${attention.length}</span></h2>
+                <p class="card__sub">Projetos em risco ou bloqueados, mais tempo parado primeiro</p>
+              </div>
+            </div>
+            <div class="card__body" style="overflow-x:auto">
+              <table class="table">
+                <thead><tr><th>Projeto</th><th>Fase</th><th>Situação</th><th>Motivo</th><th>Responsável</th><th class="t-num">Parado há</th></tr></thead>
+                <tbody>
+                  ${attention
+                    .map((a) => {
+                      const s = a.status === 'Bloqueado' ? 'crit' : 'warn'
+                      const ic = a.status === 'Bloqueado' ? 'octagon-x' : 'flame'
+                      return `<tr tabindex="0">
+                        <td class="t-proj"><span class="t-strong">${esc(a.name)}</span><span class="t-sub">${esc(a.client)}</span></td>
+                        <td class="t-phase">${esc(a.phase)}</td>
+                        <td class="t-status"><span class="st-chip ${ST[s].cls}"><i data-lucide="${ic}"></i>${a.status}</span></td>
+                        <td class="t-why">${esc(a.why)}</td>
+                        <td class="t-resp">${esc(a.resp)}</td>
+                        <td class="t-num">${plural(a.days, 'dia', 'dias')}</td>
+                        <td class="t-meta">${esc(a.phase)} · ${esc(a.resp)} · parado há ${plural(a.days, 'dia', 'dias')}</td>
+                      </tr>`
+                    })
+                    .join('')}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <div class="two-col two-col--wide-left">
+            <section class="card" aria-labelledby="h-cap">
+              <div class="card__head">
+                <div>
+                  <h2 class="card__title" id="h-cap"><i data-lucide="users"></i>Capacidade do time</h2>
+                  <p class="card__sub">Atividades abertas por pessoa, mais carregado primeiro</p>
+                </div>
+                <ul class="legend">
+                  <li><span class="swatch" style="background:hsl(var(--chart-sky))"></span>Em dia</li>
+                  <li><span class="swatch" style="background:hsl(var(--status-crit-ink))"></span>Atrasadas</li>
+                </ul>
+              </div>
+              <div class="card__body">
+                ${team
+                  .map(
+                    (t) => `<div class="cap-row" tabindex="0" data-tip="cap" data-name="${esc(t.name)}">
+                    <span class="cap-row__who">${esc(t.name)}<small>${esc(t.role)}</small></span>
+                    <span class="cap-row__nums"><span><b>${t.projects}</b> ${t.projects === 1 ? 'projeto' : 'projetos'}</span><span><b>${t.open}</b> abertas</span>${
+                      t.late ? `<span class="st-inline st-crit"><i data-lucide="circle-alert"></i>${t.late} ${t.late === 1 ? 'atrasada' : 'atrasadas'}</span>` : `<span style="color:hsl(var(--muted-foreground))">0 atrasadas</span>`
+                    }</span>
+                    <div class="hbar" aria-hidden="true">
+                      <span style="width:${((t.open - t.late) / maxOpen) * 100}%;background:hsl(var(--chart-sky))"></span>
+                      ${t.late ? `<span style="width:${(t.late / maxOpen) * 100}%;background:hsl(var(--status-crit-ink))"></span>` : ''}
+                    </div>
+                  </div>`,
+                  )
+                  .join('')}
+              </div>
+            </section>
+
+            <section class="card m-late" aria-labelledby="h-phase">
+              <div class="card__head">
+                <div>
+                  <h2 class="card__title" id="h-phase"><i data-lucide="layers"></i>Distribuição por fase</h2>
+                  <p class="card__sub">Projetos ativos por fase atual</p>
+                </div>
+              </div>
+              <div class="card__body">
+                <ul class="bars">
+                  ${phases
+                    .map(
+                      ([label, n]) => `<li class="bar-row" tabindex="0" data-tip="phase" data-label="${esc(label)}" data-n="${n}">
+                      <span class="bar-row__label">${esc(label)}</span>
+                      <span class="hbar"><span style="width:${(n / maxPhase) * 100}%;background:hsl(var(--chart-sky))"></span></span>
+                      <span class="bar-row__n">${n}</span>
+                    </li>`,
+                    )
+                    .join('')}
+                </ul>
+                <p class="note" title="${esc(emptyPhases.join(', '))}">${emptyPhases.length} fases sem projeto: ${esc(emptyPhases.join(', '))}.</p>
+              </div>
+            </section>
+          </div>
+
+          <section class="card" aria-labelledby="h-prog">
+            <div class="card__head">
+              <div>
+                <h2 class="card__title" id="h-prog"><i data-lucide="target"></i>Progresso dos projetos</h2>
+                <p class="card__sub">Menor progresso primeiro</p>
+              </div>
+            </div>
+            <div class="card__body">
+              <div class="summary-line">
+                <span>Progresso médio <b>${avg}%</b></span>
+                <button type="button"><b>${low}</b> abaixo de 30%</button>
+                <button type="button"><b>${high}</b> acima de 80%</button>
+              </div>
+              <div role="list">
+                ${projects
+                  .map(
+                    (p) => `<div class="prog-row" role="listitem" tabindex="0">
+                    <span class="prog-row__name"><b>${esc(p.name)}</b><span>${esc(p.client)}</span></span>
+                    <span class="prog-row__cell">${esc(p.phase)}</span>
+                    <span class="prog-row__cell">${esc(p.resp)}</span>
+                    <span class="hbar" aria-hidden="true"><span style="width:${p.p}%;background:hsl(var(--chart-sky))"></span></span>
+                    <span class="prog-row__pct">${p.p}%</span>
+                  </div>`,
+                  )
+                  .join('')}
+              </div>
+            </div>
+          </section>
+
+          <section class="card prod" aria-label="Produtividade das atividades">
+            <p class="prod__title"><i data-lucide="activity"></i>Produtividade das atividades · ${esc(D.monthLabel)}</p>
+            <span class="prod__item">Em andamento <b>${pr.doing}</b>${delta(pr.doing, pr.doingPrev, { kind: 'abs', goodWhen: 'up', ref: '' })}</span>
+            <span class="prod__item">Concluídas <b>${pr.done}</b>${delta(pr.done, pr.donePrev, { kind: 'abs', ref: '' })}</span>
+            <span class="prod__item">Produtividade <b>${pr.pct}%</b>${delta(pr.pct, pr.pctPrev, { kind: 'pp', ref: 'vs nov' })}</span>
+          </section>
+        </div>`
+      }
+
+      /* =====================================================================
+         3. PAINEL COMERCIAL
+         ===================================================================== */
+      function viewComercial() {
+        const f = D.funnel
+        const mo = D.month
+        const maxN = Math.max(...f.stages.map((s) => s.n))
+        const ref30 = 'vs 30 dias atrás'
+        const stalled = [...D.stalledDeals].sort((a, b) => b.days - a.days || b.value - a.value)
+
+        return `${pageHead('Painel Comercial', 'Painel Comercial', 'Pipeline, conversão e performance de vendas', periodSelect())}
+        <div>
+          <section class="zone" aria-labelledby="z-a">
+            <div class="zone__head">
+              <h2 id="z-a"><i data-lucide="filter"></i>Funil agora</h2>
+              <p>Posição atual do funil — independe do período selecionado</p>
+            </div>
+            <div class="stack">
+              <div class="kpis kpis--hero-2nd">
+                ${kpi({ label: 'Negociações ativas', value: f.active.v, foot: delta(f.active.v, f.active.prev, { kind: 'abs', ref: ref30 }) })}
+                ${kpi({ hero: true, label: 'Valor em negociação', value: brl(f.value.v), foot: delta(f.value.v, f.value.prev, { ref: ref30 }) })}
+                ${kpi({ label: 'Ticket médio', value: brl(f.ticket.v), foot: delta(f.ticket.v, f.ticket.prev, { ref: ref30 }) })}
+                ${kpi({ extra: 'kpi--span-m', label: `Em risco <span class="st-word st-warn"><i data-lucide="triangle-alert" style="width:12px;height:12px"></i>Atenção</span>`, value: `${f.risk.v}<small>prazo vencido</small>`, foot: delta(f.risk.v, f.risk.prev, { kind: 'abs', goodWhen: 'down', ref: ref30 }) })}
+              </div>
+
+              <section class="card m-late" aria-labelledby="h-funnel">
+                <div class="card__head">
+                  <div>
+                    <h2 class="card__title" id="h-funnel"><i data-lucide="filter"></i>Funil por etapa</h2>
+                    <p class="card__sub">Quantidade e valor em cada etapa; entre as barras, quanto avança para a etapa seguinte (últimos 12 meses)</p>
+                  </div>
+                </div>
+                <div class="card__body">
+                  <ol class="funnel">
+                    ${f.stages
+                      .map((s, i) => {
+                        const row = `<li class="f-row" tabindex="0" data-tip="funnel" data-i="${i}">
+                          <span class="f-row__stage">${esc(s.stage)}</span>
+                          <span class="f-row__track"><span class="f-row__bar ${s.n === 0 ? 'is-zero' : ''}" style="width:${(s.n / maxN) * 100}%"></span></span>
+                          <span class="f-row__nums"><b>${s.n}</b><span>${s.n === 0 ? '—' : brlShort(s.value)}</span></span>
+                        </li>`
+                        const conv =
+                          i < f.conv.length
+                            ? `<li class="f-conv" aria-label="${f.conv[i]}% avançam para ${esc(f.stages[i + 1].stage)}"><span class="f-conv__txt"><i data-lucide="arrow-down"></i><b>${f.conv[i]}%</b> avançam para ${esc(f.stages[i + 1].stage)}</span></li>`
+                            : ''
+                        return row + conv
+                      })
+                      .join('')}
+                  </ol>
+                </div>
+              </section>
+
+              <section class="card" aria-labelledby="h-stalled">
+                <div class="card__head">
+                  <div>
+                    <h2 class="card__title" id="h-stalled"><i data-lucide="hourglass"></i>Negociações paradas +30 dias <span class="count num">· ${stalled.length}</span></h2>
+                    <p class="card__sub">Sem movimentação há mais de 30 dias</p>
+                  </div>
+                </div>
+                <div class="card__body" style="overflow-x:auto">
+                  <table class="stalled">
+                    <thead><tr><th>Negociação</th><th>Cliente</th><th>Responsável</th><th>Etapa</th><th class="r">Parada há</th><th class="r">Valor</th></tr></thead>
+                    <tbody>
+                      ${stalled
+                        .map(
+                          (d) => `<tr tabindex="0">
+                          <td class="c-name wrap">${esc(d.name)}</td>
+                          <td class="c-client ${d.client ? '' : 'muted'}">${esc(d.client || 'Sem cliente')}</td>
+                          <td class="c-resp">${esc(d.resp)}</td>
+                          <td class="c-stage">${esc(d.stage)}</td>
+                          <td class="c-days r"><span class="st-inline st-warn"><i data-lucide="triangle-alert"></i>${d.days} dias</span></td>
+                          <td class="c-value r">${d.value ? brlShort(d.value) : '<span class="muted">sem valor</span>'}</td>
+                          <td class="c-meta">${esc(d.client || 'Sem cliente')} · ${esc(d.stage)} · ${esc(d.resp)}</td>
+                        </tr>`,
+                        )
+                        .join('')}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            </div>
+          </section>
+
+          <section class="zone" aria-labelledby="z-b">
+            <div class="zone__head">
+              <h2 id="z-b"><i data-lucide="award"></i><span>Resultado de <span id="resultMonth">${esc(D.monthShort)}</span></span></h2>
+              <p>Segue o período selecionado · dezembro até 10/12, comparado ao mesmo período de novembro</p>
+            </div>
+            <div class="stack">
+              <div class="kpis">
+                ${kpi({ label: 'Ganhas', value: `${mo.won.n}<small>· ${brlShort(mo.won.value)}</small>`, foot: delta(mo.won.value, mo.won.prevValue, { ref: 'em valor vs nov' }) })}
+                ${kpi({ label: 'Perdidas', value: `${mo.lost.n}<small>· ${brlShort(mo.lost.value)}</small>`, foot: delta(mo.lost.value, mo.lost.prevValue, { goodWhen: 'down', ref: 'em valor vs nov' }) })}
+                ${kpi({ label: 'Taxa de conversão', value: `${mo.conversion.v}%`, foot: delta(mo.conversion.v, mo.conversion.prev, { kind: 'pp' }) })}
+                ${kpi({ label: 'Tempo médio de fechamento', value: `${mo.closeDays.v}<small>dias</small>`, foot: delta(mo.closeDays.v, mo.closeDays.prev, { kind: 'days', goodWhen: 'down' }) })}
+              </div>
+
+              <section class="card" aria-labelledby="h-hist">
+                <div class="card__head">
+                  <div>
+                    <h2 class="card__title" id="h-hist"><i data-lucide="chart-column"></i>Ganho x perdido</h2>
+                    <p class="card__sub">Valor por mês, últimos 6 meses</p>
+                  </div>
+                  <ul class="legend">
+                    <li><span class="swatch" style="background:hsl(var(--chart-sky))"></span>Ganho</li>
+                    <li><span class="swatch" style="background:hsl(var(--chart-slate))"></span>Perdido</li>
+                  </ul>
+                </div>
+                <div class="card__body">
+                  <div class="chart" data-chart="history"></div>
+                  <p class="note">* Dezembro em andamento, até 10/12.</p>
+                </div>
+              </section>
+            </div>
+          </section>
+        </div>`
+      }
+
+      /* =====================================================================
+         GRÁFICO DE BARRAS AGRUPADAS (SVG à mão)
+         ===================================================================== */
+      const CHARTS = {
+        cash: {
+          data: () => D.cash,
+          series: [
+            { key: 'received', label: 'Recebido', color: '--chart-sky' },
+            { key: 'paid', label: 'Pago', color: '--chart-slate' },
+          ],
+          extra: (d) => ({ label: 'Resultado', value: brl(d.received - d.paid) }),
+        },
+        history: {
+          data: () => D.history,
+          series: [
+            { key: 'won', label: 'Ganho', color: '--chart-sky' },
+            { key: 'lost', label: 'Perdido', color: '--chart-slate' },
+          ],
+          extra: null,
+        },
+      }
+
+      function niceStep(max, count) {
+        const raw = max / count
+        const pow = Math.pow(10, Math.floor(Math.log10(raw)))
+        const n = raw / pow
+        const m = n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10
+        return m * pow
+      }
+
+      function topRounded(x, y, w, h, r) {
+        if (h <= 0) return ''
+        r = Math.min(r, w / 2, h)
+        return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`
+      }
+
+      function drawChart(el) {
+        const cfg = CHARTS[el.dataset.chart]
+        const data = cfg.data()
+        const W = el.clientWidth
+        const H = W < 500 ? 200 : 240
+        const padL = 64, padR = 8, padT = 8, padB = 24
+        const innerW = W - padL - padR
+        const innerH = H - padT - padB
+        const max = Math.max(...data.flatMap((d) => cfg.series.map((s) => d[s.key])))
+        const step = niceStep(max, 4)
+        const top = Math.ceil(max / step) * step
+        const ticks = []
+        for (let v = 0; v <= top + 1; v += step) ticks.push(v)
+        const y = (v) => padT + innerH - (v / top) * innerH
+        const band = innerW / data.length
+        const barW = Math.max(6, Math.min(16, band / 5))
+        const gap = 3
+        const groupW = barW * cfg.series.length + gap * (cfg.series.length - 1)
+
+        let s = `<svg width="${W}" height="${H}" role="img" aria-label="${cfg.series.map((x) => x.label).join(' e ')} por mês">`
+        s += `<g class="grid">${ticks.map((t) => `<line x1="${padL}" x2="${W - padR}" y1="${y(t)}" y2="${y(t)}"/>`).join('')}</g>`
+        s += `<g class="axis">${ticks.map((t) => `<text x="${padL - 8}" y="${y(t) + 4}" text-anchor="end">${brlShort(t)}</text>`).join('')}</g>`
+        data.forEach((d, i) => {
+          const cx = padL + band * i + band / 2
+          const gx = cx - groupW / 2
+          const label = `${d.full}: ` + cfg.series.map((se) => `${se.label} ${brl(d[se.key])}`).join(', ')
+          s += `<g class="col" tabindex="0" data-i="${i}" aria-label="${esc(label)}">`
+          s += `<rect class="hit" x="${padL + band * i + 2}" y="${padT}" width="${band - 4}" height="${innerH}" rx="4"/>`
+          cfg.series.forEach((se, k) => {
+            const v = d[se.key]
+            s += `<path d="${topRounded(gx + k * (barW + gap), y(v), barW, padT + innerH - y(v), 4)}" fill="hsl(var(${se.color}))"/>`
+          })
+          s += `<text class="axis" x="${cx}" y="${H - 6}" text-anchor="middle" style="fill:hsl(var(--chart-axis));font-size:11px">${d.m}</text>`
+          s += `</g>`
+        })
+        s += `<line x1="${padL}" x2="${W - padR}" y1="${y(0)}" y2="${y(0)}" stroke="hsl(var(--text-faint))"/>`
+        s += `</svg>`
+        el.innerHTML = s
+
+        el.querySelectorAll('g.col').forEach((g) => {
+          const d = data[+g.dataset.i]
+          const html = () =>
+            `<p class="tip__title">${esc(d.full)}</p>` +
+            cfg.series.map((se) => `<div class="tip__row"><span><span class="swatch" style="background:hsl(var(${se.color}))"></span>${se.label}</span><strong>${brl(d[se.key])}</strong></div>`).join('') +
+            (cfg.extra ? `<div class="tip__sep"></div><div class="tip__row"><span>${cfg.extra(d).label}</span><strong>${cfg.extra(d).value}</strong></div>` : '')
+          bindTip(g, html)
+        })
+      }
+
+      /* =====================================================================
+         TOOLTIP — um só, para mouse e teclado.
+         ===================================================================== */
+      const tip = document.getElementById('tip')
+      function placeTip(x, y) {
+        const r = tip.getBoundingClientRect()
+        let left = x + 14
+        let top = y + 14
+        if (left + r.width > window.innerWidth - 8) left = x - r.width - 14
+        if (left < 8) left = 8
+        if (top + r.height > window.innerHeight - 8) top = y - r.height - 14
+        tip.style.left = left + 'px'
+        tip.style.top = top + 'px'
+      }
+      function bindTip(el, html) {
+        const show = (x, y) => {
+          tip.innerHTML = html()
+          tip.hidden = false
+          placeTip(x, y)
+        }
+        el.addEventListener('mousemove', (e) => show(e.clientX, e.clientY))
+        el.addEventListener('mouseleave', () => (tip.hidden = true))
+        el.addEventListener('focus', () => {
+          const r = el.getBoundingClientRect()
+          show(r.left + r.width / 2, r.top + r.height / 2)
+        })
+        el.addEventListener('blur', () => (tip.hidden = true))
+      }
+
+      function bindStaticTips() {
+        const st = D.stages
+        const total = st.notStarted + st.inProgress + st.finished
+        const segs = [
+          ['Não iniciado', st.notStarted, '--chart-slate'],
+          ['Em andamento', st.inProgress, '--chart-sky'],
+          ['Finalizado', st.finished, '--chart-indigo'],
+        ]
+        document.querySelectorAll('[data-tip="seg"]').forEach((el) => {
+          const [l, n, c] = segs[+el.dataset.k]
+          bindTip(el, () => `<div class="tip__row"><span><span class="swatch" style="background:hsl(var(${c}))"></span>${l}</span><strong>${n} de ${total}</strong></div>`)
+        })
+        document.querySelectorAll('[data-tip="phase"]').forEach((el) => {
+          bindTip(el, () => `<p class="tip__title">${esc(el.dataset.label)}</p><div class="tip__row"><span>Projetos</span><strong>${el.dataset.n}</strong></div>`)
+        })
+        document.querySelectorAll('[data-tip="cap"]').forEach((el) => {
+          const t = D.exec.team.find((x) => x.name === el.dataset.name)
+          bindTip(
+            el,
+            () => `<p class="tip__title">${esc(t.name)}</p>
+            <div class="tip__row"><span>Projetos ativos</span><strong>${t.projects}</strong></div>
+            <div class="tip__row"><span><span class="swatch" style="background:hsl(var(--chart-sky))"></span>Em dia</span><strong>${t.open - t.late}</strong></div>
+            <div class="tip__row"><span><span class="swatch" style="background:hsl(var(--status-crit-ink))"></span>Atrasadas</span><strong>${t.late}</strong></div>`,
+          )
+        })
+        document.querySelectorAll('[data-tip="funnel"]').forEach((el) => {
+          const s = D.funnel.stages[+el.dataset.i]
+          bindTip(
+            el,
+            () => `<p class="tip__title">${esc(s.stage)}</p>
+            <div class="tip__row"><span>Negociações</span><strong>${s.n}</strong></div>
+            <div class="tip__row"><span>Valor</span><strong>${brl(s.value)}</strong></div>
+            <div class="tip__row"><span>Ticket médio</span><strong>${s.n ? brl(Math.round(s.value / s.n)) : '—'}</strong></div>`,
+          )
+        })
+      }
+
+      /* =====================================================================
+         NAVEGAÇÃO / ESTADO
+         ===================================================================== */
+      const NAV = [
+        ['geral', 'Visão Geral', 'layout-dashboard'],
+        ['executivo', 'Painel Executivo', 'trending-up'],
+        ['comercial', 'Painel Comercial', 'briefcase'],
+        [null, 'CRM', 'users'],
+        [null, 'Pipeline', 'handshake'],
+        [null, 'Contratos & Propostas', 'file-text'],
+        [null, 'Projetos', 'folder-kanban'],
+        [null, 'Mapa de Projetos', 'map-pin'],
+        [null, 'Fluxo do Projeto', 'square-check-big'],
+        [null, 'Atividades', 'activity'],
+        [null, 'Fornecedores', 'store'],
+        [null, 'Orçamento por Cliente', 'clipboard-list'],
+        [null, 'Financeiro', 'wallet', true],
+        [null, 'Equipe', 'circle-user', true],
+        [null, 'Configurações', 'sliders-horizontal'],
+      ]
+      const state = { view: 'geral', empty: false }
+      const VIEWS = { geral: viewGeral, executivo: viewExecutivo, comercial: viewComercial }
+
+      function renderNav() {
+        document.getElementById('nav').innerHTML = NAV.map(([v, label, icon, group]) => {
+          const active = v === state.view
+          const tag = v ? 'a' : 'button'
+          const attrs = v ? `href="#${v}"` : 'type="button"'
+          return `<${tag} class="nav-item ${active ? 'is-active' : ''}" ${attrs} ${active ? 'aria-current="page"' : ''}><i data-lucide="${icon}"></i>${label}${
+            active || group ? '<span class="nav-item__chev"><i data-lucide="chevron-right"></i></span>' : ''
+          }</${tag}>`
+        }).join('')
+      }
+
+      function render() {
+        renderNav()
+        document.getElementById('content').innerHTML = VIEWS[state.view]()
+        document.querySelectorAll('#viewSeg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === state.view)))
+        document.querySelectorAll('#emptySeg button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.empty === '1') === state.empty)))
+        document.querySelector('.bnav button').classList.toggle('is-active', state.view === 'geral')
+        lucide.createIcons()
+        document.querySelectorAll('[data-chart]').forEach(drawChart)
+        bindStaticTips()
+        const ms = document.querySelector('.filters select')
+        if (ms && state.month) ms.value = state.month
+        const rm = document.getElementById('resultMonth')
+        if (rm && state.month) rm.textContent = state.month.toLowerCase().replace(' ', '/')
+      }
+
+      function fromHash() {
+        const h = location.hash.replace('#', '')
+        if (VIEWS[h]) state.view = h
+      }
+
+      function setTheme(dark) {
+        document.documentElement.classList.toggle('dark', dark)
+        document.querySelectorAll('#themeSeg button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.theme === 'dark') === dark)))
+        document.getElementById('themeBtn').innerHTML = `<i data-lucide="${dark ? 'sun' : 'moon'}"></i>`
+        lucide.createIcons()
+      }
+
+      function setSidebar(open) {
+        document.getElementById('sidebar').classList.toggle('is-open', open)
+        document.getElementById('scrim').hidden = !open
+      }
+
+      document.addEventListener('click', (e) => {
+        const t = e.target.closest('button, a')
+        if (!t) return
+        if (t.dataset.view) location.hash = t.dataset.view
+        if (t.dataset.theme) setTheme(t.dataset.theme === 'dark')
+        if (t.dataset.empty) {
+          state.empty = t.dataset.empty === '1'
+          if (state.view !== 'geral') location.hash = 'geral'
+          else render()
+        }
+        if (t.id === 'themeBtn') setTheme(!document.documentElement.classList.contains('dark'))
+        if (t.id === 'burger') setSidebar(true)
+        if (t.id === 'sbClose') setSidebar(false)
+        if (t.classList.contains('nav-item') && t.tagName === 'A') setSidebar(false)
+      })
+      document.getElementById('scrim').addEventListener('click', () => setSidebar(false))
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') setSidebar(false)
+      })
+      document.addEventListener('change', (e) => {
+        if (e.target.matches('.filters select') && e.target === document.querySelector('.filters select')) {
+          state.month = e.target.value
+          const rm = document.getElementById('resultMonth')
+          if (rm) rm.textContent = state.month.toLowerCase().replace(' ', '/')
+        }
+      })
+      window.addEventListener('hashchange', () => {
+        fromHash()
+        render()
+        window.scrollTo(0, 0)
+      })
+      let rz
+      window.addEventListener('resize', () => {
+        clearTimeout(rz)
+        rz = setTimeout(() => document.querySelectorAll('[data-chart]').forEach(drawChart), 120)
+      })
+
+      function measureProto() {
+        document.documentElement.style.setProperty('--proto-h', document.querySelector('.proto-bar').offsetHeight + 'px')
+      }
+      window.addEventListener('resize', measureProto)
+      window.addEventListener('scroll', () => {
+        const h = Math.max(0, document.querySelector('.proto-bar').offsetHeight - window.scrollY)
+        document.documentElement.style.setProperty('--proto-h', h + 'px')
+      }, { passive: true })
+
+      measureProto()
+      fromHash()
+      render()
+    </script>
+  </body>
+</html>
