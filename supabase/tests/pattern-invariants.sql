@@ -72,6 +72,14 @@ begin;
     escrita envolve o Vault ou o Google. Os casos C1-C5 daqui afirmariam o
     contrario do desenho.
     Elas tem suite propria: supabase/tests/integrations-schema.sql.
+
+    negotiation_stage_history (0141/0142) tambem fica de fora, pelo mesmo
+    motivo: leitura igual a de negotiation_owner_history, mas escrita FECHADA
+    para authenticated (so SELECT de GRANT, so policy de SELECT). O unico
+    escritor e o gatilho negotiations_log_stage_history, SECURITY DEFINER, e
+    editar o historico pela tela manipularia a conversao do funil. A1-A5 e C1-C7
+    daqui afirmariam o contrario. Suite propria:
+    supabase/tests/funnel-stage-history-rls.sql.
 */
 --
 -- A COLUNA `escrita` E A UNICA EXCECAO DO REGISTRO, e ela existe desde a

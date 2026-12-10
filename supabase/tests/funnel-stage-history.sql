@@ -7,7 +7,8 @@
 --   as duas consultas que o Painel Comercial vai fazer (estado do funil na data
 --   D e conversao etapa a etapa), rodadas sobre uma trajetoria conhecida.
 --   RLS, GRANT e isolamento entre escritorios NAO estao aqui: sao da migration
---   de RLS desta tabela e de supabase/tests/pattern-invariants.sql.
+--   0142 e de supabase/tests/funnel-stage-history-rls.sql (fora de
+--   pattern-invariants.sql porque a escrita e fechada para authenticated).
 --
 -- COMO RODAR
 --   npm run test:schema:funnel-history
