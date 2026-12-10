@@ -520,28 +520,25 @@ function combine(queries: QueryState[]) {
   O VALOR das parcelas vencidas — o "R$ 84,2 mil a receber" do ladrilho
   "Contas em atraso".
 
-  MESMO WHERE de `useOverdueReceivablesCount` (`is_overdue` da view), para que o
-  número e o valor do ladrilho falem do mesmo conjunto. Só a coluna `value`
-  desce.
+  A SOMA É DO BANCO: `accounts_receivable_overdue_totals` (migration 0143)
+  agrega a própria `accounts_receivable_status` pelo mesmo `is_overdue` de
+  `useOverdueReceivablesCount`, então o número e o valor do ladrilho falam do
+  mesmo conjunto — sem o teto de 500 linhas que a soma no navegador tinha.
 
-  É SOMA, E SOMA TEM TETO: o PostgREST não agrega sem uma view ou função nova
-  (ver o cabeçalho deste arquivo), então o valor é somado sobre no máximo 500
-  parcelas. A CONTAGEM ao lado continua exata. Passar do teto em parcelas
-  VENCIDAS é cenário de inadimplência generalizada, e a correção é uma view de
-  totais — decisão do usuário, não deste módulo.
+  NENHUMA LINHA = ZERO: a view agrupa por escritório e não devolve linha quando
+  não há parcela vencida (ver o comentário da 0143).
 */
 export function useOverdueReceivablesTotal() {
   return useQuery({
     queryKey: dashboardKeys.overdueReceivablesTotal(),
     queryFn: async (): Promise<number> => {
       const { data, error } = await supabase
-        .from('accounts_receivable_status')
-        .select('value')
-        .eq('is_overdue', true)
-        .limit(LIST_LIMIT)
+        .from('accounts_receivable_overdue_totals')
+        .select('overdue_count, overdue_total')
+        .maybeSingle()
 
       if (error) throw error
-      return (data ?? []).reduce((total, row) => total + (row.value ?? 0), 0)
+      return Number(data?.overdue_total ?? 0)
     },
   })
 }
@@ -555,7 +552,7 @@ export function useOverdueReceivablesTotal() {
 
   - FAIXA DE ATENÇÃO
     - contas em atraso → `useOverdueReceivablesCount` (contagem exata no banco)
-      e `useOverdueReceivablesTotal` (o valor, mesmo WHERE).
+      e `useOverdueReceivablesTotal` (o valor, somado no banco pela view 0143).
     - projetos em risco → `useAtRiskProjectIds` cruzado com `activeFlowProjects`,
       exatamente o cartão "Em risco" do Painel Executivo sem filtro nenhum; o
       "de N ativos" é o tamanho de `activeFlowProjects`.
