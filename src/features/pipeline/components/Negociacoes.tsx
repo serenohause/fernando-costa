@@ -1,23 +1,33 @@
 import { useEffect, useMemo, useState } from 'react'
 import { differenceInDays } from 'date-fns'
+import { z } from 'zod'
 import {
   AlertTriangle,
   Calendar,
   CheckCircle,
   ClipboardCheck,
   FileText,
-  Kanban,
-  List,
   MapPin,
   Plus,
-  Search,
   Trash2,
   TrendingUp,
   XCircle,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { Input } from '@/components/ui/input'
 import PageHeader from '@/components/shared/PageHeader'
+import {
+  ActiveFilterChips,
+  FilterBar,
+  FilterEmptyState,
+  FiltersPopover,
+  Highlight,
+  PeriodPicker,
+  SearchInput,
+  StatusChips,
+  useFilterParams,
+  type ActiveFilter,
+  type FilterField,
+} from '@/components/shared/filter-bar'
 import DataTable, { type Column } from '@/components/shared/DataTable'
 import { useFocusParam } from '@/components/shared/useFocusParam'
 import EmptyState from '@/components/shared/EmptyState'
@@ -26,7 +36,6 @@ import StatusBadge from '@/components/shared/StatusBadge'
 import { useNavigation } from '@/components/shared/useNavigation'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -41,9 +50,11 @@ import { useMenuPermissions } from '@/features/auth/hooks'
 import { useClients, useClientsByIds } from '@/features/crm/hooks'
 import { buildBriefingDiff } from '../briefing-diff'
 import { useCollaborators } from '@/features/team/hooks'
-import { FUNNEL_STAGE, LEAD_ORIGIN, LOSS_REASON, labelOf } from '@/lib/enums'
+import { FUNNEL_STAGE, LEAD_ORIGIN, LOSS_REASON, labelOf, optionsOf, type LeadOrigin } from '@/lib/enums'
 import { formatCurrencyBRL, formatDateBR } from '@/lib/format'
-import { applyFilters, applySearch, EMPTY_FILTERS, type PipelineFilterState } from '../filters'
+import { describeActiveFilters, periodBit, searchBit } from '@/lib/filter-text'
+import { periodLabel, rangeOf, type Period } from '@/lib/period'
+import { VALUE_RANGES, type ValueRangeKey } from '../filters'
 import {
   describeDatabaseError,
   useClientIntakes,
@@ -53,8 +64,10 @@ import {
   useMarkNegotiationWon,
   useUndoMarkNegotiationWon,
   useMoveNegotiationStage,
+  useNegotiationMatches,
   useNegotiations,
   useUpdateNegotiation,
+  type NegotiationListFilters,
 } from '../hooks'
 import BriefingReview from './BriefingReview'
 import IntakeLinkButton from './IntakeLinkButton'
@@ -93,7 +106,53 @@ import type { NegotiationInput, NegotiationRow } from '../types'
   - `NegociacaoDashboard.jsx` é importado pela página do original e nunca
     renderizado (a aba que o exibia foi removida e sobrou o import). Ele repete
     as mesmas cinco contas de PipelineHeader, então não foi portado.
+
+  O PADRÃO DE FILTRO (prototypes/filtros.html) substituiu a busca solta e as
+  abas: busca em negociação, cliente e responsável; período por entrada no funil
+  (`funnel_entry_date`, ou a criação na linha importada sem ela), padrão "Todo o
+  período"; Filtros com Responsável, Origem e Faixa de valor (as faixas do
+  PipelineFilters do original, que nunca foi montado — ver `VALUE_RANGES`); e
+  chips Funil / Ativas / Ganhas / Perdidas no lugar das quatro abas, com Funil
+  sendo o quadro. Tudo na URL.
+
+  Os cinco cartões de PipelineHeader continuam sobre o funil INTEIRO, como no
+  original; quem segue o recorte é a lista e os cartões da visão Ganhas — o
+  "Total Ganhas (30d)" fixo virou o total do período escolhido.
 */
+
+const STATUS_PARAMS = ['funil', 'ativas', 'ganhas', 'perdidas'] as const
+type StatusParam = (typeof STATUS_PARAMS)[number]
+
+const STATUS_LABEL: Record<StatusParam, string> = {
+  funil: 'Funil',
+  ativas: 'Ativas',
+  ganhas: 'Ganhas',
+  perdidas: 'Perdidas',
+}
+
+const ORIGIN_KEYS = Object.keys(LEAD_ORIGIN) as [LeadOrigin, ...LeadOrigin[]]
+const VALUE_KEYS = Object.keys(VALUE_RANGES) as [ValueRangeKey, ...ValueRangeKey[]]
+
+const FILTER_SCHEMA = z.object({
+  q: z.string(),
+  responsavel: z.guid(),
+  origem: z.enum(ORIGIN_KEYS),
+  valor: z.enum(VALUE_KEYS),
+  status: z.enum(STATUS_PARAMS),
+})
+
+const FILTER_DEFAULTS = {
+  q: '',
+  responsavel: '',
+  origem: '' as string,
+  valor: '' as string,
+  status: 'funil' as string,
+}
+
+const PERIOD_DEFAULT: Period = { k: 'all' }
+const PERIOD_OPTIONS = { future: false, all: true }
+const PERIOD_CONFIG = { default: PERIOD_DEFAULT, options: PERIOD_OPTIONS }
+
 export default function Negociacoes() {
   const [showForm, setShowForm] = useState(false)
   const [editing, setEditing] = useState<NegotiationRow | null>(null)
@@ -103,10 +162,6 @@ export default function Negociacoes() {
   const [deleting, setDeleting] = useState<NegotiationRow | null>(null)
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
   const [briefingsOpen, setBriefingsOpen] = useState(false)
-  const [activeTab, setActiveTab] = useState('kanban')
-  const [searchTerm, setSearchTerm] = useState('')
-  /* Mantido para o dia em que os filtros forem ligados; hoje é sempre EMPTY_FILTERS. */
-  const [filters] = useState<PipelineFilterState>(EMPTY_FILTERS)
 
   const { saveOrigin } = useNavigation()
   const { canEdit } = useMenuPermissions('pipeline')
@@ -117,7 +172,32 @@ export default function Negociacoes() {
     saveOrigin()
   }, [saveOrigin])
 
+  const filter = useFilterParams(FILTER_SCHEMA, FILTER_DEFAULTS, PERIOD_CONFIG)
+  const today = filter.today
+  const period = filter.period ?? PERIOD_DEFAULT
+  const statusParam = filter.values.status as StatusParam
+  const search = filter.values.q
+
+  const listFilters = useMemo<NegotiationListFilters>(
+    () => ({
+      range: rangeOf(period, today),
+      search: search.trim(),
+      ownerId: filter.values.responsavel,
+      origin: filter.values.origem,
+      valueRange: filter.values.valor,
+    }),
+    [period, today, search, filter.values.responsavel, filter.values.origem, filter.values.valor],
+  )
+  const narrows = Boolean(
+    listFilters.range ||
+      listFilters.search ||
+      listFilters.ownerId ||
+      listFilters.origin ||
+      listFilters.valueRange,
+  )
+
   const negotiationsQuery = useNegotiations()
+  const matchesQuery = useNegotiationMatches(listFilters, narrows)
   const intakesQuery = useClientIntakes()
   const clientsQuery = useClients('')
   const collaboratorsQuery = useCollaborators()
@@ -272,7 +352,12 @@ export default function Negociacoes() {
     })
   }
 
-  const visible = applyFilters(applySearch(negotiations, searchTerm), filters)
+  /* O recorte de busca, período e Filtros — sem o chip. */
+  const visible = useMemo(() => {
+    if (!narrows) return negotiations
+    const ids = matchesQuery.data
+    return ids ? negotiations.filter((negotiation) => ids.has(negotiation.id)) : []
+  }, [negotiations, narrows, matchesQuery.data])
   const activeNegotiations = visible.filter((n) => n.status === 'active')
   const wonNegotiations = visible.filter((n) => n.status === 'won')
   const lostNegotiations = visible.filter((n) => n.status === 'lost')
@@ -332,6 +417,85 @@ export default function Negociacoes() {
     })
   }, [submittedIntakes, intakeClientsQuery.data])
 
+  /* Quem pode ser responsável pela negociação: a regra do PipelineFilters do
+     original — área comercial ou Diretor. */
+  const ownerOptions = useMemo(
+    () =>
+      (collaboratorsQuery.data ?? [])
+        .filter((c) => c.area === 'commercial' || c.role === 'director')
+        .map((c) => ({ value: c.id, label: c.name })),
+    [collaboratorsQuery.data],
+  )
+  const ownerName =
+    ownerOptions.find((o) => o.value === filter.values.responsavel)?.label ??
+    (collaboratorsQuery.data ?? []).find((c) => c.id === filter.values.responsavel)?.name ??
+    ''
+  const originLabel = filter.values.origem
+    ? labelOf(LEAD_ORIGIN, filter.values.origem as LeadOrigin)
+    : ''
+  const valueLabel = filter.values.valor
+    ? VALUE_RANGES[filter.values.valor as ValueRangeKey].label
+    : ''
+
+  const clearPopoverFilters = () => filter.set({ responsavel: '', origem: '', valor: '' })
+
+  const statusRows: Record<StatusParam, NegotiationRow[]> = {
+    funil: activeNegotiations,
+    ativas: activeNegotiations,
+    ganhas: wonNegotiations,
+    perdidas: lostNegotiations,
+  }
+  const shownRows = statusRows[statusParam]
+
+  const filterFields: FilterField[] = [
+    {
+      type: 'select',
+      key: 'responsavel',
+      label: 'Responsável',
+      all: 'Todos os responsáveis',
+      options: ownerOptions,
+      value: filter.values.responsavel,
+      onChange: (responsavel) => filter.set({ responsavel }),
+    },
+    {
+      type: 'select',
+      key: 'origem',
+      label: 'Origem',
+      all: 'Todas as origens',
+      options: optionsOf(LEAD_ORIGIN),
+      value: filter.values.origem,
+      onChange: (origem) => filter.set({ origem }),
+    },
+    {
+      type: 'select',
+      key: 'valor',
+      label: 'Faixa de valor',
+      all: 'Todos os valores',
+      options: VALUE_KEYS.map((key) => ({ value: key, label: VALUE_RANGES[key].label })),
+      value: filter.values.valor,
+      onChange: (valor) => filter.set({ valor }),
+    },
+  ]
+
+  const activeFilters = (
+    [
+      filter.values.responsavel
+        ? {
+            key: 'responsavel',
+            label: 'Responsável',
+            value: ownerName,
+            onRemove: () => filter.set({ responsavel: '' }),
+          }
+        : null,
+      filter.values.origem
+        ? { key: 'origem', label: 'Origem', value: originLabel, onRemove: () => filter.set({ origem: '' }) }
+        : null,
+      filter.values.valor
+        ? { key: 'valor', label: 'Valor', value: valueLabel, onRemove: () => filter.set({ valor: '' }) }
+        : null,
+    ] as (ActiveFilter | null)[]
+  ).filter((item): item is ActiveFilter => item !== null)
+
   const isPrevisaoVencida = (row: NegotiationRow) =>
     Boolean(row.expected_close_date && new Date(row.expected_close_date) < new Date())
 
@@ -373,9 +537,18 @@ export default function Negociacoes() {
   )
 
   const clientCell = (row: NegotiationRow) =>
-    row.client?.name ?? <span className="text-faint">-</span>
+    row.client?.name ? (
+      <Highlight text={row.client.name} query={search} />
+    ) : (
+      <span className="text-faint">-</span>
+    )
 
-  const ownerCell = (row: NegotiationRow) => row.owner?.name ?? <span className="text-faint">-</span>
+  const ownerCell = (row: NegotiationRow) =>
+    row.owner?.name ? (
+      <Highlight text={row.owner.name} query={search} />
+    ) : (
+      <span className="text-faint">-</span>
+    )
 
   const activeColumns: Column<NegotiationRow>[] = [
     {
@@ -402,7 +575,9 @@ export default function Negociacoes() {
                 </Badge>
               </div>
             )}
-            <span className="font-medium">{row.name}</span>
+            <span className="font-medium">
+              <Highlight text={row.name} query={search} />
+            </span>
           </div>
         )
       },
@@ -472,7 +647,9 @@ export default function Negociacoes() {
       header: 'Negociação',
       cell: (row) => (
         <div className="flex items-center gap-2">
-          <span className="font-medium">{row.name}</span>
+          <span className="font-medium">
+            <Highlight text={row.name} query={search} />
+          </span>
           <Badge className="bg-emerald-100 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900">
             Convertida
           </Badge>
@@ -556,7 +733,9 @@ export default function Negociacoes() {
       cell: (row) => (
         <div className="flex items-center gap-2 opacity-75">
           <div className="w-1 h-8 bg-rose-400 rounded-full" />
-          <span className="font-medium text-soft">{row.name}</span>
+          <span className="font-medium text-soft">
+            <Highlight text={row.name} query={search} />
+          </span>
         </div>
       ),
     },
@@ -602,37 +781,33 @@ export default function Negociacoes() {
   ]
 
   /*
-    TRÊS ESTADOS. O original só conhece "carregando" (passa `isLoading` ao
+    QUATRO ESTADOS. O original só conhece "carregando" (passa `isLoading` ao
     DataTable): falha de leitura ia para o console e a tela ficava com a lista
-    vazia, indistinguível de escritório sem negociação. Erro e vazio agora têm
-    saída própria — e "vazio" só é vazio de verdade quando não há busca nem
-    filtro ativo, senão o campo de busca sumiria junto com o texto que causou o
-    vazio.
+    vazia, indistinguível de escritório sem negociação. "Nenhuma negociação no
+    funil" é o escritório sem negociação e pede cadastro; o recorte sem
+    resultado é o vazio do padrão de filtro.
   */
-  const isFiltering =
-    searchTerm.trim() !== '' || Object.values(filters).some((value) => value !== 'todos')
   const hasNegotiations = negotiations.length > 0
-
-  if (negotiationsQuery.isError) {
-    return (
-      <div>
-        <PageHeader title="Pipeline" subtitle="Gerencie seu funil de vendas e oportunidades" />
-        <ErrorState
-          title="Não foi possível carregar o funil"
-          description="As negociações não puderam ser lidas agora."
-          error={negotiationsQuery.error}
-          onRetry={() => {
-            void negotiationsQuery.refetch()
-          }}
-        />
-      </div>
-    )
-  }
+  const listError = negotiationsQuery.isError
+    ? negotiationsQuery
+    : narrows && matchesQuery.isError
+      ? matchesQuery
+      : null
+  const isListLoading = negotiationsQuery.isLoading || (narrows && matchesQuery.isLoading)
 
   const openCreateForm = () => {
     setEditing(null)
     setFormOverride(null)
     setShowForm(true)
+  }
+
+  const wonTotal = wonNegotiations.reduce((sum, n) => sum + (n.estimated_value ?? 0), 0)
+
+  const tableProps = {
+    isLoading: isListLoading,
+    rowRef: registerFocusRef,
+    rowClassName: (row: NegotiationRow) => focusClassName(row.id),
+    onRowClick: handleEdit,
   }
 
   return (
@@ -644,7 +819,80 @@ export default function Negociacoes() {
         onAction={canEdit ? openCreateForm : undefined}
         icon={Plus}
         actionTour="pipeline-new"
+        tools={
+          <FilterBar label="Filtrar Pipeline">
+            <SearchInput
+              value={search}
+              onChange={(q) => filter.set({ q })}
+              searchIn="negociação, cliente, responsável"
+              dataTour="pipeline-search"
+            />
+            <PeriodPicker
+              value={period}
+              onChange={filter.setPeriod}
+              options={PERIOD_OPTIONS}
+              dateBy="por entrada no funil"
+              today={today}
+              dataTour="pipeline-period"
+            />
+            <FiltersPopover
+              fields={filterFields}
+              title="Pipeline"
+              resultCount={shownRows.length}
+              onClear={clearPopoverFilters}
+              dataTour="pipeline-filters"
+            />
+          </FilterBar>
+        }
       />
+
+      {/*
+        Funil é o quadro; Ativas, Ganhas e Perdidas são as listas. Funil e Ativas
+        mostram as mesmas negociações (as ativas), por isso contam igual.
+
+        À direita, a porta fixa para os briefings. Antes só existia o botão do
+        aviso azul, e ele some quando não há mais nada a aplicar — que passou a
+        ser o caso comum depois da 0102. Sem esta entrada, o briefing conferido
+        ficava inalcançável, e com ele o botão de gerar o contrato.
+      */}
+      <StatusChips
+        dataTour="pipeline-status"
+        value={statusParam}
+        onChange={(status) => filter.set({ status })}
+        noun={['negociação', 'negociações']}
+        chips={[
+          { key: 'funil', label: 'Funil', count: activeNegotiations.length },
+          {
+            key: 'ativas',
+            label: 'Ativas',
+            tone: 'blue',
+            count: activeNegotiations.length,
+            dataTour: 'pipeline-chip-active',
+          },
+          { key: 'ganhas', label: 'Ganhas', tone: 'emerald', count: wonNegotiations.length },
+          { key: 'perdidas', label: 'Perdidas', tone: 'rose', count: lostNegotiations.length },
+        ]}
+        aside={
+          submittedIntakes.length > 0 ? (
+            <Button
+              variant="outline"
+              size="sm"
+              data-tour="pipeline-briefings"
+              aria-label={`Briefings recebidos (${submittedIntakes.length})`}
+              onClick={() => setBriefingsOpen(true)}
+            >
+              {/* No celular, só o ícone e o número: o rótulo inteiro empurrava os
+                  chips para fora da tela — mesma saída do Lista/Kanban de
+                  Contratos. */}
+              <ClipboardCheck className="w-4 h-4 mr-2 max-sm:mr-0" />
+              <span className="max-sm:hidden">Briefings recebidos ({submittedIntakes.length})</span>
+              <span className="sm:hidden">{submittedIntakes.length}</span>
+            </Button>
+          ) : undefined
+        }
+      />
+
+      <ActiveFilterChips items={activeFilters} onClear={clearPopoverFilters} />
 
       {stalled.length > 0 && (
         <div
@@ -701,60 +949,16 @@ export default function Negociacoes() {
 
       <PipelineHeader negotiations={negotiations} />
 
-      {/*
-        Campo de busca solto, e NÃO o componente PipelineFilters.
-
-        O original tem `components/negociacoes/PipelineFilters.jsx` no código,
-        mas `Negociacoes.jsx` nunca o monta — nem importa o arquivo. Ele desenha
-        só esta busca. Decisão do usuário: a tela fica como o original de fato
-        mostra.
-
-        O motivo pesa mais que a fidelidade em si: o comportamento daqueles
-        filtros nunca existiu em lugar nenhum, então as regras — as faixas de
-        valor, principalmente — seriam invenção nossa. Equipe se acostumando com
-        um recorte que ninguém definiu é pior que recurso ausente.
-
-        O componente continua no repositório, desmontado. Se um dia for ligado,
-        as faixas precisam vir do escritório, não de palpite.
-      */}
-      {/*
-        A PORTA FIXA PARA OS BRIEFINGS.
-
-        Antes só existia o botão do aviso azul, e ele some quando não há mais
-        nada a aplicar — que passou a ser o caso comum depois da 0102 (o briefing
-        preenchido pelo cônjuge não propõe mais trocar o titular). Sem esta
-        entrada, o briefing conferido ficava inalcançável, e com ele o botão de
-        gerar o contrato.
-      */}
-      {submittedIntakes.length > 0 && (
-        <div className="mb-6 flex justify-end">
-          <Button
-            variant="outline"
-            size="sm"
-            data-tour="pipeline-briefings"
-            onClick={() => setBriefingsOpen(true)}
-          >
-            <ClipboardCheck className="w-4 h-4 mr-2" />
-            Briefings recebidos ({submittedIntakes.length})
-          </Button>
-        </div>
-      )}
-
-      {(hasNegotiations || isFiltering) && (
-        <div className="mb-6">
-          <div className="relative flex-1" data-tour="pipeline-search">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-faint" />
-            <Input
-              placeholder="Buscar por negociação, cliente ou responsável..."
-              value={searchTerm}
-              onChange={(event) => setSearchTerm(event.target.value)}
-              className="pl-10"
-            />
-          </div>
-        </div>
-      )}
-
-      {!hasNegotiations && !isFiltering && !negotiationsQuery.isLoading ? (
+      {listError ? (
+        <ErrorState
+          title="Não foi possível carregar o funil"
+          description="As negociações não puderam ser lidas agora."
+          error={listError.error}
+          onRetry={() => {
+            void listError.refetch()
+          }}
+        />
+      ) : !hasNegotiations && !negotiationsQuery.isLoading ? (
         <EmptyState
           icon={TrendingUp}
           title="Nenhuma negociação no funil"
@@ -762,140 +966,88 @@ export default function Negociacoes() {
           actionLabel={canEdit ? 'Nova Oportunidade' : undefined}
           onAction={canEdit ? openCreateForm : undefined}
         />
+      ) : narrows && !isListLoading && shownRows.length === 0 ? (
+        <FilterEmptyState
+          description={describeActiveFilters([
+            searchBit(search),
+            periodBit(period, today),
+            ownerName ? `responsável ${ownerName}` : null,
+            originLabel ? `a origem ${originLabel}` : null,
+            valueLabel ? `a faixa de valor ${valueLabel}` : null,
+            `a visão ${STATUS_LABEL[statusParam]}`,
+          ])}
+          onReset={filter.reset}
+        />
+      ) : statusParam === 'funil' ? (
+        <NegociacaoKanban
+          negotiations={activeNegotiations}
+          onStageChange={handleStageChange}
+          onEdit={handleEdit}
+          onDelete={setDeleting}
+          canEdit={canEdit}
+          highlight={search}
+        />
+      ) : statusParam === 'ativas' ? (
+        <div className="bg-gradient-to-br from-blue-50 dark:from-blue-950/30 to-card rounded-xl border border-blue-100 dark:border-blue-900 p-3 sm:p-6 shadow-xs">
+          <DataTable
+            {...tableProps}
+            columns={activeColumns}
+            data={activeNegotiations}
+            emptyMessage="Nenhuma negociação ativa"
+          />
+        </div>
+      ) : statusParam === 'ganhas' ? (
+        <div className="bg-gradient-to-br from-emerald-50 dark:from-emerald-950/30 to-card rounded-xl border border-emerald-100 dark:border-emerald-900 p-3 sm:p-6 shadow-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+            {/* Era "Total Ganhas (30d)", fixo nos últimos 30 dias pela data de
+                fechamento. Agora segue o período da tela. */}
+            <div className="bg-card rounded-lg p-4 border border-emerald-200 dark:border-emerald-900">
+              <p className="text-sm text-soft mb-1">Total Ganhas ({periodLabel(period, today)})</p>
+              <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">
+                {wonNegotiations.length}
+              </p>
+            </div>
+            <div className="bg-card rounded-lg p-4 border border-emerald-200 dark:border-emerald-900">
+              <p className="text-sm text-soft mb-1">Soma Total</p>
+              <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">
+                {formatCurrencyBRL(wonTotal)}
+              </p>
+            </div>
+            <div className="bg-card rounded-lg p-4 border border-emerald-200 dark:border-emerald-900">
+              <p className="text-sm text-soft mb-1">Ticket Médio</p>
+              <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">
+                {formatCurrencyBRL(wonNegotiations.length > 0 ? wonTotal / wonNegotiations.length : 0)}
+              </p>
+            </div>
+          </div>
+          <DataTable
+            {...tableProps}
+            columns={wonColumns}
+            data={wonNegotiations}
+            emptyMessage="Nenhuma negociação ganha"
+          />
+        </div>
       ) : (
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-          <TabsList
-            data-tour="pipeline-tabs"
-            className="bg-card border border-border shadow-xs w-full sm:w-auto overflow-x-auto overflow-y-hidden flex-nowrap"
-          >
-            <TabsTrigger
-              value="kanban"
-              className="gap-1 sm:gap-2 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground whitespace-nowrap"
-            >
-              <Kanban className="h-4 w-4" />
-              Funil
-            </TabsTrigger>
-            <TabsTrigger
-              value="ativas"
-              data-tour="pipeline-tab-active"
-              className="gap-1 sm:gap-2 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground whitespace-nowrap"
-            >
-              <List className="h-4 w-4" />
-              Ativas
-            </TabsTrigger>
-            <TabsTrigger
-              value="ganhas"
-              className="gap-1 sm:gap-2 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground whitespace-nowrap"
-            >
-              <CheckCircle className="h-4 w-4" />
-              Ganhas
-            </TabsTrigger>
-            <TabsTrigger
-              value="perdidas"
-              className="gap-1 sm:gap-2 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground whitespace-nowrap"
-            >
-              <XCircle className="h-4 w-4" />
-              Perdidas
-            </TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="kanban">
-            <NegociacaoKanban
-              negotiations={activeNegotiations}
-              onStageChange={handleStageChange}
-              onEdit={handleEdit}
-              onDelete={setDeleting}
-              canEdit={canEdit}
-            />
-          </TabsContent>
-
-          <TabsContent value="ativas">
-            <div className="bg-gradient-to-br from-blue-50 dark:from-blue-950/30 to-card rounded-xl border border-blue-100 dark:border-blue-900 p-3 sm:p-6 shadow-xs">
-              <DataTable
-                columns={activeColumns}
-                data={activeNegotiations}
-                isLoading={negotiationsQuery.isLoading}
-                rowRef={registerFocusRef}
-                rowClassName={(row) => focusClassName(row.id)}
-                onRowClick={handleEdit}
-                emptyMessage="Nenhuma negociação ativa"
-              />
+        <div className="bg-gradient-to-br from-rose-50 dark:from-rose-950/30 to-card rounded-xl border border-rose-100 dark:border-rose-900 p-3 sm:p-6 shadow-xs">
+          {lostNegotiations.length > 0 && canEdit && (
+            <div className="mb-4">
+              <Button
+                variant="outline"
+                className="text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-rose-200 dark:text-rose-400 dark:hover:text-rose-300 dark:hover:bg-rose-950/40 dark:border-rose-900"
+                onClick={() => setBulkDeleteOpen(true)}
+              >
+                <Trash2 className="h-4 w-4 mr-2" />
+                Excluir todas as negociações perdidas ({lostNegotiations.length})
+              </Button>
             </div>
-          </TabsContent>
-
-          <TabsContent value="ganhas">
-            <div className="bg-gradient-to-br from-emerald-50 dark:from-emerald-950/30 to-card rounded-xl border border-emerald-100 dark:border-emerald-900 p-3 sm:p-6 shadow-xs">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-                <div className="bg-card rounded-lg p-4 border border-emerald-200 dark:border-emerald-900">
-                  <p className="text-sm text-soft mb-1">Total Ganhas (30d)</p>
-                  <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">
-                    {
-                      wonNegotiations.filter((n) => {
-                        const thirtyDaysAgo = new Date()
-                        thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30)
-                        return n.closed_at && new Date(n.closed_at) >= thirtyDaysAgo
-                      }).length
-                    }
-                  </p>
-                </div>
-                <div className="bg-card rounded-lg p-4 border border-emerald-200 dark:border-emerald-900">
-                  <p className="text-sm text-soft mb-1">Soma Total</p>
-                  <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">
-                    {formatCurrencyBRL(
-                      wonNegotiations.reduce((sum, n) => sum + (n.estimated_value ?? 0), 0),
-                    )}
-                  </p>
-                </div>
-                <div className="bg-card rounded-lg p-4 border border-emerald-200 dark:border-emerald-900">
-                  <p className="text-sm text-soft mb-1">Ticket Médio</p>
-                  <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">
-                    {formatCurrencyBRL(
-                      wonNegotiations.length > 0
-                        ? wonNegotiations.reduce((sum, n) => sum + (n.estimated_value ?? 0), 0) /
-                            wonNegotiations.length
-                        : 0,
-                    )}
-                  </p>
-                </div>
-              </div>
-              <DataTable
-                columns={wonColumns}
-                data={wonNegotiations}
-                isLoading={negotiationsQuery.isLoading}
-                rowRef={registerFocusRef}
-                rowClassName={(row) => focusClassName(row.id)}
-                onRowClick={handleEdit}
-                emptyMessage="Nenhuma negociação ganha"
-              />
-            </div>
-          </TabsContent>
-
-          <TabsContent value="perdidas">
-            <div className="bg-gradient-to-br from-rose-50 dark:from-rose-950/30 to-card rounded-xl border border-rose-100 dark:border-rose-900 p-3 sm:p-6 shadow-xs">
-              {lostNegotiations.length > 0 && canEdit && (
-                <div className="mb-4">
-                  <Button
-                    variant="outline"
-                    className="text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-rose-200 dark:text-rose-400 dark:hover:text-rose-300 dark:hover:bg-rose-950/40 dark:border-rose-900"
-                    onClick={() => setBulkDeleteOpen(true)}
-                  >
-                    <Trash2 className="h-4 w-4 mr-2" />
-                    Excluir todas as negociações perdidas ({lostNegotiations.length})
-                  </Button>
-                </div>
-              )}
-              <DataTable
-                columns={lostColumns}
-                data={lostNegotiations}
-                isLoading={negotiationsQuery.isLoading}
-                rowRef={registerFocusRef}
-                rowClassName={(row) => focusClassName(row.id)}
-                onRowClick={handleEdit}
-                emptyMessage="Nenhuma negociação perdida"
-              />
-            </div>
-          </TabsContent>
-        </Tabs>
+          )}
+          <DataTable
+            {...tableProps}
+            columns={lostColumns}
+            data={lostNegotiations}
+            emptyMessage="Nenhuma negociação perdida"
+          />
+        </div>
       )}
 
       <NegociacaoForm

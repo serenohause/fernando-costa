@@ -1,5 +1,15 @@
-import { useMutation, useQuery, useQueryClient, type MutateOptions } from '@tanstack/react-query'
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type MutateOptions,
+} from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
+import { fetchAllPages, mergeById } from '@/lib/fetch-all'
+import { instantRangeOf, type DateRange } from '@/lib/period'
+import { accentInsensitivePattern } from '@/lib/search-pattern'
+import { VALUE_RANGES, type ValueRangeKey } from './filters'
 import { invokeEdgeFunction } from '@/lib/edge-functions'
 import {
   assertRowAffected,
@@ -33,9 +43,6 @@ export const pipelineKeys = {
   */
   publicIntake: (token: string) => ['public-intake', token] as const,
 }
-
-/* `Negociacao.list('-created_date')` é como o original carrega a tela. */
-const NEGOTIATIONS_LIST_LIMIT = 500
 
 const PIPELINE_ERROR_MESSAGES: DatabaseErrorMessages = {
   /* Quem preencheu o briefing (migration 0102). */
@@ -143,24 +150,101 @@ const NEGOTIATIONS_SELECT = `
   apertar aqui quebraria tela que o original nunca fechou. Quem esconde o item
   Pipeline da sidebar é a permissão de menu, não a RLS.
 
-  A busca e os filtros acontecem em memória, como no original: o termo procura em
-  nome da negociação, nome do cliente e nome do responsável — três tabelas, sem
-  coluna de busca que as reúna (o CRM tem `search_text`; aqui não há equivalente).
-  Com o teto de 500 linhas e o funil de um escritório, filtrar no cliente é o
-  mesmo que o original faz, sem inventar índice que ninguém pediu.
+  A lista vem INTEIRA, em páginas (`fetchAllPages`): o teto antigo de 500 linhas
+  (`Negociacao.list('-created_date')` do original) cortava em silêncio, e com o
+  padrão de filtro os chips contam a partir desta lista. A busca e os filtros
+  rodam no banco, em `useNegotiationMatches`.
 */
 export function useNegotiations() {
   return useQuery({
     queryKey: pipelineKeys.negotiations(),
-    queryFn: async (): Promise<NegotiationRow[]> => {
-      const { data, error } = await supabase
-        .from('negotiations')
-        .select(NEGOTIATIONS_SELECT)
-        .order('created_at', { ascending: false })
-        .limit(NEGOTIATIONS_LIST_LIMIT)
+    queryFn: async (): Promise<NegotiationRow[]> =>
+      fetchAllPages<NegotiationRow>(
+        (from, to) =>
+          supabase
+            .from('negotiations')
+            .select(NEGOTIATIONS_SELECT)
+            .order('created_at', { ascending: false })
+            .order('id')
+            .range(from, to) as unknown as PromiseLike<{
+            data: NegotiationRow[] | null
+            error: unknown
+          }>,
+      ),
+  })
+}
 
-      if (error) throw error
-      return (data ?? []) as unknown as NegotiationRow[]
+/*
+  O RECORTE DO PADRÃO DE FILTRO (prototypes/filtros.html) NO BANCO: busca
+  (negociação, cliente, responsável — sem acento), período por entrada no funil,
+  Responsável, Origem e Faixa de valor. Devolve só os IDS que batem — mesmo
+  desenho de `useContractMatches`, pelo mesmo motivo: o arraste do quadro e o
+  "marcar como ganha" fazem atualização otimista em `pipelineKeys.negotiations()`,
+  e a tela desenha a partir dela. O banco decide QUEM entra; a lista completa
+  decide a ETAPA e o STATUS, inclusive o otimista.
+
+  O PERÍODO é `funnel_entry_date`, a data de negócio "entrou no funil" que o
+  formulário mostra e que a 0141 já usa para o histórico de etapas. A linha
+  importada sem ela (0064) cai para `created_at`, no dia local — a mesma regra
+  da 0141.
+
+  A BUSCA são três leituras juntas sem repetir (nome da negociação, nome do
+  cliente, nome do responsável): o filtro num embed `!inner` não se combina com
+  `or` de outra tabela no PostgREST.
+*/
+export type NegotiationListFilters = {
+  range: DateRange | null
+  search: string
+  ownerId: string
+  origin: string
+  valueRange: string
+}
+
+export function useNegotiationMatches(filters: NegotiationListFilters, enabled: boolean) {
+  return useQuery({
+    queryKey: [...pipelineKeys.all, 'matches', filters] as const,
+    enabled,
+    placeholderData: keepPreviousData,
+    queryFn: async (): Promise<Set<string>> => {
+      const pattern = filters.search ? accentInsensitivePattern(filters.search) : ''
+      const range = filters.valueRange ? VALUE_RANGES[filters.valueRange as ValueRangeKey] : null
+
+      const read = (by: 'own' | 'client' | 'owner' | null) =>
+        fetchAllPages<{ id: string }>((from, to) => {
+          const embeds = [
+            by === 'client' ? 'client:clients!negotiations_client_id_fkey!inner(id)' : null,
+            by === 'owner' ? 'owner:collaborators!negotiations_commercial_owner_id_fkey!inner(id)' : null,
+          ].filter(Boolean)
+          let query = supabase.from('negotiations').select(['id', ...embeds].join(', '))
+          if (filters.range) {
+            const { from: start, to: end } = filters.range
+            const { gte, lt } = instantRangeOf(filters.range)
+            query = query.or(
+              `and(funnel_entry_date.gte.${start},funnel_entry_date.lte.${end}),` +
+                `and(funnel_entry_date.is.null,created_at.gte."${gte}",created_at.lt."${lt}")`,
+            )
+          }
+          if (filters.ownerId) query = query.eq('commercial_owner_id', filters.ownerId)
+          if (filters.origin) {
+            query = query.eq('origin', filters.origin as NegotiationRow['origin'] & string)
+          }
+          if (range) {
+            if (range.gt !== null) query = query.gt('estimated_value', range.gt)
+            if (range.lte !== null) query = query.lte('estimated_value', range.lte)
+          }
+          if (by === 'own') query = query.filter('name', 'imatch', pattern)
+          if (by === 'client') query = query.filter('client.name', 'imatch', pattern)
+          if (by === 'owner') query = query.filter('owner.name', 'imatch', pattern)
+          return query
+            .order('created_at', { ascending: false })
+            .order('id')
+            .range(from, to) as unknown as PromiseLike<{ data: { id: string }[] | null; error: unknown }>
+        })
+
+      const rows = pattern
+        ? mergeById(...(await Promise.all([read('own'), read('client'), read('owner')])))
+        : await read(null)
+      return new Set(rows.map((row) => row.id))
     },
   })
 }

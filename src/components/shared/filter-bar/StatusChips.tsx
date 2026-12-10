@@ -33,6 +33,8 @@ export type StatusChip<K extends string> = {
   label: string
   tone?: StatusTone
   count: number
+  /* `data-tour` do próprio chip, quando o tour guiado aponta para um status. */
+  dataTour?: string
 }
 
 export function StatusChips<K extends string>({
@@ -66,6 +68,7 @@ export function StatusChips<K extends string>({
               key={chip.key}
               type="button"
               aria-pressed={on}
+              data-tour={chip.dataTour}
               onClick={() => onChange(chip.key)}
               className={cn(
                 'inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3.5 py-2 text-sm font-medium whitespace-nowrap transition-colors duration-150',

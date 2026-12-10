@@ -12,6 +12,7 @@ import {
 import { FUNNEL_STAGE, labelOf, type FunnelStage } from '@/lib/enums'
 import { formatCurrencyBRL, formatDateBR } from '@/lib/format'
 import CardLink from '@/components/shared/CardLink'
+import { Highlight } from '@/components/shared/filter-bar/Highlight'
 import ClientLink from '@/features/crm/components/ClientLink'
 import type { NegotiationRow } from '../types'
 
@@ -82,6 +83,7 @@ export default function NegociacaoKanban({
   onEdit,
   onDelete,
   canEdit,
+  highlight = '',
 }: {
   negotiations: NegotiationRow[]
   onStageChange: (id: string, stage: FunnelStage) => void
@@ -94,6 +96,8 @@ export default function NegociacaoKanban({
     move.
   */
   canEdit: boolean
+  /* Termo buscado, marcado no nome, no cliente e no responsável (padrão de filtro). */
+  highlight?: string
 }) {
   const handleDragEnd = (result: DropResult) => {
     if (!result.destination) return
@@ -182,7 +186,7 @@ export default function NegociacaoKanban({
                                   onClick={() => onEdit(negotiation)}
                                   className="font-bold text-foreground text-sm line-clamp-2 flex-1 pr-2"
                                 >
-                                  {negotiation.name}
+                                  <Highlight text={negotiation.name} query={highlight} />
                                 </CardLink>
                                 {canEdit && (
                                   <DropdownMenu>
@@ -226,6 +230,7 @@ export default function NegociacaoKanban({
                                     clientId={negotiation.client.id}
                                     name={negotiation.client.name}
                                     className="font-medium"
+                                    highlight={highlight}
                                   />
                                 </div>
                               )}
@@ -280,7 +285,7 @@ export default function NegociacaoKanban({
                                   {negotiation.owner && (
                                     <div className="text-xs text-muted-foreground flex items-center gap-1.5">
                                       <div className="w-1.5 h-1.5 rounded-full bg-faint" />
-                                      {negotiation.owner.name}
+                                      <Highlight text={negotiation.owner.name} query={highlight} />
                                     </div>
                                   )}
                                 </div>

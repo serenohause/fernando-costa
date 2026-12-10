@@ -12,9 +12,12 @@ export const pipelineGuide: Guide = {
     {
       title: 'Ler o funil',
       steps: [
-        'A aba Funil mostra as negociações ativas por etapa. Ativas, Ganhas e Perdidas mostram as mesmas em lista.',
-        'Use o campo Buscar por negociação, cliente ou responsável...',
-        'Em Ganhas, os cartões do topo somam Total Ganhas (30d), Soma Total e Ticket Médio.',
+        'O botão Funil mostra as negociações ativas por etapa. Ativas, Ganhas e Perdidas mostram as negociações em lista. O número de cada botão conta as negociações do recorte.',
+        'No campo Buscar, digite a negociação, o cliente ou o responsável. Não precisa de acento.',
+        'Clique no período para recortar pela data de entrada no funil. A tela abre em Todo o período.',
+        'Em Filtros, escolha o Responsável, a Origem e a Faixa de valor. Negociação sem valor não entra em nenhuma faixa.',
+        'Em Ganhas, os cartões do topo somam Total Ganhas, Soma Total e Ticket Médio do período escolhido.',
+        'O endereço da página guarda os filtros: copie e envie para abrir a mesma lista.',
       ],
     },
     {
@@ -31,7 +34,7 @@ export const pipelineGuide: Guide = {
       title: 'Andar com a oportunidade no funil',
       edit: true,
       steps: [
-        'Na aba Funil, arraste o cartão para a coluna seguinte: Lead recebido, Qualificado, Proposta enviada, Em negociação, Fechamento.',
+        'No Funil, arraste o cartão para a coluna seguinte: Lead recebido, Qualificado, Proposta enviada, Em negociação, Fechamento.',
         'Arrastar só muda a etapa, inclusive para Fechamento. Não encerra a negociação.',
         'O aviso amarelo do topo lista as negociações paradas há mais de 5 dias.',
       ],
@@ -40,7 +43,7 @@ export const pipelineGuide: Guide = {
       title: 'Encerrar: ganha ou perdida',
       edit: true,
       steps: [
-        'Na aba Ativas, coluna Ações: o visto verde marca como ganha, o X vermelho marca como perdida.',
+        'Em Ativas, coluna Ações: o visto verde marca como ganha, o X vermelho marca como perdida.',
         'Ganha exige cliente vinculado. O link do formulário de briefing é copiado para você enviar ao cliente, e vale 24 horas. Errou? Clique em Desfazer no próprio aviso.',
         'Perdida abre o formulário com status Perdida e a data de hoje. Escolha o Motivo da Perda e salve.',
       ],
@@ -91,18 +94,28 @@ export const pipelineGuide: Guide = {
     {
       target: 'pipeline-search',
       title: 'Buscar',
-      body: 'Procura por negociação, cliente ou responsável.',
+      body: 'Procura por negociação, cliente ou responsável. Não precisa de acento.',
     },
     {
-      target: 'pipeline-tabs',
+      target: 'pipeline-period',
+      title: 'O período',
+      body: 'Recorta pela data de entrada no funil.',
+    },
+    {
+      target: 'pipeline-filters',
+      title: 'Filtros',
+      body: 'Escolha o Responsável, a Origem e a Faixa de valor.',
+    },
+    {
+      target: 'pipeline-status',
       title: 'Funil e listas',
-      body: 'Funil mostra as negociações ativas por etapa. Ativas, Ganhas e Perdidas mostram em lista.',
+      body: 'Funil mostra as negociações ativas por etapa. Ativas, Ganhas e Perdidas mostram em lista. O número conta as negociações do recorte.',
     },
     {
-      target: 'pipeline-tab-active',
+      target: 'pipeline-chip-active',
       edit: true,
       title: 'Encerrar: ganha ou perdida',
-      body: 'Na aba Ativas, coluna Ações: o visto marca como ganha, o X como perdida. Ganha exige cliente vinculado.',
+      body: 'Em Ativas, coluna Ações: o visto marca como ganha, o X como perdida. Ganha exige cliente vinculado.',
     },
     {
       target: 'pipeline-card',

@@ -229,13 +229,13 @@ eq('T12 quem edita, elemento fora da tela: pula sem contar como edição',
   })())
 
 /* Pipeline: o aviso âmbar só existe com negociação parada. */
-const PIPE = ['pipeline-new', 'pipeline-intake', 'pipeline-briefings', 'pipeline-search', 'pipeline-tabs', 'pipeline-tab-active', 'pipeline-card', 'pipeline-card-menu', 'header-help']
+const PIPE = ['pipeline-new', 'pipeline-intake', 'pipeline-briefings', 'pipeline-search', 'pipeline-period', 'pipeline-filters', 'pipeline-status', 'pipeline-chip-active', 'pipeline-card', 'pipeline-card-menu', 'header-help']
 const tPipe = resolveTour(dir, GUIDES.pipeline, tela(...PIPE))
-eq('T13 Diretor, Pipeline sem negociação parada: 9 de 10', 9, tPipe.steps.length)
+eq('T13 Diretor, Pipeline sem negociação parada: 11 de 12', 11, tPipe.steps.length)
 eq('T14 o passo do aviso âmbar pulou por ausência', 'absent',
   tPipe.all.find((s) => s.step.target === 'pipeline-stalled').status)
 const tPipeVe = resolveTour(soVer, GUIDES.pipeline, tela(...PIPE.filter((t) => t !== 'pipeline-new' && t !== 'pipeline-card-menu')))
-eq('T15 Pipeline só ver: o que fica', ['Briefing a conferir', 'Briefings recebidos', 'Buscar', 'Funil e listas', 'Ver de novo'], titulos(tPipeVe))
+eq('T15 Pipeline só ver: o que fica', ['Briefing a conferir', 'Briefings recebidos', 'Buscar', 'O período', 'Filtros', 'Funil e listas', 'Ver de novo'], titulos(tPipeVe))
 eq('T16 Pipeline só ver: quatro de edição fora', 4, tPipeVe.editOut)
 
 /* Minhas Atividades é liberada pela função: o tour é igual para todos. */
