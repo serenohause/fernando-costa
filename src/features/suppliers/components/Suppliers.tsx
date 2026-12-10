@@ -377,6 +377,7 @@ export default function Suppliers() {
             statusLabel ? `o status ${statusLabel}` : null,
           ])}
           onReset={filter.reset}
+          withPeriod={false}
         />
       ) : (
         <div className="bg-card rounded-xl border border-border overflow-hidden">

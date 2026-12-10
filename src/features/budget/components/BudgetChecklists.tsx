@@ -1,15 +1,29 @@
 import { useMemo, useState } from 'react'
+import { z } from 'zod'
 import {
   ChevronRight,
   ClipboardList,
   MoreVertical,
   Paperclip,
   Pencil,
-  Plus,
   Trash2,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import ErrorState from '@/components/shared/ErrorState'
+import PageHeader from '@/components/shared/PageHeader'
+import {
+  ActiveFilterChips,
+  FilterBar,
+  FilterEmptyState,
+  FiltersPopover,
+  Highlight,
+  SearchInput,
+  StatusChips,
+  useFilterParams,
+  type ActiveFilter,
+  type FilterField,
+  type StatusTone,
+} from '@/components/shared/filter-bar'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,7 +36,6 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import ClientLink from '@/features/crm/components/ClientLink'
-import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -32,19 +45,15 @@ import {
 import { Progress } from '@/components/ui/progress'
 import { formatCurrencyBRL } from '@/lib/format'
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
-import {
   BUDGET_CHECKLIST_STATUS,
   BUDGET_PROJECT_PHASE,
   PROJECT_PHASE,
   labelOf,
   optionsOf,
+  type BudgetChecklistStatus,
+  type BudgetProjectPhase,
 } from '@/lib/enums'
+import { describeActiveFilters, searchBit } from '@/lib/filter-text'
 import { useMenuPermissions } from '@/features/auth/hooks'
 import { useClients } from '@/features/crm/hooks'
 import { useProjects } from '@/features/projects/hooks'
@@ -130,15 +139,51 @@ function cardMoney(value: number): string {
   return formatCurrencyBRL(value)
 }
 
+/*
+  O PADRÃO DE FILTRO (prototypes/filtros.html): busca NOVA em projeto e cliente;
+  SEM período; Filtros com Responsável e Fase do projeto; e o select "Status
+  Geral" virou a fileira de chips, com contagem — a cor do ponto é a do crachá do
+  cartão (CHECKLIST_STATUS_BADGE). Busca, Responsável e Fase rodam no banco;
+  o chip recorta na tela, e a contagem dele respeita os outros três.
+*/
+const STATUS_KEYS = Object.keys(BUDGET_CHECKLIST_STATUS) as [
+  BudgetChecklistStatus,
+  ...BudgetChecklistStatus[],
+]
+const PHASE_KEYS = Object.keys(BUDGET_PROJECT_PHASE) as [BudgetProjectPhase, ...BudgetProjectPhase[]]
+
+const STATUS_TONE: Record<BudgetChecklistStatus, StatusTone> = {
+  open: 'neutral',
+  in_progress: 'blue',
+  awaiting_client: 'amber',
+  completed: 'emerald',
+  cancelled: 'rose',
+}
+
+const FILTER_SCHEMA = z.object({
+  q: z.string(),
+  responsavel: z.guid(),
+  fase: z.enum(PHASE_KEYS),
+  status: z.enum(['all', ...STATUS_KEYS]),
+})
+
+const FILTER_DEFAULTS = { q: '', responsavel: '', fase: '' as string, status: 'all' as string }
+
 export default function BudgetChecklists() {
   const [selected, setSelected] = useState<BudgetChecklistRow | null>(null)
   const [formOpen, setFormOpen] = useState(false)
   const [deleting, setDeleting] = useState<BudgetChecklistRow | null>(null)
-  const [filters, setFilters] = useState<BudgetFilters>({
-    status: 'all',
-    responsibleId: 'all',
-    phase: 'all',
-  })
+  const filter = useFilterParams(FILTER_SCHEMA, FILTER_DEFAULTS)
+  const search = filter.values.q
+  const statusParam = filter.values.status as BudgetChecklistStatus | 'all'
+  const filters = useMemo<BudgetFilters>(
+    () => ({
+      search: search.trim(),
+      responsibleId: filter.values.responsavel,
+      phase: filter.values.fase as BudgetProjectPhase | '',
+    }),
+    [search, filter.values.responsavel, filter.values.fase],
+  )
 
   const { canEdit } = useMenuPermissions('client_budget')
 
@@ -156,8 +201,71 @@ export default function BudgetChecklists() {
   const createMutation = useCreateBudgetChecklist()
   const deleteMutation = useDeleteBudgetChecklist()
 
-  const checklists = useMemo(() => checklistsQuery.data ?? [], [checklistsQuery.data])
+  /* O recorte de busca e Filtros — sem o chip de status. */
+  const matchedChecklists = useMemo(() => checklistsQuery.data ?? [], [checklistsQuery.data])
   const collaborators = useMemo(() => collaboratorsQuery.data ?? [], [collaboratorsQuery.data])
+
+  const statusCounts = useMemo(() => {
+    const counts = { all: matchedChecklists.length } as Record<BudgetChecklistStatus | 'all', number>
+    for (const key of STATUS_KEYS) counts[key] = 0
+    for (const checklist of matchedChecklists) counts[checklist.status] += 1
+    return counts
+  }, [matchedChecklists])
+
+  const checklists = useMemo(
+    () =>
+      statusParam === 'all'
+        ? matchedChecklists
+        : matchedChecklists.filter((checklist) => checklist.status === statusParam),
+    [matchedChecklists, statusParam],
+  )
+
+  const ownerOptions = collaborators
+    .filter((collaborator) => collaborator.status === 'active')
+    .map((collaborator) => ({ value: collaborator.id, label: collaborator.name }))
+  const ownerName = collaborators.find((c) => c.id === filter.values.responsavel)?.name ?? ''
+  const phaseLabel = filter.values.fase
+    ? labelOf(BUDGET_PROJECT_PHASE, filter.values.fase as BudgetProjectPhase)
+    : ''
+
+  const clearPopoverFilters = () => filter.set({ responsavel: '', fase: '' })
+
+  const filterFields: FilterField[] = [
+    {
+      type: 'select',
+      key: 'responsavel',
+      label: 'Responsável',
+      all: 'Todos',
+      options: ownerOptions,
+      value: filter.values.responsavel,
+      onChange: (responsavel) => filter.set({ responsavel }),
+    },
+    {
+      type: 'select',
+      key: 'fase',
+      label: 'Fase do Projeto',
+      all: 'Todas as fases',
+      options: optionsOf(BUDGET_PROJECT_PHASE),
+      value: filter.values.fase,
+      onChange: (fase) => filter.set({ fase }),
+    },
+  ]
+
+  const activeFilters = (
+    [
+      filter.values.responsavel
+        ? {
+            key: 'responsavel',
+            label: 'Responsável',
+            value: ownerName,
+            onRemove: () => filter.set({ responsavel: '' }),
+          }
+        : null,
+      filter.values.fase
+        ? { key: 'fase', label: 'Fase', value: phaseLabel, onRemove: () => filter.set({ fase: '' }) }
+        : null,
+    ] as (ActiveFilter | null)[]
+  ).filter((item): item is ActiveFilter => item !== null)
 
   /* O primeiro cartão com PDF anexado: leva o `data-tour` do clipe. */
   const firstAttachedId = checklists.find(
@@ -168,7 +276,7 @@ export default function BudgetChecklists() {
      a tirou da lista — mesmo desenho de Suppliers.tsx. É o que mantém o select de
      status do cabeçalho do detalhe mostrando o que acabou de ser gravado. */
   const selectedChecklist = selected
-    ? (checklists.find((checklist) => checklist.id === selected.id) ?? selected)
+    ? (matchedChecklists.find((checklist) => checklist.id === selected.id) ?? selected)
     : null
 
   const confirmDelete = () => {
@@ -197,90 +305,48 @@ export default function BudgetChecklists() {
 
   return (
     <div>
-      {/* Header */}
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-2xl font-semibold text-foreground">Orçamento por Cliente</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Checklist de orçamento de materiais por projeto
-          </p>
-        </div>
-        {canEdit && (
-          <Button
-            data-tour="budget-new"
-            onClick={() => setFormOpen(true)}
-            className="bg-primary hover:bg-primary/90 text-primary-foreground"
-          >
-            <Plus className="w-4 h-4 mr-2" />
-            Novo Checklist
-          </Button>
-        )}
-      </div>
+      <PageHeader
+        title="Orçamento por Cliente"
+        subtitle="Checklist de orçamento de materiais por projeto"
+        actionLabel={canEdit ? 'Novo Checklist' : undefined}
+        onAction={canEdit ? () => setFormOpen(true) : undefined}
+        actionTour="budget-new"
+        tools={
+          <FilterBar label="Filtrar Orçamento por Cliente">
+            <SearchInput
+              value={search}
+              onChange={(q) => filter.set({ q })}
+              searchIn="projeto, cliente"
+              dataTour="budget-search"
+            />
+            <FiltersPopover
+              fields={filterFields}
+              title="Orçamento por Cliente"
+              resultCount={checklists.length}
+              onClear={clearPopoverFilters}
+              dataTour="budget-filters"
+            />
+          </FilterBar>
+        }
+      />
 
-      {/* Filtros */}
-      <div className="flex flex-wrap gap-3 mb-6" data-tour="budget-filters">
-        {/*
-          `'all'` no lugar do `value={null}` do original: item de Select com valor
-          vazio não é aceito pelo Radix. Mesma tradução já feita em Fornecedores e
-          Atividades — o texto do item e o do placeholder continuam os do original.
-        */}
-        <Select
-          value={filters.status}
-          onValueChange={(value) =>
-            setFilters((current) => ({ ...current, status: value as BudgetFilters['status'] }))
-          }
-        >
-          <SelectTrigger className="w-44">
-            <SelectValue placeholder="Status Geral" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Todos status</SelectItem>
-            {optionsOf(BUDGET_CHECKLIST_STATUS).map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select
-          value={filters.responsibleId}
-          onValueChange={(value) =>
-            setFilters((current) => ({ ...current, responsibleId: value }))
-          }
-        >
-          <SelectTrigger className="w-44">
-            <SelectValue placeholder="Responsável" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Todos</SelectItem>
-            {collaborators
-              .filter((collaborator) => collaborator.status === 'active')
-              .map((collaborator) => (
-                <SelectItem key={collaborator.id} value={collaborator.id}>
-                  {collaborator.name}
-                </SelectItem>
-              ))}
-          </SelectContent>
-        </Select>
-        <Select
-          value={filters.phase}
-          onValueChange={(value) =>
-            setFilters((current) => ({ ...current, phase: value as BudgetFilters['phase'] }))
-          }
-        >
-          <SelectTrigger className="w-52">
-            <SelectValue placeholder="Fase do Projeto" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Todas as fases</SelectItem>
-            {optionsOf(BUDGET_PROJECT_PHASE).map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      <StatusChips
+        dataTour="budget-status"
+        value={statusParam}
+        onChange={(status) => filter.set({ status })}
+        noun={['checklist', 'checklists']}
+        chips={[
+          { key: 'all', label: 'Todos', count: statusCounts.all },
+          ...STATUS_KEYS.map((key) => ({
+            key,
+            label: BUDGET_CHECKLIST_STATUS[key],
+            tone: STATUS_TONE[key],
+            count: statusCounts[key],
+          })),
+        ]}
+      />
+
+      <ActiveFilterChips items={activeFilters} onClear={clearPopoverFilters} />
 
       {/*
         Três estados explícitos. O original só distingue dois — carregando e lista
@@ -302,22 +368,28 @@ export default function BudgetChecklists() {
             <div key={index} className="h-48 bg-muted rounded-xl animate-pulse" />
           ))}
         </div>
-      ) : checklists.length === 0 ? (
+      ) : checklists.length === 0 && (hasAnyQuery.data === false || filter.isDefault) ? (
         /*
-          A caixa do original, com o mesmo ícone e a mesma geometria. A segunda
-          linha é que muda conforme `useHasAnyBudgetChecklists`: sem checklist
-          nenhum não há filtro para ajustar, e a frase fica com a metade dela que
-          se aplica.
+          A caixa do original, com o mesmo ícone e a mesma geometria, para o
+          escritório sem checklist nenhum: não há filtro para ajustar. Com
+          checklists e recorte vazio, o vazio é o do padrão de filtro.
         */
         <div className="text-center py-16 bg-card rounded-xl border border-border">
           <ClipboardList className="w-12 h-12 text-faint mx-auto mb-3" />
           <p className="text-muted-foreground font-medium">Nenhum checklist encontrado</p>
-          <p className="text-faint text-sm mt-1">
-            {hasAnyQuery.data === false
-              ? 'Crie o primeiro checklist de orçamento'
-              : 'Ajuste os filtros ou crie um novo checklist de orçamento'}
-          </p>
+          <p className="text-faint text-sm mt-1">Crie o primeiro checklist de orçamento</p>
         </div>
+      ) : checklists.length === 0 ? (
+        <FilterEmptyState
+          description={describeActiveFilters([
+            searchBit(search),
+            ownerName ? `responsável ${ownerName}` : null,
+            phaseLabel ? `a fase ${phaseLabel}` : null,
+            statusParam !== 'all' ? `o status ${BUDGET_CHECKLIST_STATUS[statusParam]}` : null,
+          ])}
+          onReset={filter.reset}
+          withPeriod={false}
+        />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {checklists.map((checklist, index) => {
@@ -341,10 +413,15 @@ export default function BudgetChecklists() {
                         name={checklist.client?.name}
                         fallback="Cliente não definido"
                         dataTour={first ? 'budget-client' : undefined}
+                        highlight={search}
                       />
                     </p>
                     <p className="text-sm text-muted-foreground mt-0.5">
-                      {checklist.project?.name || 'Sem projeto vinculado'}
+                      {checklist.project?.name ? (
+                        <Highlight text={checklist.project.name} query={search} />
+                      ) : (
+                        'Sem projeto vinculado'
+                      )}
                     </p>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">

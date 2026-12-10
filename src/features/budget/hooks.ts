@@ -1,5 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
+import { fetchAllPages, mergeById } from '@/lib/fetch-all'
+import { accentInsensitivePattern } from '@/lib/search-pattern'
 import {
   assertRowAffected,
   describeDatabaseError as describeError,
@@ -102,25 +104,48 @@ const CHECKLISTS_SELECT = `
   responsible:collaborators!budget_checklists_responsible_id_fkey(id, name)
 `
 
+/*
+  A BUSCA (projeto e cliente, sem acento) são duas leituras juntas sem repetir,
+  cada uma com um segundo embed `!inner` só para filtrar — `project` e `client`
+  continuam vindo inteiros (e nulos, no checklist sem projeto). Responsável e
+  Fase são WHERE. A lista vem inteira, em páginas, sem o teto de 500.
+*/
 export function useBudgetChecklists(filters: BudgetFilters) {
   return useQuery({
     queryKey: budgetKeys.checklistList(filters),
+    placeholderData: keepPreviousData,
     queryFn: async (): Promise<BudgetChecklistRow[]> => {
-      let query = supabase.from('budget_checklists').select(CHECKLISTS_SELECT)
+      const term = filters.search.trim()
+      const pattern = term ? accentInsensitivePattern(term) : ''
 
-      if (filters.status !== 'all') query = query.eq('status', filters.status)
-      if (filters.responsibleId !== 'all') {
-        query = query.eq('responsible_id', filters.responsibleId)
-      }
-      if (filters.phase !== 'all') query = query.eq('project_phase', filters.phase)
+      const read = (by: 'project' | 'client' | null) =>
+        fetchAllPages<BudgetChecklistRow>((from, to) => {
+          const extra =
+            by === 'project'
+              ? ', matched:projects!budget_checklists_project_id_fkey!inner(id)'
+              : by === 'client'
+                ? ', matched:clients!budget_checklists_client_id_fkey!inner(id)'
+                : ''
+          let query = supabase.from('budget_checklists').select(CHECKLISTS_SELECT + extra)
 
-      /* `-created_date` do original (OrcamentoCliente.jsx:53). */
-      const { data, error } = await query
-        .order('created_at', { ascending: false })
-        .limit(LIST_LIMIT)
+          if (filters.responsibleId) query = query.eq('responsible_id', filters.responsibleId)
+          if (filters.phase) query = query.eq('project_phase', filters.phase)
+          if (by) query = query.filter('matched.name', 'imatch', pattern)
 
-      if (error) throw error
-      return (data ?? []) as unknown as BudgetChecklistRow[]
+          /* `-created_date` do original (OrcamentoCliente.jsx:53). */
+          return query
+            .order('created_at', { ascending: false })
+            .order('id')
+            .range(from, to) as unknown as PromiseLike<{
+            data: BudgetChecklistRow[] | null
+            error: unknown
+          }>
+        })
+
+      if (!pattern) return read(null)
+      return mergeById(...(await Promise.all([read('project'), read('client')])))
+        .map(({ matched: _matched, ...row }: BudgetChecklistRow & { matched?: unknown }) => row as BudgetChecklistRow)
+        .sort((a, b) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id))
     },
   })
 }
