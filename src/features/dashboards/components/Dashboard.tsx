@@ -1,139 +1,157 @@
-import { useMemo, useState } from 'react'
-import ClientLink from '@/features/crm/components/ClientLink'
+import { useMemo, useState, type ReactNode } from 'react'
+import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import {
-  AlertCircle,
-  ArrowDownCircle,
-  ArrowUpCircle,
+  ArrowRight,
+  Briefcase,
+  Calendar,
+  CalendarCheck,
+  ChartColumn,
   Clock,
-  FileText,
   FolderKanban,
-  TrendingUp,
+  Hourglass,
+  TriangleAlert,
   Wallet,
 } from 'lucide-react'
-import { format, subMonths } from 'date-fns'
-import { ptBR } from 'date-fns/locale'
+import { format, parseISO } from 'date-fns'
 import ErrorState from '@/components/shared/ErrorState'
-import StatusBadge from '@/components/shared/StatusBadge'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useMenuPermissions } from '@/features/auth/hooks'
 import { TASK_PRIORITY, labelOf, type TaskPriority } from '@/lib/enums'
-import { formatCurrencyBRL, formatDateBR } from '@/lib/format'
+import { createPageUrl } from '@/lib/page-url'
+import { cn } from '@/lib/utils'
 import type { MonthYear } from '@/features/financial/types'
 import { useOverviewDashboard } from '../hooks'
-import StatsCard from './StatsCard'
+import {
+  computeDelta,
+  formatBRL,
+  formatBRLShort,
+  monthOptions as buildMonthOptions,
+  plural,
+  weekdayShort,
+  type Delta,
+} from '../overview'
+import AttentionTile, { type AttentionStatus } from './AttentionTile'
+import CashFlowChart from './CashFlowChart'
+import DeltaText from './DeltaText'
+import { TipRow, usePanelTip } from './PanelTip'
 
 /*
-  Porta de projeto-original/src/pages/Dashboard.jsx — o "Dashboard Geral".
+  "VISÃO GERAL" — o redesenho aprovado em prototypes/paineis.html (tela #geral),
+  que para esta tela substitui projeto-original/ como fonte da verdade visual.
+  A pergunta do painel: "como está o escritório hoje?".
 
-  Os cinco blocos, na ordem do original: os quatro cartões financeiros do mês
-  escolhido, o alerta de contas em atraso, a performance comercial do mês, os
-  projetos por etapa e as próximas entregas de 15 dias. Cabeçalho com o seletor
-  de mês à direita, `space-y-8` entre blocos, grades 1 / md:2 / lg:4 e 1 / md:2,
-  microcopy idêntico.
+  Ordem dos blocos, a do protótipo: faixa de atenção, dinheiro do mês, fluxo de
+  caixa, comercial do mês + projetos por etapa, próximas entregas. No celular
+  (< 48rem) listas antes de gráficos: as entregas sobem e o fluxo de caixa vai
+  para o fim (`order` do protótipo: m-mid = 5, m-late = 10).
 
-  NENHUMA CONTA MORA AQUI. Tudo vem de `useOverviewDashboard`, e cada número
-  está documentado em features/dashboards/list.ts ao lado da linha do original
-  que ele reproduz — inclusive os defeitos CORRIGIDOS, com o que o original fazia
-  escrito onde eles apareciam na tela.
+  NENHUMA CONTA MORA AQUI: os números vêm de `useOverviewDashboard`, as contas
+  novas de overview.ts e as antigas de list.ts, cada uma com a decisão escrita
+  ao lado.
 
-  DOIS BLOCOS DO ORIGINAL NÃO EXISTEM E NUNCA EXISTIRAM: `FinancialChart` e
-  `TopList` são importados por Dashboard.jsx (linhas 19-20) e não são
-  renderizados em lugar nenhum. As agregações que os alimentariam (seis meses de
-  receita/despesa, top 5 clientes, top 5 projetos) são código morto no original e
-  não foram portadas.
-
-  PERMISSÃO: esta tela não escreve nada — não há botão, formulário ou menu de
-  ação para esconder. Quem decide se o item "Visão Geral" (`dashboard_overview`,
-  migration 0004) aparece na barra lateral é `useAppNavigation`, e quem decide o
-  que cada linha devolve é a RLS. O bloco financeiro tem LEITURA LARGA por
-  decisão registrada na migration 0042: receita, despesa e resultado do mês
-  aparecem para quem tem o menu do painel, mesmo sem `receivables`/`payables` na
-  barra lateral. É o comportamento aceito; a tela não inventa uma trava que o
-  banco não tem.
+  PERMISSÃO: esta tela não escreve nada. Os ladrilhos e os links do rodapé dos
+  cartões só viram porta quando a pessoa tem o menu da tela de destino — a mesma
+  coerência com a barra lateral de ClientLink.tsx. O bloco financeiro tem
+  LEITURA LARGA por decisão registrada na migration 0042.
 */
 
-/* Os 12 meses do seletor, do atual para trás (Dashboard.jsx:246-256). */
-type MonthOption = { value: string; label: string }
-
-function buildMonthOptions(now: Date): MonthOption[] {
-  const options: MonthOption[] = []
-  for (let i = 0; i < 12; i++) {
-    const date = subMonths(now, i)
-    options.push({
-      value: format(date, 'yyyy-MM'),
-      label: format(date, 'MMMM yyyy', { locale: ptBR }),
-    })
-  }
-  return options
-}
-
-/* `yyyy-MM` do seletor para o recorte que os hooks do financeiro usam. `month`
-   é 0-11, como `Date.getMonth()` — ver MonthYear em financial/types.ts. */
 function monthYearOfValue(value: string): MonthYear {
   const [year, month] = value.split('-')
   return { year: Number(year), month: Number(month) - 1 }
 }
 
+/* As três etapas, com as séries do protótipo: slate, sky e indigo. */
+const STAGES = [
+  { key: 'notStarted', label: 'Não iniciado', swatch: 'bg-chart-slate' },
+  { key: 'inProgress', label: 'Em andamento', swatch: 'bg-chart-sky' },
+  { key: 'completed', label: 'Finalizado', swatch: 'bg-chart-indigo' },
+] as const
+
 export default function Dashboard() {
+  const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [selectedMonth, setSelectedMonth] = useState(() => format(new Date(), 'yyyy-MM'))
-
   const monthOptions = useMemo(() => buildMonthOptions(new Date()), [])
   const period = useMemo(() => monthYearOfValue(selectedMonth), [selectedMonth])
 
   const {
-    financial,
-    overdueReceivables,
-    overdueReceivablesCount,
-    contractsClosed,
+    comparison,
+    attention,
+    money,
+    cashFlow,
+    commercial,
     projectStages,
     upcomingDeliveries,
     upcomingDeliveriesCount,
-    isLoadingFinancial,
+    loading,
     isError,
     error,
   } = useOverviewDashboard(period)
 
+  const canReceivables = useMenuPermissions('receivables').canView
+  const canExecutive = useMenuPermissions('dashboard_executive').canView
+  const canCommercial = useMenuPermissions('dashboard_commercial').canView
+  const canFlow = useMenuPermissions('project_flow').canView
+
+  const go = (page: string) => () => navigate(createPageUrl(page))
+
+  /* "vs nov" — a referência curta do delta de cada KPI. */
+  const ref = `vs ${comparison.previousMonthShort}`
+  const moneySubtitle = comparison.inProgress
+    ? `Até ${comparison.cutoffLabel} · comparado ao mesmo período de ${comparison.previousMonthName}`
+    : `Mês inteiro · comparado a ${comparison.previousMonthName} inteiro`
+  const commercialSubtitle = comparison.inProgress
+    ? `${comparison.periodLabel} · vs mesmo período de ${comparison.previousMonthName}`
+    : `${comparison.periodLabel} · vs ${comparison.previousMonthName} inteiro`
+  const inProgressMonth = cashFlow.find((point) => point.inProgress)
+
+  const stageTotal = projectStages.notStarted + projectStages.inProgress + projectStages.completed
+  const stagePct = (n: number) => (stageTotal > 0 ? Math.round((n / stageTotal) * 100) : 0)
+  const { bind: bindStageTip, node: stageTipNode } = usePanelTip()
+
   return (
-    <div className="space-y-8">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <div>
+      {/* Cabeçalho: título à esquerda, seletor de mês à direita a partir de lg. */}
+      <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-foreground tracking-tight">Dashboard Geral</h1>
-          <p className="text-muted-foreground mt-1">Visão executiva consolidada</p>
+          <h1 className="m-0 text-2xl font-bold leading-8 tracking-tight text-foreground">
+            Visão Geral
+          </h1>
+          <p className="mt-1 text-muted-foreground">Visão executiva consolidada</p>
         </div>
-        <Select value={selectedMonth} onValueChange={setSelectedMonth}>
-          <SelectTrigger className="w-48 bg-card" data-tour="overview-month">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {monthOptions.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label.charAt(0).toUpperCase() + option.label.slice(1)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <Select value={selectedMonth} onValueChange={setSelectedMonth}>
+            <div className="relative inline-flex basis-full items-center sm:basis-auto">
+              <Calendar
+                className="pointer-events-none absolute left-3 z-10 size-4 text-faint"
+                aria-hidden="true"
+              />
+              <SelectTrigger
+                aria-label="Período"
+                data-tour="overview-month"
+                className="h-9 w-full rounded-md border-input bg-card pr-2.5 pl-9 text-foreground shadow-none sm:w-52 [&>svg]:text-faint [&>svg]:opacity-100"
+              >
+                <SelectValue />
+              </SelectTrigger>
+            </div>
+            <SelectContent>
+              {monthOptions.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       </div>
 
       {/*
-        O TERCEIRO ESTADO, que o original não tem: lá, falha de leitura só vai
-        para o `console.error` de cada consulta e a tela desenha o painel inteiro
-        zerado — "R$ 0,00 de receita" e "nenhuma conta em atraso" ficam
-        indistinguíveis de "não deu para carregar". Um painel que mente com
-        confiança é pior que um painel que não abre.
-
-        `invalidateQueries()` sem chave porque o painel cruza seis consultas de
-        cinco módulos; é a mesma coisa que o gesto de puxar-para-atualizar do
-        AppLayout já dispara nesta página.
+        ERRO É ESTADO DA TELA INTEIRA, como antes: um painel que mostra "R$ 0" e
+        "nenhuma conta em atraso" porque a leitura falhou é pior que um painel que
+        não abre. `invalidateQueries()` sem chave porque o painel cruza consultas
+        de cinco módulos.
       */}
       {isError ? (
         <ErrorState
@@ -145,265 +163,436 @@ export default function Dashboard() {
           }}
         />
       ) : (
-        <>
-          {/* BLOCO 1 - Resumo Financeiro (Destaque) */}
-          {/*
-            O ESQUELETO COBRE SÓ ESTE BLOCO, e é do original (Dashboard.jsx:101):
-            `isLoading` lá é recebíveis + pagamentos, e os outros quatro blocos
-            são desenhados na hora, com zero e com as caixas de "nenhum" enquanto
-            o dado não chegou. `isLoadingFinancial` é exatamente esse recorte.
-          */}
-          {isLoadingFinancial ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-              {[...Array(4)].map((_, i) => (
-                <Card key={i} className="p-6">
-                  <Skeleton className="h-4 w-24 mb-2" />
-                  <Skeleton className="h-8 w-32" />
-                </Card>
-              ))}
-            </div>
-          ) : (
-            <div
-              data-tour="overview-finance"
-              className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6"
-            >
-              <StatsCard
-                title="Receita Prevista"
-                value={formatCurrencyBRL(financial.forecastRevenue)}
-                icon={ArrowDownCircle}
-                color="blue"
-              />
-              <StatsCard
-                title="Receita Recebida"
-                value={formatCurrencyBRL(financial.receivedRevenue)}
-                icon={TrendingUp}
-                color="green"
-                trend={financial.receivedRevenue > 0 ? 'up' : undefined}
-              />
-              <StatsCard
-                title="Despesas Pagas"
-                value={formatCurrencyBRL(financial.paidExpense)}
-                icon={ArrowUpCircle}
-                color="red"
-              />
-              {/* O cartão de Resultado ganha um fundo levemente mais escuro atrás
-                  dele — é o destaque do original (Dashboard.jsx:311-312). O
-                  slate-900 daquele degradê é `primary` ao pixel no tema claro
-                  (ver src/index.css); no escuro ele inverte, e a marca d'água
-                  continua aparecendo por cima do fundo escuro. */}
-              <div className="relative">
-                <div className="absolute inset-0 bg-gradient-to-br from-primary/5 to-primary/10 rounded-xl -z-10"></div>
-                <StatsCard
-                  title="Resultado"
-                  value={formatCurrencyBRL(financial.result)}
+        <div className="flex flex-col gap-6 lg:gap-8 [&>*]:min-w-0">
+          {/* FAIXA DE ATENÇÃO */}
+          <section aria-label="Precisa de atenção" className="grid gap-2 md:grid-cols-3 md:gap-3">
+            {loading.attention ? (
+              [0, 1, 2].map((i) => <Skeleton key={i} className="h-[4.75rem] rounded-xl" />)
+            ) : (
+              <>
+                <AttentionTile
+                  status={attentionStatus(attention.overdueCount, 'crit')}
                   icon={Wallet}
-                  color={financial.result >= 0 ? 'green' : 'red'}
-                  trend={financial.result >= 0 ? 'up' : 'down'}
+                  label="Contas em atraso"
+                  value={attention.overdueCount}
+                  sub={`${formatBRLShort(attention.overdueValue)} a receber`}
+                  hint="Ver recebíveis em atraso"
+                  onClick={canReceivables ? go('AccountsReceivable') : undefined}
+                  dataTour="overview-overdue"
                 />
+                <AttentionTile
+                  status={attentionStatus(attention.atRiskCount, 'warn')}
+                  icon={FolderKanban}
+                  label="Projetos em risco"
+                  value={attention.atRiskCount}
+                  sub={`de ${attention.activeProjectsCount} ativos`}
+                  hint="Ver no Painel Executivo"
+                  onClick={canExecutive ? go('DashboardExecutivo') : undefined}
+                />
+                <AttentionTile
+                  status={attentionStatus(attention.stalledCount, 'warn')}
+                  icon={Hourglass}
+                  label="Negociações paradas +30 dias"
+                  value={attention.stalledCount}
+                  sub={`${formatBRLShort(attention.stalledValue)} parados`}
+                  hint="Ver no Painel Comercial"
+                  onClick={canCommercial ? go('DashboardComercial') : undefined}
+                />
+              </>
+            )}
+          </section>
+
+          {/* DINHEIRO DO MÊS */}
+          <section aria-labelledby="h-money" data-tour="overview-finance">
+            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+              <h2 id="h-money" className="flex items-center gap-2 text-base font-semibold">
+                <Wallet className="size-[1.125rem] shrink-0 text-soft" aria-hidden="true" />
+                Dinheiro do mês
+              </h2>
+              <p className="text-[0.75rem] text-muted-foreground">{moneySubtitle}</p>
+            </div>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-[1fr_1fr_1fr_1.35fr] lg:gap-4">
+              <Kpi
+                loading={loading.money}
+                label="Recebido"
+                value={formatBRL(money.received.value)}
+                delta={computeDelta(money.received.value, money.received.previous)}
+                reference={ref}
+              />
+              <Kpi
+                loading={loading.money}
+                label="Previsto"
+                value={formatBRL(money.forecast.value)}
+                delta={computeDelta(money.forecast.value, money.forecast.previous)}
+                reference={ref}
+              />
+              <Kpi
+                loading={loading.money}
+                className="max-lg:col-span-2"
+                label="Pago"
+                value={formatBRL(money.paid.value)}
+                delta={computeDelta(money.paid.value, money.paid.previous, { goodWhen: 'down' })}
+                reference={ref}
+              />
+              <Kpi
+                loading={loading.money}
+                hero
+                label={
+                  <>
+                    Resultado <span className="font-normal">(recebido − pago)</span>
+                  </>
+                }
+                value={formatBRL(money.result.value)}
+                delta={computeDelta(money.result.value, money.result.previous)}
+                reference={ref}
+              />
+            </div>
+          </section>
+
+          {/* FLUXO DE CAIXA — último no celular */}
+          <section aria-labelledby="h-cash" className={cn(CARD, 'max-md:order-10')}>
+            <div className={CARD_HEAD}>
+              <div>
+                <h2 id="h-cash" className={CARD_TITLE}>
+                  <ChartColumn className={CARD_TITLE_ICON} aria-hidden="true" />
+                  Fluxo de caixa
+                </h2>
+                <p className={CARD_SUB}>Últimos 6 meses</p>
               </div>
+              <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-[0.75rem] text-soft">
+                <li className="inline-flex items-center gap-1.5">
+                  <span className="size-2.5 shrink-0 rounded-[2px] bg-chart-sky" />
+                  Recebido
+                </li>
+                <li className="inline-flex items-center gap-1.5">
+                  <span className="size-2.5 shrink-0 rounded-[2px] bg-chart-slate" />
+                  Pago
+                </li>
+              </ul>
             </div>
-          )}
-
-          {/* BLOCO 2 - Alertas Financeiros */}
-          <Card
-            data-tour="overview-overdue"
-            className="border-rose-200 dark:border-rose-900 bg-rose-50/30 dark:bg-rose-950/20"
-          >
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base font-semibold text-foreground flex items-center gap-2">
-                <div className="p-2 bg-rose-100 dark:bg-rose-950/40 rounded-lg">
-                  <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400" />
-                </div>
-                Contas em Atraso
-                {/*
-                  ESTE NÚMERO SATURAVA EM 5: no original a lista é cortada em
-                  cinco (Dashboard.jsx:188) ANTES de o crachá medir o tamanho
-                  dela (linha 333), então quarenta parcelas vencidas mostravam
-                  "5" — um alerta escondendo o tamanho do que alerta. Agora ele
-                  vem de uma contagem no banco com o mesmo WHERE da lista
-                  (`useOverdueReceivablesCount`); a lista abaixo continua com
-                  cinco linhas e a tela mostrando três, como no original.
-                */}
-                <span className="ml-auto text-xs font-normal bg-rose-100 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400 px-2 py-1 rounded-full">
-                  {overdueReceivablesCount}
-                </span>
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {overdueReceivables.length === 0 ? (
-                <div className="text-center py-4">
-                  <p className="text-soft text-sm">Nenhuma conta em atraso</p>
-                </div>
+            <div className={CARD_BODY}>
+              {loading.cashFlow ? (
+                <Skeleton className="h-[240px] w-full max-[500px]:h-[200px]" />
               ) : (
-                <div className="space-y-2">
-                  {/* Cinco vêm, três aparecem — também é o original (linha 344). */}
-                  {overdueReceivables.slice(0, 3).map((item, index) => (
-                    <div
-                      key={item.id}
-                      className="flex items-center justify-between p-3 bg-card rounded-lg border border-rose-100 dark:border-rose-900"
-                    >
-                      <div className="flex-1">
-                        {/* Nome ATUAL do cadastro, via embed: no original é a
-                            cópia `client_name`, congelada quando a parcela
-                            nasceu. */}
-                        <p className="font-medium text-foreground text-sm">
-                          <ClientLink
-                            clientId={item.client?.id}
-                            name={item.client?.name}
-                            dataTour={index === 0 ? 'overview-client' : undefined}
-                          />
-                        </p>
-                        <p className="text-xs text-muted-foreground mt-1">
-                          Vencimento: {formatDateBR(item.due_date)}
-                        </p>
-                      </div>
-                      <span className="font-semibold text-foreground ml-4">
-                        {formatCurrencyBRL(item.value)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
+                <CashFlowChart data={cashFlow} />
               )}
-            </CardContent>
-          </Card>
-
-          {/* BLOCO 3 - Performance Comercial do Mês */}
-          <div data-tour="overview-commercial">
-            <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-4">
-              Performance Comercial
-            </h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/*
-                DIVERGÊNCIA DE UM DIA EM RELAÇÃO AO ORIGINAL, registrada em
-                `closedContractsIn`: lá a data de assinatura é comparada com
-                `new Date`, que lê a coluna `date` como meia-noite UTC — contrato
-                assinado no dia 1 não conta no mês dele e conta no anterior. Aqui
-                a comparação é de texto `YYYY-MM-DD`, sem fuso no meio.
-              */}
-              <StatsCard
-                title="Contratos Fechados (Mês)"
-                value={contractsClosed.count.toString()}
-                icon={FileText}
-                color="green"
-              />
-              <StatsCard
-                title="Valor Fechado (Mês)"
-                value={formatCurrencyBRL(contractsClosed.value)}
-                icon={TrendingUp}
-                color="green"
-                trend={contractsClosed.value > 0 ? 'up' : undefined}
-              />
+              {inProgressMonth ? (
+                <p className="mt-2 text-[0.75rem] text-muted-foreground">
+                  * {inProgressMonth.full.split(' ')[0]} em andamento, até {comparison.cutoffLabel}.
+                </p>
+              ) : null}
             </div>
+          </section>
+
+          {/* COMERCIAL DO MÊS + PROJETOS POR ETAPA — depois das entregas no celular */}
+          <div className="grid gap-6 max-md:order-5 lg:grid-cols-2">
+            <section
+              aria-labelledby="h-com"
+              className={cn(CARD, 'flex flex-col')}
+              data-tour="overview-commercial"
+            >
+              <div className={CARD_HEAD}>
+                <div>
+                  <h2 id="h-com" className={CARD_TITLE}>
+                    <Briefcase className={CARD_TITLE_ICON} aria-hidden="true" />
+                    Comercial do mês
+                  </h2>
+                  <p className={CARD_SUB}>{commercialSubtitle}</p>
+                </div>
+              </div>
+              <div className={cn(CARD_BODY, 'flex-1')}>
+                {loading.commercial ? (
+                  <Skeleton className="h-[4.5rem] w-full" />
+                ) : (
+                  <div className="grid grid-cols-3 gap-3">
+                    <MiniKpi
+                      label="Contratos fechados"
+                      value={commercial.contractsCount.value}
+                      delta={computeDelta(
+                        commercial.contractsCount.value,
+                        commercial.contractsCount.previous,
+                        { kind: 'abs' },
+                      )}
+                    />
+                    <MiniKpi
+                      label="Valor fechado"
+                      value={formatBRLShort(commercial.contractsValue.value)}
+                      delta={computeDelta(
+                        commercial.contractsValue.value,
+                        commercial.contractsValue.previous,
+                      )}
+                    />
+                    <MiniKpi
+                      label="Conversão"
+                      value={`${Math.round(commercial.conversion.value)}%`}
+                      delta={computeDelta(
+                        commercial.conversion.value,
+                        commercial.conversion.previous,
+                        { kind: 'pp' },
+                      )}
+                    />
+                  </div>
+                )}
+              </div>
+              {canCommercial ? (
+                <CardFoot onClick={go('DashboardComercial')}>Ver painel comercial</CardFoot>
+              ) : null}
+            </section>
+
+            <section
+              aria-labelledby="h-stage"
+              className={cn(CARD, 'flex flex-col')}
+              data-tour="overview-stages"
+            >
+              <div className={CARD_HEAD}>
+                <div>
+                  <h2 id="h-stage" className={CARD_TITLE}>
+                    <FolderKanban className={CARD_TITLE_ICON} aria-hidden="true" />
+                    Projetos por etapa{' '}
+                    <span className="font-normal text-muted-foreground tabular-nums">
+                      · {stageTotal}
+                    </span>
+                  </h2>
+                  <p className={CARD_SUB}>Cada projeto em uma etapa só</p>
+                </div>
+              </div>
+              <div className={cn(CARD_BODY, 'flex-1')}>
+                {loading.stages ? (
+                  <Skeleton className="h-[4.5rem] w-full" />
+                ) : (
+                  <>
+                    <div
+                      className="mt-1 mb-4 flex h-3 gap-[2px] [&>span:first-child]:rounded-l-[4px] [&>span:last-child]:rounded-r-[4px]"
+                      role="img"
+                      aria-label={STAGES.map((s) => `${s.label} ${projectStages[s.key]}`).join(', ')}
+                    >
+                      {stageTotal === 0 ? (
+                        <span className="block h-full flex-1 bg-muted" />
+                      ) : (
+                        STAGES.filter((s) => projectStages[s.key] > 0).map((s) => (
+                          <span
+                            key={s.key}
+                            className={cn('block h-full', s.swatch)}
+                            style={{ flex: projectStages[s.key] }}
+                            {...bindStageTip(() => (
+                              <TipRow
+                                swatch={s.swatch}
+                                label={s.label}
+                                value={`${projectStages[s.key]} de ${stageTotal}`}
+                              />
+                            ))}
+                          />
+                        ))
+                      )}
+                    </div>
+                    <ul className="m-0 grid list-none grid-cols-3 gap-3 p-0">
+                      {STAGES.map((s) => (
+                        <li key={s.key} className="flex flex-col gap-0.5">
+                          <span className="inline-flex items-center gap-1.5 text-[0.75rem] text-soft">
+                            <span className={cn('size-2.5 shrink-0 rounded-[2px]', s.swatch)} />
+                            {s.label}
+                          </span>
+                          <strong className="text-[1.25rem] font-bold tabular-nums">
+                            {projectStages[s.key]}
+                            <small className="ml-1 text-[0.75rem] font-medium text-muted-foreground">
+                              {stagePct(projectStages[s.key])}%
+                            </small>
+                          </strong>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </div>
+              {canExecutive ? (
+                <CardFoot onClick={go('DashboardExecutivo')}>Ver painel executivo</CardFoot>
+              ) : null}
+            </section>
           </div>
 
-          {/* BLOCO 4 - Status Operacional */}
-          <Card data-tour="overview-stages">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base font-semibold text-foreground flex items-center gap-2">
-                <div className="p-2 bg-violet-100 dark:bg-violet-950/40 rounded-lg">
-                  <FolderKanban className="w-4 h-4 text-violet-600 dark:text-violet-400" />
-                </div>
-                Projetos por Etapa
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {/*
-                OS TRÊS NÚMEROS AGORA PARTICIONAM OS PROJETOS. No original
-                (ver `countProjectStages`) projeto "Em contrato" na fase Briefing
-                não entrava em nenhum dos três e projeto "Concluído" na fase "Não
-                iniciado" entrava em dois, então somar os três não dava o total —
-                num bloco cuja leitura é justamente como o escritório se divide.
-                Os rótulos são os mesmos; o que mudou é cada projeto cair em
-                exatamente um.
-              */}
-              <div className="grid grid-cols-3 gap-4">
-                <div className="text-center p-4 bg-elevated rounded-lg">
-                  <p className="text-2xl font-bold text-foreground">{projectStages.notStarted}</p>
-                  <p className="text-xs text-soft mt-1">Não iniciado</p>
-                </div>
-                <div className="text-center p-4 bg-blue-50 dark:bg-blue-950/40 rounded-lg">
-                  <p className="text-2xl font-bold text-blue-600 dark:text-blue-400">
-                    {projectStages.inProgress}
-                  </p>
-                  <p className="text-xs text-soft mt-1">Em andamento</p>
-                </div>
-                <div className="text-center p-4 bg-green-50 dark:bg-green-950/40 rounded-lg">
-                  <p className="text-2xl font-bold text-green-600 dark:text-green-400">
-                    {projectStages.completed}
-                  </p>
-                  <p className="text-xs text-soft mt-1">Finalizado</p>
-                </div>
+          {/* PRÓXIMAS ENTREGAS */}
+          <section aria-labelledby="h-del" className={CARD} data-tour="overview-deliveries">
+            <div className={CARD_HEAD}>
+              <div>
+                <h2 id="h-del" className={CARD_TITLE}>
+                  <Clock className={CARD_TITLE_ICON} aria-hidden="true" />
+                  Próximas entregas · 15 dias{' '}
+                  <span className="font-normal text-muted-foreground tabular-nums">
+                    · {upcomingDeliveriesCount}
+                  </span>
+                </h2>
               </div>
-            </CardContent>
-          </Card>
-
-          {/* BLOCO 5 - Próximas Entregas */}
-          <Card data-tour="overview-deliveries">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base font-semibold text-foreground flex items-center gap-2">
-                <div className="p-2 bg-blue-100 dark:bg-blue-950/40 rounded-lg">
-                  <Clock className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                </div>
-                Próximas Entregas - 15 dias
-                {/* Mesmo defeito do bloco de atraso, com outro teto: no original
-                    a lista é cortada em 10 e o crachá media o tamanho dela, então
-                    ele saturava em "10". Agora o total é contado ANTES do corte
-                    (ver `upcomingDeliveries`); a lista continua com 10 e a tela
-                    mostrando três. */}
-                <span className="ml-auto text-xs font-normal bg-blue-100 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400 px-2 py-1 rounded-full">
-                  {upcomingDeliveriesCount}
-                </span>
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {upcomingDeliveries.length === 0 ? (
-                <div className="text-center py-4">
-                  <p className="text-soft text-sm">Nenhuma entrega próxima</p>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {/* Dez vêm, três aparecem — original (linha 430). */}
-                  {upcomingDeliveries.slice(0, 3).map(({ task, daysRemaining }) => (
-                    <div
-                      key={task.id}
-                      className="flex items-center justify-between p-3 bg-elevated rounded-lg"
-                    >
-                      <div className="flex-1">
-                        <p className="font-medium text-foreground text-sm">
-                          {task.project?.name ?? 'Sem projeto'}
-                        </p>
-                        <p className="text-xs text-muted-foreground mt-1">
-                          {formatDateBR(task.due_date)} •{' '}
-                          {task.responsible?.name ?? 'Sem responsável'}
-                        </p>
-                        {/* O original condiciona o crachá a `task.priority`
-                            (linha 439); a coluna é NOT NULL no schema, então o
-                            crachá está sempre lá. */}
-                        <div className="mt-1">
-                          <StatusBadge
-                            status={labelOf(TASK_PRIORITY, task.priority as TaskPriority)}
-                          />
-                        </div>
-                      </div>
-                      <div className="text-right ml-3">
-                        <span
-                          className={`text-sm font-semibold ${
-                            daysRemaining <= 3
-                              ? 'text-rose-600 dark:text-rose-400'
-                              : 'text-blue-600 dark:text-blue-400'
-                          }`}
-                        >
-                          {daysRemaining} {daysRemaining === 1 ? 'dia' : 'dias'}
-                        </span>
-                      </div>
-                    </div>
+            </div>
+            <div className={CARD_BODY}>
+              {loading.deliveries ? (
+                <div className="space-y-2">
+                  {[0, 1, 2].map((i) => (
+                    <Skeleton key={i} className="h-12 w-full" />
                   ))}
                 </div>
+              ) : upcomingDeliveries.length === 0 ? (
+                <p className="m-0 flex items-center gap-2 py-1 text-[0.875rem] text-muted-foreground">
+                  <CalendarCheck className="size-4 shrink-0 text-faint" aria-hidden="true" />
+                  Nenhuma entrega nos próximos 15 dias.
+                </p>
+              ) : (
+                <ul className="m-0 list-none p-0">
+                  {upcomingDeliveries.map(({ task, daysRemaining }) => {
+                    const due = parseISO(task.due_date!)
+                    const open = canFlow
+                      ? () => navigate(`${createPageUrl('Tasks')}?focus=${task.id}`)
+                      : undefined
+                    return (
+                      <li
+                        key={task.id}
+                        tabIndex={open ? 0 : undefined}
+                        onClick={open}
+                        onKeyDown={
+                          open
+                            ? (event) => {
+                                if (event.key === 'Enter' || event.key === ' ') {
+                                  event.preventDefault()
+                                  open()
+                                }
+                              }
+                            : undefined
+                        }
+                        className={cn(
+                          'grid grid-cols-[auto_1fr_auto] items-center gap-3.5 rounded-md border-t px-2 py-2.5 first:border-t-0',
+                          open &&
+                            'cursor-pointer hover:bg-muted focus-visible:shadow-[0_0_0_1px_var(--color-ring)] focus-visible:outline-none',
+                        )}
+                      >
+                        <span className="w-11 rounded-md bg-muted py-1 text-center leading-[1.1]">
+                          <b className="block text-[1rem] tabular-nums">{format(due, 'dd')}</b>
+                          <span className="text-[0.6875rem] text-muted-foreground lowercase">
+                            {weekdayShort(due)}
+                          </span>
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block truncate text-[0.875rem] font-medium">
+                            {task.project?.name ?? 'Sem projeto'}
+                          </span>
+                          <span className="block truncate text-[0.75rem] text-muted-foreground">
+                            {task.title} · {task.responsible?.name ?? 'Sem responsável'} · Prioridade{' '}
+                            {labelOf(TASK_PRIORITY, task.priority as TaskPriority)}
+                          </span>
+                        </span>
+                        <span className="text-right text-[0.8125rem] whitespace-nowrap tabular-nums">
+                          {daysRemaining <= 3 ? (
+                            <span className="inline-flex items-center gap-1 font-medium whitespace-nowrap text-status-warn-ink">
+                              <TriangleAlert className="size-[0.8125rem] shrink-0" aria-hidden="true" />
+                              em {plural(daysRemaining, 'dia', 'dias')}
+                            </span>
+                          ) : (
+                            `em ${plural(daysRemaining, 'dia', 'dias')}`
+                          )}
+                        </span>
+                      </li>
+                    )
+                  })}
+                </ul>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </section>
+        </div>
+      )}
+      {stageTipNode}
+    </div>
+  )
+}
+
+/* Zero é "Em dia"; acima de zero, o nível que a decisão do usuário deu ao item. */
+function attentionStatus(count: number, level: 'crit' | 'warn'): AttentionStatus {
+  return count > 0 ? level : 'ok'
+}
+
+/* As classes do `.card` do protótipo — shadow-xs é o `0 1px 2px` de lá. */
+const CARD = 'min-w-0 rounded-xl border bg-card shadow-xs'
+const CARD_HEAD = 'flex items-start justify-between gap-3 px-5 pt-[1.125rem] pb-3'
+const CARD_TITLE = 'm-0 flex items-center gap-2 text-[0.9375rem] font-semibold'
+const CARD_TITLE_ICON = 'size-4 shrink-0 text-soft'
+const CARD_SUB = 'mt-0.5 text-[0.75rem] text-muted-foreground'
+const CARD_BODY = 'px-5 pb-5'
+
+function CardFoot({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  return (
+    <div className="flex justify-end border-t px-5 py-2.5">
+      <button
+        type="button"
+        onClick={onClick}
+        className="inline-flex cursor-pointer items-center gap-1 rounded-sm px-1 py-0.5 text-[0.8125rem] font-medium text-soft underline-offset-[3px] hover:text-foreground hover:underline focus-visible:shadow-[0_0_0_1px_var(--color-ring)] focus-visible:outline-none"
+      >
+        {children}
+        <ArrowRight className="size-3.5 shrink-0" aria-hidden="true" />
+      </button>
+    </div>
+  )
+}
+
+function Kpi({
+  label,
+  value,
+  delta,
+  reference,
+  hero = false,
+  loading,
+  className,
+}: {
+  label: ReactNode
+  value: string
+  delta: Delta
+  reference: string
+  hero?: boolean
+  loading: boolean
+  className?: string
+}) {
+  return (
+    <div
+      className={cn(
+        CARD,
+        'flex flex-col gap-1 px-[1.125rem] py-4 lg:px-6 lg:py-5',
+        hero && 'bg-elevated max-lg:order-first max-lg:col-span-2',
+        className,
+      )}
+    >
+      <p className="m-0 flex flex-wrap items-center gap-1.5 text-[0.875rem] font-medium text-muted-foreground">
+        {label}
+      </p>
+      {loading ? (
+        <>
+          <Skeleton className={cn('w-32', hero ? 'h-10' : 'h-8')} />
+          <Skeleton className="h-[1.125rem] w-20" />
+        </>
+      ) : (
+        <>
+          <p
+            className={cn(
+              'm-0 font-bold tracking-tight whitespace-nowrap text-foreground tabular-nums',
+              hero ? 'text-[2rem] leading-10 lg:text-[2.25rem]' : 'text-2xl leading-8',
+            )}
+          >
+            {value}
+          </p>
+          <p className="m-0 flex flex-wrap items-center gap-1.5 text-[0.75rem] text-muted-foreground">
+            <DeltaText delta={delta} reference={reference} />
+          </p>
         </>
       )}
+    </div>
+  )
+}
+
+function MiniKpi({ label, value, delta }: { label: string; value: ReactNode; delta: Delta }) {
+  return (
+    <div>
+      <p className="m-0 text-[0.75rem] text-muted-foreground">{label}</p>
+      <p className="my-0.5 text-[1.25rem] leading-7 font-bold tracking-[-0.02em] whitespace-nowrap tabular-nums">
+        {value}
+      </p>
+      <span className="text-[0.75rem]">
+        <DeltaText delta={delta} />
+      </span>
     </div>
   )
 }

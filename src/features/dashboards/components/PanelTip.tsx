@@ -1,0 +1,97 @@
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+
+/*
+  O TOOLTIP DOS PAINÉIS (`.tip` de prototypes/paineis.html): um só por gráfico,
+  para mouse e teclado. Segue o cursor a 14px e vira para o outro lado perto da
+  borda da janela, como `placeTip` do protótipo.
+
+  EM PORTAL NO <body>: a página anima a entrada com `transform`
+  (RouteTransition), e `position: fixed` dentro de um ancestral com transform
+  passa a ser relativo a ele — o balão apareceria deslocado.
+*/
+type TipState = { x: number; y: number; content: ReactNode } | null
+
+export function usePanelTip() {
+  const [tip, setTip] = useState<TipState>(null)
+
+  const show = useCallback((x: number, y: number, content: ReactNode) => {
+    setTip({ x, y, content })
+  }, [])
+  const hide = useCallback(() => setTip(null), [])
+
+  /* Os quatro gestos do protótipo: mover, sair, focar e desfocar. */
+  const bind = useCallback(
+    (content: () => ReactNode) => ({
+      onMouseMove: (event: React.MouseEvent) => show(event.clientX, event.clientY, content()),
+      onMouseLeave: hide,
+      onFocus: (event: React.FocusEvent<Element>) => {
+        const r = event.currentTarget.getBoundingClientRect()
+        show(r.left + r.width / 2, r.top + r.height / 2, content())
+      },
+      onBlur: hide,
+    }),
+    [show, hide],
+  )
+
+  return { tip, bind, node: <PanelTipBox tip={tip} /> }
+}
+
+function PanelTipBox({ tip }: { tip: TipState }) {
+  const ref = useRef<HTMLDivElement>(null)
+
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || !tip) return
+    const r = el.getBoundingClientRect()
+    let left = tip.x + 14
+    let top = tip.y + 14
+    if (left + r.width > window.innerWidth - 8) left = tip.x - r.width - 14
+    if (left < 8) left = 8
+    if (top + r.height > window.innerHeight - 8) top = tip.y - r.height - 14
+    el.style.left = `${left}px`
+    el.style.top = `${top}px`
+  }, [tip])
+
+  if (!tip) return null
+
+  return createPortal(
+    <div
+      ref={ref}
+      role="tooltip"
+      className="pointer-events-none fixed z-[100] min-w-40 max-w-64 rounded-md border bg-popover px-2.5 py-2 text-[0.75rem] text-foreground shadow-md"
+    >
+      {tip.content}
+    </div>,
+    document.body,
+  )
+}
+
+export function TipTitle({ children }: { children: ReactNode }) {
+  return <p className="mb-1 font-semibold">{children}</p>
+}
+
+export function TipRow({
+  label,
+  value,
+  swatch,
+}: {
+  label: ReactNode
+  value: ReactNode
+  /* Classe de fundo do quadradinho da série (`bg-chart-sky`...). */
+  swatch?: string
+}) {
+  return (
+    <div className="flex items-center justify-between gap-1.5">
+      <span className="inline-flex items-center gap-1.5 text-soft">
+        {swatch ? <span className={`size-2.5 shrink-0 rounded-[2px] ${swatch}`} /> : null}
+        {label}
+      </span>
+      <strong className="font-semibold tabular-nums">{value}</strong>
+    </div>
+  )
+}
+
+export function TipSeparator() {
+  return <div className="my-1 border-t" />
+}
