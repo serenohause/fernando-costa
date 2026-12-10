@@ -1,5 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
+import { fetchAllPages } from '@/lib/fetch-all'
+import { accentInsensitivePattern, foldText, normalizeSearchTerm } from '@/lib/search-pattern'
+import { COLLABORATOR_ROLE, type CollaboratorRole } from '@/lib/enums'
 import { invokeEdgeFunction } from '@/lib/edge-functions'
 import {
   assertRowAffected,
@@ -123,6 +126,46 @@ export function useCollaborators() {
         .order('created_at', { ascending: false })
       if (error) throw error
       return data ?? []
+    },
+  })
+}
+
+/*
+  A LISTA DA TELA EQUIPE DEPOIS DO PADRÃO DE FILTRO (prototypes/filtros.html).
+
+  A busca roda no banco: nome (sem acento, `imatch`) OU função. A função é enum,
+  e o que a pessoa digita é o RÓTULO ("arquit" acha Arquiteto), então o termo
+  escolhe aqui as funções cujo rótulo bate e a consulta pede `role.in.(…)`.
+
+  O status NÃO vai para o banco: os chips contam a lista da busca sem olhar o
+  próprio status (decisão do protótipo), então a lista vem com todos os status
+  e a tela recorta. Vem inteira, em páginas, sem teto.
+
+  Fica sob `teamKeys.collaborators()`: as escritas que já invalidam a lista de
+  colaboradores invalidam esta junto.
+*/
+export function useCollaboratorList(search: string) {
+  const term = search.trim()
+  return useQuery({
+    queryKey: [...teamKeys.collaborators(), 'filtered', term] as const,
+    placeholderData: keepPreviousData,
+    queryFn: async (): Promise<Collaborator[]> => {
+      const pattern = term ? accentInsensitivePattern(term) : ''
+      const folded = foldText(normalizeSearchTerm(term))
+      const roles = term
+        ? (Object.keys(COLLABORATOR_ROLE) as CollaboratorRole[]).filter((role) =>
+            foldText(COLLABORATOR_ROLE[role]).includes(folded),
+          )
+        : []
+      return fetchAllPages<Collaborator>((from, to) => {
+        let query = supabase.from('collaborators').select('*')
+        if (pattern) {
+          query = query.or(
+            [`name.imatch."${pattern}"`, ...(roles.length ? [`role.in.(${roles.join(',')})`] : [])].join(','),
+          )
+        }
+        return query.order('created_at', { ascending: false }).order('id').range(from, to)
+      })
     },
   })
 }

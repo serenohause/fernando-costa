@@ -17,6 +17,14 @@ export const teamGuide: Guide = {
       ],
     },
     {
+      title: 'Encontrar uma pessoa',
+      steps: [
+        'No campo Buscar, digite o nome ou a função da pessoa. Não precisa de acento.',
+        'Os botões Todos, Ativos, Férias e Afastados mostram só quem está naquele status, com a contagem de cada um.',
+        'O endereço da página guarda a busca e o status: copie e envie para abrir a mesma lista.',
+      ],
+    },
+    {
       title: 'Cadastrar uma pessoa',
       edit: true,
       steps: [
@@ -59,6 +67,16 @@ export const teamGuide: Guide = {
       edit: true,
       title: 'Cadastrar uma pessoa',
       body: 'Novo Membro abre o formulário. Para a pessoa entrar no sistema, preencha Senha provisória, com pelo menos 8 caracteres.',
+    },
+    {
+      target: 'team-search',
+      title: 'Encontrar uma pessoa',
+      body: 'Busque pelo nome ou pela função, sem se preocupar com acentos.',
+    },
+    {
+      target: 'team-status',
+      title: 'Filtrar por status',
+      body: 'Todos, Ativos, Férias e Afastados, com quantas pessoas há em cada um.',
     },
     {
       target: 'team-person',
