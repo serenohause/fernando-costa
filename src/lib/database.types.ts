@@ -2698,6 +2698,73 @@ export type Database = {
           },
         ]
       }
+      negotiation_stage_history: {
+        Row: {
+          changed_at: string
+          changed_by_id: string | null
+          estimated_value: number | null
+          expected_close_date: string | null
+          funnel_stage: Database["public"]["Enums"]["funnel_stage"]
+          id: string
+          is_backfill: boolean
+          negotiation_id: string
+          previous_funnel_stage: Database["public"]["Enums"]["funnel_stage"] | null
+          previous_status: Database["public"]["Enums"]["negotiation_status"] | null
+          status: Database["public"]["Enums"]["negotiation_status"]
+          tenant_id: string
+        }
+        Insert: {
+          changed_at?: string
+          changed_by_id?: string | null
+          estimated_value?: number | null
+          expected_close_date?: string | null
+          funnel_stage: Database["public"]["Enums"]["funnel_stage"]
+          id?: string
+          is_backfill?: boolean
+          negotiation_id: string
+          previous_funnel_stage?: Database["public"]["Enums"]["funnel_stage"] | null
+          previous_status?: Database["public"]["Enums"]["negotiation_status"] | null
+          status: Database["public"]["Enums"]["negotiation_status"]
+          tenant_id: string
+        }
+        Update: {
+          changed_at?: string
+          changed_by_id?: string | null
+          estimated_value?: number | null
+          expected_close_date?: string | null
+          funnel_stage?: Database["public"]["Enums"]["funnel_stage"]
+          id?: string
+          is_backfill?: boolean
+          negotiation_id?: string
+          previous_funnel_stage?: Database["public"]["Enums"]["funnel_stage"] | null
+          previous_status?: Database["public"]["Enums"]["negotiation_status"] | null
+          status?: Database["public"]["Enums"]["negotiation_status"]
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "negotiation_stage_history_changed_by_id_fkey"
+            columns: ["changed_by_id", "tenant_id"]
+            isOneToOne: false
+            referencedRelation: "collaborators"
+            referencedColumns: ["id", "tenant_id"]
+          },
+          {
+            foreignKeyName: "negotiation_stage_history_negotiation_id_fkey"
+            columns: ["negotiation_id", "tenant_id"]
+            isOneToOne: false
+            referencedRelation: "negotiations"
+            referencedColumns: ["id", "tenant_id"]
+          },
+          {
+            foreignKeyName: "negotiation_stage_history_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       negotiations: {
         Row: {
           client_id: string | null
