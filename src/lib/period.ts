@@ -218,6 +218,15 @@ export function periodReportLabel(p: Period, today: string): string {
   return periodLong(p, today)
 }
 
+/* O pedaço do nome do arquivo exportado: "2026-12" para um mês, como sempre
+   foi; "2026-12-04_2026-12-10" para um intervalo; "todo" sem recorte. */
+export function periodFileTag(p: Period, today: string): string {
+  if (p.k === 'month') return `${p.y}-${pad(p.m)}`
+  const r = rangeOf(p, today)
+  if (!r) return 'todo'
+  return r.from === r.to ? r.from : `${r.from}_${r.to}`
+}
+
 /* O texto miúdo à direita de cada preset: o limite do recorte. */
 export function presetMeta(key: PresetKey, today: string): string {
   if (key === 'custom' || key === 'all') return ''

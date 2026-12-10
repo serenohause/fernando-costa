@@ -1,3 +1,4 @@
+import { periodFileTag, periodReportLabel, type Period } from '@/lib/period'
 import jsPDF from 'jspdf'
 import { autoTable } from 'jspdf-autotable'
 import { FINANCIAL_STATUS, labelOf } from '@/lib/enums'
@@ -5,7 +6,6 @@ import type {
   FinancialStatusCounts,
   FinancialStatusFilter,
   FinancialSummary,
-  MonthYear,
   ReceivableRow,
 } from './types'
 
@@ -38,20 +38,6 @@ import type {
   de tela, são tinta do documento.
 */
 
-const MONTH_NAMES = [
-  'Janeiro',
-  'Fevereiro',
-  'Março',
-  'Abril',
-  'Maio',
-  'Junho',
-  'Julho',
-  'Agosto',
-  'Setembro',
-  'Outubro',
-  'Novembro',
-  'Dezembro',
-]
 
 const STATUS_LABELS: Record<FinancialStatusFilter, string> = {
   all: 'Todos',
@@ -128,18 +114,21 @@ function agingBucket(days: number): (typeof AGING_BUCKETS)[number] {
 export function exportReceivablesPDF({
   rows,
   period,
+  today,
   statusFilter,
   summary,
   counts,
 }: {
   rows: ReceivableRow[]
-  period: MonthYear
+  /* O recorte da tela: o cabeçalho diz "Dezembro/2026" para um mês, como o
+     relatório sempre escreveu, ou o intervalo por extenso. */
+  period: Period
+  today: string
   statusFilter: FinancialStatusFilter
   summary: FinancialSummary
   counts: FinancialStatusCounts
 }): void {
   const doc = new jsPDF()
-  const { month, year } = period
   let currentY = 20
 
   // Cabeçalho
@@ -150,7 +139,7 @@ export function exportReceivablesPDF({
 
   doc.setFontSize(11)
   doc.setFont('helvetica', 'normal')
-  doc.text(`Período: ${MONTH_NAMES[month]}/${year}`, 14, currentY)
+  doc.text(`Período: ${periodReportLabel(period, today)}`, 14, currentY)
   currentY += 6
 
   doc.text(`Status: ${STATUS_LABELS[statusFilter] || 'Todos'}`, 14, currentY)
@@ -358,7 +347,7 @@ export function exportReceivablesPDF({
   const bottom = finalY(doc) ?? currentY
   doc.setFontSize(12)
   doc.setFont('helvetica', 'bold')
-  doc.text(`TOTAL DO MÊS: R$ ${money(summary.total)}`, 14, bottom + 10)
+  doc.text(`${period.k === 'month' ? 'TOTAL DO MÊS' : 'TOTAL DO PERÍODO'}: R$ ${money(summary.total)}`, 14, bottom + 10)
 
-  doc.save(`recebiveis_${year}-${String(month + 1).padStart(2, '0')}.pdf`)
+  doc.save(`recebiveis_${periodFileTag(period, today)}.pdf`)
 }

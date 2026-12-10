@@ -1,3 +1,4 @@
+import { periodFileTag, periodReportLabel, type Period } from '@/lib/period'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import { EXPENSE_CATEGORY, FINANCIAL_STATUS, labelOf } from '@/lib/enums'
@@ -32,20 +33,6 @@ import type { FinancialStatusFilter, PayableRow } from './types'
 
 type WithLastAutoTable = jsPDF & { lastAutoTable?: { finalY: number } }
 
-const MONTH_NAMES = [
-  'Janeiro',
-  'Fevereiro',
-  'Março',
-  'Abril',
-  'Maio',
-  'Junho',
-  'Julho',
-  'Agosto',
-  'Setembro',
-  'Outubro',
-  'Novembro',
-  'Dezembro',
-]
 
 /* Os rótulos do original (linhas 573-578) — "Previsto" para o filtro `pending`,
    e não "Pendente". */
@@ -72,15 +59,16 @@ export function exportPayablesPDF({
   total,
   statusFilter,
   period,
+  today,
 }: {
   rows: PayableRow[]
   total: number
   statusFilter: FinancialStatusFilter
-  period: Date
+  /* O recorte da tela (ver o mesmo campo em receivable-pdf.ts). */
+  period: Period
+  today: string
 }) {
   const doc = new jsPDF() as WithLastAutoTable
-  const month = period.getMonth()
-  const year = period.getFullYear()
   let currentY = 20
 
   // Cabeçalho
@@ -91,7 +79,7 @@ export function exportPayablesPDF({
 
   doc.setFontSize(11)
   doc.setFont('helvetica', 'normal')
-  doc.text(`Período: ${MONTH_NAMES[month]}/${year}`, 14, currentY)
+  doc.text(`Período: ${periodReportLabel(period, today)}`, 14, currentY)
   currentY += 6
 
   doc.text(`Status: ${STATUS_LABELS[statusFilter]}`, 14, currentY)
@@ -207,7 +195,7 @@ export function exportPayablesPDF({
   const finalY = doc.lastAutoTable?.finalY ?? currentY
   doc.setFontSize(12)
   doc.setFont('helvetica', 'bold')
-  doc.text(`TOTAL DO MÊS: R$ ${money(total)}`, 14, finalY + 10)
+  doc.text(`${period.k === 'month' ? 'TOTAL DO MÊS' : 'TOTAL DO PERÍODO'}: R$ ${money(total)}`, 14, finalY + 10)
 
-  doc.save(`pagamentos_${year}-${String(month + 1).padStart(2, '0')}.pdf`)
+  doc.save(`pagamentos_${periodFileTag(period, today)}.pdf`)
 }

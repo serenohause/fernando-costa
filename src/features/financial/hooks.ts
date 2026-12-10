@@ -1,6 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { addMonths } from 'date-fns'
 import { supabase } from '@/lib/supabase'
+import { fetchAllPages, mergeById } from '@/lib/fetch-all'
+import { accentInsensitivePattern } from '@/lib/search-pattern'
 import type { TablesInsert } from '@/lib/database.types'
 import {
   assertRowAffected,
@@ -252,6 +254,133 @@ export function payablesQueryOptions(filters: PayableFilters) {
 
 export function usePayables(filters: PayableFilters) {
   return useQuery(payablesQueryOptions(filters))
+}
+
+/* ── Listas do padrão de filtro (prototypes/filtros.html) ──────────────── */
+
+/*
+  AS TELAS DE RECEBÍVEIS E PAGAMENTOS, DEPOIS DO PADRÃO DE FILTRO.
+
+  O QUE VAI PARA O BANCO: o período (por vencimento, `gte`/`lte`), a busca e os
+  campos de "Filtros" (Projeto; em Pagamentos, também "só recorrentes"). Antes a
+  busca era `Array.filter` sobre o mês carregado; agora é WHERE, e funciona
+  igual com "Todo o período".
+
+  A BUSCA É SEM ACENTO E ATRAVESSA O EMBED. "Cliente, projeto" são nomes de
+  OUTRAS tabelas, e o PostgREST não faz `or` entre a coluna da linha e a de um
+  embed. Então são duas leituras do mesmo recorte — uma com o cliente (ou o
+  fornecedor) batendo, outra com o projeto batendo, cada uma com `!inner` no
+  embed filtrado — juntas sem repetir. O padrão sem acento é o de
+  src/lib/search-pattern.ts (`imatch`), porque não existe coluna sem acento
+  nessas tabelas e criar uma seria migration.
+
+  O QUE FICA NO CLIENTE: o STATUS. A lista vem COMPLETA para o recorte (em
+  páginas, src/lib/fetch-all.ts), e dela saem as contagens dos chips — que
+  respeitam busca, período e Filtros, e NÃO o próprio status (decisão do
+  protótipo) — e o recorte do chip escolhido. Fazer o status no banco pediria
+  quatro contagens a mais por troca de filtro para responder o que a lista já
+  sabe. Os cartões de total somam o que a tabela mostra, como sempre.
+
+  A ORDEM continua a de antes: criação decrescente (`id` só desempata, para a
+  paginação não pular linha).
+
+  As chaves ficam DENTRO de `receivables()`/`payables()`: toda escrita do módulo
+  já invalida esses prefixos, então a lista filtrada atualiza junto.
+*/
+export type ReceivableListFilters = {
+  range: { from: string; to: string } | null
+  search: string
+  projectId: string
+}
+
+export type PayableListFilters = ReceivableListFilters & { recurringOnly: boolean }
+
+const receivablesSelect = (inner: 'client' | 'project' | null) => `
+  *,
+  client:clients!accounts_receivable_client_id_fkey${inner === 'client' ? '!inner' : ''}(id, name),
+  contract:contracts!accounts_receivable_contract_id_fkey(id, contract_number),
+  project:projects!accounts_receivable_project_id_fkey${inner === 'project' ? '!inner' : ''}(id, name)
+`
+
+const payablesSelect = (inner: 'project' | null) => `
+  *,
+  project:projects!accounts_payable_project_id_fkey${inner === 'project' ? '!inner' : ''}(id, name)
+`
+
+const byCreatedDesc = <T extends { created_at: string; id: string }>(rows: T[]) =>
+  rows.sort((a, b) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id))
+
+export function useReceivableList(filters: ReceivableListFilters) {
+  return useQuery({
+    queryKey: [...financialKeys.receivables(), 'filtered', filters] as const,
+    placeholderData: keepPreviousData,
+    queryFn: async (): Promise<ReceivableRow[]> => {
+      const pattern = filters.search ? accentInsensitivePattern(filters.search) : ''
+
+      const read = (inner: 'client' | 'project' | null) =>
+        fetchAllPages<ReceivableRow>((from, to) => {
+          let query = supabase.from('accounts_receivable_status').select(receivablesSelect(inner))
+          if (filters.range) query = query.gte('due_date', filters.range.from).lte('due_date', filters.range.to)
+          if (filters.projectId) query = query.eq('project_id', filters.projectId)
+          if (inner) query = query.filter(`${inner}.name`, 'imatch', pattern)
+          return query
+            .order('created_at', { ascending: false })
+            .order('id')
+            .range(from, to) as unknown as PromiseLike<{ data: ReceivableRow[] | null; error: unknown }>
+        })
+
+      if (!pattern) return read(null)
+      const [byClient, byProject] = await Promise.all([read('client'), read('project')])
+      return byCreatedDesc(mergeById(byClient, byProject))
+    },
+  })
+}
+
+export function usePayableList(filters: PayableListFilters) {
+  return useQuery({
+    queryKey: [...financialKeys.payables(), 'filtered', filters] as const,
+    placeholderData: keepPreviousData,
+    queryFn: async (): Promise<PayableRow[]> => {
+      const pattern = filters.search ? accentInsensitivePattern(filters.search) : ''
+
+      /* Fornecedor é coluna da própria linha (`supplier_name`); projeto é embed. */
+      const read = (by: 'supplier' | 'project' | null) =>
+        fetchAllPages<PayableRow>((from, to) => {
+          let query = supabase
+            .from('accounts_payable_status')
+            .select(payablesSelect(by === 'project' ? 'project' : null))
+          if (filters.range) query = query.gte('due_date', filters.range.from).lte('due_date', filters.range.to)
+          if (filters.projectId) query = query.eq('project_id', filters.projectId)
+          /* "Recorrentes" (o antigo botão "Mostrar Recorrentes",
+             AccountsPayable.jsx:443-445): linha-MÃE ou ocorrência gerada. */
+          if (filters.recurringOnly) {
+            query = query.or('is_recurring.eq.true,recurrence_parent_id.not.is.null')
+          }
+          if (by === 'supplier') query = query.filter('supplier_name', 'imatch', pattern)
+          if (by === 'project') query = query.filter('project.name', 'imatch', pattern)
+          return query
+            .order('created_at', { ascending: false })
+            .order('id')
+            .range(from, to) as unknown as PromiseLike<{ data: PayableRow[] | null; error: unknown }>
+        })
+
+      if (!pattern) return read(null)
+      const [bySupplier, byProject] = await Promise.all([read('supplier'), read('project')])
+      return byCreatedDesc(mergeById(bySupplier, byProject))
+    },
+  })
+}
+
+/* O chip de status escolhido, aplicado sobre a lista completa do recorte. Os
+   mesmos recortes de `applyStatusFilter`. */
+export function filterFinancialByStatus<T extends FinancialLike>(
+  rows: T[],
+  status: FinancialStatusFilter,
+): T[] {
+  if (status === 'overdue') return rows.filter((row) => row.is_overdue)
+  if (status === 'paid') return rows.filter((row) => row.status === 'paid')
+  if (status === 'pending') return rows.filter((row) => row.status !== 'paid')
+  return rows
 }
 
 /*
