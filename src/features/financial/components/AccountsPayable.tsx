@@ -24,6 +24,7 @@ import {
   ActiveFilterChips,
   FilterBar,
   FilterEmptyState,
+  Highlight,
   FiltersPopover,
   PeriodPicker,
   SearchInput,
@@ -505,7 +506,9 @@ export default function AccountsPayable() {
                 </Badge>
               )}
             </div>
-            <p className="text-sm text-muted-foreground">{row.supplier_name}</p>
+            <p className="text-sm text-muted-foreground">
+              <Highlight text={row.supplier_name} query={filter.values.q} />
+            </p>
           </div>
         </div>
       ),

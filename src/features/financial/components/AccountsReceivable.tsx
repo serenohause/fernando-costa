@@ -21,6 +21,7 @@ import {
   ActiveFilterChips,
   FilterBar,
   FilterEmptyState,
+  Highlight,
   FiltersPopover,
   PeriodPicker,
   SearchInput,
@@ -428,14 +429,19 @@ export default function AccountsReceivable() {
             <p className="font-medium text-foreground">{row.description}</p>
             {/* Nome ATUAL do cadastro, via join: no original ele é copiado no
                 momento em que a parcela nasce e envelhece sozinho. */}
-            <p className="text-sm text-muted-foreground">{row.client?.name ?? 'Sem cliente'}</p>
+            <p className="text-sm text-muted-foreground">{row.client ? <Highlight text={row.client.name} query={filter.values.q} /> : 'Sem cliente'}</p>
           </div>
         </div>
       ),
     },
     {
       header: 'Projeto',
-      cell: (row) => row.project?.name ?? <span className="text-faint">-</span>,
+      cell: (row) =>
+        row.project ? (
+          <Highlight text={row.project.name} query={filter.values.q} />
+        ) : (
+          <span className="text-faint">-</span>
+        ),
     },
     {
       header: 'Vencimento',
