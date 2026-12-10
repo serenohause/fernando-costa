@@ -12,10 +12,12 @@ export const payablesGuide: Guide = {
     {
       title: 'Ver o que vence no mês',
       steps: [
-        'Use as setas ao lado do mês para trocar de mês. A lista mostra as contas com vencimento no mês escolhido. O botão Hoje, quando aparece, volta ao mês atual.',
-        'Filtre pelos botões Todos, Em atraso, Previsto e Pago. Mostrar Recorrentes deixa só os pagamentos recorrentes.',
-        'No campo Busca, digite pelo menos duas letras do fornecedor ou do projeto.',
-        'Os cartões Total, Pago, Previsto e Em atraso somam só o que está filtrado na lista.',
+        'A tela abre no mês atual, pela data de vencimento. Use as setas ao lado de Este mês para andar mês a mês.',
+        'Clique no período para escolher outro recorte: Hoje, Próximos 7 dias, Próximos 30 dias, Últimos 7, 15 ou 30 dias, Mês anterior, Todo o período ou Personalizado, com as datas De e Até.',
+        'No campo Buscar, digite o nome do fornecedor ou do projeto. Não precisa de acento.',
+        'Em Filtros, escolha um Projeto ou ligue Recorrentes para ver só os pagamentos recorrentes. Os filtros escolhidos aparecem embaixo dos botões de status; clique no × para tirar um.',
+        'Filtre pelos botões Todos, Em atraso, Previsto e Pago. O número de cada botão conta as contas do recorte.',
+        'Os cartões Total, Pago, Previsto e Em atraso somam só o que está na lista.',
         'Exportar PDF gera o relatório do que está na tela.',
       ],
     },
@@ -72,6 +74,26 @@ export const payablesGuide: Guide = {
       body: 'Nova Conta abre o formulário. Para um pagamento recorrente, marque Este pagamento é recorrente.',
     },
     {
+      target: 'payables-search',
+      title: 'Buscar',
+      body: 'Digite o nome do fornecedor ou do projeto. Não precisa de acento.',
+    },
+    {
+      target: 'payables-period',
+      title: 'O período',
+      body: 'A lista mostra as contas com vencimento no período. As setas andam mês a mês; clique no período para escolher outro recorte.',
+    },
+    {
+      target: 'payables-filters',
+      title: 'Filtros',
+      body: 'Escolha um Projeto, ou ligue Recorrentes para ver só os pagamentos recorrentes.',
+    },
+    {
+      target: 'payables-status',
+      title: 'Filtrar por status',
+      body: 'Todos, Em atraso, Previsto e Pago. O número conta as contas de cada um dentro do recorte.',
+    },
+    {
       target: 'payables-export',
       title: 'Exportar PDF',
       body: 'Gera o relatório do que está na tela, com os filtros aplicados.',
@@ -79,27 +101,7 @@ export const payablesGuide: Guide = {
     {
       target: 'payables-stats',
       title: 'Os totais',
-      body: 'Total, Pago, Previsto e Em atraso somam só o que está filtrado na lista.',
-    },
-    {
-      target: 'payables-month',
-      title: 'Trocar de mês',
-      body: 'A lista mostra as contas com vencimento no mês escolhido. Hoje, quando aparece, volta ao mês atual.',
-    },
-    {
-      target: 'payables-search',
-      title: 'Buscar',
-      body: 'Digite pelo menos duas letras do fornecedor ou do projeto.',
-    },
-    {
-      target: 'payables-status',
-      title: 'Filtrar por status',
-      body: 'Todos, Em atraso, Previsto e Pago. O número conta as contas de cada um.',
-    },
-    {
-      target: 'payables-recurring',
-      title: 'Só os recorrentes',
-      body: 'Mostrar Recorrentes deixa na lista só os pagamentos recorrentes.',
+      body: 'Total, Pago, Previsto e Em atraso somam só o que está na lista.',
     },
     {
       target: 'payables-menu',

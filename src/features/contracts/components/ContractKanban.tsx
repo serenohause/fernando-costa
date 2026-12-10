@@ -1,6 +1,7 @@
 import { DragDropContext, Draggable, Droppable, type DropResult } from '@hello-pangea/dnd'
 import { Calendar, FileText, User } from 'lucide-react'
 import CardLink from '@/components/shared/CardLink'
+import { Highlight } from '@/components/shared/filter-bar/Highlight'
 import ClientLink from '@/features/crm/components/ClientLink'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
@@ -24,6 +25,12 @@ import type { ContractRow } from '../types'
   AS COLUNAS SÃO OS CINCO STATUS, inclusive "Rescindido" — que não tem aba
   própria. Nas listas ele só aparece em "Todos", e um contrato rescindido some da
   vista de quem filtra; aqui ele tem lugar, e é possível arrastar para fora dele.
+
+  DEPOIS DO PADRÃO DE FILTRO (prototypes/filtros.html) o quadro deixou de ser
+  aba e virou o lado "Kanban" do seletor Lista/Kanban, e recebe a lista JÁ
+  recortada por busca, período, Filtros e chip de status: com um chip
+  escolhido, as outras colunas ficam vazias, mas continuam lá como destino de
+  arraste. "Rescindidos" ganhou chip próprio.
 */
 const COLUMNS: { id: ContractStatus; color: string; border: string }[] = [
   {
@@ -62,6 +69,7 @@ export default function ContractKanban({
   onStatusChange,
   onOpen,
   canEdit,
+  highlight = '',
 }: {
   contracts: ContractRow[]
   /* Quem decide o que fazer com a mudança é a tela: soltar em "Aprovado" abre
@@ -70,6 +78,8 @@ export default function ContractKanban({
   onStatusChange: (contract: ContractRow, status: ContractStatus) => void
   onOpen: (contract: ContractRow) => void
   canEdit: boolean
+  /* Termo buscado, marcado no número, no cliente e no projeto. */
+  highlight?: string
 }) {
 
   const byStatus = (status: ContractStatus) => contracts.filter((c) => c.status === status)
@@ -154,7 +164,7 @@ export default function ContractKanban({
                                     onClick={() => onOpen(contract)}
                                     className="font-bold text-foreground text-sm line-clamp-2"
                                   >
-                                    {contract.contract_number}
+                                    <Highlight text={contract.contract_number} query={highlight} />
                                   </CardLink>
                                 </div>
 
@@ -170,6 +180,7 @@ export default function ContractKanban({
                                     <ClientLink
                                       clientId={contract.client.id}
                                       name={contract.client.name}
+                                      highlight={highlight}
                                       className="font-medium line-clamp-1"
                                     />
                                   </div>
@@ -177,7 +188,7 @@ export default function ContractKanban({
 
                                 {contract.project_name && (
                                   <p className="text-xs text-muted-foreground line-clamp-1">
-                                    {contract.project_name}
+                                    <Highlight text={contract.project_name} query={highlight} />
                                   </p>
                                 )}
 

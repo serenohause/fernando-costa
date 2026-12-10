@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { z } from 'zod'
 import {
   AlertTriangle,
   ArrowDownCircle,
@@ -9,7 +10,6 @@ import {
   Pencil,
   Receipt,
   Trash2,
-  Users,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import PageHeader from '@/components/shared/PageHeader'
@@ -17,6 +17,18 @@ import DataTable, { type Column } from '@/components/shared/DataTable'
 import EmptyState from '@/components/shared/EmptyState'
 import ErrorState from '@/components/shared/ErrorState'
 import StatusBadge from '@/components/shared/StatusBadge'
+import {
+  ActiveFilterChips,
+  FilterBar,
+  FilterEmptyState,
+  Highlight,
+  FiltersPopover,
+  PeriodPicker,
+  SearchInput,
+  StatusChips,
+  useFilterParams,
+  type FilterField,
+} from '@/components/shared/filter-bar'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import {
@@ -46,22 +58,23 @@ import { useClients } from '@/features/crm/hooks'
 import { useContracts } from '@/features/contracts/hooks'
 import { useProjects } from '@/features/projects/hooks'
 import { FINANCIAL_STATUS, labelOf } from '@/lib/enums'
-import { formatCurrencyBRL, normalizeText } from '@/lib/format'
+import { formatCurrencyBRL } from '@/lib/format'
+import { describeActiveFilters, periodBit, searchBit } from '@/lib/filter-text'
+import { presetToPeriod, rangeOf, todayLocal } from '@/lib/period'
 import {
   countFinancialByStatus,
   describeDatabaseError,
-  monthYearOf,
+  filterFinancialByStatus,
   summarizeFinancial,
   useCreateReceivable,
   useCreateReceivableInstallments,
   useDeleteReceivable,
   useHasAnyReceivables,
   useMarkReceivablePaid,
-  useReceivables,
+  useReceivableList,
   useUpdateReceivable,
 } from '../hooks'
 import { exportReceivablesPDF } from '../receivable-pdf'
-import MonthYearFilter from './MonthYearFilter'
 import AccountReceivableForm, {
   toFormValues,
   type ReceivableFormValues,
@@ -119,16 +132,41 @@ import type { FinancialStatusFilter, ReceivableInput, ReceivableRow } from '../t
 */
 
 
-/* O par de cores de cada botão quando ele está selecionado (linhas 680-719).
-   Não selecionado, todos usam a mesma moldura clara. */
-const ACTIVE_FILTER: Record<FinancialStatusFilter, string> = {
-  all: 'bg-primary text-primary-foreground',
-  overdue: 'bg-rose-600 text-white',
-  pending: 'bg-blue-600 text-white',
-  paid: 'bg-emerald-600 text-white',
+/*
+  O PADRÃO DE FILTRO (prototypes/filtros.html), no lugar do MonthYearFilter, do
+  campo "Cliente" e da fileira de botões coloridos.
+
+  - Busca em cliente e projeto, no banco e sem acento (`useReceivableList`).
+  - Período por VENCIMENTO, com Próximos 7/30 e setas de mês; o padrão é "Este
+    mês", que é o recorte que a tela sempre abriu.
+  - Filtros: Projeto (select com busca, projetos do escritório).
+  - Chips Todos / Em atraso / Previsto / Recebido. A contagem respeita busca,
+    período e Projeto, e NÃO o próprio status — antes ela contava a lista já
+    recortada pelo status, e "Todos" mostrava o número de "Em atraso" depois
+    do clique. Os RECORTES de cada chip são os de sempre (`applyStatusFilter`):
+    "Previsto" é "não pago", vencido ou não.
+  - Os cartões de total somam o que a tabela mostra, como antes.
+  - Tudo isso mora na URL (`?q=…&periodo=…&projeto=…&status=…`).
+*/
+const STATUS_PARAMS = ['all', 'atraso', 'previsto', 'recebido'] as const
+type StatusParam = (typeof STATUS_PARAMS)[number]
+
+const STATUS_OF: Record<StatusParam, FinancialStatusFilter> = {
+  all: 'all',
+  atraso: 'overdue',
+  previsto: 'pending',
+  recebido: 'paid',
 }
 
-const IDLE_FILTER = 'bg-card text-soft hover:bg-elevated border border-border'
+const FILTER_SCHEMA = z.object({
+  q: z.string(),
+  projeto: z.guid(),
+  status: z.enum(STATUS_PARAMS),
+})
+
+const FILTER_DEFAULTS = { q: '', projeto: '', status: 'all' as string }
+
+const PERIOD_OPTIONS = { future: true, all: true }
 
 export default function AccountsReceivable() {
   const [formOpen, setFormOpen] = useState(false)
@@ -160,14 +198,21 @@ export default function AccountsReceivable() {
     open: false,
     id: null,
   })
-  const [selectedMonthYear, setSelectedMonthYear] = useState(new Date())
-  const [statusFilter, setStatusFilter] = useState<FinancialStatusFilter>('all')
-  const [clientFilter, setClientFilter] = useState('')
-
   const { canEdit } = useMenuPermissions('receivables')
 
-  const period = useMemo(() => monthYearOf(selectedMonthYear), [selectedMonthYear])
-  const receivablesQuery = useReceivables({ period, status: statusFilter })
+  const today = todayLocal()
+  const periodDefault = useMemo(() => presetToPeriod('este-mes', today), [today])
+  const periodConfig = useMemo(() => ({ default: periodDefault, options: PERIOD_OPTIONS }), [periodDefault])
+  const filter = useFilterParams(FILTER_SCHEMA, FILTER_DEFAULTS, periodConfig)
+  const period = filter.period ?? periodDefault
+  const statusParam = filter.values.status as StatusParam
+  const statusFilter = STATUS_OF[statusParam]
+
+  const listFilters = useMemo(
+    () => ({ range: rangeOf(period, today), search: filter.values.q.trim(), projectId: filter.values.projeto }),
+    [period, today, filter.values.q, filter.values.projeto],
+  )
+  const receivablesQuery = useReceivableList(listFilters)
   const hasAnyQuery = useHasAnyReceivables()
 
   /*
@@ -190,25 +235,48 @@ export default function AccountsReceivable() {
   const markPaidMutation = useMarkReceivablePaid()
 
   /*
-    A ordem da lista já vem do hook (mais recentes primeiro, por data de criação
-    — `sortedReceivables`, linhas 219-226). O que sobra para a tela é o filtro de
-    texto, que não tem como virar WHERE sem mandar o termo digitado na query
-    string.
+    A ordem já vem do hook (mais recentes primeiro, por data de criação —
+    `sortedReceivables`, linhas 219-226). Busca, período e Projeto também; o que
+    sobra para a tela é o chip de status, sobre a lista completa do recorte.
   */
-  const visibleRows = useMemo(() => {
-    const rows = receivablesQuery.data ?? []
-    if (clientFilter.length < 2) return rows
-
-    const term = normalizeText(clientFilter)
-    return rows.filter(
-      (row) =>
-        normalizeText(row.client?.name).includes(term) ||
-        normalizeText(row.project?.name).includes(term),
-    )
-  }, [receivablesQuery.data, clientFilter])
+  const baseRows = useMemo(() => receivablesQuery.data ?? [], [receivablesQuery.data])
+  const chipCounts = useMemo(() => countFinancialByStatus(baseRows), [baseRows])
+  const visibleRows = useMemo(
+    () => filterFinancialByStatus(baseRows, statusFilter),
+    [baseRows, statusFilter],
+  )
 
   const stats = useMemo(() => summarizeFinancial(visibleRows), [visibleRows])
   const statusCounts = useMemo(() => countFinancialByStatus(visibleRows), [visibleRows])
+
+  const projectOptions = useMemo(
+    () =>
+      (projectsQuery.data ?? [])
+        .map((project) => ({ value: project.id, label: project.name }))
+        .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR')),
+    [projectsQuery.data],
+  )
+  const projectName = projectOptions.find((o) => o.value === filter.values.projeto)?.label ?? ''
+
+  const filterFields: FilterField[] = [
+    {
+      type: 'combo',
+      key: 'projeto',
+      label: 'Projeto',
+      all: 'Todos projetos',
+      options: projectOptions,
+      value: filter.values.projeto,
+      onChange: (projeto) => filter.set({ projeto }),
+      emptyText: 'Nenhum projeto com esse nome',
+    },
+  ]
+
+  const statusLabel: Record<StatusParam, string> = {
+    all: 'Todos',
+    atraso: 'Em atraso',
+    previsto: 'Previsto',
+    recebido: 'Recebido',
+  }
 
   /* A linha do painel vem da lista a cada render, e não de uma cópia em estado:
      ver o comentário de `painel`. */
@@ -325,6 +393,7 @@ export default function AccountsReceivable() {
     exportReceivablesPDF({
       rows: visibleRows,
       period,
+      today,
       statusFilter,
       summary: stats,
       counts: statusCounts,
@@ -360,14 +429,19 @@ export default function AccountsReceivable() {
             <p className="font-medium text-foreground">{row.description}</p>
             {/* Nome ATUAL do cadastro, via join: no original ele é copiado no
                 momento em que a parcela nasce e envelhece sozinho. */}
-            <p className="text-sm text-muted-foreground">{row.client?.name ?? 'Sem cliente'}</p>
+            <p className="text-sm text-muted-foreground">{row.client ? <Highlight text={row.client.name} query={filter.values.q} /> : 'Sem cliente'}</p>
           </div>
         </div>
       ),
     },
     {
       header: 'Projeto',
-      cell: (row) => row.project?.name ?? <span className="text-faint">-</span>,
+      cell: (row) =>
+        row.project ? (
+          <Highlight text={row.project.name} query={filter.values.q} />
+        ) : (
+          <span className="text-faint">-</span>
+        ),
     },
     {
       header: 'Vencimento',
@@ -510,32 +584,86 @@ export default function AccountsReceivable() {
               }
             : undefined
         }
+        tools={
+          <FilterBar label="Filtrar Recebíveis">
+            <SearchInput
+              value={filter.values.q}
+              onChange={(q) => filter.set({ q })}
+              searchIn="cliente, projeto"
+              dataTour="receivables-search"
+            />
+            <PeriodPicker
+              value={period}
+              onChange={filter.setPeriod}
+              options={PERIOD_OPTIONS}
+              dateBy="por vencimento"
+              today={today}
+              dataTour="receivables-period"
+            />
+            <FiltersPopover
+              fields={filterFields}
+              title="Recebíveis"
+              resultCount={visibleRows.length}
+              onClear={() => filter.set({ projeto: '' })}
+              dataTour="receivables-filters"
+            />
+          </FilterBar>
+        }
       />
 
-      <div className="flex justify-end mb-4">
-        <Button
-          variant="outline"
-          onClick={handleExportPDF}
-          disabled={visibleRows.length === 0}
-          className="gap-2"
-          data-tour="receivables-export"
-        >
-          {/* SVG do original, e não um ícone do Lucide: é o único lugar da tela
-              onde ele desenha o ícone à mão. */}
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-            />
-          </svg>
-          Exportar PDF
-        </Button>
-      </div>
+      <StatusChips
+        dataTour="receivables-status"
+        value={statusParam}
+        onChange={(status) => filter.set({ status })}
+        noun={['conta', 'contas']}
+        chips={[
+          { key: 'all', label: 'Todos', count: chipCounts.all },
+          { key: 'atraso', label: 'Em atraso', tone: 'rose', count: chipCounts.overdue },
+          { key: 'previsto', label: 'Previsto', tone: 'blue', count: chipCounts.pending },
+          { key: 'recebido', label: 'Recebido', tone: 'emerald', count: chipCounts.paid },
+        ]}
+        aside={
+          <Button
+            variant="outline"
+            onClick={handleExportPDF}
+            disabled={visibleRows.length === 0}
+            aria-label="Exportar PDF"
+            className="h-9 gap-2 bg-card"
+            data-tour="receivables-export"
+          >
+            {/* SVG do original, e não um ícone do Lucide: é o único lugar da tela
+                onde ele desenha o ícone à mão. */}
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+              />
+            </svg>
+            <span className="max-sm:hidden">Exportar PDF</span>
+          </Button>
+        }
+      />
+
+      <ActiveFilterChips
+        items={
+          filter.values.projeto
+            ? [
+                {
+                  key: 'projeto',
+                  label: 'Projeto',
+                  value: projectName,
+                  onRemove: () => filter.set({ projeto: '' }),
+                },
+              ]
+            : []
+        }
+        onClear={() => filter.set({ projeto: '' })}
+      />
 
       {/* Stats */}
-      <div data-tour="receivables-stats" className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+      <div data-tour="receivables-stats" className="grid grid-cols-2 md:grid-cols-4 gap-4 max-sm:gap-3 mb-6">
         <Card className="p-4 bg-card border-0 shadow-xs">
           <p className="text-sm text-muted-foreground">Total</p>
           <p className="text-xl font-bold text-foreground">{formatCurrencyBRL(stats.total)}</p>
@@ -560,79 +688,13 @@ export default function AccountsReceivable() {
         </Card>
       </div>
 
-      {/* Filtro de Mês/Ano */}
-      <div className="mb-6">
-        <MonthYearFilter
-          selectedDate={selectedMonthYear}
-          onChange={setSelectedMonthYear}
-          dataTour="receivables-month"
-        />
-      </div>
-
-      {/* Filtro de Cliente */}
-      <div className="mb-6" data-tour="receivables-client">
-        {/* `block` e `flex` juntos vêm do original — o `flex` vence, e é assim
-            que o rótulo está no ar. */}
-        <label
-          htmlFor="client_filter"
-          className="block text-sm font-medium text-soft mb-2 flex items-center gap-2"
-        >
-          <Users className="w-4 h-4" />
-          Cliente
-        </label>
-        <input
-          id="client_filter"
-          type="text"
-          placeholder="Filtrar por cliente..."
-          value={clientFilter}
-          onChange={(e) => setClientFilter(e.target.value)}
-          className="w-full px-4 py-2 bg-card text-foreground border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent"
-        />
-      </div>
-
-      {/* Filtros de Status */}
-      <div data-tour="receivables-status" className="mb-6 flex flex-wrap gap-2 overflow-x-auto">
-        <button
-          onClick={() => setStatusFilter('all')}
-          className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-            statusFilter === 'all' ? ACTIVE_FILTER.all : IDLE_FILTER
-          }`}
-        >
-          Todos ({statusCounts.all})
-        </button>
-        <button
-          onClick={() => setStatusFilter('overdue')}
-          className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-            statusFilter === 'overdue' ? ACTIVE_FILTER.overdue : IDLE_FILTER
-          }`}
-        >
-          Em atraso ({statusCounts.overdue})
-        </button>
-        <button
-          onClick={() => setStatusFilter('pending')}
-          className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-            statusFilter === 'pending' ? ACTIVE_FILTER.pending : IDLE_FILTER
-          }`}
-        >
-          Previsto ({statusCounts.pending})
-        </button>
-        <button
-          onClick={() => setStatusFilter('paid')}
-          className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-            statusFilter === 'paid' ? ACTIVE_FILTER.paid : IDLE_FILTER
-          }`}
-        >
-          Recebido ({statusCounts.paid})
-        </button>
-      </div>
-
       {/*
-        Três estados explícitos, e DOIS vazios diferentes.
+        Quatro estados explícitos, e DOIS vazios diferentes.
 
-        O original distingue os dois vazios olhando a lista completa (linha 722):
-        escritório sem nenhuma conta pede cadastro; escritório com contas, mas
-        nenhuma no recorte atual, pede outro filtro. Como o mês virou WHERE, quem
-        responde a primeira pergunta é `useHasAnyReceivables`.
+        Escritório sem nenhuma conta pede cadastro (EmptyState, decidido por
+        `useHasAnyReceivables`); escritório com contas, mas nenhuma no recorte,
+        pede outro filtro (FilterEmptyState, protótipo item 7), com a frase do
+        que está valendo e "Limpar filtros", que volta tudo ao padrão.
 
         Falha de leitura, que no original ficava igualzinha a "não há conta
         nenhuma", ganha tela própria.
@@ -653,6 +715,16 @@ export default function AccountsReceivable() {
           description="Adicione contas para controlar os recebimentos."
           actionLabel={canEdit ? 'Adicionar Conta' : undefined}
           onAction={canEdit ? () => setFormOpen(true) : undefined}
+        />
+      ) : !receivablesQuery.isLoading && visibleRows.length === 0 ? (
+        <FilterEmptyState
+          description={describeActiveFilters([
+            searchBit(filter.values.q),
+            periodBit(period, today),
+            projectName ? `projeto ${projectName}` : null,
+            statusParam !== 'all' ? `o status ${statusLabel[statusParam]}` : null,
+          ])}
+          onReset={filter.reset}
         />
       ) : (
         <DataTable

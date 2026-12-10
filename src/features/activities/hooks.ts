@@ -1,5 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
+import { fetchAllPages, mergeById } from '@/lib/fetch-all'
+import { accentInsensitivePattern } from '@/lib/search-pattern'
+import type { PriorityLevel } from '@/lib/enums'
 import {
   assertRowAffected,
   describeDatabaseError as describeError,
@@ -109,9 +112,10 @@ const ACTIVITIES_SELECT = `
   client:clients!activities_client_id_fkey(id, name)
 `
 
-export function useActivities() {
+export function useActivities(options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: activityKeys.list(),
+    enabled: options.enabled ?? true,
     queryFn: async (): Promise<ActivityRow[]> => {
       const { data, error } = await supabase
         .from('activities')
@@ -122,6 +126,154 @@ export function useActivities() {
 
       if (error) throw error
       return (data ?? []) as unknown as ActivityRow[]
+    },
+  })
+}
+
+/*
+  A TELA DE ATIVIDADES DEPOIS DO PADRÃO DE FILTRO (prototypes/filtros.html).
+
+  O QUE VAI PARA O BANCO: o escopo ("Ver atividades de todos" desligado = as
+  minhas e as que eu coordeno), o período por PRAZO (`end_date`), a busca
+  (título ou projeto, sem acento) e os campos de Filtros (Responsável, Projeto,
+  Prioridade). Antes a tela baixava as 500 atividades de prazo mais distante e
+  peneirava tudo em memória — com o escritório crescendo, as de prazo mais
+  próximo, que são as que importam, eram justamente as que sobravam fora.
+
+  O STATUS SE DIVIDE EM DOIS, e é por volume:
+
+  - ABERTAS (não iniciadas + em andamento) vêm COMPLETAS para o recorte, em
+    páginas. Delas saem os chips Abertas / Não iniciadas / Em andamento /
+    Atrasadas e o aviso de atrasadas — contagens que respeitam busca, período e
+    Filtros, e não o próprio chip (decisão do protótipo).
+  - CONCLUÍDAS só crescem com o tempo. O chip conta no banco (`head: true`, a
+    contagem viaja no cabeçalho, nenhuma linha desce) e a lista delas só é lida
+    quando o chip Concluídas está escolhido.
+
+  A busca é a de src/lib/search-pattern.ts: duas leituras (título batendo, ou
+  projeto batendo com `!inner` no embed), juntas sem repetir.
+*/
+export type ActivityListFilters = {
+  range: { from: string; to: string } | null
+  search: string
+  /* Desligado "Ver atividades de todos": o id de quem está logado. */
+  scopeTo: string | null
+  collaboratorId: string
+  projectId: string
+  priority: PriorityLevel | ''
+}
+
+const activitiesSelect = (inner: boolean) => `
+  *,
+  collaborator:collaborators!activities_collaborator_id_fkey(id, name),
+  coordinator:collaborators!activities_coordinator_id_fkey(id, name),
+  project:projects!activities_project_id_fkey${inner ? '!inner' : ''}(id, name),
+  client:clients!activities_client_id_fkey(id, name)
+`
+
+/* O mesmo recorte nas três leituras: lista aberta, lista concluída, contagem. */
+function applyActivityFilters<Q extends ActivityQuery<Q>>(query: Q, filters: ActivityListFilters): Q {
+  let q = query.is('deleted_at', null)
+  if (filters.range) q = q.gte('end_date', filters.range.from).lte('end_date', filters.range.to)
+  if (filters.scopeTo) q = q.or(`collaborator_id.eq.${filters.scopeTo},coordinator_id.eq.${filters.scopeTo}`)
+  if (filters.collaboratorId) q = q.eq('collaborator_id', filters.collaboratorId)
+  if (filters.projectId) q = q.eq('project_id', filters.projectId)
+  if (filters.priority) q = q.eq('priority', filters.priority)
+  return q
+}
+
+type ActivityQuery<Q> = {
+  is(column: string, value: null): Q
+  gte(column: string, value: string): Q
+  lte(column: string, value: string): Q
+  or(filters: string): Q
+  eq(column: string, value: string): Q
+}
+
+async function readActivities(
+  filters: ActivityListFilters,
+  completed: boolean,
+): Promise<ActivityRow[]> {
+  const pattern = filters.search ? accentInsensitivePattern(filters.search) : ''
+  const read = (by: 'title' | 'project' | null) =>
+    fetchAllPages<ActivityRow>((from, to) => {
+      let query = applyActivityFilters(
+        supabase.from('activities').select(activitiesSelect(by === 'project')),
+        filters,
+      )
+      query = completed ? query.eq('status', 'completed') : query.neq('status', 'completed')
+      if (by === 'title') query = query.filter('description', 'imatch', pattern)
+      if (by === 'project') query = query.filter('project.name', 'imatch', pattern)
+      return query
+        .order(completed ? 'completed_at' : 'end_date', { ascending: !completed })
+        .order('id')
+        .range(from, to) as unknown as PromiseLike<{ data: ActivityRow[] | null; error: unknown }>
+    })
+  if (!pattern) return read(null)
+  const [byTitle, byProject] = await Promise.all([read('title'), read('project')])
+  return mergeById(byTitle, byProject)
+}
+
+export function useOpenActivityList(filters: ActivityListFilters, enabled = true) {
+  return useQuery({
+    queryKey: [...activityKeys.all, 'filtered', 'open', filters] as const,
+    enabled,
+    placeholderData: keepPreviousData,
+    queryFn: () => readActivities(filters, false),
+  })
+}
+
+export function useCompletedActivityList(filters: ActivityListFilters, enabled: boolean) {
+  return useQuery({
+    queryKey: [...activityKeys.all, 'filtered', 'completed', filters] as const,
+    enabled,
+    placeholderData: keepPreviousData,
+    queryFn: () => readActivities(filters, true),
+  })
+}
+
+export function useCompletedActivityCount(filters: ActivityListFilters, enabled = true) {
+  return useQuery({
+    queryKey: [...activityKeys.all, 'filtered', 'completed-count', filters] as const,
+    enabled,
+    placeholderData: keepPreviousData,
+    queryFn: async (): Promise<number> => {
+      const pattern = filters.search ? accentInsensitivePattern(filters.search) : ''
+      const count = async (by: 'title' | 'project' | null) => {
+        let query = applyActivityFilters(
+          supabase
+            .from('activities')
+            .select(by === 'project' ? 'id, project:projects!activities_project_id_fkey!inner(id)' : 'id', {
+              count: 'exact',
+              head: true,
+            }),
+          filters,
+        ).eq('status', 'completed')
+        if (by === 'title') query = query.filter('description', 'imatch', pattern)
+        if (by === 'project') query = query.filter('project.name', 'imatch', pattern)
+        const { count: n, error } = await query
+        if (error) throw error
+        return n ?? 0
+      }
+      if (!pattern) return count(null)
+      /* Título E projeto batendo ao mesmo tempo contaria duas vezes: a soma
+         desconta a interseção, que é a terceira contagem. */
+      const both = async () => {
+        let query = applyActivityFilters(
+          supabase
+            .from('activities')
+            .select('id, project:projects!activities_project_id_fkey!inner(id)', { count: 'exact', head: true }),
+          filters,
+        )
+          .eq('status', 'completed')
+          .filter('description', 'imatch', pattern)
+          .filter('project.name', 'imatch', pattern)
+        const { count: n, error } = await query
+        if (error) throw error
+        return n ?? 0
+      }
+      const [a, b, ab] = await Promise.all([count('title'), count('project'), both()])
+      return a + b - ab
     },
   })
 }

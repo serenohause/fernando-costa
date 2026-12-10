@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { z } from 'zod'
 import {
   AlertTriangle,
   ArrowUpCircle,
@@ -11,7 +12,6 @@ import {
   Repeat,
   Tag,
   Trash2,
-  Users,
   X as XIcon,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -20,6 +20,19 @@ import DataTable, { type Column } from '@/components/shared/DataTable'
 import EmptyState from '@/components/shared/EmptyState'
 import ErrorState from '@/components/shared/ErrorState'
 import StatusBadge from '@/components/shared/StatusBadge'
+import {
+  ActiveFilterChips,
+  FilterBar,
+  FilterEmptyState,
+  Highlight,
+  FiltersPopover,
+  PeriodPicker,
+  SearchInput,
+  StatusChips,
+  useFilterParams,
+  type ActiveFilter,
+  type FilterField,
+} from '@/components/shared/filter-bar'
 import { useNavigation } from '@/components/shared/useNavigation'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -44,6 +57,8 @@ import {
 import { useMenuPermissions } from '@/features/auth/hooks'
 import { useProjects } from '@/features/projects/hooks'
 import { formatCurrencyBRL, formatDateBR } from '@/lib/format'
+import { describeActiveFilters, periodBit, searchBit } from '@/lib/filter-text'
+import { presetToPeriod, rangeOf, todayLocal } from '@/lib/period'
 import {
   EXPENSE_CATEGORY,
   FINANCIAL_STATUS,
@@ -54,7 +69,7 @@ import {
 import {
   countFinancialByStatus,
   describeDatabaseError,
-  monthYearOf,
+  filterFinancialByStatus,
   sortPayables,
   summarizeFinancial,
   useCreatePayable,
@@ -62,21 +77,18 @@ import {
   useDeleteRecurringPayables,
   useHasAnyPayables,
   useMarkPayablePaid,
-  usePayables,
+  usePayableList,
   useRecurrenceGroupStats,
   useSetRecurrenceStatus,
   useUpdatePayable,
 } from '../hooks'
-import { filterPayablesBySearch } from '../payables-list'
 import { exportPayablesPDF } from '../payables-pdf'
 import AccountPayableForm, { toFormValues, type PayableFormValues } from './AccountPayableForm'
 import DeleteRecurringDialog from './DeleteRecurringDialog'
 import MarkAsPaidDialog from './MarkAsPaidDialog'
-import MonthYearFilter from './MonthYearFilter'
 import type {
   DeleteRecurringOption,
   FinancialStatusFilter,
-  PayableFilters,
   PayableInput,
   PayableRow,
 } from '../types'
@@ -127,11 +139,47 @@ import type {
   3. A consulta de `clients` (linhas 122-125), cujo resultado nenhuma linha desta
      página lê.
 
-  DIVERGÊNCIA HERDADA, MANTIDA DE PROPÓSITO: os quatro cartões e as contagens dos
-  botões somam a lista JÁ FILTRADA, inclusive pelo próprio filtro de status. Com
-  "Pago" selecionado, "Previsto" e "Em atraso" mostram zero e "Todos" mostra a
-  contagem dos pagos. É o que o original faz (linhas 504-525).
+  OS CARTÕES somam a lista JÁ FILTRADA, inclusive pelo status: com "Pago"
+  selecionado, "Previsto" e "Em atraso" mostram zero. É o que o original faz
+  (linhas 504-525).
+
+  O PADRÃO DE FILTRO (prototypes/filtros.html), igual ao de Recebíveis, que é a
+  tela-irmã: busca em fornecedor e projeto (no banco, sem acento), período por
+  vencimento com Próximos 7/30 e setas de mês (padrão "Este mês"), Filtros com
+  Projeto e "Recorrentes" (o antigo botão "Mostrar Recorrentes"), chips Todos /
+  Em atraso / Previsto / Pago e Exportar PDF à direita deles. As CONTAGENS dos
+  chips deixaram de herdar o recorte do próprio status (antes, com "Pago"
+  selecionado, "Todos" mostrava o número dos pagos): agora respeitam busca,
+  período e Filtros, e não o status — decisão do protótipo. Tudo na URL.
 */
+
+const STATUS_PARAMS = ['all', 'atraso', 'previsto', 'pago'] as const
+type StatusParam = (typeof STATUS_PARAMS)[number]
+
+const STATUS_OF: Record<StatusParam, FinancialStatusFilter> = {
+  all: 'all',
+  atraso: 'overdue',
+  previsto: 'pending',
+  pago: 'paid',
+}
+
+const STATUS_LABEL: Record<StatusParam, string> = {
+  all: 'Todos',
+  atraso: 'Em atraso',
+  previsto: 'Previsto',
+  pago: 'Pago',
+}
+
+const FILTER_SCHEMA = z.object({
+  q: z.string(),
+  projeto: z.guid(),
+  recorrentes: z.boolean(),
+  status: z.enum(STATUS_PARAMS),
+})
+
+const FILTER_DEFAULTS = { q: '', projeto: '', recorrentes: false as boolean, status: 'all' as string }
+
+const PERIOD_OPTIONS = { future: true, all: true }
 
 /*
   As cores de categoria (AccountsPayable.jsx:709-720), indexadas pelo valor do
@@ -163,8 +211,6 @@ const CATEGORY_STYLES: Record<ExpenseCategory, string> = {
   other: 'bg-elevated text-soft border-border',
 }
 
-const FILTER_BUTTON = 'px-4 py-2 rounded-lg text-sm font-medium transition-colors'
-const FILTER_IDLE = 'bg-card text-soft hover:bg-elevated border border-border'
 
 export default function AccountsPayable() {
   const [formOpen, setFormOpen] = useState(false)
@@ -181,10 +227,6 @@ export default function AccountsPayable() {
     open: boolean
     account: PayableRow | null
   }>({ open: false, account: null })
-  const [selectedMonthYear, setSelectedMonthYear] = useState(new Date())
-  const [statusFilter, setStatusFilter] = useState<FinancialStatusFilter>('all')
-  const [showRecurringOnly, setShowRecurringOnly] = useState(false)
-  const [clientFilter, setClientFilter] = useState('')
 
   const { saveOrigin } = useNavigation()
   const { canEdit } = useMenuPermissions('payables')
@@ -193,19 +235,25 @@ export default function AccountsPayable() {
     saveOrigin()
   }, [saveOrigin])
 
-  const filters = useMemo<PayableFilters>(
+  const today = todayLocal()
+  const periodDefault = useMemo(() => presetToPeriod('este-mes', today), [today])
+  const periodConfig = useMemo(() => ({ default: periodDefault, options: PERIOD_OPTIONS }), [periodDefault])
+  const filter = useFilterParams(FILTER_SCHEMA, FILTER_DEFAULTS, periodConfig)
+  const period = filter.period ?? periodDefault
+  const statusParam = filter.values.status as StatusParam
+  const statusFilter = STATUS_OF[statusParam]
+
+  const listFilters = useMemo(
     () => ({
-      period: monthYearOf(selectedMonthYear),
-      status: statusFilter,
-      /* O recorte por categoria existe na camada de dados e NÃO tem controle na
-         tela: o original não filtra por categoria. Ver PayableFilters. */
-      category: 'all',
-      recurringOnly: showRecurringOnly,
+      range: rangeOf(period, today),
+      search: filter.values.q.trim(),
+      projectId: filter.values.projeto,
+      recurringOnly: filter.values.recorrentes,
     }),
-    [selectedMonthYear, statusFilter, showRecurringOnly],
+    [period, today, filter.values.q, filter.values.projeto, filter.values.recorrentes],
   )
 
-  const payablesQuery = usePayables(filters)
+  const payablesQuery = usePayableList(listFilters)
   const hasAnyQuery = useHasAnyPayables()
   const projectsQuery = useProjects()
 
@@ -223,15 +271,57 @@ export default function AccountsPayable() {
 
   const payables = useMemo(() => payablesQuery.data ?? [], [payablesQuery.data])
 
-  /* A busca por texto é o único filtro que sobra em memória, como no original
-     (linhas 463-478) — ela procura no nome do projeto e no fornecedor. */
+  /* Busca, período e Filtros já vieram do banco; o chip de status recorta aqui,
+     sobre a lista completa do recorte, e as contagens dos chips saem dela. */
+  const chipCounts = useMemo(() => countFinancialByStatus(payables), [payables])
   const visiblePayables = useMemo(
-    () => sortPayables(filterPayablesBySearch(payables, clientFilter)),
-    [payables, clientFilter],
+    () => sortPayables(filterFinancialByStatus(payables, statusFilter)),
+    [payables, statusFilter],
   )
 
   const stats = useMemo(() => summarizeFinancial(visiblePayables), [visiblePayables])
-  const statusCounts = useMemo(() => countFinancialByStatus(visiblePayables), [visiblePayables])
+
+  const projectOptions = useMemo(
+    () =>
+      (projectsQuery.data ?? [])
+        .map((project) => ({ value: project.id, label: project.name }))
+        .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR')),
+    [projectsQuery.data],
+  )
+  const projectName = projectOptions.find((o) => o.value === filter.values.projeto)?.label ?? ''
+
+  const clearPopoverFilters = () => filter.set({ projeto: '', recorrentes: false })
+
+  const filterFields: FilterField[] = [
+    {
+      type: 'combo',
+      key: 'projeto',
+      label: 'Projeto',
+      all: 'Todos projetos',
+      options: projectOptions,
+      value: filter.values.projeto,
+      onChange: (projeto) => filter.set({ projeto }),
+      emptyText: 'Nenhum projeto com esse nome',
+    },
+    {
+      type: 'switch',
+      key: 'recorrentes',
+      label: 'Recorrentes',
+      hint: 'Desligado, a lista mostra todas as contas.',
+      hintOn: 'Mostrando só as contas recorrentes.',
+      value: filter.values.recorrentes,
+      onChange: (recorrentes) => filter.set({ recorrentes }),
+    },
+  ]
+
+  const activeFilters: ActiveFilter[] = [
+    ...(filter.values.projeto
+      ? [{ key: 'projeto', label: 'Projeto', value: projectName, onRemove: () => filter.set({ projeto: '' }) }]
+      : []),
+    ...(filter.values.recorrentes
+      ? [{ key: 'recorrentes', label: 'Recorrentes', onRemove: () => filter.set({ recorrentes: false }) }]
+      : []),
+  ]
 
   const createMutation = useCreatePayable()
   const updateMutation = useUpdatePayable()
@@ -367,7 +457,8 @@ export default function AccountsPayable() {
       rows: visiblePayables,
       total: stats.total,
       statusFilter,
-      period: selectedMonthYear,
+      period,
+      today,
     })
     toast.success('PDF exportado com sucesso')
   }
@@ -415,7 +506,9 @@ export default function AccountsPayable() {
                 </Badge>
               )}
             </div>
-            <p className="text-sm text-muted-foreground">{row.supplier_name}</p>
+            <p className="text-sm text-muted-foreground">
+              <Highlight text={row.supplier_name} query={filter.values.q} />
+            </p>
           </div>
         </div>
       ),
@@ -561,32 +654,72 @@ export default function AccountsPayable() {
               }
             : undefined
         }
+        tools={
+          <FilterBar label="Filtrar Contas a Pagar">
+            <SearchInput
+              value={filter.values.q}
+              onChange={(q) => filter.set({ q })}
+              searchIn="fornecedor, projeto"
+              dataTour="payables-search"
+            />
+            <PeriodPicker
+              value={period}
+              onChange={filter.setPeriod}
+              options={PERIOD_OPTIONS}
+              dateBy="por vencimento"
+              today={today}
+              dataTour="payables-period"
+            />
+            <FiltersPopover
+              fields={filterFields}
+              title="Contas a Pagar"
+              resultCount={visiblePayables.length}
+              onClear={clearPopoverFilters}
+              dataTour="payables-filters"
+            />
+          </FilterBar>
+        }
       />
 
-      <div className="flex justify-end mb-4">
-        <Button
-          variant="outline"
-          onClick={handleExportPDF}
-          disabled={visiblePayables.length === 0}
-          className="gap-2"
-          data-tour="payables-export"
-        >
-          {/* O ícone é o SVG solto do original (linhas 929-931), e não um Lucide
-              parecido. */}
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-            />
-          </svg>
-          Exportar PDF
-        </Button>
-      </div>
+      <StatusChips
+        dataTour="payables-status"
+        value={statusParam}
+        onChange={(status) => filter.set({ status })}
+        noun={['conta', 'contas']}
+        chips={[
+          { key: 'all', label: 'Todos', count: chipCounts.all },
+          { key: 'atraso', label: 'Em atraso', tone: 'rose', count: chipCounts.overdue },
+          { key: 'previsto', label: 'Previsto', tone: 'blue', count: chipCounts.pending },
+          { key: 'pago', label: 'Pago', tone: 'emerald', count: chipCounts.paid },
+        ]}
+        aside={
+          <Button
+            variant="outline"
+            onClick={handleExportPDF}
+            disabled={visiblePayables.length === 0}
+            aria-label="Exportar PDF"
+            className="h-9 gap-2 bg-card"
+            data-tour="payables-export"
+          >
+            {/* O ícone é o SVG solto do original (linhas 929-931), e não um Lucide
+                parecido. */}
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+              />
+            </svg>
+            <span className="max-sm:hidden">Exportar PDF</span>
+          </Button>
+        }
+      />
+
+      <ActiveFilterChips items={activeFilters} onClear={clearPopoverFilters} />
 
       {/* Stats */}
-      <div data-tour="payables-stats" className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+      <div data-tour="payables-stats" className="grid grid-cols-2 md:grid-cols-4 gap-4 max-sm:gap-3 mb-6">
         <Card className="p-4 bg-card border-0 shadow-xs">
           <p className="text-sm text-muted-foreground">Total</p>
           <p className="text-xl font-bold text-foreground">{formatCurrencyBRL(stats.total)}</p>
@@ -611,88 +744,13 @@ export default function AccountsPayable() {
         </Card>
       </div>
 
-      {/* Filtro de Mês/Ano */}
-      <div className="mb-6">
-        <MonthYearFilter
-          selectedDate={selectedMonthYear}
-          onChange={setSelectedMonthYear}
-          dataTour="payables-month"
-        />
-      </div>
-
-      {/* Filtro de Busca */}
-      <div className="mb-6" data-tour="payables-search">
-        <label className="text-sm font-medium text-soft mb-2 flex items-center gap-2">
-          <Users className="w-4 h-4" />
-          Busca
-        </label>
-        <input
-          type="text"
-          placeholder=""
-          value={clientFilter}
-          onChange={(e) => setClientFilter(e.target.value)}
-          className="w-full px-4 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent"
-        />
-      </div>
-
-      {/* Filtros de Status */}
-      <div data-tour="payables-status" className="mb-6 flex flex-wrap gap-2">
-        <button
-          onClick={() => setStatusFilter('all')}
-          className={`${FILTER_BUTTON} ${
-            statusFilter === 'all' ? 'bg-primary text-primary-foreground' : FILTER_IDLE
-          }`}
-        >
-          Todos ({statusCounts.all})
-        </button>
-        <button
-          onClick={() => setStatusFilter('overdue')}
-          className={`${FILTER_BUTTON} ${
-            statusFilter === 'overdue' ? 'bg-rose-600 text-white' : FILTER_IDLE
-          }`}
-        >
-          Em atraso ({statusCounts.overdue})
-        </button>
-        <button
-          onClick={() => setStatusFilter('pending')}
-          className={`${FILTER_BUTTON} ${
-            statusFilter === 'pending' ? 'bg-blue-600 text-white' : FILTER_IDLE
-          }`}
-        >
-          Previsto ({statusCounts.pending})
-        </button>
-        <button
-          onClick={() => setStatusFilter('paid')}
-          className={`${FILTER_BUTTON} ${
-            statusFilter === 'paid' ? 'bg-emerald-600 text-white' : FILTER_IDLE
-          }`}
-        >
-          Pago ({statusCounts.paid})
-        </button>
-      </div>
-
-      <div className="mb-6 flex justify-end">
-        <Button
-          variant={showRecurringOnly ? 'default' : 'outline'}
-          size="sm"
-          data-tour="payables-recurring"
-          onClick={() => setShowRecurringOnly(!showRecurringOnly)}
-          className={showRecurringOnly ? 'bg-blue-600 text-white hover:bg-blue-700' : ''}
-        >
-          <Repeat className="w-4 h-4 mr-2" />
-          {showRecurringOnly ? 'Mostrando Recorrentes' : 'Mostrar Recorrentes'}
-        </Button>
-      </div>
-
       {/*
-        Três estados, e DOIS vazios diferentes — como no original (linhas
+        Quatro estados, e DOIS vazios diferentes — como no original (linhas
         1043-1058). "Nenhuma conta a pagar" é o escritório sem nenhuma despesa
-        cadastrada, e pede cadastro; "Nenhuma conta encontrada com os filtros
-        aplicados" é a mesma tabela sem linha no recorte atual, e pede mudar o
-        filtro. Quem separa os dois é `useHasAnyPayables`, porque o recorte de mês
-        deixou de morar no navegador.
+        cadastrada, e pede cadastro (`useHasAnyPayables`); o vazio do recorte
+        pede mudar o filtro, e é o do padrão de filtro (FilterEmptyState).
 
-        O que o original NÃO tem é o terceiro: lá, falha de leitura deixa a tela
+        O que o original NÃO tem é o de erro: lá, falha de leitura deixa a tela
         idêntica a "não há despesa nenhuma".
       */}
       {payablesQuery.isError ? (
@@ -711,6 +769,17 @@ export default function AccountsPayable() {
           description="Adicione despesas para controlar os pagamentos."
           actionLabel={canEdit ? 'Adicionar Conta' : undefined}
           onAction={canEdit ? () => setFormOpen(true) : undefined}
+        />
+      ) : !payablesQuery.isLoading && visiblePayables.length === 0 ? (
+        <FilterEmptyState
+          description={describeActiveFilters([
+            searchBit(filter.values.q),
+            periodBit(period, today),
+            projectName ? `projeto ${projectName}` : null,
+            filter.values.recorrentes ? 'só recorrentes' : null,
+            statusParam !== 'all' ? `o status ${STATUS_LABEL[statusParam]}` : null,
+          ])}
+          onReset={filter.reset}
         />
       ) : (
         <DataTable

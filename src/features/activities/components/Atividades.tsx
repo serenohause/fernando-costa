@@ -1,24 +1,28 @@
 import { useEffect, useMemo, useState } from 'react'
+import { z } from 'zod'
 import { AlertCircle, ArrowUpDown, Calendar, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import PageHeader from '@/components/shared/PageHeader'
 import DataTable, { type Column } from '@/components/shared/DataTable'
 import ErrorState from '@/components/shared/ErrorState'
 import StatusBadge from '@/components/shared/StatusBadge'
+import {
+  ActiveFilterChips,
+  FilterBar,
+  FilterEmptyState,
+  FiltersPopover,
+  Highlight,
+  PeriodPicker,
+  SearchInput,
+  StatusChips,
+  useFilterParams,
+  type ActiveFilter,
+  type FilterField,
+} from '@/components/shared/filter-bar'
 import { useNavigation } from '@/components/shared/useNavigation'
 import { useFocusParam } from '@/components/shared/useFocusParam'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/label'
-import { Switch } from '@/components/ui/switch'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,27 +37,30 @@ import { useCurrentCollaborator, useMenuPermissions } from '@/features/auth/hook
 import { useClients } from '@/features/crm/hooks'
 import { useCollaborators } from '@/features/team/hooks'
 import { useProjects } from '@/features/projects/hooks'
-import { PRIORITY_LEVEL, WORK_STATUS, labelOf, optionsOf } from '@/lib/enums'
+import { describeActiveFilters, periodBit, searchBit } from '@/lib/filter-text'
+import { rangeOf, todayLocal, type Period } from '@/lib/period'
+import { PRIORITY_LEVEL, WORK_STATUS, labelOf, type PriorityLevel } from '@/lib/enums'
 import {
-  countActivities,
-  scopeActivitiesToPerson,
-  filterActivities,
   formatDayMonth,
   isOverdue,
-  sortActivities,
-  type ActivityFilters,
-  type QuickFilter,
+  scopeActivitiesToPerson,
+  sortByCompletion,
+  sortByDeadline,
 } from '../list'
 import {
   describeDatabaseError,
   useActivities,
   useActivityReadScope,
   useCompleteActivity,
+  useCompletedActivityCount,
+  useCompletedActivityList,
   useCreateActivity,
+  useOpenActivityList,
   useReorderActivities,
   useSoftDeleteActivity,
   useStartActivity,
   useUpdateActivity,
+  type ActivityListFilters,
 } from '../hooks'
 import AtividadeForm, { toFormValues, type ActivityFormValues } from './AtividadeForm'
 import BotoesExecucao from './BotoesExecucao'
@@ -105,8 +112,9 @@ import type { ActivityInput, ActivityRow } from '../types'
   responsável (Arquiteto/Estagiário/Coordenador) como aproximação de "quem eu
   coordeno", e aqui `coordinator_id` responde isso de verdade.
 
-  Consequência conhecida, que continua: o select "Responsável", que no original
-  só filtrava com o interruptor ligado (linha 265), filtra sempre.
+  O select "Responsável", que no original só filtrava com o interruptor ligado
+  (linha 265) e aqui chegou a filtrar sempre, voltou à regra de lá com o padrão
+  de filtro: desabilitado, com a explicação, enquanto a chave está desligada.
 
   O QUE NÃO FOI PORTADO, E POR QUÊ:
 
@@ -116,7 +124,64 @@ import type { ActivityInput, ActivityRow } from '../types'
      Conta" do AppLayout. O componente renderiza `null`, então nada sai da tela;
      a coluna `last_alert_on` existe e fica esperando o canal. Está no relatório
      do módulo.
+
+  O PADRÃO DE FILTRO (prototypes/filtros.html) substituiu o interruptor solto,
+  as quatro abas e a grade de quatro selects:
+
+  - Busca em título e projeto; período por PRAZO (padrão "Todo o período", com
+    Próximos 7/30); Filtros com "Ver atividades de todos" em cima (o antigo
+    "Visão Gerencial", mesmo padrão desligado, só para quem o banco deixa ler
+    todas), Responsável, Projeto e Prioridade; chips Abertas / Não iniciadas /
+    Em andamento / Atrasadas / Concluídas, com Reordenar à direita. "Hoje" e
+    "Semana" viraram período (Hoje, Próximos 7 dias). O select de Status saiu:
+    os chips são o status. Tudo na URL.
+  - Escopo, busca, período e Filtros rodam no BANCO (`useOpenActivityList`,
+    `useCompletedActivityCount`, `useCompletedActivityList`); os chips recortam
+    aqui, sobre a lista aberta completa, e as contagens saem dela. O aviso de
+    atrasadas conta a mesma base — busca, período e Filtros, não o chip.
+  - ORDEM: prazo crescente; em Concluídas, conclusão decrescente
+    (`sortByDeadline`, `sortByCompletion`). A fila do Reordenar
+    (`execution_order`) deixou de mandar na lista e virou desempate dentro do
+    mesmo prazo — ver list.ts. O diálogo e a gravação da fila seguem iguais.
 */
+
+const STATUS_PARAMS = ['abertas', 'nao-iniciadas', 'em-andamento', 'atrasadas', 'concluidas'] as const
+type StatusParam = (typeof STATUS_PARAMS)[number]
+
+const STATUS_LABEL: Record<StatusParam, string> = {
+  abertas: 'Abertas',
+  'nao-iniciadas': 'Não iniciadas',
+  'em-andamento': 'Em andamento',
+  atrasadas: 'Atrasadas',
+  concluidas: 'Concluídas',
+}
+
+/* A ordem do filtro do original (Urgente para Baixa), ao contrário da do
+   formulário — e a do protótipo. */
+const PRIORITY_PARAMS = ['urgent', 'high', 'medium', 'low'] as const
+
+const FILTER_SCHEMA = z.object({
+  q: z.string(),
+  todos: z.boolean(),
+  responsavel: z.guid(),
+  projeto: z.guid(),
+  prioridade: z.enum(PRIORITY_PARAMS),
+  status: z.enum(STATUS_PARAMS),
+})
+
+const FILTER_DEFAULTS = {
+  q: '',
+  todos: false as boolean,
+  responsavel: '',
+  projeto: '',
+  prioridade: '',
+  status: 'abertas' as string,
+}
+
+const PERIOD_DEFAULT: Period = { k: 'all' }
+const PERIOD_OPTIONS = { future: true, all: true }
+const PERIOD_CONFIG = { default: PERIOD_DEFAULT, options: PERIOD_OPTIONS }
+
 export default function Atividades() {
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<ActivityRow | null>(null)
@@ -126,59 +191,113 @@ export default function Atividades() {
   })
   const [reorderOpen, setReorderOpen] = useState(false)
 
-  /*
-    COMEÇA DESLIGADO, como no original (Atividades.jsx:60). Quem abre a tela vê
-    o próprio trabalho; ver o de todos é um gesto deliberado.
-
-    Não é preferência guardada: no original também não é, e o padrão importa
-    justamente no primeiro acesso do dia — que é quando a lista de dezenas de
-    atividades de outras pessoas atrapalha.
-  */
-  const [visaoGerencial, setVisaoGerencial] = useState(false)
-  const [quickFilter, setQuickFilter] = useState<QuickFilter>('todas')
-  const [filters, setFilters] = useState<Omit<ActivityFilters, 'quick'>>({
-    priority: 'all',
-    collaboratorId: 'all',
-    projectId: 'all',
-    status: 'all',
-  })
-
   const { saveOrigin } = useNavigation()
   const { canEdit } = useMenuPermissions('activities')
-  const { readsAllActivities } = useActivityReadScope()
+  const readScope = useActivityReadScope()
+  const { readsAllActivities } = readScope
   /* Chegada da busca global: `?focus=<id>` rola até a atividade e a destaca. */
   const { registerFocusRef, focusClassName } = useFocusParam()
-  const { data: currentCollaborator } = useCurrentCollaborator()
+  const currentCollaboratorQuery = useCurrentCollaborator()
+  const currentCollaborator = currentCollaboratorQuery.data
 
   useEffect(() => {
     saveOrigin()
   }, [saveOrigin])
 
-  const activitiesQuery = useActivities()
+  const today = todayLocal()
+  const filter = useFilterParams(FILTER_SCHEMA, FILTER_DEFAULTS, PERIOD_CONFIG)
+  const period = filter.period ?? PERIOD_DEFAULT
+  const statusParam = filter.values.status as StatusParam
+
+  /*
+    COMEÇA DESLIGADO, como no original (Atividades.jsx:60): quem abre a tela vê
+    o próprio trabalho; ver o de todos é um gesto deliberado. Agora mora na URL
+    (`todos=1`), e só vale para quem o banco deixa ler todas — para os demais a
+    chave nem aparece, e a policy já entrega só as próprias e as coordenadas.
+  */
+  const seesAll = readsAllActivities && filter.values.todos
+  const responsavelEnabled = !readsAllActivities || seesAll
+
+  const listFilters = useMemo<ActivityListFilters>(
+    () => ({
+      range: rangeOf(period, today),
+      search: filter.values.q.trim(),
+      scopeTo: seesAll ? null : (currentCollaborator?.id ?? null),
+      collaboratorId: responsavelEnabled ? filter.values.responsavel : '',
+      projectId: filter.values.projeto,
+      priority: filter.values.prioridade as PriorityLevel | '',
+    }),
+    [
+      period,
+      today,
+      filter.values.q,
+      seesAll,
+      currentCollaborator?.id,
+      responsavelEnabled,
+      filter.values.responsavel,
+      filter.values.projeto,
+      filter.values.prioridade,
+    ],
+  )
+
+  /* Só consulta com o escopo resolvido: antes de saber quem está logado, a
+     leitura viria sem o recorte "as minhas" e piscaria a lista de todos. */
+  const scopeReady = !readScope.isLoading && !currentCollaboratorQuery.isLoading
+  const openQuery = useOpenActivityList(listFilters, scopeReady)
+  const completedCountQuery = useCompletedActivityCount(listFilters, scopeReady)
+  const completedQuery = useCompletedActivityList(
+    listFilters,
+    scopeReady && statusParam === 'concluidas',
+  )
+  /* A fila inteira só desce quando o diálogo Reordenar abre: ele precisa de
+     todas as abertas de cada pessoa, sem busca nem período. */
+  const reorderQuery = useActivities({ enabled: reorderOpen })
   const collaboratorsQuery = useCollaborators()
   const projectsQuery = useProjects()
   const clientsQuery = useClients('')
 
-  const allActivities = useMemo(() => activitiesQuery.data ?? [], [activitiesQuery.data])
+  const openActivities = useMemo(() => openQuery.data ?? [], [openQuery.data])
 
   /*
-    O ESCOPO VEM ANTES DE TUDO, e os CONTADORES contam sobre ele: o alerta de
-    atrasadas e os números dos filtros rápidos têm de falar da mesma lista que a
-    tela mostra. Contar sobre a lista inteira diria "8 atrasadas" para quem vê
-    duas — e a pessoa procuraria as outras seis.
+    As contagens dos chips respeitam busca, período e Filtros, e NÃO o próprio
+    chip (decisão do protótipo): saem da lista aberta completa do recorte, e
+    Concluídas da contagem no banco. Atrasadas atravessa Não iniciadas e Em
+    andamento — é prazo, não estado —, então os números não somam.
   */
-  const activities = useMemo(
-    () =>
-      visaoGerencial
-        ? allActivities
-        : scopeActivitiesToPerson(allActivities, currentCollaborator?.id),
-    [allActivities, visaoGerencial, currentCollaborator?.id],
-  )
+  const counters = useMemo(() => {
+    const now = new Date()
+    return {
+      abertas: openActivities.length,
+      naoIniciadas: openActivities.filter((a) => a.status === 'not_started').length,
+      emAndamento: openActivities.filter((a) => a.status === 'in_progress').length,
+      atrasadas: openActivities.filter((a) => isOverdue(a, now)).length,
+    }
+  }, [openActivities])
 
-  const counters = useMemo(() => countActivities(activities), [activities])
-  const visibleActivities = useMemo(
-    () => sortActivities(filterActivities(activities, { ...filters, quick: quickFilter })),
-    [activities, filters, quickFilter],
+  const visibleActivities = useMemo(() => {
+    if (statusParam === 'concluidas') return sortByCompletion(completedQuery.data ?? [])
+    const now = new Date()
+    const rows =
+      statusParam === 'nao-iniciadas'
+        ? openActivities.filter((a) => a.status === 'not_started')
+        : statusParam === 'em-andamento'
+          ? openActivities.filter((a) => a.status === 'in_progress')
+          : statusParam === 'atrasadas'
+            ? openActivities.filter((a) => isOverdue(a, now))
+            : openActivities
+    return sortByDeadline(rows)
+  }, [statusParam, openActivities, completedQuery.data])
+
+  const listQuery = statusParam === 'concluidas' ? completedQuery : openQuery
+  const isListLoading = !scopeReady || listQuery.isLoading
+
+  /* A fila do diálogo segue o escopo da tela, como antes. */
+  const reorderActivities = useMemo(
+    () =>
+      seesAll
+        ? (reorderQuery.data ?? [])
+        : scopeActivitiesToPerson(reorderQuery.data ?? [], currentCollaborator?.id),
+    [reorderQuery.data, seesAll, currentCollaborator?.id],
   )
 
   const createMutation = useCreateActivity()
@@ -264,9 +383,113 @@ export default function Atividades() {
       (activity.status === 'not_started' || activity.status === 'in_progress'),
   )?.id
 
-  const activeCollaborators = (collaboratorsQuery.data ?? []).filter(
-    (collaborator) => collaborator.status === 'active',
+  const collaboratorOptions = useMemo(
+    () =>
+      (collaboratorsQuery.data ?? [])
+        .filter((collaborator) => collaborator.status === 'active')
+        .map((collaborator) => ({ value: collaborator.id, label: collaborator.name })),
+    [collaboratorsQuery.data],
   )
+  const projectOptions = useMemo(
+    () =>
+      (projectsQuery.data ?? [])
+        .map((project) => ({ value: project.id, label: project.name }))
+        .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR')),
+    [projectsQuery.data],
+  )
+  const priorityOptions = PRIORITY_PARAMS.map((value) => ({ value, label: PRIORITY_LEVEL[value] }))
+
+  const collaboratorName =
+    collaboratorOptions.find((o) => o.value === filter.values.responsavel)?.label ?? ''
+  const projectName = projectOptions.find((o) => o.value === filter.values.projeto)?.label ?? ''
+  const priorityName = filter.values.prioridade
+    ? labelOf(PRIORITY_LEVEL, filter.values.prioridade as PriorityLevel)
+    : ''
+  const responsavelActive = responsavelEnabled && Boolean(filter.values.responsavel)
+
+  const clearPopoverFilters = () =>
+    filter.set({ todos: false, responsavel: '', projeto: '', prioridade: '' })
+
+  const filterFields: FilterField[] = [
+    ...(readsAllActivities
+      ? [
+          {
+            type: 'switch' as const,
+            key: 'todos',
+            label: 'Ver atividades de todos',
+            hint: 'Desligado, a lista mostra só as suas.',
+            hintOn: 'Mostrando as atividades de toda a equipe.',
+            value: filter.values.todos,
+            onChange: (todos: boolean) => filter.set({ todos }),
+          },
+        ]
+      : []),
+    {
+      type: 'select',
+      key: 'responsavel',
+      label: 'Responsável',
+      all: 'Todos responsáveis',
+      options: collaboratorOptions,
+      value: filter.values.responsavel,
+      onChange: (responsavel) => filter.set({ responsavel }),
+      disabled: !responsavelEnabled,
+      disabledHint: 'Ligue "Ver atividades de todos" para escolher outra pessoa.',
+    },
+    {
+      type: 'select',
+      key: 'projeto',
+      label: 'Projeto',
+      all: 'Todos projetos',
+      options: projectOptions,
+      value: filter.values.projeto,
+      onChange: (projeto) => filter.set({ projeto }),
+    },
+    {
+      type: 'select',
+      key: 'prioridade',
+      label: 'Prioridade',
+      all: 'Todas prioridades',
+      options: priorityOptions,
+      value: filter.values.prioridade,
+      onChange: (prioridade) => filter.set({ prioridade }),
+    },
+  ]
+
+  const activeFilters: ActiveFilter[] = [
+    ...(seesAll
+      ? [{ key: 'todos', label: 'Visão: todos', onRemove: () => filter.set({ todos: false }) }]
+      : []),
+    ...(responsavelActive
+      ? [
+          {
+            key: 'responsavel',
+            label: 'Responsável',
+            value: collaboratorName,
+            onRemove: () => filter.set({ responsavel: '' }),
+          },
+        ]
+      : []),
+    ...(filter.values.projeto
+      ? [
+          {
+            key: 'projeto',
+            label: 'Projeto',
+            value: projectName,
+            onRemove: () => filter.set({ projeto: '' }),
+          },
+        ]
+      : []),
+    ...(filter.values.prioridade
+      ? [
+          {
+            key: 'prioridade',
+            label: 'Prioridade',
+            value: priorityName,
+            onRemove: () => filter.set({ prioridade: '' }),
+          },
+        ]
+      : []),
+  ]
 
   const columns: Column<ActivityRow>[] = [
     {
@@ -290,7 +513,7 @@ export default function Atividades() {
                 row.status === 'completed' ? 'line-through text-muted-foreground' : 'text-foreground'
               }`}
             >
-              {row.description}
+              <Highlight text={row.description} query={filter.values.q} />
             </p>
             {row.notes && <p className="text-xs text-muted-foreground mt-1">{row.notes}</p>}
           </div>
@@ -316,7 +539,7 @@ export default function Atividades() {
       cell: (row) =>
         row.project ? (
           <Badge variant="outline" className={`${PROJECT_BADGE} text-xs`}>
-            {row.project.name}
+            <Highlight text={row.project.name} query={filter.values.q} />
           </Badge>
         ) : (
           <span className="text-faint text-xs">-</span>
@@ -400,7 +623,7 @@ export default function Atividades() {
            escrever — mesmo critério do original (linha 456), agora seguindo o
            interruptor de novo. */
         subtitle={
-          visaoGerencial
+          seesAll
             ? 'Visão geral de todas as atividades'
             : currentCollaborator?.role === 'coordinator'
               ? 'Suas atividades e as da equipe que você coordena'
@@ -416,38 +639,80 @@ export default function Atividades() {
               }
             : undefined
         }
+        tools={
+          <FilterBar label="Filtrar Atividades">
+            <SearchInput
+              value={filter.values.q}
+              onChange={(q) => filter.set({ q })}
+              searchIn="título, projeto"
+              dataTour="activities-search"
+            />
+            <PeriodPicker
+              value={period}
+              onChange={filter.setPeriod}
+              options={PERIOD_OPTIONS}
+              dateBy="por prazo"
+              today={today}
+              dataTour="activities-period"
+            />
+            <FiltersPopover
+              fields={filterFields}
+              title="Atividades"
+              resultCount={visibleActivities.length}
+              onClear={clearPopoverFilters}
+              dataTour="activities-filters"
+            />
+          </FilterBar>
+        }
       />
 
-      {/*
-        O INTERRUPTOR DO ORIGINAL, de volta (Atividades.jsx:465-477).
+      <StatusChips
+        dataTour="activities-status"
+        value={statusParam}
+        onChange={(status) => filter.set({ status })}
+        noun={['atividade', 'atividades']}
+        chips={[
+          { key: 'abertas', label: 'Abertas', count: counters.abertas },
+          {
+            key: 'nao-iniciadas',
+            label: 'Não iniciadas',
+            tone: 'neutral',
+            count: counters.naoIniciadas,
+          },
+          { key: 'em-andamento', label: 'Em andamento', tone: 'blue', count: counters.emAndamento },
+          { key: 'atrasadas', label: 'Atrasadas', tone: 'rose', count: counters.atrasadas },
+          {
+            key: 'concluidas',
+            label: 'Concluídas',
+            tone: 'emerald',
+            count: completedCountQuery.data ?? 0,
+          },
+        ]}
+        aside={
+          canEdit ? (
+            <Button
+              variant="outline"
+              aria-label="Reordenar"
+              className="h-9 gap-2 bg-card"
+              data-tour="activities-reorder"
+              onClick={() => setReorderOpen(true)}
+            >
+              <ArrowUpDown className="w-4 h-4" />
+              <span className="max-sm:hidden">Reordenar</span>
+            </Button>
+          ) : undefined
+        }
+      />
 
-        Aparece para quem o BANCO deixa ler todas as atividades — sem isso, ligar
-        não traria uma linha a mais e a tela prometeria o que não pode cumprir.
-        Lá o critério era a função (Diretor ou Coordenador); aqui é a permissão
-        de menu, que é o que a policy consulta.
+      <ActiveFilterChips items={activeFilters} onClear={clearPopoverFilters} />
 
-        Ele não é uma trava: quem consegue ler todas continua conseguindo, pela
-        API, com ou sem interruptor. O que ele governa é o PADRÃO da tela — e o
-        padrão passou a ser o próprio trabalho.
-      */}
-      {readsAllActivities && (
-        <div
-          data-tour="activities-manager"
-          className="mb-6 flex items-center gap-3 p-4 bg-elevated rounded-xl border border-border"
-        >
-          <Switch
-            id="visao-gerencial"
-            checked={visaoGerencial}
-            onCheckedChange={setVisaoGerencial}
-          />
-          <Label htmlFor="visao-gerencial" className="font-medium cursor-pointer">
-            Visão Gerencial (ver atividades de todos)
-          </Label>
-        </div>
-      )}
-
+      {/* O aviso rosado conta a base do recorte (busca, período, Filtros), e
+          não o chip escolhido — como no protótipo. */}
       {counters.atrasadas > 0 && (
-        <div className="mb-6 p-4 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 rounded-xl flex items-start gap-3">
+        <div
+          role="status"
+          className="mb-6 p-4 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 rounded-xl flex items-start gap-3"
+        >
           <AlertCircle className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
           <div>
             <p className="font-medium text-rose-900 dark:text-rose-200">
@@ -461,174 +726,41 @@ export default function Atividades() {
         </div>
       )}
 
-      <div className="mb-6">
-        <Tabs value={quickFilter} onValueChange={(value) => setQuickFilter(value as QuickFilter)}>
-          <TabsList
-            data-tour="activities-tabs"
-            className="bg-card border w-full sm:w-auto overflow-x-auto overflow-y-hidden flex-nowrap"
-          >
-            <TabsTrigger value="todas" className="whitespace-nowrap">
-              Todas
-            </TabsTrigger>
-            <TabsTrigger value="hoje" className="gap-2 whitespace-nowrap">
-              Hoje
-              {counters.hoje > 0 && (
-                <Badge
-                  variant="secondary"
-                  className="bg-blue-100 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400 text-xs"
-                >
-                  {counters.hoje}
-                </Badge>
-              )}
-            </TabsTrigger>
-            <TabsTrigger value="semana" className="gap-2 whitespace-nowrap">
-              Semana
-              {counters.semana > 0 && (
-                <Badge
-                  variant="secondary"
-                  className="bg-violet-100 dark:bg-violet-950/40 text-violet-700 dark:text-violet-400 text-xs"
-                >
-                  {counters.semana}
-                </Badge>
-              )}
-            </TabsTrigger>
-            <TabsTrigger value="atrasadas" className="gap-2 whitespace-nowrap">
-              Atrasadas
-              {counters.atrasadas > 0 && (
-                <Badge
-                  variant="secondary"
-                  className="bg-rose-100 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400 text-xs"
-                >
-                  {counters.atrasadas}
-                </Badge>
-              )}
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
-      </div>
-
-      <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div
-          data-tour="activities-filters"
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 flex-1"
-        >
-          {/*
-            O original usa `<SelectItem value={null}>` para a opção "todas"
-            (linhas 537, 550, 564 e 578). O Select do Radix recusa valor vazio ou
-            nulo — o item não seleciona e o filtro fica preso. O valor passa a ser
-            "all"; o rótulo é o do original, palavra por palavra. A ORDEM da
-            prioridade aqui é a do filtro do original (Urgente para Baixa), ao
-            contrário da do formulário.
-          */}
-          <Select
-            value={filters.priority}
-            onValueChange={(value) =>
-              setFilters((current) => ({
-                ...current,
-                priority: value as ActivityFilters['priority'],
-              }))
-            }
-          >
-            <SelectTrigger className="bg-card">
-              <SelectValue placeholder="Prioridade" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Todas prioridades</SelectItem>
-              {[...optionsOf(PRIORITY_LEVEL)].reverse().map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          <Select
-            value={filters.collaboratorId}
-            onValueChange={(value) =>
-              setFilters((current) => ({ ...current, collaboratorId: value }))
-            }
-          >
-            <SelectTrigger className="bg-card">
-              <SelectValue placeholder="Responsável" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Todos responsáveis</SelectItem>
-              {activeCollaborators.map((collaborator) => (
-                <SelectItem key={collaborator.id} value={collaborator.id}>
-                  {collaborator.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          <Select
-            value={filters.projectId}
-            onValueChange={(value) => setFilters((current) => ({ ...current, projectId: value }))}
-          >
-            <SelectTrigger className="bg-card">
-              <SelectValue placeholder="Projeto" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Todos projetos</SelectItem>
-              {(projectsQuery.data ?? []).map((project) => (
-                <SelectItem key={project.id} value={project.id}>
-                  {project.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          <Select
-            value={filters.status}
-            onValueChange={(value) =>
-              setFilters((current) => ({ ...current, status: value as ActivityFilters['status'] }))
-            }
-          >
-            <SelectTrigger className="bg-card">
-              <SelectValue placeholder="Status" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Todos status</SelectItem>
-              {optionsOf(WORK_STATUS).map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        {canEdit && (
-          <Button
-            variant="outline"
-            data-tour="activities-reorder"
-            onClick={() => setReorderOpen(true)}
-          >
-            <ArrowUpDown className="w-4 h-4 mr-2" />
-            Reordenar
-          </Button>
-        )}
-      </div>
-
       {/*
-        Três estados explícitos. O `DataTable` cobre carregando (esqueleto) e
-        vazio (a mensagem do original); o erro é o que o original não tem — lá,
-        falha de leitura deixa a tela igualzinha a "não há atividade nenhuma".
+        Quatro estados. O `DataTable` cobre carregando (esqueleto) e o vazio da
+        tela sem filtro nenhum além do padrão (a mensagem do original); com
+        qualquer filtro mexido, o vazio é o do padrão de filtro, que diz o que
+        está filtrando e devolve tudo ao padrão. O erro é o que o original não
+        tem — lá, falha de leitura deixa a tela igualzinha a "não há atividade
+        nenhuma".
       */}
-      {activitiesQuery.isError ? (
+      {listQuery.isError ? (
         <ErrorState
           title="Não foi possível carregar as atividades"
           description="A lista de atividades não pôde ser lida agora."
-          error={activitiesQuery.error}
+          error={listQuery.error}
           onRetry={() => {
-            void activitiesQuery.refetch()
+            void listQuery.refetch()
           }}
+        />
+      ) : !isListLoading && visibleActivities.length === 0 && !filter.isDefault ? (
+        <FilterEmptyState
+          description={describeActiveFilters([
+            searchBit(filter.values.q),
+            periodBit(period, today),
+            seesAll ? 'visão: todos' : null,
+            responsavelActive ? `responsável ${collaboratorName}` : null,
+            projectName ? `projeto ${projectName}` : null,
+            priorityName ? `prioridade ${priorityName}` : null,
+            statusParam !== 'abertas' ? `o status ${STATUS_LABEL[statusParam]}` : null,
+          ])}
+          onReset={filter.reset}
         />
       ) : (
         <DataTable
           columns={columns}
           data={visibleActivities}
-          isLoading={activitiesQuery.isLoading}
+          isLoading={isListLoading}
           rowRef={registerFocusRef}
           rowClassName={(row) => focusClassName(row.id)}
           onRowClick={(row) => {
@@ -656,7 +788,7 @@ export default function Atividades() {
         open={reorderOpen}
         onClose={() => setReorderOpen(false)}
         isSaving={reorderMutation.isPending}
-        activities={activities}
+        activities={reorderActivities}
         collaborators={collaboratorsQuery.data ?? []}
         onSave={(ordered) =>
           reorderMutation.mutate(ordered, {

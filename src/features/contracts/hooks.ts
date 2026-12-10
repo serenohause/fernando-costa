@@ -1,5 +1,14 @@
-import { useMutation, useQuery, useQueryClient, type MutateOptions } from '@tanstack/react-query'
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type MutateOptions,
+} from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
+import { fetchAllPages, mergeById } from '@/lib/fetch-all'
+import { addDays } from '@/lib/period'
+import { accentInsensitivePattern } from '@/lib/search-pattern'
 import type { ContractStatus } from '@/lib/enums'
 import { projectKeys } from '@/features/projects/hooks'
 import { financialKeys } from '@/features/financial/hooks'
@@ -110,6 +119,83 @@ export function useContracts() {
 
       if (error) throw error
       return (data ?? []) as unknown as ContractRow[]
+    },
+  })
+}
+
+/*
+  O RECORTE DO PADRÃO DE FILTRO (prototypes/filtros.html) NO BANCO: busca (nº,
+  cliente, projeto — sem acento), período por assinatura (ou criação) e
+  Responsável. Devolve só os IDS que batem.
+
+  POR QUE IDS, e não as linhas: a tela continua desenhando a partir de
+  `useContracts()`, a lista completa. É nela que o arraste de reordenação
+  calcula a posição (a ordem gravada é a da lista INTEIRA — ver
+  `handleDragEnd`), e é nela que o arraste e a troca de coluna do Kanban fazem
+  a atualização otimista (`contractKeys.list()`). Desenhar a partir de uma
+  segunda lista, filtrada, faria o cartão arrastado voltar ao lugar antigo até
+  o refetch. Com os ids, o banco decide QUEM entra, e a lista completa decide a
+  ORDEM e o STATUS — inclusive o otimista.
+
+  RESPONSÁVEL não é coluna do contrato: é o responsável comercial da
+  NEGOCIAÇÃO de origem (`negotiations.commercial_owner_id`), pelo embed
+  `!inner`. Contrato sem negociação (lançado direto, ou importado) não tem
+  responsável e sai do recorte quando um Responsável é escolhido. A leitura de
+  negociações é larga (migration 0024), então a RLS não esconde nenhuma.
+
+  O PERÍODO é a data de assinatura; sem ela (proposta em negociação), a de
+  criação — decisão da aprovação do protótipo. `created_at` é instante, e o dia
+  é o LOCAL: o limite vira a meia-noite local em UTC.
+*/
+export type ContractListFilters = {
+  range: { from: string; to: string } | null
+  search: string
+  ownerId: string
+}
+
+function localMidnightIso(day: string): string {
+  return new Date(`${day}T00:00:00`).toISOString()
+}
+
+export function useContractMatches(filters: ContractListFilters, enabled: boolean) {
+  return useQuery({
+    queryKey: [...contractKeys.all, 'matches', filters] as const,
+    enabled,
+    placeholderData: keepPreviousData,
+    queryFn: async (): Promise<Set<string>> => {
+      const pattern = filters.search ? accentInsensitivePattern(filters.search) : ''
+      const read = (by: 'own' | 'client' | null) =>
+        fetchAllPages<{ id: string }>((from, to) => {
+          const embeds = [
+            by === 'client' ? 'client:clients!contracts_client_id_fkey!inner(id)' : null,
+            filters.ownerId
+              ? 'negotiation:negotiations!contracts_negotiation_id_fkey!inner(commercial_owner_id)'
+              : null,
+          ].filter(Boolean)
+          let query = supabase.from('contracts').select(['id', ...embeds].join(', '))
+          if (filters.range) {
+            const { from: start, to: end } = filters.range
+            query = query.or(
+              `and(signature_date.gte.${start},signature_date.lte.${end}),` +
+                `and(signature_date.is.null,created_at.gte."${localMidnightIso(start)}",created_at.lt."${localMidnightIso(addDays(end, 1))}")`,
+            )
+          }
+          if (filters.ownerId) query = query.eq('negotiation.commercial_owner_id', filters.ownerId)
+          if (by === 'own') {
+            query = query.or(
+              `contract_number.imatch."${pattern}",project_name.imatch."${pattern}"`,
+            )
+          }
+          if (by === 'client') query = query.filter('client.name', 'imatch', pattern)
+          return query
+            .order('created_at', { ascending: false })
+            .order('id')
+            .range(from, to) as unknown as PromiseLike<{ data: { id: string }[] | null; error: unknown }>
+        })
+      const rows = pattern
+        ? mergeById(...(await Promise.all([read('own'), read('client')])))
+        : await read(null)
+      return new Set(rows.map((row) => row.id))
     },
   })
 }

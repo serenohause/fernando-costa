@@ -12,9 +12,12 @@ export const contractsGuide: Guide = {
     {
       title: 'Encontrar um contrato',
       steps: [
-        'Digite no campo Buscar por nº do contrato, cliente ou projeto...',
-        'Use as abas Todos, Em negociação, Aprovados, Em execução e Concluídos. Contratos Rescindidos só aparecem em Todos.',
-        'A aba Kanban mostra os contratos em colunas, uma por status.',
+        'No campo Buscar, digite o nº do contrato, o cliente ou o projeto. Não precisa de acento.',
+        'Clique no período para recortar pela data de assinatura. A proposta ainda sem assinatura entra pela data de criação. A tela abre em Todo o período.',
+        'Em Filtros, escolha o Responsável: a pessoa responsável pela negociação que deu origem ao contrato.',
+        'Use os botões Todos, Em negociação, Aprovados, Em execução, Concluídos e Rescindidos. O número de cada botão conta os contratos do recorte.',
+        'Lista e Kanban, à direita dos botões, trocam a forma de ver. O Kanban mostra os contratos em colunas, uma por status, e respeita os filtros.',
+        'O endereço da página guarda os filtros: copie e envie para abrir a mesma lista.',
         'O selo Geradas ou Pendente diz se as parcelas do contrato já foram criadas.',
       ],
     },
@@ -81,17 +84,27 @@ export const contractsGuide: Guide = {
     {
       target: 'contracts-search',
       title: 'Encontrar um contrato',
-      body: 'Busque pelo nº do contrato, cliente ou projeto.',
+      body: 'Busque pelo nº do contrato, cliente ou projeto. Não precisa de acento.',
     },
     {
-      target: 'contracts-tabs',
+      target: 'contracts-period',
+      title: 'O período',
+      body: 'Recorta pela data de assinatura. A proposta ainda sem assinatura entra pela data de criação.',
+    },
+    {
+      target: 'contracts-filters',
+      title: 'Filtros',
+      body: 'Escolha o Responsável pela negociação de origem do contrato.',
+    },
+    {
+      target: 'contracts-status',
       title: 'Filtrar por status',
-      body: 'Rescindido não tem aba: esses contratos só aparecem em Todos.',
+      body: 'Todos, Em negociação, Aprovados, Em execução, Concluídos e Rescindidos. O número conta os contratos de cada um dentro do recorte.',
     },
     {
-      target: 'contracts-tab-kanban',
-      title: 'Kanban',
-      body: 'Mostra os contratos em colunas, uma por status.',
+      target: 'contracts-view',
+      title: 'Lista ou Kanban',
+      body: 'O Kanban mostra os contratos em colunas, uma por status, e respeita os filtros.',
     },
     {
       target: 'contracts-grip',

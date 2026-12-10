@@ -1,8 +1,7 @@
-import type { ContractStatus } from '@/lib/enums'
 import type { ContractRow } from './types'
 
 /*
-  A ordenação e os filtros da lista de contratos, fora do componente.
+  A ordenação da lista de contratos, fora do componente.
 
   ORDEM (Contracts.jsx:68-83): contrato arrastado tem `display_order` e vem
   primeiro, na ordem em que foi arrastado; o resto cai no critério seguinte, que
@@ -13,6 +12,10 @@ import type { ContractRow } from './types'
   o base44 simplesmente não devolve o campo quando ele nunca foi gravado. Aqui a
   coluna existe e é nula até alguém arrastar (migration 0029), então o teste é
   por nulo. Mesmo desfecho em tela.
+
+  O filtro de status e a busca em memória (`filterContracts`) saíram com o
+  padrão de filtro (prototypes/filtros.html): busca, período e Responsável
+  rodam no banco (`useContractMatches`), e o chip de status recorta na tela.
 */
 function orderNumber(contract: ContractRow): number {
   const digits = (contract.contract_number || '0').replace(/\D/g, '')
@@ -28,40 +31,4 @@ export function sortContracts(contracts: ContractRow[]): ContractRow[] {
     if (b.display_order != null) return 1
     return orderNumber(b) - orderNumber(a)
   })
-}
-
-/*
-  'kanban' NÃO É UM STATUS — é a aba do quadro, e entra aqui porque as abas e o
-  filtro compartilham o mesmo estado desde o original. `filterContracts` a trata
-  como 'all': o quadro mostra todas as colunas, e o que ele recorta é a BUSCA,
-  não o status.
-*/
-export type StatusFilter = ContractStatus | 'all' | 'kanban'
-
-/*
-  Busca e filtro em memória, como no original (Contracts.jsx:736-749): número do
-  contrato, nome do cliente e nome do projeto. O nome do cliente vem do embed —
-  `client_name` saiu do schema porque a lista quer o nome ATUAL do cadastro — e
-  não do snapshot `client_legal_name`, que é o nome da assinatura e pode estar
-  legitimamente diferente.
-*/
-export function filterContracts(
-  contracts: ContractRow[],
-  statusFilter: StatusFilter,
-  searchTerm: string,
-): ContractRow[] {
-  const filtered =
-    statusFilter === 'all' || statusFilter === 'kanban'
-      ? contracts
-      : contracts.filter((contract) => contract.status === statusFilter)
-
-  const term = searchTerm.trim().toLowerCase()
-  if (!term) return filtered
-
-  return filtered.filter(
-    (contract) =>
-      contract.contract_number?.toLowerCase().includes(term) ||
-      contract.client?.name?.toLowerCase().includes(term) ||
-      contract.project_name?.toLowerCase().includes(term),
-  )
 }
