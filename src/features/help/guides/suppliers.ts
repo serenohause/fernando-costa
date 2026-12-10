@@ -11,8 +11,9 @@ export const suppliersGuide: Guide = {
     {
       title: 'Encontrar um fornecedor',
       steps: [
-        'Digite no campo Buscar por nome ou marca... A busca ignora acentos.',
-        'Ao lado, filtre por tipologia, nível de parceria e status.',
+        'No campo Buscar, digite o nome do fornecedor ou de uma marca. Não precisa de acento.',
+        'Em Filtros, escolha a Tipologia, o Nível de Parceria e o Status. Cada filtro ativo aparece embaixo, com um X para tirar.',
+        'O endereço da página guarda os filtros: copie e envie para abrir a mesma lista.',
         'Clique na linha para abrir o painel com Contato Comercial, Parceria Comercial, Logística e Métricas.',
         'O botão WhatsApp, no painel, abre a conversa com o contato do fornecedor.',
       ],
@@ -48,9 +49,14 @@ export const suppliersGuide: Guide = {
       body: 'Novo Fornecedor abre o formulário. Nome, Tipologia e WhatsApp são obrigatórios.',
     },
     {
-      target: 'suppliers-filters',
+      target: 'suppliers-search',
       title: 'Encontrar um fornecedor',
-      body: 'Busque por nome ou marca, sem se preocupar com acentos. Ao lado, filtre por tipologia, nível de parceria e status.',
+      body: 'Busque por nome ou marca, sem se preocupar com acentos.',
+    },
+    {
+      target: 'suppliers-filters',
+      title: 'Filtros',
+      body: 'Escolha a Tipologia, o Nível de Parceria e o Status.',
     },
     {
       target: 'suppliers-row',

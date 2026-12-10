@@ -219,13 +219,15 @@ export type BudgetChecklistItemInput = {
 }
 
 /*
-  Os três selects do topo da listagem (OrcamentoCliente.jsx:146-175). `'all'` é o
-  "Todos status" / "Todos" / "Todas as fases" de cada um.
+  O recorte da listagem que vai ao banco (padrão de filtro,
+  prototypes/filtros.html): busca em projeto e cliente, Responsável e Fase do
+  projeto. Vazio = sem filtro. O Status geral virou chip e recorta na tela —
+  a contagem de cada chip precisa da lista sem ele.
 */
 export type BudgetFilters = {
-  status: BudgetChecklistStatus | 'all'
-  responsibleId: string | 'all'
-  phase: BudgetProjectPhase | 'all'
+  search: string
+  responsibleId: string
+  phase: BudgetProjectPhase | ''
 }
 
 /*

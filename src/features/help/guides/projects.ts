@@ -12,9 +12,12 @@ export const projectsGuide: Guide = {
     {
       title: 'Encontrar um projeto',
       steps: [
-        'Digite no campo Buscar por nome do projeto ou cliente...',
-        'Use as abas Todos, Em desenvolvimento, Em aprovação e Concluídos.',
-        'Projetos em Prospecção, Em contrato ou Suspenso só aparecem na aba Todos.',
+        'No campo Buscar, digite o nome do projeto ou do cliente. Não precisa de acento.',
+        'Clique no período para recortar pela data de início do projeto. A tela abre em Todo o período.',
+        'Em Filtros, escolha o Responsável (o da negociação) e a Fase do Fluxo do Projeto.',
+        'Use os botões Todos, Em desenvolvimento, Em aprovação e Concluídos. O número de cada botão conta os projetos do recorte.',
+        'Projetos em Prospecção, Em contrato ou Suspenso só aparecem em Todos.',
+        'O endereço da página guarda os filtros: copie e envie para abrir a mesma lista.',
       ],
     },
     {
@@ -68,12 +71,22 @@ export const projectsGuide: Guide = {
     {
       target: 'projects-search',
       title: 'Encontrar um projeto',
-      body: 'Busque pelo nome do projeto ou do cliente.',
+      body: 'Busque pelo nome do projeto ou do cliente. Não precisa de acento.',
     },
     {
-      target: 'projects-tabs',
+      target: 'projects-period',
+      title: 'O período',
+      body: 'Recorta pela data de início do projeto.',
+    },
+    {
+      target: 'projects-filters',
+      title: 'Filtros',
+      body: 'Escolha o Responsável e a Fase do Fluxo do Projeto.',
+    },
+    {
+      target: 'projects-status',
       title: 'Filtrar por status',
-      body: 'Prospecção, Em contrato e Suspenso não têm aba: esses projetos só aparecem em Todos.',
+      body: 'Prospecção, Em contrato e Suspenso não têm botão próprio: esses projetos só aparecem em Todos.',
     },
     {
       target: 'projects-grip',

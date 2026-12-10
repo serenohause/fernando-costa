@@ -5,14 +5,19 @@ import { RotateCcw, SearchX } from 'lucide-react'
   registro" (EmptyState, que pede cadastro): aqui há registro, e nada bate com o
   recorte. A frase diz o que está valendo, e "Limpar filtros" volta TUDO ao
   padrão da tela — busca, período, filtros e status.
+
+  Tela sem período (Fornecedores, Orçamento) passa `withPeriod={false}`: a dica
+  não manda tentar "outro período" num lugar que não tem período.
 */
 export function FilterEmptyState({
   description,
   onReset,
+  withPeriod = true,
 }: {
   /* "a busca “Piracicaba” e o período Dezembro 2026" */
   description: string
   onReset: () => void
+  withPeriod?: boolean
 }) {
   return (
     <div
@@ -24,7 +29,10 @@ export function FilterEmptyState({
       </span>
       <h2 className="m-0 text-base font-semibold">Nenhum resultado para estes filtros</h2>
       <p className="mt-1.5 mb-5 max-w-md text-sm text-muted-foreground">
-        Nada bate com {description}. Tente outro período ou remova algum filtro.
+        Nada bate com {description}.{' '}
+        {withPeriod
+          ? 'Tente outro período ou remova algum filtro.'
+          : 'Tente outra busca ou remova algum filtro.'}
       </p>
       <button
         type="button"

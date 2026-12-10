@@ -1,20 +1,32 @@
 import { useEffect, useMemo, useState } from 'react'
+import { z } from 'zod'
 import { DragDropContext, Draggable, Droppable, type DropResult } from '@hello-pangea/dnd'
-import { FolderKanban, GripVertical, MapPin, MoreVertical, Pencil, Search, Trash2, User } from 'lucide-react'
+import { FolderKanban, GripVertical, MapPin, MoreVertical, Pencil, Trash2, User } from 'lucide-react'
 import { toast } from 'sonner'
 import ClientLink from '@/features/crm/components/ClientLink'
 import PageHeader from '@/components/shared/PageHeader'
 import EmptyState from '@/components/shared/EmptyState'
 import ErrorState from '@/components/shared/ErrorState'
 import StatusBadge from '@/components/shared/StatusBadge'
+import {
+  ActiveFilterChips,
+  FilterBar,
+  FilterEmptyState,
+  FiltersPopover,
+  Highlight,
+  PeriodPicker,
+  SearchInput,
+  StatusChips,
+  useFilterParams,
+  type ActiveFilter,
+  type FilterField,
+} from '@/components/shared/filter-bar'
 import { useNavigation } from '@/components/shared/useNavigation'
 import { useFocusParam } from '@/components/shared/useFocusParam'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -34,12 +46,16 @@ import {
 import { useMenuPermissions } from '@/features/auth/hooks'
 import { useClients } from '@/features/crm/hooks'
 import { useCollaborators } from '@/features/team/hooks'
-import { PROJECT_STATUS, PROJECT_TYPE, labelOf, type ContractType } from '@/lib/enums'
-import { filterProjects, phaseDeadlineLabels, sortProjects, type ProjectStatusFilter } from '../list'
+import { useKanbanBoard } from '@/features/kanban/hooks'
+import { PROJECT_STATUS, PROJECT_TYPE, labelOf, type ContractType, type ProjectStatus } from '@/lib/enums'
+import { describeActiveFilters, periodBit, searchBit } from '@/lib/filter-text'
+import { rangeOf, type Period } from '@/lib/period'
+import { phaseDeadlineLabels, sortProjects } from '../list'
 import {
   describeDatabaseError,
   useCreateProject,
   useDeleteProject,
+  useProjectMatches,
   useProjects,
   useReorderProjects,
   useUpdateProject,
@@ -50,6 +66,7 @@ import {
 import ProjectForm, { toFormValues, type ProjectFormValues } from './ProjectForm'
 import type { RoomDraft } from '../rooms'
 import type { ProjectInput, ProjectRow } from '../types'
+import type { ProjectListFilters } from '../hooks'
 
 /*
   Porta de projeto-original/src/pages/Projects.jsx.
@@ -102,6 +119,47 @@ const TYPE_STYLES: Record<ContractType, string> = {
   full: 'bg-elevated text-soft border-border',
 }
 
+/*
+  O PADRÃO DE FILTRO (prototypes/filtros.html) substituiu a busca solta e as
+  abas: busca em projeto e cliente; período por data de início, sem "Próximos",
+  padrão "Todo o período"; Filtros com Responsável (o comercial, que é o nome da
+  linha) e Fase (a etapa do Fluxo do Projeto); chips com os quatro status das
+  abas do original — Todos, Em desenvolvimento, Em aprovação, Concluídos.
+  Prospecção, Em contrato e Suspenso continuam sem chip e aparecem em Todos,
+  como antes. Tudo na URL.
+
+  Busca, período e Filtros rodam no BANCO (`useProjectMatches`, ids); a ordem,
+  o status e o arraste saem da lista completa de `useProjects()`.
+*/
+const STATUS_PARAMS = ['all', 'desenvolvimento', 'aprovacao', 'concluidos'] as const
+type StatusParam = (typeof STATUS_PARAMS)[number]
+
+const STATUS_OF: Record<Exclude<StatusParam, 'all'>, ProjectStatus> = {
+  desenvolvimento: 'in_development',
+  aprovacao: 'in_approval',
+  concluidos: 'completed',
+}
+
+const STATUS_LABEL: Record<StatusParam, string> = {
+  all: 'Todos',
+  desenvolvimento: PROJECT_STATUS.in_development,
+  aprovacao: PROJECT_STATUS.in_approval,
+  concluidos: 'Concluídos',
+}
+
+const FILTER_SCHEMA = z.object({
+  q: z.string(),
+  responsavel: z.guid(),
+  fase: z.string().regex(/^[a-z0-9_]{1,80}$/),
+  status: z.enum(STATUS_PARAMS),
+})
+
+const FILTER_DEFAULTS = { q: '', responsavel: '', fase: '', status: 'all' as string }
+
+const PERIOD_DEFAULT: Period = { k: 'all' }
+const PERIOD_OPTIONS = { future: false, all: true }
+const PERIOD_CONFIG = { default: PERIOD_DEFAULT, options: PERIOD_OPTIONS }
+
 export default function Projects() {
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<ProjectRow | null>(null)
@@ -109,8 +167,6 @@ export default function Projects() {
     open: false,
     project: null,
   })
-  const [statusFilter, setStatusFilter] = useState<ProjectStatusFilter>('all')
-  const [searchTerm, setSearchTerm] = useState('')
 
   const { saveOrigin } = useNavigation()
   const { canEdit } = useMenuPermissions('projects')
@@ -124,15 +180,129 @@ export default function Projects() {
   }, [saveOrigin])
 
 
+  const filter = useFilterParams(FILTER_SCHEMA, FILTER_DEFAULTS, PERIOD_CONFIG)
+  const today = filter.today
+  const period = filter.period ?? PERIOD_DEFAULT
+  const statusParam = filter.values.status as StatusParam
+  const search = filter.values.q
+
+  const listFilters = useMemo<ProjectListFilters>(
+    () => ({
+      range: rangeOf(period, today),
+      search: search.trim(),
+      ownerId: filter.values.responsavel,
+      phase: filter.values.fase,
+    }),
+    [period, today, search, filter.values.responsavel, filter.values.fase],
+  )
+  const narrows = Boolean(
+    listFilters.range || listFilters.search || listFilters.ownerId || listFilters.phase,
+  )
+
   const projectsQuery = useProjects()
+  const matchesQuery = useProjectMatches(listFilters, narrows)
   const clientsQuery = useClients('')
   const collaboratorsQuery = useCollaborators()
+  const boardQuery = useKanbanBoard('project_flow')
 
   const projects = useMemo(() => sortProjects(projectsQuery.data ?? []), [projectsQuery.data])
+
+  /* O recorte de busca, período e Filtros — sem o chip de status. */
+  const matchedProjects = useMemo(() => {
+    if (!narrows) return projects
+    const ids = matchesQuery.data
+    return ids ? projects.filter((project) => ids.has(project.id)) : []
+  }, [projects, narrows, matchesQuery.data])
+
+  const statusCounts = useMemo(() => {
+    const counts: Record<StatusParam, number> = {
+      all: matchedProjects.length,
+      desenvolvimento: 0,
+      aprovacao: 0,
+      concluidos: 0,
+    }
+    for (const project of matchedProjects) {
+      const key = (Object.keys(STATUS_OF) as Exclude<StatusParam, 'all'>[]).find(
+        (k) => STATUS_OF[k] === project.status,
+      )
+      if (key) counts[key] += 1
+    }
+    return counts
+  }, [matchedProjects])
+
   const filteredProjects = useMemo(
-    () => filterProjects(projects, statusFilter, searchTerm),
-    [projects, statusFilter, searchTerm],
+    () =>
+      statusParam === 'all'
+        ? matchedProjects
+        : matchedProjects.filter((project) => project.status === STATUS_OF[statusParam]),
+    [matchedProjects, statusParam],
   )
+
+  const isListLoading = projectsQuery.isLoading || (narrows && matchesQuery.isLoading)
+  const listError = projectsQuery.isError
+    ? projectsQuery
+    : narrows && matchesQuery.isError
+      ? matchesQuery
+      : null
+
+  const ownerOptions = useMemo(
+    () =>
+      (collaboratorsQuery.data ?? [])
+        .filter((collaborator) => collaborator.status === 'active')
+        .map((collaborator) => ({ value: collaborator.id, label: collaborator.name })),
+    [collaboratorsQuery.data],
+  )
+  const ownerName =
+    (collaboratorsQuery.data ?? []).find((c) => c.id === filter.values.responsavel)?.name ?? ''
+
+  /* As etapas do Fluxo do Projeto, na ordem do quadro — inclusive as ocultas:
+     projeto parado numa etapa fora do quadro ainda precisa ser achável. */
+  const phaseOptions = useMemo(
+    () =>
+      (boardQuery.data?.columns ?? []).map((column) => ({ value: column.key, label: column.label })),
+    [boardQuery.data],
+  )
+  const phaseName =
+    phaseOptions.find((o) => o.value === filter.values.fase)?.label ?? filter.values.fase
+
+  const clearPopoverFilters = () => filter.set({ responsavel: '', fase: '' })
+
+  const filterFields: FilterField[] = [
+    {
+      type: 'select',
+      key: 'responsavel',
+      label: 'Responsável',
+      all: 'Todos responsáveis',
+      options: ownerOptions,
+      value: filter.values.responsavel,
+      onChange: (responsavel) => filter.set({ responsavel }),
+    },
+    {
+      type: 'select',
+      key: 'fase',
+      label: 'Fase',
+      all: 'Todas as fases',
+      options: phaseOptions,
+      value: filter.values.fase,
+      onChange: (fase) => filter.set({ fase }),
+    },
+  ]
+
+  const activeFilters = (
+    [
+      filter.values.responsavel
+        ? {
+            key: 'responsavel',
+            label: 'Responsável',
+            value: ownerName,
+            onRemove: () => filter.set({ responsavel: '' }),
+          }
+        : null,
+      filter.values.fase
+        ? { key: 'fase', label: 'Fase', value: phaseName, onRemove: () => filter.set({ fase: '' }) }
+        : null,
+    ] as (ActiveFilter | null)[]
+  ).filter((item): item is ActiveFilter => item !== null)
 
 
   const createMutation = useCreateProject()
@@ -313,66 +483,69 @@ export default function Projects() {
               }
             : undefined
         }
+        tools={
+          <FilterBar label="Filtrar Projetos">
+            <SearchInput
+              value={search}
+              onChange={(q) => filter.set({ q })}
+              searchIn="projeto, cliente"
+              dataTour="projects-search"
+            />
+            <PeriodPicker
+              value={period}
+              onChange={filter.setPeriod}
+              options={PERIOD_OPTIONS}
+              dateBy="por data de início"
+              today={today}
+              dataTour="projects-period"
+            />
+            <FiltersPopover
+              fields={filterFields}
+              title="Projetos"
+              resultCount={filteredProjects.length}
+              onClear={clearPopoverFilters}
+              dataTour="projects-filters"
+            />
+          </FilterBar>
+        }
       />
 
-      {hasProjects && (
-        <div className="mb-6 space-y-4">
-          <div className="relative" data-tour="projects-search">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-faint" />
-            <Input
-              type="text"
-              placeholder="Buscar por nome do projeto ou cliente..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-10 bg-card"
-            />
-          </div>
+      <StatusChips
+        dataTour="projects-status"
+        value={statusParam}
+        onChange={(status) => filter.set({ status })}
+        noun={['projeto', 'projetos']}
+        chips={[
+          { key: 'all', label: 'Todos', count: statusCounts.all },
+          {
+            key: 'desenvolvimento',
+            label: STATUS_LABEL.desenvolvimento,
+            tone: 'blue',
+            count: statusCounts.desenvolvimento,
+          },
+          { key: 'aprovacao', label: STATUS_LABEL.aprovacao, tone: 'amber', count: statusCounts.aprovacao },
+          { key: 'concluidos', label: 'Concluídos', tone: 'emerald', count: statusCounts.concluidos },
+        ]}
+      />
 
-          {/*
-            As quatro abas do original, com os mesmos rótulos — inclusive o fato
-            de não haver aba para "Prospecção", "Em contrato" e "Suspenso". Esses
-            projetos continuam aparecendo em "Todos".
-          */}
-          <Tabs
-            value={statusFilter}
-            onValueChange={(value) => setStatusFilter(value as ProjectStatusFilter)}
-          >
-            <TabsList
-              data-tour="projects-tabs"
-              className="bg-card border w-full sm:w-auto overflow-x-auto overflow-y-hidden flex-nowrap"
-            >
-              <TabsTrigger value="all" className="whitespace-nowrap">
-                Todos
-              </TabsTrigger>
-              <TabsTrigger value="in_development" className="whitespace-nowrap text-xs sm:text-sm">
-                {PROJECT_STATUS.in_development}
-              </TabsTrigger>
-              <TabsTrigger value="in_approval" className="whitespace-nowrap text-xs sm:text-sm">
-                {PROJECT_STATUS.in_approval}
-              </TabsTrigger>
-              <TabsTrigger value="completed" className="whitespace-nowrap">
-                Concluídos
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-        </div>
-      )}
+      <ActiveFilterChips items={activeFilters} onClear={clearPopoverFilters} />
 
       {/*
-        Três estados explícitos. O original só distingue dois — lista vazia e
-        lista cheia — e falha de leitura nele deixa a tela igualzinha a "não há
-        projeto nenhum".
+        Quatro estados. O original só distingue dois — lista vazia e lista
+        cheia — e falha de leitura nele deixa a tela igualzinha a "não há
+        projeto nenhum". "Nenhum projeto cadastrado" pede cadastro; o vazio do
+        recorte pede mudar o filtro, e é o do padrão de filtro.
       */}
-      {projectsQuery.isError ? (
+      {listError ? (
         <ErrorState
           title="Não foi possível carregar os projetos"
           description="A lista de projetos não pôde ser lida agora."
-          error={projectsQuery.error}
+          error={listError.error}
           onRetry={() => {
-            void projectsQuery.refetch()
+            void listError.refetch()
           }}
         />
-      ) : projectsQuery.isLoading ? (
+      ) : isListLoading ? (
         <div className="space-y-2">
           {[...Array(5)].map((_, index) => (
             <Card key={index} className="border-0 shadow-xs">
@@ -389,6 +562,17 @@ export default function Projects() {
           description="Crie projetos para organizar contratos, tarefas e acompanhar o progresso."
           actionLabel={canEdit ? 'Criar Projeto' : undefined}
           onAction={canEdit ? () => setFormOpen(true) : undefined}
+        />
+      ) : filteredProjects.length === 0 ? (
+        <FilterEmptyState
+          description={describeActiveFilters([
+            searchBit(search),
+            periodBit(period, today),
+            ownerName ? `responsável ${ownerName}` : null,
+            filter.values.fase ? `a fase ${phaseName}` : null,
+            statusParam !== 'all' ? `o status ${STATUS_LABEL[statusParam]}` : null,
+          ])}
+          onReset={filter.reset}
         />
       ) : (
         <DragDropContext onDragEnd={handleDragEnd}>
@@ -430,12 +614,15 @@ export default function Projects() {
                             {/* Mobile: empilhado */}
                             <div className="flex items-start justify-between gap-2 md:hidden">
                               <div>
-                                <p className="font-medium text-foreground">{project.name}</p>
+                                <p className="font-medium text-foreground">
+                                  <Highlight text={project.name} query={search} />
+                                </p>
                                 <p className="text-sm text-muted-foreground">
                                   <ClientLink
                                     clientId={project.client?.id}
                                     name={project.client?.name}
                                     dataTour={index === 0 ? 'projects-client' : undefined}
+                                    highlight={search}
                                   />
                                 </p>
                                 <div className="flex flex-wrap items-center gap-2 mt-2">
@@ -454,7 +641,9 @@ export default function Projects() {
                             {/* Desktop: grade */}
                             <div className="hidden md:grid md:grid-cols-7 gap-4 items-center">
                               <div className="md:col-span-2">
-                                <p className="font-medium text-foreground">{project.name}</p>
+                                <p className="font-medium text-foreground">
+                                  <Highlight text={project.name} query={search} />
+                                </p>
                                 {/* Nome ATUAL do cadastro, via join: no original ele
                                     congela no momento em que o projeto nasceu. */}
                                 <p className="text-sm text-muted-foreground">
@@ -462,6 +651,7 @@ export default function Projects() {
                                     clientId={project.client?.id}
                                     name={project.client?.name}
                                     dataTour={index === 0 ? 'projects-client' : undefined}
+                                    highlight={search}
                                   />
                                 </p>
                               </div>

@@ -1,40 +1,10 @@
-import { normalizeText } from '@/lib/format'
-import type { SupplierRow } from './types'
-
 /*
-  O que a tela de Fornecedores calcula EM MEMÓRIA, sobre as linhas que o hook já
-  devolveu. Tipologia, nível de parceria e status viram WHERE em `useSuppliers`;
-  a busca por texto fica aqui.
+  Regras do cadastro de fornecedores que não tocam no Supabase. Busca,
+  tipologia, nível de parceria e status viram WHERE em `useSuppliers`.
 
   Fica fora do componente pela regra do CLAUDE.md — lógica não mora no JSX — e
   fora de hooks.ts porque não toca no Supabase.
 */
-
-/*
-  O campo "Buscar por nome ou marca..." (Fornecedores.jsx:122-124): procura no
-  nome do fornecedor e no nome de cada marca representada.
-
-  DUAS DIFERENÇAS EM RELAÇÃO AO ORIGINAL, e nenhuma muda o que a tela acha:
-
-  - Acento é ignorado, com `normalizeText` — o mesmo tratamento que a busca do
-    financeiro (módulo 7) e do CRM já dão. O original compara `toLowerCase()`
-    puro, então "ceramica" não acha "Cerâmica"; isso é bug de busca, não layout.
-  - As marcas vêm de `supplier_brands` (embed), e não do array dentro da linha.
-
-  SEM corte mínimo de caracteres: o original filtra a partir da primeira letra
-  digitada, ao contrário da tela de Pagamentos. Fica como está.
-*/
-export function filterSuppliersBySearch(rows: SupplierRow[], term: string): SupplierRow[] {
-  if (!term.trim()) return rows
-
-  const needle = normalizeText(term)
-
-  return rows.filter(
-    (row) =>
-      normalizeText(row.name).includes(needle) ||
-      row.brands.some((brand) => normalizeText(brand.name).includes(needle)),
-  )
-}
 
 /*
   Os fornecedores SUGERIDOS para uma categoria de item de orçamento

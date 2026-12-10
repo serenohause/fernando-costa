@@ -18,6 +18,7 @@
 
 import {
   addDays,
+  instantRangeOf,
   customSummary,
   maskBr,
   parseBr,
@@ -180,6 +181,20 @@ caso('V1  um pedaço', 'a busca “Piracicaba”', describeActiveFilters([search
 caso('V2  vários, com "e" no último', 'a busca “x”, o período Dezembro 2026 e o status Em atraso',
   describeActiveFilters([searchBit(' x '), periodBit(PADRAO_MES, HOJE), 'o status Em atraso']))
 caso('V3  nada ativo', 'os filtros escolhidos', describeActiveFilters([searchBit(''), null]))
+
+console.log('\nRecorte em coluna de instante (created_at)\n')
+{
+  /* Os limites são meia-noite LOCAL, qualquer que seja o fuso de quem roda. */
+  const local = (isoUtc) => {
+    const d = new Date(isoUtc)
+    return [d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes()]
+  }
+  const r = instantRangeOf({ from: '2026-12-01', to: '2026-12-31' })
+  caso('I1  início = 00:00 local do primeiro dia', [2026, 12, 1, 0, 0], local(r.gte))
+  caso('I2  fim exclusivo = 00:00 local do dia seguinte ao último', [2027, 1, 1, 0, 0], local(r.lt))
+  const dia = instantRangeOf({ from: '2026-12-10', to: '2026-12-10' })
+  caso('I3  um dia só cobre 24h', 24 * 3600 * 1000, Date.parse(dia.lt) - Date.parse(dia.gte))
+}
 
 console.log(`\n${ok}/${ok + falhas} casos passaram.`)
 if (falhas > 0) process.exit(1)

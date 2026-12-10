@@ -1,5 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
+import { fetchAllPages, mergeById } from '@/lib/fetch-all'
+import { accentInsensitivePattern } from '@/lib/search-pattern'
 import {
   assertRowAffected,
   describeDatabaseError as describeError,
@@ -18,7 +20,8 @@ import type { SupplierStatus } from '@/lib/enums'
 
 export const supplierKeys = {
   all: ['suppliers'] as const,
-  list: (filters: SupplierFilters) => [...supplierKeys.all, 'list', filters] as const,
+  list: (filters: SupplierFilters, search = '') =>
+    [...supplierKeys.all, 'list', filters, search] as const,
   commissionTotals: () => [...supplierKeys.all, 'commission-totals'] as const,
 }
 
@@ -83,28 +86,52 @@ const SUPPLIERS_SELECT = `
 `
 
 /*
-  Os três filtros do topo viram WHERE; a busca por texto continua em memória
-  (`filterSuppliersBySearch`, list.ts), porque ela varre nome de fornecedor E
-  nome de marca — duas tabelas.
+  Os três filtros e a busca viram WHERE (padrão de filtro, prototypes/filtros.html).
+
+  A BUSCA varre nome de fornecedor E nome de marca — duas tabelas —, então são
+  duas leituras juntas sem repetir: uma pelo nome, outra por um segundo embed
+  das marcas (`matched`, `!inner`) só para filtrar. O embed `brands` continua
+  trazendo TODAS as marcas da linha, que é o que a lista e o drawer mostram.
+  Sem acento: o termo vira a expressão de `accentInsensitivePattern`.
+
+  A lista vem inteira, em páginas, sem o teto de 500.
 
   A ORDEM é por nome, e não por criação: o original não ordena nada (mostra o que
   o `list()` devolver) e tem índice `suppliers_tenant_id_name_idx` esperando por
   isso. Lista alfabética de cadastro é o que a tela desenha na prática.
 */
-export function useSuppliers(filters: SupplierFilters) {
+export function useSuppliers(filters: SupplierFilters, search = '') {
+  const term = search.trim()
   return useQuery({
-    queryKey: supplierKeys.list(filters),
+    queryKey: supplierKeys.list(filters, term),
+    placeholderData: keepPreviousData,
     queryFn: async (): Promise<SupplierRow[]> => {
-      let query = supabase.from('suppliers').select(SUPPLIERS_SELECT)
+      const pattern = term ? accentInsensitivePattern(term) : ''
+      const read = (by: 'own' | 'brand' | null) =>
+        fetchAllPages<SupplierRow>((from, to) => {
+          const select =
+            by === 'brand'
+              ? `${SUPPLIERS_SELECT}, matched:supplier_brands!supplier_brands_supplier_id_fkey!inner(id)`
+              : SUPPLIERS_SELECT
+          let query = supabase.from('suppliers').select(select)
 
-      if (filters.category !== 'all') query = query.eq('category', filters.category)
-      if (filters.tier !== 'all') query = query.eq('partnership_tier', filters.tier)
-      if (filters.status !== 'all') query = query.eq('status', filters.status)
+          if (filters.category !== 'all') query = query.eq('category', filters.category)
+          if (filters.tier !== 'all') query = query.eq('partnership_tier', filters.tier)
+          if (filters.status !== 'all') query = query.eq('status', filters.status)
+          if (by === 'own') query = query.filter('name', 'imatch', pattern)
+          if (by === 'brand') query = query.filter('matched.name', 'imatch', pattern)
 
-      const { data, error } = await query.order('name').limit(LIST_LIMIT)
+          return query
+            .order('name')
+            .order('id')
+            .range(from, to) as unknown as PromiseLike<{ data: SupplierRow[] | null; error: unknown }>
+        })
 
-      if (error) throw error
-      return (data ?? []) as unknown as SupplierRow[]
+      if (!pattern) return read(null)
+      const rows = mergeById(...(await Promise.all([read('own'), read('brand')])))
+      return rows
+        .map(({ matched: _matched, ...row }: SupplierRow & { matched?: unknown }) => row as SupplierRow)
+        .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
     },
   })
 }

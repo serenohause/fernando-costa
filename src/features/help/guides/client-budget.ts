@@ -12,7 +12,10 @@ export const clientBudgetGuide: Guide = {
     {
       title: 'Encontrar um checklist',
       steps: [
-        'Use os três filtros do topo: status, responsável e fase do projeto.',
+        'No campo Buscar, digite o nome do projeto ou do cliente. Não precisa de acento.',
+        'Em Filtros, escolha o Responsável e a Fase do Projeto.',
+        'Use os botões Todos, Aberto, Em andamento, Aguardando cliente, Concluído e Cancelado. O número de cada botão conta os checklists do recorte.',
+        'O endereço da página guarda os filtros: copie e envie para abrir a mesma lista.',
         'Cada cartão mostra os itens finalizados, a barra de progresso, o Total Estimado e o Total Aprovado. O clipe indica PDFs anexados.',
         'Clique no cartão para abrir o checklist. O nome do cliente abre a ficha dele no CRM, se você tem acesso ao CRM.',
       ],
@@ -71,9 +74,19 @@ export const clientBudgetGuide: Guide = {
       body: 'Novo Checklist abre o formulário. Só o Cliente é obrigatório.',
     },
     {
+      target: 'budget-search',
+      title: 'Buscar',
+      body: 'Procura pelo nome do projeto ou do cliente, sem precisar de acento.',
+    },
+    {
       target: 'budget-filters',
-      title: 'Filtrar',
-      body: 'Os três filtros recortam a lista por status, responsável e fase do projeto.',
+      title: 'Filtros',
+      body: 'Escolha o Responsável e a Fase do Projeto.',
+    },
+    {
+      target: 'budget-status',
+      title: 'Filtrar por status',
+      body: 'Todos, Aberto, Em andamento, Aguardando cliente, Concluído e Cancelado. O número conta os checklists de cada um dentro do recorte.',
     },
     {
       target: 'budget-card',
