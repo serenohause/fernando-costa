@@ -23,6 +23,7 @@ import {
   guideVisible,
   linkView,
   resolveTour,
+  searchTrails,
   stepBlockedBy,
   tourGuideKeyForPage,
   visibleTasks,
@@ -244,6 +245,20 @@ eq('T17 Minhas Atividades: seis passos, nada de edição', { n: 6, editOut: 0 },
   (({ steps, editOut }) => ({ n: steps.length, editOut }))(resolveTour(arq, GUIDES.my_activities, tela(...MINHAS))))
 eq('T18 sem atraso, faixa e linha rosada pulam', ['Seus números', 'Começar e concluir', 'Seus projetos', 'Ver de novo'],
   titulos(resolveTour(arq, GUIDES.my_activities, tela('my-stats', 'my-all', 'my-project', 'header-help'))))
+
+/* A busca da Central: título, trilha e texto dos passos, sem acento. */
+const trilhasDir = buildTrails(dir).trails
+const achou = (termo) => searchTrails(trilhasDir, termo).flatMap((t) => t.visible)
+eq('B1  busca vazia: tudo', trilhasDir.flatMap((t) => t.visible), achou('  '))
+eq('B2  pelo título do guia, sem acento', true, achou('fornecedores').includes('suppliers'))
+eq('B3  pelo nome da trilha: a trilha inteira', ['projects', 'project_flow', 'map'],
+  searchTrails(trilhasDir, 'orcamento e fornec').length === 1
+    ? searchTrails(trilhasDir, 'Projetos').find((t) => t.n === 5)?.visible
+    : null)
+eq('B4  pelo texto de um passo', true, achou('senha provisoria').includes('team'))
+eq('B5  nada bate: nenhuma trilha', 0, searchTrails(trilhasDir, 'zzzqqq').length)
+eq('B6  trilha sem guia que bate some', false,
+  searchTrails(trilhasDir, 'senha provisoria').some((t) => t.title === 'CRM'))
 
 console.log(`\n${passed}/${passed + failed} casos passaram.`)
 if (failed > 0) process.exit(1)
