@@ -1,0 +1,3601 @@
+<!doctype html>
+<!--
+  ============================================================================
+  PROTÓTIPO: PADRÃO ÚNICO DE FILTRO  (Recebíveis, Atividades, Contratos)
+  ============================================================================
+
+  Conceito aprovado pelo usuário; este arquivo é a forma. Só O FILTRO muda:
+  tabela, KPIs, cartões de linha, crachás e microcopy de cada tela são os de
+  src/features/{financial,activities,contracts}/components, como estão.
+  Alternar: botões da moldura, itens da barra lateral, ou hash
+  #recebiveis  #atividades  #contratos.
+
+  ----------------------------------------------------------------------------
+  ANATOMIA (igual nas três telas, sempre nesta ordem)
+  ----------------------------------------------------------------------------
+  Linha do PageHeader:  Título/subtítulo ........ [Busca][‹ Período ›][Filtros n] [+ Ação]
+  Logo abaixo:          [Todos 9][• Em atraso 2][• Previsto 5]...      [visualização/ação]
+  Só se houver:         Categoria: Consultoria ×   Limpar filtros
+  Depois:               o corpo da tela, como está hoje.
+
+  1. Busca: h-9, lupa à esquerda, placeholder "Buscar…", dica "Busca em:
+     cliente, projeto" ao focar (aria-describedby), × para limpar, sem acento.
+  2. Período: um botão-popover com os presets; quando o recorte é um MÊS
+     aparecem ‹ › grudados nele (substitui o MonthYearFilter). Rótulo diz o
+     recorte: "Este mês", "Nov 2026", "04/12 – 10/12", "Últimos 7 dias".
+     Só o mês corrente ganha rótulo relativo; "Mês anterior" vira o nome do
+     mês (cabe no celular e não fica ambíguo depois de andar pelas setas).
+  3. Filtros: popover com os campos da tela; crachá com quantos estão ativos.
+  4. Status: chips do Financeiro de hoje (px-4 py-2 rounded-lg text-sm), com
+     contagem. O chip-padrão primeiro ("Todos"; em Atividades, "Abertas").
+  5. Chips removíveis: SÓ dos campos de dentro de "Filtros".
+  6. Celular: sheet de baixo no lugar do popover; chips rolam de lado.
+  7. Vazio por filtro: "Nenhum resultado para estes filtros" + Limpar filtros.
+  8. Estado na URL (moldura mostra a query que a tela teria).
+
+  ----------------------------------------------------------------------------
+  PALETA  (nenhum hex inventado)
+  ----------------------------------------------------------------------------
+  Superfície/texto/controle: tokens HSL de src/index.css, copiados de
+  paineis.html sem alteração (--background, --card, --popover, --primary,
+  --muted, --accent, --border, --input, --ring, --text-soft, --text-faint).
+  Famílias de estado: as do StatusBadge.tsx / priority-styles.ts, que o app
+  já escreve em Tailwind (blue, emerald, rose, amber, violet, orange; 50/200/
+  700 no claro, 950-40%/900/400 no escuro).
+  - Controle ativo (chip de status, crachá de Filtros, dia escolhido no
+    calendário): --primary / --primary-foreground. É o único "acento".
+  - O PONTO colorido de cada chip de status é a família do crachá daquele
+    status na tabela (Em atraso = rose, Previsto = blue...). Chip e linha
+    falam a mesma cor.
+
+  TIPOGRAFIA: sem webfont, de propósito (o app não carrega nenhuma; mesma
+  exceção dos outros protótipos). ui-sans-serif/system-ui.
+  - controles: text-sm (0.875rem) font-medium, h-9
+  - rótulo de campo no popover: text-xs font-medium --text-soft
+  - legenda do popover ("por vencimento"): text-xs uppercase tracking-wider
+  - contagem: text-xs tabular-nums
+
+  ----------------------------------------------------------------------------
+  ELEMENTO DE ASSINATURA
+  ----------------------------------------------------------------------------
+  O BOTÃO DE RECORTE: ‹ [calendário  Este mês  ▾] ›. Uma peça só diz qual
+  pedaço do tempo a tela mostra, em português de gente, e deixa andar mês a
+  mês sem abrir nada. É a mesma peça nas três telas e nos painéis depois.
+
+  ----------------------------------------------------------------------------
+  AUTOCRÍTICA (o que mudou no caminho)
+  ----------------------------------------------------------------------------
+  - Chip ativo pintado com a cor do status (o que o Financeiro faz hoje):
+    descartado. Em Contratos são seis status e viraria arco-íris; e "Todos"
+    ficaria com cor diferente de tela para tela. Ativo é sempre --primary;
+    a cor do status fica no ponto, que não muda ao selecionar.
+  - Botão "Aplicar" no popover de Filtros: descartado. Ver decisão abaixo.
+  - Chip removível para TUDO (busca, período, status): descartado. Busca,
+    período e status já mostram o próprio valor no controle; repetir em chip
+    é poluição. Só o que fica escondido dentro de "Filtros" vira chip.
+  - Select nativo de período (como o print de inspiração): descartado. Não
+    cabe seta de mês nem calendário, e o rótulo seria sempre o nome do preset.
+  - Contagem "(4)" entre parênteses do Financeiro virou pílula: com o ponto
+    de cor na frente e a pílula atrás, o chip lê "• Em atraso 2" de relance.
+
+  AJUSTES DA APROVAÇÃO (usuário, 10/12/2026)
+  - Recebíveis: Filtros tem "Projeto" (select com busca, projetos do
+    escritório); "Categoria" saiu (recebível não tem categoria no schema).
+  - Contratos: período por data de assinatura; sem assinatura (proposta em
+    negociação), usa a data de criação. Legenda: "Período por assinatura
+    (ou criação)".
+  - Telas de prazo/vencimento (Recebíveis, Atividades) ganham "Próximos 7
+    dias" e "Próximos 30 dias". ORDEM: Hoje · Próximos 7 · Próximos 30 |
+    Ontem · Últimos 7/15/30 | Este mês · Mês anterior | Todo o período ·
+    Personalizado. "Hoje" é o ponto de partida e o futuro vem logo depois
+    dele porque, em tela de prazo, "o que vence" é a pergunta de todo dia;
+    o passado é conferência. Cada direção fica num bloco separado por
+    linha, e o rótulo lateral diz o limite ("até 16/12", "desde 04/12").
+    Contratos não tem os "Próximos" (assinatura é data passada).
+  - Atividades: chips por estado: Abertas / Não iniciadas / Em andamento /
+    Atrasadas / Concluídas. "Hoje" e "Semana" saíram (viraram período:
+    Hoje, Próximos 7 dias). O primeiro chip chama "ABERTAS", não "Todas":
+    ele esconde as concluídas, e "Todas" escondendo alguma coisa mente.
+    Atrasadas atravessa Não iniciadas e Em andamento (é prazo, não estado),
+    por isso as contagens não somam. Ordem: prazo crescente, sem prazo no
+    fim; em Concluídas, data de conclusão decrescente.
+
+  DECISÕES
+  - APLICAR IMEDIATO. Cada mudança já filtra. No desktop a tabela está
+    visível atrás do popover, então o efeito é a confirmação; um "Aplicar"
+    criaria um estado "escolhido mas não aplicado" que o crachá teria de
+    explicar. No celular a sheet cobre a lista, então o rodapé tem
+    "Ver N resultados": já aplicado, o botão só fecha e diz quanto sobrou.
+  - Contagem dos chips de status: respeita busca + período + Filtros, e NÃO
+    o próprio status (senão "Todos 2" depois de clicar "Em atraso").
+  - "Limpar filtros" do estado vazio volta TUDO ao padrão da tela (busca,
+    período, filtros, status). O de dentro do popover limpa só os campos
+    do popover.
+-->
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Protótipo · Padrão de filtro · HausOne</title>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+      /* ===================================================================
+         TOKENS — valores de src/index.css (iguais a paineis.html).
+         =================================================================== */
+      :root {
+        --background: 210 40% 98%;
+        --foreground: 222.2 84% 4.9%;
+        --card: 0 0% 100%;
+        --popover: 0 0% 100%;
+        --primary: 222.2 47.4% 11.2%;
+        --primary-foreground: 210 40% 98%;
+        --muted: 210 40% 96.1%;
+        --muted-foreground: 215.4 16.3% 46.9%;
+        --accent: 210 40% 96.1%;
+        --accent-foreground: 222.2 47.4% 11.2%;
+        --border: 214.3 31.8% 91.4%;
+        --input: 214.3 31.8% 91.4%;
+        --ring: 222.2 84% 4.9%;
+        --elevated: 210 40% 98%;
+        --text-soft: 215.3 19.3% 34.5%;
+        --text-faint: 215 20.2% 65.1%;
+        --radius: 0.5rem;
+
+        --sidebar-background: 0 0% 100%;
+        --sidebar-foreground: 215.4 16.3% 36%;
+        --sidebar-primary: 222.2 47.4% 11.2%;
+        --sidebar-primary-foreground: 210 40% 98%;
+        --sidebar-accent: 210 40% 94%;
+        --sidebar-accent-foreground: 222.2 47.4% 11.2%;
+        --sidebar-border: 214.3 31.8% 91.4%;
+
+        /* Famílias de estado do StatusBadge.tsx: 50 / 200 / 700, ponto 600. */
+        --blue-bg: #eff6ff;
+        --blue-bd: #bfdbfe;
+        --blue-ink: #1d4ed8;
+        --blue-dot: #2563eb;
+        --emerald-bg: #ecfdf5;
+        --emerald-bd: #a7f3d0;
+        --emerald-ink: #047857;
+        --emerald-dot: #059669;
+        --rose-bg: #fff1f2;
+        --rose-bd: #fecdd3;
+        --rose-ink: #be123c;
+        --rose-dot: #e11d48;
+        --amber-bg: #fffbeb;
+        --amber-bd: #fde68a;
+        --amber-ink: #b45309;
+        --amber-dot: #d97706;
+        --neutral-dot: hsl(215 20.2% 65.1%); /* --text-faint */
+        --violet-bg: #f5f3ff;
+        --violet-bd: #ddd6fe;
+        --violet-ink: #6d28d9;
+        --violet-dot: #7c3aed;
+        /* Prioridade (priority-styles.ts): 100 / 700 / 300. */
+        --p-urgent-bg: #ffe4e6;
+        --p-urgent-ink: #be123c;
+        --p-urgent-bd: #fda4af;
+        --p-high-bg: #ffedd5;
+        --p-high-ink: #c2410c;
+        --p-high-bd: #fdba74;
+        --p-medium-bg: #dbeafe;
+        --p-medium-ink: #1d4ed8;
+        --p-medium-bd: #93c5fd;
+        /* Cartões de total do Recebíveis: 600 no claro, 400 no escuro. */
+        --kpi-emerald: #059669;
+        --kpi-blue: #2563eb;
+        --kpi-rose: #e11d48;
+        /* Ladrilho do ícone da linha (gradiente 100 → 200). */
+        --tile-rose-a: #ffe4e6;
+        --tile-rose-b: #fecdd3;
+        --tile-emerald-a: #d1fae5;
+        --tile-emerald-b: #a7f3d0;
+        /* Aviso rosado de atrasadas (Atividades): rose-50/200/900/700. */
+        --alert-bg: #fff1f2;
+        --alert-bd: #fecdd3;
+        --alert-title: #881337;
+        --alert-text: #be123c;
+        /* Botões de execução (BotoesExecucao.tsx). */
+        --exec-blue: #2563eb;
+        --exec-emerald: #059669;
+      }
+
+      .dark {
+        --background: 222 8% 4.5%;
+        --foreground: 210 14% 96%;
+        --card: 222 8% 8%;
+        --popover: 222 8% 10%;
+        --primary: 210 14% 96%;
+        --primary-foreground: 222 10% 10%;
+        --muted: 222 7% 13%;
+        --muted-foreground: 215 9% 67%;
+        --accent: 222 7% 16%;
+        --accent-foreground: 210 14% 96%;
+        --border: 222 8% 20%;
+        --input: 222 8% 22%;
+        --ring: 213 12% 70%;
+        --elevated: 222 8% 12%;
+        --text-soft: 215 11% 81%;
+        --text-faint: 215 8% 55%;
+
+        --sidebar-background: 222 8% 6%;
+        --sidebar-foreground: 215 10% 78%;
+        --sidebar-primary: 210 14% 96%;
+        --sidebar-primary-foreground: 222 10% 10%;
+        --sidebar-accent: 222 7% 14%;
+        --sidebar-accent-foreground: 210 14% 96%;
+        --sidebar-border: 222 8% 17%;
+
+        /* 950/40 · 900 · 400 */
+        --blue-bg: rgb(23 37 84 / 0.4);
+        --blue-bd: #1e3a8a;
+        --blue-ink: #60a5fa;
+        --blue-dot: #60a5fa;
+        --emerald-bg: rgb(2 44 34 / 0.4);
+        --emerald-bd: #064e3b;
+        --emerald-ink: #34d399;
+        --emerald-dot: #34d399;
+        --rose-bg: rgb(76 5 25 / 0.4);
+        --rose-bd: #881337;
+        --rose-ink: #fb7185;
+        --rose-dot: #fb7185;
+        --amber-bg: rgb(69 26 3 / 0.4);
+        --amber-bd: #78350f;
+        --amber-ink: #fbbf24;
+        --amber-dot: #fbbf24;
+        --neutral-dot: hsl(215 8% 55%);
+        --violet-bg: rgb(46 16 101 / 0.4);
+        --violet-bd: #4c1d95;
+        --violet-ink: #a78bfa;
+        --violet-dot: #a78bfa;
+        --p-urgent-bg: rgb(76 5 25 / 0.4);
+        --p-urgent-ink: #fb7185;
+        --p-urgent-bd: #881337;
+        --p-high-bg: rgb(67 20 7 / 0.4);
+        --p-high-ink: #fb923c;
+        --p-high-bd: #7c2d12;
+        --p-medium-bg: rgb(23 37 84 / 0.4);
+        --p-medium-ink: #60a5fa;
+        --p-medium-bd: #1e3a8a;
+        --kpi-emerald: #34d399;
+        --kpi-blue: #60a5fa;
+        --kpi-rose: #fb7185;
+        --tile-rose-a: rgb(76 5 25 / 0.4);
+        --tile-rose-b: rgb(136 19 55 / 0.4);
+        --tile-emerald-a: rgb(2 44 34 / 0.4);
+        --tile-emerald-b: rgb(6 78 59 / 0.4);
+        --alert-bg: rgb(76 5 25 / 0.4);
+        --alert-bd: #881337;
+        --alert-title: #fecdd3;
+        --alert-text: #fda4af;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        border-color: hsl(var(--border));
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+        font-size: 16px;
+        line-height: 1.5;
+        background: hsl(var(--background));
+        color: hsl(var(--foreground));
+      }
+      button,
+      select,
+      input {
+        font-family: inherit;
+      }
+      :focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 2px hsl(var(--background)), 0 0 0 4px hsl(var(--ring));
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          transition-duration: 0.01ms !important;
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+          scroll-behavior: auto !important;
+        }
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+      svg.lucide {
+        flex-shrink: 0;
+      }
+      .num {
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* ===================================================================
+         MOLDURA DO PROTÓTIPO — não é produto. Tracejada de propósito.
+         =================================================================== */
+      .proto-bar {
+        position: relative;
+        z-index: 60;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem 1.25rem;
+        padding: 0.5rem 1rem;
+        border-bottom: 1px dashed hsl(var(--text-faint));
+        background: hsl(var(--background));
+        font-size: 0.75rem;
+        color: hsl(var(--text-soft));
+      }
+      .proto-bar__tag {
+        font-size: 0.6875rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+      }
+      .proto-group {
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+      }
+      .proto-seg {
+        display: inline-flex;
+        border: 1px dashed hsl(var(--text-faint));
+        border-radius: calc(var(--radius) - 2px);
+        padding: 2px;
+        gap: 2px;
+      }
+      .proto-seg button,
+      .proto-btn {
+        border: 0;
+        background: transparent;
+        color: hsl(var(--text-soft));
+        font-size: 0.75rem;
+        font-weight: 500;
+        padding: 0.1875rem 0.5rem;
+        border-radius: calc(var(--radius) - 4px);
+        cursor: pointer;
+      }
+      .proto-btn {
+        border: 1px dashed hsl(var(--text-faint));
+      }
+      .proto-seg button[aria-pressed='true'] {
+        background: hsl(var(--muted));
+        color: hsl(var(--foreground));
+      }
+      .proto-url {
+        flex-basis: 100%;
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        min-width: 0;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.6875rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .proto-url svg {
+        width: 0.75rem;
+        height: 0.75rem;
+      }
+      .proto-url code {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        min-width: 0;
+      }
+      .proto-url b {
+        color: hsl(var(--foreground));
+        font-weight: 500;
+      }
+
+      /* ===================================================================
+         CASCA — AppLayout.tsx (igual a paineis.html).
+         =================================================================== */
+      .sb {
+        position: fixed;
+        top: var(--proto-h, 0px);
+        left: 0;
+        bottom: 0;
+        width: 18rem;
+        max-width: 100%;
+        background: hsl(var(--sidebar-background));
+        border-right: 1px solid hsl(var(--sidebar-border));
+        transform: translateX(-100%);
+        transition: transform 0.3s ease-out;
+        z-index: 70;
+        display: flex;
+        flex-direction: column;
+      }
+      .sb.is-open {
+        transform: none;
+      }
+      .sb__logo {
+        height: 4rem;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        padding: 0 1.5rem;
+        border-bottom: 1px solid hsl(var(--sidebar-border));
+      }
+      .sb__brand {
+        text-align: center;
+        width: 100%;
+        min-width: 0;
+      }
+      .sb__tenant {
+        font-weight: 300;
+        font-size: 1.125rem;
+        letter-spacing: 0.15em;
+        line-height: 1.25;
+        text-transform: uppercase;
+        margin: 0;
+        white-space: nowrap;
+      }
+      .sb__product {
+        font-size: 10px;
+        letter-spacing: 0.3em;
+        color: hsl(var(--muted-foreground));
+        margin: 0.25rem 0 0;
+      }
+      .sb__close {
+        border: 0;
+        background: transparent;
+        padding: 0.375rem;
+        border-radius: var(--radius);
+        color: hsl(var(--muted-foreground));
+        cursor: pointer;
+        display: inline-flex;
+      }
+      .sb__nav {
+        flex: 1;
+        overflow-y: auto;
+        padding: 1.5rem 1rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+      }
+      .nav-item {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.75rem 1rem;
+        border: 0;
+        background: transparent;
+        border-radius: calc(var(--radius) + 4px);
+        font-size: 0.875rem;
+        font-weight: 500;
+        color: hsl(var(--sidebar-foreground));
+        cursor: pointer;
+        text-align: left;
+        text-decoration: none;
+        transition: all 0.2s;
+      }
+      .nav-item svg {
+        width: 1.25rem;
+        height: 1.25rem;
+        color: hsl(var(--text-faint));
+      }
+      .nav-item:hover {
+        background: hsl(var(--sidebar-accent));
+        color: hsl(var(--sidebar-accent-foreground));
+      }
+      .nav-item.is-active {
+        background: hsl(var(--sidebar-primary));
+        color: hsl(var(--sidebar-primary-foreground));
+        box-shadow:
+          0 10px 15px -3px rgb(15 23 42 / 0.2),
+          0 4px 6px -4px rgb(15 23 42 / 0.2);
+      }
+      .nav-item.is-active svg {
+        color: hsl(var(--sidebar-primary-foreground));
+      }
+      .nav-item__chev {
+        margin-left: auto;
+        display: inline-flex;
+      }
+      .nav-item__chev svg {
+        width: 1rem;
+        height: 1rem;
+      }
+      .sb__user {
+        padding: 1rem;
+        border-top: 1px solid hsl(var(--sidebar-border));
+      }
+      .user-card {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.5rem 1rem;
+      }
+      .avatar {
+        width: 36px;
+        height: 36px;
+        border-radius: 9999px;
+        background: hsl(var(--muted));
+        color: hsl(var(--text-soft));
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.75rem;
+        font-weight: 600;
+      }
+      .user-card__name {
+        display: block;
+        font-size: 0.875rem;
+        font-weight: 500;
+      }
+      .user-card__area {
+        display: block;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .scrim {
+        position: fixed;
+        inset: 0;
+        background: rgb(0 0 0 / 0.2);
+        backdrop-filter: blur(4px);
+        z-index: 65;
+      }
+      .scrim[hidden] {
+        display: none;
+      }
+      .hdr {
+        position: sticky;
+        top: 0;
+        height: 4rem;
+        background: hsl(var(--card));
+        border-bottom: 1px solid hsl(var(--border));
+        display: flex;
+        align-items: center;
+        padding: 0 1rem;
+        z-index: 20;
+      }
+      .hdr__burger,
+      .icon-button {
+        height: 2.25rem;
+        width: 2.25rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        background: transparent;
+        color: hsl(var(--foreground));
+        border-radius: calc(var(--radius) - 2px);
+        cursor: pointer;
+      }
+      .hdr__burger {
+        color: hsl(var(--text-soft));
+      }
+      .hdr__burger:hover,
+      .icon-button:hover {
+        background: hsl(var(--accent));
+      }
+      .hdr__burger svg,
+      .icon-button svg {
+        width: 1.25rem;
+        height: 1.25rem;
+      }
+      .hdr__spacer {
+        flex: 1;
+      }
+      .hdr__actions {
+        display: flex;
+        gap: 0.5rem;
+      }
+      .content {
+        padding: 0.75rem 0.75rem 6rem;
+      }
+      .bnav {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 4rem;
+        background: hsl(var(--card));
+        border-top: 1px solid hsl(var(--border));
+        display: flex;
+        z-index: 20;
+      }
+      .bnav button {
+        flex: 1;
+        border: 0;
+        background: transparent;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        color: hsl(var(--text-faint));
+        font-size: 0.75rem;
+        cursor: pointer;
+      }
+      .bnav button.is-active {
+        color: hsl(var(--foreground));
+      }
+      .bnav svg {
+        width: 1.5rem;
+        height: 1.5rem;
+        margin-bottom: 0.25rem;
+      }
+      @media (min-width: 40rem) {
+        .content {
+          padding: 1rem 1rem 6rem;
+        }
+      }
+      @media (min-width: 48rem) {
+        .bnav {
+          display: none;
+        }
+        .content {
+          padding-bottom: 2rem;
+        }
+      }
+      @media (min-width: 64rem) {
+        .sb {
+          transform: none;
+          z-index: 30;
+        }
+        .sb__close,
+        .hdr__burger,
+        .scrim {
+          display: none;
+        }
+        .main {
+          padding-left: 18rem;
+        }
+        .hdr {
+          padding: 0 2rem;
+        }
+        .content {
+          padding: 2rem;
+        }
+      }
+
+      /* ===================================================================
+         BOTÕES (shadcn Button: h-9 px-4 rounded-md text-sm font-medium)
+         =================================================================== */
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        height: 2.25rem;
+        padding: 0 1rem;
+        border-radius: calc(var(--radius) - 2px);
+        border: 1px solid transparent;
+        font-size: 0.875rem;
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+        transition:
+          background-color 0.15s,
+          color 0.15s,
+          border-color 0.15s;
+      }
+      .btn svg {
+        width: 1rem;
+        height: 1rem;
+      }
+      .btn--primary {
+        background: hsl(var(--primary));
+        color: hsl(var(--primary-foreground));
+        box-shadow:
+          0 10px 15px -3px rgb(15 23 42 / 0.2),
+          0 4px 6px -4px rgb(15 23 42 / 0.2);
+      }
+      .btn--primary:hover {
+        background: hsl(var(--primary) / 0.9);
+      }
+      .btn--outline {
+        background: hsl(var(--card));
+        border-color: hsl(var(--input));
+        color: hsl(var(--foreground));
+      }
+      .btn--outline:hover {
+        background: hsl(var(--accent));
+      }
+      .btn--ghost {
+        background: transparent;
+        color: hsl(var(--text-soft));
+      }
+      .btn--ghost:hover {
+        background: hsl(var(--accent));
+        color: hsl(var(--foreground));
+      }
+      .btn--sm {
+        height: 2rem;
+        padding: 0 0.75rem;
+        font-size: 0.8125rem;
+      }
+      .btn[disabled] {
+        opacity: 0.5;
+        pointer-events: none;
+      }
+
+      /* ===================================================================
+         CABEÇALHO DA TELA (PageHeader) + BARRA DE FILTRO
+         =================================================================== */
+      .page-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem 1.5rem;
+        margin-bottom: 1.25rem;
+      }
+      .page-head__title {
+        flex: 1 1 14rem;
+        min-width: 0;
+      }
+      .page-head h1 {
+        font-size: 1.5rem;
+        line-height: 2rem;
+        font-weight: 700;
+        letter-spacing: -0.025em;
+        margin: 0;
+      }
+      .page-head__title p {
+        color: hsl(var(--muted-foreground));
+        margin: 0.25rem 0 0;
+      }
+      .page-head__tools {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        min-width: 0;
+      }
+      .fbar {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+      .page-head__action {
+        margin-left: 0.5rem;
+      }
+
+      /* Busca */
+      .search {
+        position: relative;
+        width: 13rem;
+      }
+      .search > svg {
+        position: absolute;
+        left: 0.75rem;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+        pointer-events: none;
+      }
+      .search input {
+        width: 100%;
+        height: 2.25rem;
+        padding: 0 2.25rem 0 2.25rem;
+        border: 1px solid hsl(var(--input));
+        border-radius: calc(var(--radius) - 2px);
+        background: hsl(var(--card));
+        color: hsl(var(--foreground));
+        font-size: 0.875rem;
+      }
+      .search input::-webkit-search-cancel-button {
+        display: none;
+      }
+      .search input::placeholder {
+        color: hsl(var(--muted-foreground));
+      }
+      .search input:focus-visible {
+        border-color: hsl(var(--ring));
+        box-shadow: 0 0 0 1px hsl(var(--ring));
+      }
+      .search__clear {
+        position: absolute;
+        right: 0.25rem;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 1.75rem;
+        height: 1.75rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        border-radius: calc(var(--radius) - 4px);
+        background: transparent;
+        color: hsl(var(--muted-foreground));
+        cursor: pointer;
+      }
+      .search__clear:hover {
+        background: hsl(var(--accent));
+        color: hsl(var(--foreground));
+      }
+      .search__clear svg {
+        width: 0.875rem;
+        height: 0.875rem;
+      }
+      .search__clear[hidden] {
+        display: none;
+      }
+      .search__hint {
+        position: absolute;
+        top: calc(100% + 0.375rem);
+        left: 0;
+        z-index: 40;
+        white-space: nowrap;
+        padding: 0.25rem 0.5rem;
+        border-radius: calc(var(--radius) - 4px);
+        background: hsl(var(--primary));
+        color: hsl(var(--primary-foreground));
+        font-size: 0.75rem;
+        opacity: 0;
+        transform: translateY(-2px);
+        pointer-events: none;
+        transition:
+          opacity 0.12s,
+          transform 0.12s;
+      }
+      .search:has(input:placeholder-shown):focus-within .search__hint,
+      .search:has(input:placeholder-shown):hover .search__hint {
+        opacity: 1;
+        transform: none;
+      }
+
+      /* Âncora dos popovers */
+      .fb-anchor {
+        position: relative;
+      }
+
+      /* Período: ‹ [calendário  Este mês ▾] › — elemento de assinatura */
+      .range {
+        display: inline-flex;
+        align-items: stretch;
+        height: 2.25rem;
+        border: 1px solid hsl(var(--input));
+        border-radius: calc(var(--radius) - 2px);
+        background: hsl(var(--card));
+      }
+      .range__step {
+        width: 2.125rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        background: transparent;
+        color: hsl(var(--text-soft));
+        cursor: pointer;
+      }
+      .range__step:first-child {
+        border-right: 1px solid hsl(var(--input));
+        border-radius: calc(var(--radius) - 3px) 0 0 calc(var(--radius) - 3px);
+      }
+      .range__step:last-child {
+        border-left: 1px solid hsl(var(--input));
+        border-radius: 0 calc(var(--radius) - 3px) calc(var(--radius) - 3px) 0;
+      }
+      .range__step:hover {
+        background: hsl(var(--accent));
+        color: hsl(var(--foreground));
+      }
+      .range__step svg {
+        width: 1rem;
+        height: 1rem;
+      }
+      .range__step[disabled] {
+        color: hsl(var(--text-faint));
+        pointer-events: none;
+      }
+      .trigger {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0 0.75rem;
+        border: 0;
+        background: transparent;
+        color: hsl(var(--foreground));
+        font-size: 0.875rem;
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+        border-radius: calc(var(--radius) - 3px);
+        min-width: 0;
+      }
+      .trigger:hover {
+        background: hsl(var(--accent));
+      }
+      .trigger svg {
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+      }
+      .trigger .trigger__chev {
+        width: 0.875rem;
+        height: 0.875rem;
+        margin-left: -0.125rem;
+      }
+      .trigger__label {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-variant-numeric: tabular-nums;
+      }
+      .range .trigger {
+        border-radius: 0;
+      }
+      .range--solo .trigger {
+        border-radius: calc(var(--radius) - 3px);
+      }
+      .filters-btn {
+        height: 2.25rem;
+        border: 1px solid hsl(var(--input));
+        background: hsl(var(--card));
+        border-radius: calc(var(--radius) - 2px);
+      }
+      .filters-btn[aria-expanded='true'],
+      .range:has(.trigger[aria-expanded='true']) {
+        border-color: hsl(var(--ring));
+      }
+      .count-badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 1.25rem;
+        height: 1.25rem;
+        padding: 0 0.3125rem;
+        border-radius: 9999px;
+        background: hsl(var(--primary));
+        color: hsl(var(--primary-foreground));
+        font-size: 0.6875rem;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* ===================================================================
+         POPOVER  (≥ 640px)  /  SHEET DE BAIXO (< 640px)
+         =================================================================== */
+      .pop {
+        position: absolute;
+        top: calc(100% + 0.375rem);
+        right: 0;
+        z-index: 50;
+        background: hsl(var(--popover));
+        color: hsl(var(--foreground));
+        border: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) + 2px);
+        box-shadow:
+          0 10px 15px -3px rgb(0 0 0 / 0.1),
+          0 4px 6px -4px rgb(0 0 0 / 0.1);
+        animation: pop-in 0.12s ease-out;
+      }
+      .pop[hidden] {
+        display: none;
+      }
+      @keyframes pop-in {
+        from {
+          opacity: 0;
+          transform: translateY(-4px);
+        }
+      }
+      .pop__grab,
+      .pop__head {
+        display: none;
+      }
+      .pop__head h2 {
+        font-size: 1rem;
+        font-weight: 600;
+        margin: 0;
+      }
+      .pop__head p {
+        margin: 0;
+        font-size: 0.8125rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .pop__cap {
+        font-size: 0.6875rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+        margin: 0;
+        padding: 0.625rem 0.75rem 0.25rem;
+      }
+      .pop__foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        padding: 0.625rem 0.75rem;
+        border-top: 1px solid hsl(var(--border));
+      }
+      .pop-scrim {
+        position: fixed;
+        inset: 0;
+        z-index: 85;
+        background: rgb(0 0 0 / 0.35);
+      }
+      .pop-scrim[hidden] {
+        display: none;
+      }
+
+      /* Período */
+      .pop--period {
+        display: flex;
+        align-items: stretch;
+      }
+      .pop--period[hidden] {
+        display: none;
+      }
+      .presets {
+        width: 15.5rem;
+        padding: 0 0.25rem 0.375rem;
+      }
+      .preset {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.4375rem 0.5rem;
+        border: 0;
+        background: transparent;
+        border-radius: calc(var(--radius) - 4px);
+        color: hsl(var(--foreground));
+        font-size: 0.875rem;
+        text-align: left;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+      .preset:hover,
+      .preset:focus-visible {
+        background: hsl(var(--accent));
+        box-shadow: none;
+      }
+      .preset:focus-visible {
+        outline: 2px solid hsl(var(--ring));
+        outline-offset: -2px;
+      }
+      .preset__check {
+        width: 1rem;
+        height: 1rem;
+        display: inline-flex;
+      }
+      .preset__check svg {
+        width: 1rem;
+        height: 1rem;
+      }
+      .preset[aria-checked='true'] {
+        font-weight: 600;
+      }
+      .preset__meta {
+        margin-left: auto;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        font-variant-numeric: tabular-nums;
+        font-weight: 400;
+      }
+      .presets hr {
+        border: 0;
+        border-top: 1px solid hsl(var(--border));
+        margin: 0.25rem 0.5rem;
+      }
+      .custom {
+        width: 18.5rem;
+        border-left: 1px solid hsl(var(--border));
+        display: flex;
+        flex-direction: column;
+      }
+      .custom__fields {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.5rem;
+        padding: 0 0.75rem 0.5rem;
+      }
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+        min-width: 0;
+      }
+      .field > span {
+        font-size: 0.6875rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--text-soft));
+      }
+      .field input,
+      .field select {
+        width: 100%;
+        height: 2.25rem;
+        padding: 0 0.625rem;
+        border: 1px solid hsl(var(--input));
+        border-radius: calc(var(--radius) - 2px);
+        background: hsl(var(--card));
+        color: hsl(var(--foreground));
+        font-size: 0.875rem;
+        font-variant-numeric: tabular-nums;
+      }
+      .field input:focus-visible,
+      .field select:focus-visible {
+        border-color: hsl(var(--ring));
+        box-shadow: 0 0 0 1px hsl(var(--ring));
+      }
+      .field input[aria-invalid='true'] {
+        border-color: var(--rose-dot);
+      }
+      .field--select {
+        position: relative;
+      }
+      .field select {
+        appearance: none;
+        padding-right: 2rem;
+        cursor: pointer;
+      }
+      .field__chev {
+        position: absolute;
+        right: 0.625rem;
+        bottom: 0.625rem;
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+        pointer-events: none;
+      }
+      .field__hint {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        margin: 0;
+      }
+      .field--off select {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+
+      /* Select com busca (shadcn Combobox: Popover + Command) */
+      .combo {
+        position: relative;
+      }
+      .combo label {
+        display: contents;
+      }
+      .combo > label > span {
+        font-size: 0.6875rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--text-soft));
+      }
+      .combo__box {
+        position: relative;
+      }
+      .combo__box input {
+        padding-left: 2rem;
+        padding-right: 2rem;
+        text-overflow: ellipsis;
+      }
+      .combo__icon,
+      .combo__chev {
+        position: absolute;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 0.9375rem;
+        height: 0.9375rem;
+        color: hsl(var(--text-faint));
+        pointer-events: none;
+      }
+      .combo__icon {
+        left: 0.625rem;
+      }
+      .combo__chev {
+        right: 0.625rem;
+      }
+      .combo__clear {
+        position: absolute;
+        right: 0.25rem;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 1.75rem;
+        height: 1.75rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        background: transparent;
+        border-radius: calc(var(--radius) - 4px);
+        color: hsl(var(--muted-foreground));
+        cursor: pointer;
+      }
+      .combo__clear:hover {
+        background: hsl(var(--accent));
+        color: hsl(var(--foreground));
+      }
+      .combo__clear svg {
+        width: 0.875rem;
+        height: 0.875rem;
+      }
+      .combo__list {
+        position: absolute;
+        top: calc(100% + 0.25rem);
+        left: 0;
+        right: 0;
+        z-index: 5;
+        max-height: 14rem;
+        overflow-y: auto;
+        margin: 0;
+        padding: 0.25rem;
+        list-style: none;
+        background: hsl(var(--popover));
+        border: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) - 2px);
+        box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1);
+      }
+      .combo__list[hidden] {
+        display: none;
+      }
+      .combo__list li {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        padding: 0.4375rem 0.5rem;
+        border-radius: calc(var(--radius) - 4px);
+        font-size: 0.875rem;
+        cursor: pointer;
+      }
+      .combo__list li[hidden] {
+        display: none;
+      }
+      .combo__list li:hover,
+      .combo__list li.is-active {
+        background: hsl(var(--accent));
+      }
+      .combo__list li svg {
+        width: 1rem;
+        height: 1rem;
+      }
+      .combo__list .combo__none {
+        cursor: default;
+        color: hsl(var(--muted-foreground));
+        justify-content: center;
+      }
+      .combo__list .combo__none:hover {
+        background: transparent;
+      }
+
+      /* Calendário (shadcn Calendar, mode="range") */
+      .cal {
+        padding: 0.25rem 0.75rem 0.5rem;
+      }
+      .cal__head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 0.25rem;
+      }
+      .cal__head strong {
+        font-size: 0.875rem;
+        font-weight: 600;
+      }
+      .cal__nav {
+        width: 1.75rem;
+        height: 1.75rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid hsl(var(--input));
+        background: transparent;
+        border-radius: calc(var(--radius) - 2px);
+        color: hsl(var(--text-soft));
+        cursor: pointer;
+      }
+      .cal__nav:hover {
+        background: hsl(var(--accent));
+      }
+      .cal__nav svg {
+        width: 0.875rem;
+        height: 0.875rem;
+      }
+      .cal__grid {
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        row-gap: 2px;
+      }
+      .cal__wd {
+        font-size: 0.6875rem;
+        color: hsl(var(--muted-foreground));
+        text-align: center;
+        padding: 0.25rem 0;
+      }
+      .cal__day {
+        height: 2.25rem;
+        border: 0;
+        background: transparent;
+        color: hsl(var(--foreground));
+        font-size: 0.8125rem;
+        font-variant-numeric: tabular-nums;
+        cursor: pointer;
+        border-radius: calc(var(--radius) - 2px);
+      }
+      .cal__day:hover {
+        background: hsl(var(--accent));
+      }
+      .cal__day.is-out {
+        visibility: hidden;
+      }
+      .cal__day.is-today {
+        font-weight: 700;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      .cal__day.is-mid {
+        background: hsl(var(--accent));
+        border-radius: 0;
+      }
+      .cal__day.is-start,
+      .cal__day.is-end {
+        background: hsl(var(--primary));
+        color: hsl(var(--primary-foreground));
+      }
+      .cal__day.is-start.has-end {
+        border-radius: calc(var(--radius) - 2px) 0 0 calc(var(--radius) - 2px);
+      }
+      .cal__day.is-end.has-start {
+        border-radius: 0 calc(var(--radius) - 2px) calc(var(--radius) - 2px) 0;
+      }
+      .custom .pop__foot {
+        margin-top: auto;
+      }
+      .custom__sum {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* Filtros */
+      .pop--filters {
+        width: 20rem;
+      }
+      .fgrid {
+        display: flex;
+        flex-direction: column;
+        gap: 0.875rem;
+        padding: 0.25rem 0.75rem 0.875rem;
+      }
+      .switch-row {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.75rem;
+        padding: 0.625rem 0.75rem;
+        background: hsl(var(--elevated));
+        border: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) + 2px);
+      }
+      .switch-row label {
+        font-size: 0.875rem;
+        font-weight: 500;
+        cursor: pointer;
+        display: block;
+      }
+      .switch-row p {
+        margin: 0.125rem 0 0;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .switch {
+        flex-shrink: 0;
+        position: relative;
+        width: 2.25rem;
+        height: 1.25rem;
+        margin-top: 0.125rem;
+        border-radius: 9999px;
+        border: 0;
+        background: hsl(var(--input));
+        cursor: pointer;
+        transition: background-color 0.15s;
+      }
+      .switch::after {
+        content: '';
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 1rem;
+        height: 1rem;
+        border-radius: 9999px;
+        background: hsl(var(--card));
+        box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
+        transition: transform 0.15s;
+      }
+      .switch[aria-checked='true'] {
+        background: hsl(var(--primary));
+      }
+      .switch[aria-checked='true']::after {
+        transform: translateX(1rem);
+        background: hsl(var(--primary-foreground));
+      }
+
+      /* ===================================================================
+         CHIPS DE STATUS (base: fileira do Financeiro)
+         =================================================================== */
+      .status-row {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        margin-bottom: 1rem;
+      }
+      .chips {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.5rem 0.875rem;
+        border-radius: var(--radius);
+        border: 1px solid hsl(var(--border));
+        background: hsl(var(--card));
+        color: hsl(var(--text-soft));
+        font-size: 0.875rem;
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+        transition:
+          background-color 0.15s,
+          color 0.15s;
+      }
+      .chip:hover {
+        background: hsl(var(--elevated));
+        color: hsl(var(--foreground));
+      }
+      .chip[aria-pressed='true'] {
+        background: hsl(var(--primary));
+        border-color: hsl(var(--primary));
+        color: hsl(var(--primary-foreground));
+      }
+      .chip__dot {
+        width: 0.5rem;
+        height: 0.5rem;
+        border-radius: 9999px;
+        background: var(--dot);
+        box-shadow: 0 0 0 2px hsl(var(--card));
+      }
+      .chip[aria-pressed='true'] .chip__dot {
+        box-shadow: 0 0 0 2px hsl(var(--primary));
+      }
+      .chip__n {
+        min-width: 1.375rem;
+        padding: 0 0.375rem;
+        border-radius: 9999px;
+        background: hsl(var(--muted));
+        color: hsl(var(--text-soft));
+        font-size: 0.75rem;
+        font-weight: 600;
+        line-height: 1.25rem;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+      }
+      .chip[aria-pressed='true'] .chip__n {
+        background: hsl(var(--primary-foreground) / 0.16);
+        color: hsl(var(--primary-foreground));
+      }
+      .chip.is-zero:not([aria-pressed='true']) {
+        color: hsl(var(--muted-foreground));
+      }
+      .status-row__aside {
+        flex-shrink: 0;
+        display: flex;
+        gap: 0.5rem;
+        align-self: flex-start;
+      }
+      .viewseg {
+        display: inline-flex;
+        padding: 3px;
+        gap: 2px;
+        border: 1px solid hsl(var(--border));
+        background: hsl(var(--card));
+        border-radius: var(--radius);
+      }
+      .viewseg button {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        height: 1.875rem;
+        padding: 0 0.625rem;
+        border: 0;
+        border-radius: calc(var(--radius) - 3px);
+        background: transparent;
+        color: hsl(var(--text-soft));
+        font-size: 0.8125rem;
+        font-weight: 500;
+        cursor: pointer;
+      }
+      .viewseg button svg {
+        width: 0.9375rem;
+        height: 0.9375rem;
+      }
+      .viewseg button[aria-pressed='true'] {
+        background: hsl(var(--muted));
+        color: hsl(var(--foreground));
+      }
+
+      /* Filtros ativos (só os de dentro de "Filtros") */
+      .active-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.375rem;
+        margin: -0.25rem 0 1rem;
+        font-size: 0.8125rem;
+      }
+      .active-row[hidden] {
+        display: none;
+      }
+      .tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        height: 1.75rem;
+        padding: 0 0.25rem 0 0.625rem;
+        border-radius: 9999px;
+        border: 1px solid hsl(var(--border));
+        background: hsl(var(--muted));
+        color: hsl(var(--foreground));
+        font-size: 0.8125rem;
+        white-space: nowrap;
+      }
+      .tag span {
+        color: hsl(var(--muted-foreground));
+      }
+      .tag button {
+        width: 1.25rem;
+        height: 1.25rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        border-radius: 9999px;
+        background: transparent;
+        color: hsl(var(--text-soft));
+        cursor: pointer;
+      }
+      .tag button:hover {
+        background: hsl(var(--border));
+        color: hsl(var(--foreground));
+      }
+      .tag button svg {
+        width: 0.75rem;
+        height: 0.75rem;
+      }
+      .linkish {
+        border: 0;
+        background: transparent;
+        padding: 0.25rem 0.375rem;
+        border-radius: calc(var(--radius) - 4px);
+        color: hsl(var(--text-soft));
+        font-size: 0.8125rem;
+        font-weight: 500;
+        cursor: pointer;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+        text-decoration-color: hsl(var(--text-faint));
+      }
+      .linkish:hover {
+        color: hsl(var(--foreground));
+      }
+      .linkish[disabled] {
+        opacity: 0.45;
+        pointer-events: none;
+      }
+
+      /* ===================================================================
+         CORPO DAS TELAS — como está hoje
+         =================================================================== */
+      .card {
+        background: hsl(var(--card));
+        border-radius: calc(var(--radius) + 4px);
+        box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+        min-width: 0;
+      }
+      .totals {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1rem;
+        margin-bottom: 1.5rem;
+      }
+      @media (min-width: 48rem) {
+        .totals {
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
+      }
+      .total {
+        padding: 1rem;
+      }
+      .total p {
+        margin: 0;
+      }
+      .total__label {
+        font-size: 0.875rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .total__value {
+        font-size: 1.25rem;
+        line-height: 1.75rem;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      /* DataTable */
+      .table-wrap {
+        position: relative;
+        overflow-x: auto;
+        width: 100%;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.875rem;
+      }
+      thead tr {
+        background: hsl(var(--elevated));
+      }
+      th {
+        height: 2.5rem;
+        padding: 0 0.5rem;
+        text-align: left;
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: hsl(var(--text-soft));
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        white-space: nowrap;
+        border-bottom: 1px solid hsl(var(--border));
+      }
+      td {
+        padding: 1rem 0.5rem;
+        vertical-align: middle;
+        border-bottom: 1px solid hsl(var(--border));
+      }
+      th:first-child,
+      td:first-child {
+        padding-left: 1rem;
+      }
+      th:last-child,
+      td:last-child {
+        padding-right: 1rem;
+      }
+      tbody tr:last-child td {
+        border-bottom: 0;
+      }
+      tbody tr {
+        cursor: pointer;
+        transition: background-color 0.15s;
+      }
+      tbody tr:hover {
+        background: hsl(var(--elevated));
+      }
+      .desc {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        min-width: 14rem;
+      }
+      .desc__tile {
+        width: 2.5rem;
+        height: 2.5rem;
+        border-radius: calc(var(--radius) + 4px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .desc__tile svg {
+        width: 1.25rem;
+        height: 1.25rem;
+      }
+      .tile-rose {
+        background: linear-gradient(135deg, var(--tile-rose-a), var(--tile-rose-b));
+        color: var(--rose-dot);
+      }
+      .tile-emerald {
+        background: linear-gradient(135deg, var(--tile-emerald-a), var(--tile-emerald-b));
+        color: var(--emerald-dot);
+      }
+      .desc p {
+        margin: 0;
+      }
+      .desc__main {
+        font-weight: 500;
+      }
+      .desc__sub {
+        font-size: 0.875rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .muted {
+        color: hsl(var(--text-faint));
+      }
+      .soft {
+        color: hsl(var(--text-soft));
+      }
+      .date {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      .date svg {
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+      }
+      .is-late {
+        color: var(--rose-dot);
+        font-weight: 500;
+      }
+      .money {
+        font-weight: 600;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        border: 1px solid;
+        border-radius: calc(var(--radius) - 2px);
+        padding: 0.125rem 0.625rem;
+        font-size: 0.75rem;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .b-blue {
+        background: var(--blue-bg);
+        border-color: var(--blue-bd);
+        color: var(--blue-ink);
+      }
+      .b-emerald {
+        background: var(--emerald-bg);
+        border-color: var(--emerald-bd);
+        color: var(--emerald-ink);
+      }
+      .b-rose {
+        background: var(--rose-bg);
+        border-color: var(--rose-bd);
+        color: var(--rose-ink);
+      }
+      .b-amber {
+        background: var(--amber-bg);
+        border-color: var(--amber-bd);
+        color: var(--amber-ink);
+      }
+      .b-neutral {
+        background: hsl(var(--elevated));
+        border-color: hsl(var(--border));
+        color: hsl(var(--text-soft));
+      }
+      .p-urgent {
+        background: var(--p-urgent-bg);
+        border-color: var(--p-urgent-bd);
+        color: var(--p-urgent-ink);
+      }
+      .p-high {
+        background: var(--p-high-bg);
+        border-color: var(--p-high-bd);
+        color: var(--p-high-ink);
+      }
+      .p-medium {
+        background: var(--p-medium-bg);
+        border-color: var(--p-medium-bd);
+        color: var(--p-medium-ink);
+      }
+      .p-low {
+        background: hsl(var(--muted));
+        border-color: hsl(var(--border));
+        color: hsl(var(--text-soft));
+      }
+      .row-menu {
+        width: 2rem;
+        height: 2rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        background: transparent;
+        border-radius: calc(var(--radius) - 2px);
+        color: hsl(var(--foreground));
+        cursor: pointer;
+      }
+      .row-menu:hover {
+        background: hsl(var(--accent));
+      }
+      .row-menu svg {
+        width: 1rem;
+        height: 1rem;
+      }
+
+      /* Atividades */
+      .alert {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.75rem;
+        padding: 1rem;
+        margin-bottom: 1.5rem;
+        background: var(--alert-bg);
+        border: 1px solid var(--alert-bd);
+        border-radius: calc(var(--radius) + 4px);
+      }
+      .alert svg {
+        width: 1.25rem;
+        height: 1.25rem;
+        color: var(--rose-dot);
+        margin-top: 0.125rem;
+      }
+      .alert p {
+        margin: 0;
+      }
+      .alert__title {
+        font-weight: 500;
+        color: var(--alert-title);
+      }
+      .alert__text {
+        font-size: 0.875rem;
+        color: var(--alert-text);
+        margin-top: 0.25rem !important;
+      }
+      .act {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.5rem;
+        min-width: 15rem;
+      }
+      .act > svg {
+        width: 1rem;
+        height: 1rem;
+        color: var(--rose-dot);
+        margin-top: 0.25rem;
+      }
+      .act__ord {
+        width: 1.5rem;
+        height: 1.5rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        background: hsl(var(--muted));
+        border-radius: 0.25rem;
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: hsl(var(--text-soft));
+      }
+      .act p {
+        margin: 0;
+      }
+      .act__title {
+        font-weight: 500;
+      }
+      .act__title.is-done {
+        text-decoration: line-through;
+        color: hsl(var(--muted-foreground));
+      }
+      .act__notes {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        margin-top: 0.25rem !important;
+      }
+      .dfin {
+        display: flex;
+        align-items: center;
+        gap: 0.25rem;
+        font-size: 0.875rem;
+        color: hsl(var(--text-soft));
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      .dfin svg {
+        width: 0.75rem;
+        height: 0.75rem;
+      }
+      .dfin.is-late {
+        color: var(--rose-dot);
+        font-weight: 600;
+      }
+      .xbtn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        height: 2rem;
+        padding: 0 0.75rem;
+        border: 0;
+        border-radius: calc(var(--radius) - 2px);
+        color: #fff;
+        font-size: 0.8125rem;
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+      .xbtn svg {
+        width: 0.75rem;
+        height: 0.75rem;
+      }
+      .xbtn--start {
+        background: var(--exec-blue);
+      }
+      .xbtn--done {
+        background: var(--exec-emerald);
+      }
+      .xtime {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        font-size: 0.75rem;
+        padding: 0.25rem 0.5rem;
+        border-radius: 0.25rem;
+        background: var(--emerald-bg);
+        color: var(--emerald-ink);
+        white-space: nowrap;
+      }
+      .xtime svg {
+        width: 0.75rem;
+        height: 0.75rem;
+      }
+      .acts {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+      .trash {
+        width: 2rem;
+        height: 2rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        background: transparent;
+        border-radius: calc(var(--radius) - 2px);
+        color: var(--rose-dot);
+        cursor: pointer;
+      }
+      .trash:hover {
+        background: var(--rose-bg);
+      }
+      .trash svg {
+        width: 1rem;
+        height: 1rem;
+      }
+
+      /* Contratos — lista de cartões */
+      .clist {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+      }
+      .crow {
+        padding: 1rem;
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+      }
+      .crow__grip {
+        width: 1.25rem;
+        height: 1.25rem;
+        color: hsl(var(--text-faint));
+        cursor: grab;
+      }
+      .crow__grid {
+        flex: 1;
+        min-width: 0;
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 0.75rem 1rem;
+        align-items: center;
+      }
+      @media (min-width: 48rem) {
+        .crow__grid {
+          grid-template-columns: repeat(6, minmax(0, 1fr));
+        }
+      }
+      .crow__grid p {
+        margin: 0;
+      }
+      .crow__end {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 0.75rem;
+      }
+      @media (max-width: 47.99rem) {
+        .crow__end {
+          justify-content: flex-start;
+        }
+      }
+      .ref {
+        font-size: 0.75rem;
+        color: var(--blue-dot);
+        margin-top: 0.25rem !important;
+      }
+      .wrap-any {
+        overflow-wrap: anywhere;
+      }
+
+      /* Kanban */
+      .kanban {
+        display: flex;
+        gap: 1rem;
+        overflow-x: auto;
+        padding-bottom: 0.5rem;
+      }
+      .kcol {
+        flex: 0 0 17rem;
+        background: hsl(var(--muted));
+        border-radius: calc(var(--radius) + 4px);
+        padding: 0.75rem;
+      }
+      .kcol__head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 0.75rem;
+        font-size: 0.875rem;
+        font-weight: 600;
+      }
+      .kcol__head span:last-child {
+        font-weight: 500;
+        color: hsl(var(--muted-foreground));
+        font-variant-numeric: tabular-nums;
+      }
+      .kcard {
+        padding: 0.75rem;
+        margin-bottom: 0.5rem;
+      }
+      .kcard p {
+        margin: 0;
+      }
+      .kcard__num {
+        font-weight: 500;
+        font-size: 0.875rem;
+      }
+      .kcard__cli {
+        font-size: 0.8125rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .kcard__val {
+        margin-top: 0.5rem !important;
+        font-weight: 600;
+        font-size: 0.875rem;
+        font-variant-numeric: tabular-nums;
+      }
+      .kcol__empty {
+        font-size: 0.8125rem;
+        color: hsl(var(--muted-foreground));
+        text-align: center;
+        padding: 1rem 0;
+      }
+
+      /* Vazio por filtro */
+      .empty {
+        padding: 3rem 1.5rem;
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+      .empty__icon {
+        width: 3rem;
+        height: 3rem;
+        border-radius: 9999px;
+        background: hsl(var(--muted));
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: hsl(var(--text-soft));
+        margin-bottom: 1rem;
+      }
+      .empty__icon svg {
+        width: 1.375rem;
+        height: 1.375rem;
+      }
+      .empty h2 {
+        font-size: 1rem;
+        font-weight: 600;
+        margin: 0;
+      }
+      .empty p {
+        margin: 0.375rem 0 1.25rem;
+        max-width: 28rem;
+        font-size: 0.875rem;
+        color: hsl(var(--muted-foreground));
+      }
+
+      /* ===================================================================
+         CELULAR (< 640px): busca cheia; Período | Filtros lado a lado;
+         chips rolam de lado; popover vira sheet.
+         =================================================================== */
+      @media (max-width: 39.99rem) {
+        .page-head {
+          gap: 0.75rem;
+        }
+        .page-head__tools {
+          flex: 1 1 100%;
+          flex-direction: column;
+          align-items: stretch;
+        }
+        .page-head__action {
+          order: -1;
+          margin-left: 0;
+          align-self: flex-start;
+        }
+        .fbar {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        }
+        .search {
+          grid-column: 1 / -1;
+          width: 100%;
+        }
+        .search input {
+          height: 2.5rem;
+          font-size: 1rem;
+        }
+        .fb-anchor {
+          position: static;
+          min-width: 0;
+        }
+        .range,
+        .filters-btn {
+          width: 100%;
+          height: 2.5rem;
+        }
+        .range .trigger {
+          flex: 1;
+          justify-content: center;
+          padding: 0 0.375rem;
+        }
+        .range .trigger > svg:first-child {
+          display: none;
+        }
+        .filters-btn {
+          justify-content: center;
+        }
+        .status-row {
+          margin-left: -0.75rem;
+          margin-right: -0.75rem;
+        }
+        .chips {
+          flex-wrap: nowrap;
+          overflow-x: auto;
+          scrollbar-width: none;
+          padding: 2px 0.75rem;
+          scroll-padding: 0 0.75rem;
+          -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 1.5rem), transparent);
+          mask-image: linear-gradient(to right, #000 calc(100% - 1.5rem), transparent);
+        }
+        .chips::-webkit-scrollbar {
+          display: none;
+        }
+        .status-row__aside {
+          padding-right: 0.75rem;
+          align-self: center;
+        }
+        .hide-m {
+          display: none;
+        }
+        .viewseg button {
+          padding: 0 0.5rem;
+        }
+        .totals {
+          gap: 0.75rem;
+        }
+
+        .pop {
+          position: fixed;
+          top: auto;
+          left: 0;
+          right: 0;
+          bottom: 0;
+          z-index: 90;
+          width: auto;
+          max-height: 88vh;
+          overflow-y: auto;
+          border-radius: 1rem 1rem 0 0;
+          border-bottom: 0;
+          animation: sheet-in 0.2s ease-out;
+          padding-bottom: env(safe-area-inset-bottom);
+        }
+        @keyframes sheet-in {
+          from {
+            transform: translateY(100%);
+          }
+        }
+        .pop--period {
+          flex-direction: column;
+        }
+        .pop__grab {
+          display: block;
+          width: 2.5rem;
+          height: 0.25rem;
+          border-radius: 9999px;
+          background: hsl(var(--border));
+          margin: 0.5rem auto 0;
+        }
+        .pop__head {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 0.75rem;
+          padding: 0.5rem 1rem 0.25rem;
+        }
+        .pop__cap {
+          display: none;
+        }
+        .presets {
+          width: auto;
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 0.375rem;
+          padding: 0.5rem 1rem 0.75rem;
+        }
+        .presets hr {
+          display: none;
+        }
+        .preset {
+          min-height: 2.75rem;
+          padding: 0.5rem 0.75rem;
+          font-size: 0.9375rem;
+          border: 1px solid hsl(var(--border));
+          border-radius: var(--radius);
+        }
+        .preset[aria-checked='true'] {
+          border-color: hsl(var(--primary));
+          box-shadow: inset 0 0 0 1px hsl(var(--primary));
+        }
+        .preset__check {
+          display: none;
+        }
+        .preset {
+          flex-direction: column;
+          align-items: flex-start;
+          justify-content: center;
+          gap: 0;
+          line-height: 1.25;
+        }
+        .preset__meta {
+          margin-left: 0;
+          font-size: 0.6875rem;
+        }
+        .pop__foot {
+          position: sticky;
+          bottom: 0;
+          background: hsl(var(--popover));
+        }
+        .custom {
+          width: auto;
+          border-left: 0;
+          border-top: 1px solid hsl(var(--border));
+          padding-top: 0.75rem;
+        }
+        .custom__fields input,
+        .field select {
+          height: 2.75rem;
+          font-size: 1rem;
+        }
+        .field__chev {
+          bottom: 0.875rem;
+        }
+        .cal__day {
+          height: 2.5rem;
+        }
+        .pop--filters {
+          width: auto;
+        }
+        .combo__list {
+          position: static;
+          margin-top: 0.25rem;
+          box-shadow: none;
+        }
+        .combo__list li {
+          min-height: 2.75rem;
+        }
+        .fgrid {
+          padding: 0.5rem 1rem 1rem;
+        }
+        .pop__foot {
+          padding: 0.75rem 1rem;
+        }
+        .pop__foot .btn--primary {
+          flex: 1;
+          height: 2.75rem;
+        }
+      }
+      @media (min-width: 40rem) {
+        .only-m {
+          display: none !important;
+        }
+        .pop-scrim {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="proto-bar" aria-label="Controles do protótipo">
+      <span class="proto-bar__tag">Protótipo · Padrão de filtro</span>
+      <div class="proto-group">
+        <span>Tela:</span>
+        <div class="proto-seg" id="viewSeg">
+          <button type="button" data-view="recebiveis">Recebíveis</button>
+          <button type="button" data-view="atividades">Atividades</button>
+          <button type="button" data-view="contratos">Contratos</button>
+        </div>
+      </div>
+      <div class="proto-group">
+        <span>Tema:</span>
+        <div class="proto-seg" id="themeSeg">
+          <button type="button" data-theme="light" aria-pressed="true">Claro</button>
+          <button type="button" data-theme="dark" aria-pressed="false">Escuro</button>
+        </div>
+      </div>
+      <div class="proto-group">
+        <span>Simular:</span>
+        <button type="button" class="proto-btn" id="simEmpty">Filtro sem resultado</button>
+        <button type="button" class="proto-btn" id="simReset">Voltar ao padrão</button>
+      </div>
+      <div class="proto-url" aria-live="polite">
+        <i data-lucide="link"></i><code id="protoUrl"></code>
+      </div>
+    </div>
+
+    <aside class="sb" id="sidebar" aria-label="Barra lateral">
+      <div class="sb__logo">
+        <div class="sb__brand">
+          <p class="sb__tenant">Escritório Exemplo</p>
+          <p class="sb__product">HAUSONE</p>
+        </div>
+        <button class="sb__close" type="button" id="sbClose" aria-label="Fechar menu"><i data-lucide="x"></i></button>
+      </div>
+      <nav class="sb__nav" id="nav"></nav>
+      <div class="sb__user">
+        <div class="user-card">
+          <span class="avatar">HV</span>
+          <span>
+            <span class="user-card__name">Helena Vasconcelos</span>
+            <span class="user-card__area">Diretoria</span>
+          </span>
+        </div>
+      </div>
+    </aside>
+    <div class="scrim" id="scrim" hidden></div>
+
+    <div class="main">
+      <header class="hdr">
+        <button class="hdr__burger" type="button" id="burger" aria-label="Abrir menu"><i data-lucide="menu"></i></button>
+        <div class="hdr__spacer"></div>
+        <div class="hdr__actions">
+          <button class="icon-button" type="button" aria-label="Notificações" title="Notificações"><i data-lucide="bell"></i></button>
+          <button class="icon-button" type="button" aria-label="Tour guiado desta tela" title="Tour guiado desta tela"><i data-lucide="circle-help"></i></button>
+          <button class="icon-button" type="button" id="themeBtn" aria-label="Alternar tema claro e escuro" title="Alternar tema"><i data-lucide="moon"></i></button>
+          <button class="icon-button" type="button" aria-label="Buscar" title="Buscar"><i data-lucide="search"></i></button>
+          <button class="icon-button" type="button" aria-label="Criar" title="Criar"><i data-lucide="plus"></i></button>
+        </div>
+      </header>
+      <main class="content" id="content" tabindex="-1"></main>
+      <nav class="bnav" aria-label="Navegação inferior">
+        <button type="button"><i data-lucide="layout-dashboard"></i>Início</button>
+        <button type="button"><i data-lucide="users"></i>CRM</button>
+        <button type="button"><i data-lucide="square-check-big"></i>Tarefas</button>
+        <button type="button"><i data-lucide="folder-kanban"></i>Projetos</button>
+      </nav>
+    </div>
+    <div class="pop-scrim" id="popScrim" hidden></div>
+
+    <script>
+      /* =====================================================================
+         DATAS — hoje é quinta, 10/12/2026. Tudo em ISO 'AAAA-MM-DD'.
+         ===================================================================== */
+      const TODAY = '2026-12-10'
+      const MES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
+      const MES_LONGO = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
+      const pad = (n) => String(n).padStart(2, '0')
+      const iso = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`
+      const parts = (s) => s.split('-').map(Number)
+      function addDays(s, n) {
+        const [y, m, d] = parts(s)
+        const dt = new Date(Date.UTC(y, m - 1, d + n))
+        return iso(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate())
+      }
+      const daysIn = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate()
+      const br = (s) => {
+        const [y, m, d] = parts(s)
+        return `${pad(d)}/${pad(m)}/${y}`
+      }
+      const brShort = (s) => {
+        const [, m, d] = parts(s)
+        return `${pad(d)}/${pad(m)}`
+      }
+      function parseBr(txt) {
+        const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(txt.trim())
+        if (!m) return null
+        const d = +m[1],
+          mo = +m[2],
+          y = +m[3]
+        if (mo < 1 || mo > 12 || d < 1 || d > daysIn(y, mo)) return null
+        return iso(y, mo, d)
+      }
+      const [TY, TM] = parts(TODAY)
+      const PREV = TM === 1 ? { y: TY - 1, m: 12 } : { y: TY, m: TM - 1 }
+      const brl = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+      const norm = (s) =>
+        (s || '')
+          .normalize('NFD')
+          .replace(/[̀-ͯ]/g, '')
+          .toLowerCase()
+      const slug = (s) => norm(s).replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
+      const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+
+      /* =====================================================================
+         DADOS — mesmos clientes e projetos dos painéis.
+         ===================================================================== */
+      const P = {
+        sede: 'Sede administrativa — Vale do Araguaia',
+        alpha: 'Interiores Alphaville — Beatriz',
+        faria: 'Escritório Faria Lima',
+        cajamar: 'Galpão logístico Cajamar',
+        cobertura: 'Cobertura Vila Nova Conceição',
+        reforma: 'Reforma de apartamento — Eduardo Vilhena',
+        geminadas: 'Geminadas Cidade Vera Cruz',
+        clinica: 'Consultoria de layout — Clínica Sorriso Pleno',
+      }
+      const C = {
+        agro: 'Agropecuária Vale do Araguaia S/A',
+        bea: 'Beatriz Salgado Pinheiro',
+        pedra: 'Construtora Pedra Alta Ltda',
+        cajamar: 'Logística Cajamar Armazéns Ltda',
+        ricardo: 'Ricardo e Marina Teixeira',
+        edu: 'Eduardo Sampaio Vilhena',
+        horiz: 'Construtora Horizonte Norte Ltda',
+        clinica: 'Clínica Odontológica Sorriso Pleno',
+      }
+
+      const RECEBIVEIS = [
+        { d: 'Parcela 4/8 — Projeto executivo', c: C.agro, p: P.sede, due: '2026-12-05', v: 38400, st: 'paid' },
+        { d: 'Parcela 2/4 — Projeto de interiores', c: C.bea, p: P.alpha, due: '2026-12-03', v: 12500, st: 'forecast' },
+        { d: 'Acompanhamento de obra — dezembro', c: C.pedra, p: P.faria, due: '2026-12-08', v: 9800, st: 'forecast' },
+        { d: 'Parcela 3/6 — Projeto legal e executivo', c: C.cajamar, p: P.cajamar, due: '2026-12-15', v: 21000, st: 'forecast' },
+        { d: 'Parcela 1/3 — Entrada do anteprojeto', c: C.ricardo, p: P.cobertura, due: '2026-12-18', v: 18700, st: 'forecast' },
+        { d: 'Reembolso de taxas da prefeitura', c: C.pedra, p: P.faria, due: '2026-12-20', v: 1240, st: 'forecast' },
+        { d: 'Estudo de viabilidade do terreno', c: C.horiz, p: P.geminadas, due: '2026-12-22', v: 8500, st: 'forecast' },
+        { d: 'Parcela 2/2 — Projeto de reforma', c: C.edu, p: P.reforma, due: '2026-12-28', v: 6200, st: 'forecast' },
+        { d: 'Parcela única — Consultoria de layout', c: C.clinica, p: P.clinica, due: '2026-12-02', v: 4800, st: 'paid' },
+        { d: 'Parcela 3/8 — Projeto executivo', c: C.agro, p: P.sede, due: '2026-11-05', v: 38400, st: 'paid' },
+        { d: 'Parcela 1/4 — Projeto de interiores', c: C.bea, p: P.alpha, due: '2026-11-03', v: 12500, st: 'paid' },
+        { d: 'Acompanhamento de obra — novembro', c: C.pedra, p: P.faria, due: '2026-11-08', v: 9800, st: 'forecast' },
+        { d: 'Parcela 2/6 — Projeto legal e executivo', c: C.cajamar, p: P.cajamar, due: '2026-11-16', v: 21000, st: 'paid' },
+        { d: 'Parcela 1/2 — Projeto de reforma', c: C.edu, p: P.reforma, due: '2026-11-27', v: 6200, st: 'paid' },
+        { d: 'Parcela 5/8 — Projeto executivo', c: C.agro, p: P.sede, due: '2027-01-05', v: 38400, st: 'forecast' },
+        { d: 'Parcela 3/4 — Projeto de interiores', c: C.bea, p: P.alpha, due: '2027-01-04', v: 12500, st: 'forecast' },
+        { d: 'Parcela 4/6 — Projeto legal e executivo', c: C.cajamar, p: P.cajamar, due: '2027-01-15', v: 21000, st: 'forecast' },
+      ].map((r, i) => ({ ...r, id: 'r' + i, overdue: r.st === 'forecast' && r.due < TODAY }))
+
+      const EU = 'Helena Vasconcelos'
+      const ATIVIDADES = [
+        { t: 'Revisar memorial de acabamentos com a cliente', n: 'Cliente pediu troca do porcelanato da sala', r: 'Camila Nogueira', p: P.alpha, end: '2026-12-09', pr: 'urgent', st: 'in_progress', o: 1 },
+        { t: 'Entrega das pranchas do executivo', r: 'Larissa Fontes', p: P.sede, end: '2026-12-12', pr: 'high', st: 'in_progress', o: 1 },
+        { t: 'Protocolo do alvará na prefeitura de Cajamar', r: 'Rafael Antunes', p: P.cajamar, end: '2026-12-10', pr: 'high', st: 'not_started', o: 1 },
+        { t: 'Aprovar proposta de honorários — Vera Cruz', r: EU, p: P.geminadas, end: '2026-12-10', pr: 'high', st: 'not_started', o: 1 },
+        { t: 'Reunião de alinhamento com a construtora', n: 'Pauta: prazo do parecer da prefeitura', r: EU, p: P.faria, end: '2026-12-11', pr: 'medium', st: 'not_started', o: 2 },
+        { t: 'Assinar contrato de interiores', r: EU, p: P.reforma, end: '2026-12-04', pr: 'medium', st: 'not_started', o: 3 },
+        { t: 'Revisar fluxo de caixa de dezembro', r: EU, p: null, end: '2026-12-18', pr: 'low', st: 'not_started', o: 4 },
+        { t: 'Organizar acervo de referências de fachadas', r: EU, p: null, end: null, pr: 'low', st: 'not_started', o: 5 },
+        { t: 'Atualizar portfólio no site', r: 'Juliana Prado', p: null, end: null, pr: 'low', st: 'in_progress', o: 3 },
+        { t: 'Compatibilizar projeto elétrico', r: 'Juliana Prado', p: P.sede, end: '2026-12-08', pr: 'high', st: 'in_progress', o: 1 },
+        { t: 'Levantamento cadastral do apartamento', r: 'Tiago Mello', p: P.reforma, end: '2026-12-15', pr: 'medium', st: 'not_started', o: 1 },
+        { t: 'Detalhamento da marcenaria da cozinha', r: 'Camila Nogueira', p: P.alpha, end: '2026-12-07', pr: 'high', st: 'not_started', o: 2 },
+        { t: 'Perspectivas da fachada', r: 'Rafael Antunes', p: P.cobertura, end: '2026-12-23', pr: 'medium', st: 'not_started', o: 2 },
+        { t: 'Enviar RRT do projeto legal', r: 'Larissa Fontes', p: P.faria, end: '2026-12-03', pr: 'urgent', st: 'completed', min: 95, done: '2026-12-02' },
+        { t: 'Paginação de piso — áreas molhadas', r: 'Juliana Prado', p: P.alpha, end: '2026-12-13', pr: 'medium', st: 'in_progress', o: 2 },
+        { t: 'Visita técnica à obra', r: 'Rafael Antunes', p: P.faria, end: '2026-11-27', pr: 'medium', st: 'completed', min: 210, done: '2026-11-27' },
+        { t: 'Ajustar layout do refeitório', r: 'Camila Nogueira', p: P.sede, end: '2026-12-01', pr: 'low', st: 'completed', min: 140, done: '2026-12-04' },
+        { t: 'Atualizar cronograma de entregas', r: EU, p: null, end: '2026-12-02', pr: 'low', st: 'completed', min: 45, done: '2026-12-09' },
+      ].map((a, i) => ({ ...a, id: 'a' + i, late: a.st !== 'completed' && !!a.end && a.end < TODAY }))
+
+      const CONTRATOS = [
+        { n: 'C-2026-001', c: C.agro, p: P.sede, ty: 'Projeto de Arquitetura + Complementares', v: 307200, st: 'in_progress', created: '2026-03-30', signed: '2026-04-14', gen: true, r: EU },
+        { n: 'C-2026-002', c: C.pedra, p: P.faria, ty: 'Projeto de Arquitetura', v: 118000, st: 'in_progress', created: '2026-05-06', signed: '2026-05-20', gen: true, r: 'Rafael Antunes' },
+        { n: 'C-2026-003', c: C.bea, p: P.alpha, ty: 'Projeto de Arquitetura + Interiores', v: 50000, st: 'in_progress', created: '2026-10-21', signed: '2026-10-30', gen: true, r: 'Camila Nogueira', ref: 'Marcos Albuquerque' },
+        { n: 'C-2026-004', c: C.cajamar, p: P.cajamar, ty: 'Projeto de Arquitetura + Complementares', v: 126000, st: 'in_progress', created: '2026-08-28', signed: '2026-09-12', gen: true, r: 'Rafael Antunes' },
+        { n: 'C-2026-005', c: C.ricardo, p: P.cobertura, ty: 'Todos', v: 56100, st: 'approved', created: '2026-11-24', signed: '2026-12-04', gen: false, r: 'Rafael Antunes' },
+        { n: 'C-2026-006', c: C.edu, p: P.reforma, ty: 'Projeto de Arquitetura + Interiores', v: 12400, st: 'approved', created: '2026-11-10', signed: '2026-11-19', gen: true, r: 'Larissa Fontes' },
+        { n: 'C-2026-007', c: C.horiz, p: P.geminadas, ty: 'Projeto de Arquitetura', v: 340000, st: 'negotiating', created: '2026-11-02', signed: null, gen: false, r: EU },
+        { n: 'C-2026-008', c: C.clinica, p: P.clinica, ty: 'Projeto de Arquitetura', v: 4800, st: 'completed', created: '2026-11-12', signed: '2026-11-25', gen: true, r: 'Juliana Prado' },
+        { n: 'C-2025-019', c: 'Marcos Albuquerque', p: 'Casa de campo — Joanópolis', ty: 'Todos', v: 210000, st: 'completed', created: '2025-07-22', signed: '2025-08-11', gen: true, r: EU },
+        { n: 'C-2026-009', c: 'Padaria Trigo de Ouro Ltda', p: 'Retrofit da loja — Pinheiros', ty: 'Projeto de Arquitetura + Interiores', v: 38000, st: 'terminated', created: '2026-02-16', signed: '2026-03-02', gen: true, r: 'Larissa Fontes' },
+        { n: 'C-2026-010', c: 'Instituto Raízes', p: 'Sede do instituto — Butantã', ty: 'Projeto de Arquitetura + Complementares', v: 165000, st: 'negotiating', created: '2026-12-08', signed: null, gen: false, r: EU },
+      ].map((c, i) => ({ ...c, id: 'c' + i }))
+
+      const PROJETOS_ESCRITORIO = [...Object.values(P), 'Casa de campo — Joanópolis', 'Retrofit da loja — Pinheiros', 'Sede do instituto — Butantã'].sort((a, b) => a.localeCompare(b, 'pt-BR'))
+      const EQUIPE = ['Camila Nogueira', 'Helena Vasconcelos', 'Juliana Prado', 'Larissa Fontes', 'Rafael Antunes', 'Tiago Mello']
+      const PROJETOS_ATV = [...new Set(ATIVIDADES.map((a) => a.p).filter(Boolean))].sort()
+
+      /* =====================================================================
+         CONFIGURAÇÃO POR TELA — a única coisa que muda de uma tela para outra.
+         ===================================================================== */
+      const CONTRACT_LABEL = { negotiating: 'Em negociação', approved: 'Aprovado', in_progress: 'Em execução', completed: 'Concluído', terminated: 'Rescindido' }
+      const CONTRACT_FAM = { negotiating: 'amber', approved: 'blue', in_progress: 'blue', completed: 'emerald', terminated: 'rose' }
+      const PRIO = { urgent: 'Urgente', high: 'Alta', medium: 'Média', low: 'Baixa' }
+      const WORK = { not_started: ['Não iniciada', 'neutral'], in_progress: ['Em andamento', 'blue'], completed: ['Concluída', 'emerald'] }
+
+      const CFG = {
+        recebiveis: {
+          title: 'Recebíveis',
+          subtitle: 'Gerencie suas receitas e recebimentos',
+          action: 'Novo Recebível',
+          path: '/financeiro/recebiveis',
+          nav: 'Financeiro',
+          rows: RECEBIVEIS,
+          searchIn: 'cliente, projeto',
+          searchOf: (r) => [r.c, r.p],
+          dateOf: (r) => r.due,
+          dateBy: 'por vencimento',
+          defaultPeriod: { k: 'month', y: TY, m: TM },
+          future: true,
+          filters: [{ key: 'projeto', type: 'combo', label: 'Projeto', all: 'Todos projetos', options: PROJETOS_ESCRITORIO, test: (r, v) => r.p === v }],
+          status: [
+            ['all', 'Todos'],
+            ['atraso', 'Em atraso', 'rose', (r) => r.overdue],
+            ['previsto', 'Previsto', 'blue', (r) => r.st === 'forecast' && !r.overdue],
+            ['recebido', 'Recebido', 'emerald', (r) => r.st === 'paid'],
+          ],
+          noun: ['conta', 'contas'],
+        },
+        atividades: {
+          title: 'Atividades',
+          subtitle: 'Suas atividades operacionais',
+          subtitleAll: 'Visão geral de todas as atividades',
+          action: 'Nova Atividade',
+          path: '/atividades',
+          nav: 'Atividades',
+          rows: ATIVIDADES,
+          searchIn: 'título, projeto',
+          searchOf: (a) => [a.t, a.p],
+          dateOf: (a) => a.end,
+          dateBy: 'por prazo',
+          defaultPeriod: { k: 'all' },
+          scope: (a, f) => f.todos || a.r === EU,
+          filters: [
+            { key: 'todos', type: 'switch', label: 'Ver atividades de todos', chip: 'Visão: todos', hint: 'Desligado, a lista mostra só as suas.', hintOn: 'Mostrando as atividades de toda a equipe.' },
+            { key: 'responsavel', label: 'Responsável', all: 'Todos responsáveis', options: EQUIPE, needs: 'todos', needsHint: 'Ligue "Ver atividades de todos" para escolher outra pessoa.', test: (a, v) => a.r === v },
+            { key: 'projeto', label: 'Projeto', all: 'Todos projetos', options: PROJETOS_ATV, test: (a, v) => a.p === v },
+            { key: 'prioridade', label: 'Prioridade', all: 'Todas prioridades', options: ['Urgente', 'Alta', 'Média', 'Baixa'], test: (a, v) => PRIO[a.pr] === v },
+          ],
+          future: true,
+          status: [
+            ['abertas', 'Abertas', null, (a) => a.st !== 'completed'],
+            ['nao-iniciadas', 'Não iniciadas', 'neutral', (a) => a.st === 'not_started'],
+            ['em-andamento', 'Em andamento', 'blue', (a) => a.st === 'in_progress'],
+            ['atrasadas', 'Atrasadas', 'rose', (a) => a.late],
+            ['concluidas', 'Concluídas', 'emerald', (a) => a.st === 'completed'],
+          ],
+          noun: ['atividade', 'atividades'],
+        },
+        contratos: {
+          title: 'Contratos & Propostas',
+          subtitle: 'Gerencie contratos e propostas comerciais',
+          action: 'Nova Proposta',
+          path: '/contratos',
+          nav: 'Contratos & Propostas',
+          rows: CONTRATOS,
+          searchIn: 'nº, cliente, projeto',
+          searchOf: (c) => [c.n, c.c, c.p],
+          dateOf: (c) => c.signed || c.created,
+          dateBy: 'por assinatura (ou criação)',
+          defaultPeriod: { k: 'all' },
+          filters: [{ key: 'responsavel', label: 'Responsável', all: 'Todos responsáveis', options: EQUIPE, test: (c, v) => c.r === v }],
+          status: [
+            ['all', 'Todos'],
+            ['negociacao', 'Em negociação', 'amber', (c) => c.st === 'negotiating'],
+            ['aprovados', 'Aprovados', 'blue', (c) => c.st === 'approved'],
+            ['execucao', 'Em execução', 'blue', (c) => c.st === 'in_progress'],
+            ['concluidos', 'Concluídos', 'emerald', (c) => c.st === 'completed'],
+            ['rescindidos', 'Rescindidos', 'rose', (c) => c.st === 'terminated'],
+          ],
+          noun: ['contrato', 'contratos'],
+        },
+      }
+
+      /* =====================================================================
+         ESTADO — um por tela, sobrevive à troca de aba (como sobreviveria na URL).
+         ===================================================================== */
+      function fresh(v) {
+        const f = {}
+        CFG[v].filters.forEach((d) => (f[d.key] = d.type === 'switch' ? false : ''))
+        return { q: '', period: { ...CFG[v].defaultPeriod }, f, status: CFG[v].status[0][0], view: 'lista', calY: TY, calM: TM }
+      }
+      const S = { recebiveis: fresh('recebiveis'), atividades: fresh('atividades'), contratos: fresh('contratos') }
+      let cur = 'recebiveis'
+      let open = null // 'period' | 'filters' | null
+      const st = () => S[cur]
+      const cfg = () => CFG[cur]
+
+      /* =====================================================================
+         PERÍODO
+         ===================================================================== */
+      const PRESETS = [
+        ['hoje', 'Hoje'],
+        ['n7', 'Próximos 7 dias', 'future'],
+        ['n30', 'Próximos 30 dias', 'future'],
+        ['ontem', 'Ontem'],
+        ['d7', 'Últimos 7 dias'],
+        ['d15', 'Últimos 15 dias'],
+        ['d30', 'Últimos 30 dias'],
+        ['este-mes', 'Este mês'],
+        ['mes-anterior', 'Mês anterior'],
+        ['all', 'Todo o período'],
+        ['custom', 'Personalizado'],
+      ]
+      function presetToPeriod(k) {
+        if (k === 'este-mes') return { k: 'month', y: TY, m: TM }
+        if (k === 'mes-anterior') return { k: 'month', y: PREV.y, m: PREV.m }
+        return { k }
+      }
+      function rangeOf(p) {
+        if (p.k === 'all') return null
+        if (p.k === 'hoje') return [TODAY, TODAY]
+        if (p.k === 'n7') return [TODAY, addDays(TODAY, 6)]
+        if (p.k === 'n30') return [TODAY, addDays(TODAY, 29)]
+        if (p.k === 'ontem') return [addDays(TODAY, -1), addDays(TODAY, -1)]
+        if (p.k === 'd7') return [addDays(TODAY, -6), TODAY]
+        if (p.k === 'd15') return [addDays(TODAY, -14), TODAY]
+        if (p.k === 'd30') return [addDays(TODAY, -29), TODAY]
+        if (p.k === 'month') return [iso(p.y, p.m, 1), iso(p.y, p.m, daysIn(p.y, p.m))]
+        if (p.k === 'custom') {
+          if (!p.from) return null
+          return [p.from, p.to || p.from]
+        }
+        return null
+      }
+      function presetKeyOf(p) {
+        if (p.k === 'month') {
+          if (p.y === TY && p.m === TM) return 'este-mes'
+          if (p.y === PREV.y && p.m === PREV.m) return 'mes-anterior'
+          return null
+        }
+        return p.k
+      }
+      function periodLabel(p) {
+        const k = presetKeyOf(p)
+        if (p.k === 'month' && k !== 'este-mes') return `${MES[p.m - 1]} ${p.y}`
+        if (p.k === 'custom') {
+          if (!p.from) return 'Personalizado'
+          const sameYear = p.from.slice(0, 4) === String(TY) && (p.to || p.from).slice(0, 4) === String(TY)
+          const f = sameYear ? brShort : br
+          return p.to && p.to !== p.from ? `${f(p.from)} – ${f(p.to)}` : f(p.from)
+        }
+        return PRESETS.find((x) => x[0] === k)[1]
+      }
+      function periodLong(p) {
+        if (p.k === 'month') return `${MES_LONGO[p.m - 1]} ${p.y}`
+        const r = rangeOf(p)
+        if (!r) return 'Todo o período'
+        return r[0] === r[1] ? br(r[0]) : `${br(r[0])} a ${br(r[1])}`
+      }
+      function periodParam(p) {
+        const k = presetKeyOf(p)
+        if (p.k === 'month' && !k) return `mes=${p.y}-${pad(p.m)}`
+        if (p.k === 'custom') return p.from ? `de=${p.from}&ate=${p.to || p.from}` : 'periodo=personalizado'
+        const map = { hoje: 'hoje', n7: 'proximos-7d', n30: 'proximos-30d', ontem: 'ontem', d7: '7d', d15: '15d', d30: '30d', 'este-mes': 'este-mes', 'mes-anterior': 'mes-anterior', all: 'todo' }
+        return 'periodo=' + map[k]
+      }
+      const samePeriod = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+
+      /* =====================================================================
+         FILTRAGEM — busca + período + Filtros; status por último.
+         ===================================================================== */
+      function activeFilterDefs(s = st(), c = cfg()) {
+        return c.filters.filter((d) => {
+          const v = s.f[d.key]
+          if (!v) return false
+          if (d.needs && !s.f[d.needs]) return false
+          return true
+        })
+      }
+      function baseRows(v = cur) {
+        const s = S[v],
+          c = CFG[v]
+        const q = norm(s.q.trim())
+        const r = rangeOf(s.period)
+        const act = activeFilterDefs(s, c)
+        return c.rows.filter((row) => {
+          if (c.scope && !c.scope(row, s.f)) return false
+          if (q && !c.searchOf(row).some((x) => norm(x).includes(q))) return false
+          if (r) {
+            const d = c.dateOf(row)
+            if (!d) return false
+            if (d < r[0] || d > r[1]) return false
+          }
+          for (const d of act) if (d.test && !d.test(row, s.f[d.key])) return false
+          return true
+        })
+      }
+      function visibleRows() {
+        const rows = baseRows()
+        const def = cfg().status.find((x) => x[0] === st().status)
+        return def && def[3] ? rows.filter(def[3]) : rows
+      }
+
+      /* =====================================================================
+         CABEÇALHO + BARRA
+         ===================================================================== */
+      function pageHTML() {
+        const c = cfg()
+        const sub = c.subtitleAll && st().f.todos ? c.subtitleAll : c.subtitle
+        return `
+        <div class="page-head">
+          <div class="page-head__title">
+            <h1>${c.title}</h1>
+            <p id="subtitle">${sub}</p>
+          </div>
+          <div class="page-head__tools">
+            <div class="fbar" role="search" aria-label="Filtrar ${c.title}">
+              <div class="search">
+                <i data-lucide="search"></i>
+                <input id="q" type="search" autocomplete="off" placeholder="Buscar…" aria-label="Buscar" aria-describedby="qHint" value="${esc(st().q)}" />
+                <button type="button" class="search__clear" id="qClear" aria-label="Limpar busca" ${st().q ? '' : 'hidden'}><i data-lucide="x"></i></button>
+                <span class="search__hint" id="qHint" role="tooltip">Busca em: ${c.searchIn}</span>
+              </div>
+              <div class="fb-anchor" id="periodAnchor"></div>
+              <div class="fb-anchor" id="filtersAnchor"></div>
+            </div>
+            <button type="button" class="btn btn--primary page-head__action"><i data-lucide="plus"></i>${c.action}</button>
+          </div>
+        </div>
+        <div class="status-row">
+          <div class="chips" role="group" aria-label="Status" id="chips"></div>
+          <div class="status-row__aside" id="aside"></div>
+        </div>
+        <div class="active-row" id="activeRow" hidden></div>
+        <div id="body"></div>`
+      }
+
+      function periodAnchorHTML() {
+        const p = st().period
+        const isMonth = p.k === 'month'
+        const step = (dir, label, icon) =>
+          `<button type="button" class="range__step" data-step="${dir}" aria-label="${label}" title="${label}"><i data-lucide="${icon}"></i></button>`
+        const expanded = open === 'period'
+        return `
+          <div class="range ${isMonth ? '' : 'range--solo'}">
+            ${isMonth ? step(-1, 'Mês anterior', 'chevron-left') : ''}
+            <button type="button" class="trigger" id="periodBtn" aria-haspopup="dialog" aria-expanded="${expanded}" aria-controls="pop-period"
+              aria-label="Período ${cfg().dateBy}: ${periodLong(p)}" title="Período ${cfg().dateBy}">
+              <i data-lucide="calendar"></i><span class="trigger__label">${periodLabel(p)}</span><i data-lucide="chevron-down" class="trigger__chev"></i>
+            </button>
+            ${isMonth ? step(1, 'Próximo mês', 'chevron-right') : ''}
+          </div>
+          <div class="pop pop--period" id="pop-period" role="dialog" aria-label="Período" ${expanded ? '' : 'hidden'}>${expanded ? periodPopHTML() : ''}</div>`
+      }
+
+      function periodPopHTML() {
+        const s = st()
+        const k = presetKeyOf(s.period)
+        const showCustom = s.period.k === 'custom'
+        const list = PRESETS.filter((x) => x[2] !== 'future' || cfg().future)
+        const SEP = cfg().future ? ['ontem', 'este-mes', 'all'] : ['all']
+        const opts = list.map(([key, label], i) => {
+          const on = key === k
+          const r = key === 'custom' || key === 'all' ? null : rangeOf(presetToPeriod(key))
+          const meta =
+            key === 'este-mes' || key === 'mes-anterior'
+              ? MES[presetToPeriod(key).m - 1]
+              : !r
+                ? ''
+                : key === 'n7' || key === 'n30'
+                  ? 'até ' + brShort(r[1])
+                  : r[0] !== r[1]
+                    ? 'desde ' + brShort(r[0])
+                    : brShort(r[0])
+          return `${SEP.includes(key) ? '<hr />' : ''}<button type="button" class="preset" role="radio" aria-checked="${on}" data-preset="${key}" tabindex="${on || (!k && i === 0) ? 0 : -1}">
+            <span class="preset__check">${on ? '<i data-lucide="check"></i>' : ''}</span>${label}${meta ? `<span class="preset__meta">${meta}</span>` : ''}</button>`
+        }).join('')
+        const navNote =
+          s.period.k === 'month' && !k
+            ? `<p class="field__hint" style="padding:0 0.75rem 0.375rem">Recorte atual: ${MES_LONGO[s.period.m - 1]} ${s.period.y}, pelas setas.</p>`
+            : ''
+        return `
+          <div style="min-width:0">
+            <span class="pop__grab only-m" aria-hidden="true"></span>
+            <div class="pop__head">
+              <div><h2>Período</h2><p>${cap(cfg().dateBy)}</p></div>
+              <button type="button" class="icon-button" data-close aria-label="Fechar"><i data-lucide="x"></i></button>
+            </div>
+            <p class="pop__cap">Período ${cfg().dateBy}</p>
+            ${navNote}
+            <div class="presets" role="radiogroup" aria-label="Período">${opts}</div>
+          </div>
+          ${showCustom ? customHTML() : ''}`
+      }
+      const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1)
+
+      function customHTML() {
+        const p = st().period
+        return `
+          <div class="custom">
+            <p class="pop__cap">Personalizado</p>
+            <div class="custom__fields">
+              <label class="field"><span>De</span><input id="pDe" inputmode="numeric" placeholder="dd/mm/aaaa" maxlength="10" value="${p.from ? br(p.from) : ''}" /></label>
+              <label class="field"><span>Até</span><input id="pAte" inputmode="numeric" placeholder="dd/mm/aaaa" maxlength="10" value="${p.to ? br(p.to) : ''}" /></label>
+            </div>
+            <div id="cal">${calHTML()}</div>
+            <div class="pop__foot">
+              <span class="custom__sum" id="customSum">${customSum()}</span>
+              <button type="button" class="btn btn--primary btn--sm" data-close>Pronto</button>
+            </div>
+          </div>`
+      }
+      function customSum() {
+        const p = st().period
+        if (!p.from) return 'Escolha o primeiro dia'
+        if (!p.to) return 'Escolha o último dia'
+        const days = Math.round((Date.parse(p.to) - Date.parse(p.from)) / 864e5) + 1
+        return `${days} ${days === 1 ? 'dia' : 'dias'}`
+      }
+      function calHTML() {
+        const s = st(),
+          p = s.period
+        const y = s.calY,
+          m = s.calM
+        const first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay() // 0 = dom
+        const n = daysIn(y, m)
+        let cells = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((w) => `<span class="cal__wd" aria-hidden="true">${w}</span>`).join('')
+        for (let i = 0; i < first; i++) cells += `<span class="cal__day is-out"></span>`
+        for (let d = 1; d <= n; d++) {
+          const day = iso(y, m, d)
+          const cls = ['cal__day']
+          if (day === TODAY) cls.push('is-today')
+          if (p.from === day) cls.push('is-start')
+          if (p.to === day) cls.push('is-end')
+          if (p.from && p.to && p.from !== p.to) {
+            if (p.from === day) cls.push('has-end')
+            if (p.to === day) cls.push('has-start')
+            if (day > p.from && day < p.to) cls.push('is-mid')
+          }
+          const sel = p.from === day || p.to === day || (p.from && p.to && day > p.from && day < p.to)
+          cells += `<button type="button" class="${cls.join(' ')}" data-day="${day}" aria-label="${br(day)}" aria-pressed="${!!sel}">${d}</button>`
+        }
+        return `
+          <div class="cal">
+            <div class="cal__head">
+              <button type="button" class="cal__nav" data-cal="-1" aria-label="Mês anterior no calendário"><i data-lucide="chevron-left"></i></button>
+              <strong aria-live="polite">${MES_LONGO[m - 1]} ${y}</strong>
+              <button type="button" class="cal__nav" data-cal="1" aria-label="Próximo mês no calendário"><i data-lucide="chevron-right"></i></button>
+            </div>
+            <div class="cal__grid">${cells}</div>
+          </div>`
+      }
+
+      function filtersAnchorHTML() {
+        const n = activeFilterDefs().length
+        const expanded = open === 'filters'
+        return `
+          <button type="button" class="trigger filters-btn" id="filtersBtn" aria-haspopup="dialog" aria-expanded="${expanded}" aria-controls="pop-filters"
+            aria-label="Filtros${n ? `, ${n} ${n === 1 ? 'ativo' : 'ativos'}` : ''}">
+            <i data-lucide="list-filter"></i>Filtros${n ? `<span class="count-badge" aria-hidden="true">${n}</span>` : ''}
+          </button>
+          <div class="pop pop--filters" id="pop-filters" role="dialog" aria-label="Filtros" ${expanded ? '' : 'hidden'}>${expanded ? filtersPopHTML() : ''}</div>`
+      }
+
+      function filtersPopHTML() {
+        const s = st(),
+          c = cfg()
+        const n = activeFilterDefs().length
+        const total = visibleRows().length
+        const fields = c.filters
+          .map((d) => {
+            if (d.type === 'switch') {
+              return `<div class="switch-row">
+                <button type="button" class="switch" role="switch" id="f-${d.key}" aria-checked="${!!s.f[d.key]}" data-switch="${d.key}" aria-describedby="f-${d.key}-h"></button>
+                <div><label for="f-${d.key}">${d.label}</label><p id="f-${d.key}-h">${s.f[d.key] ? d.hintOn : d.hint}</p></div>
+              </div>`
+            }
+            if (d.type === 'combo') {
+              const v = s.f[d.key]
+              const opts = [['', d.all], ...d.options.map((o) => [o, o])]
+                .map(([val, txt], i) => `<li role="option" id="f-${d.key}-o${i}" data-combo-opt="${esc(val)}" data-combo-key="${d.key}" aria-selected="${v === val}">${esc(txt)}${v === val ? '<i data-lucide="check"></i>' : ''}</li>`)
+                .join('')
+              return `<div class="field combo">
+                <label for="f-${d.key}"><span>${d.label}</span></label>
+                <div class="combo__box">
+                  <i data-lucide="search" class="combo__icon"></i>
+                  <input id="f-${d.key}" role="combobox" aria-expanded="false" aria-controls="f-${d.key}-list" aria-autocomplete="list" autocomplete="off"
+                    data-combo="${d.key}" value="${esc(v)}" placeholder="${d.all} · digite para buscar" />
+                  ${v ? `<button type="button" class="combo__clear" data-unfilter-pop="${d.key}" aria-label="Limpar ${d.label}"><i data-lucide="x"></i></button>` : '<i data-lucide="chevron-down" class="combo__chev"></i>'}
+                </div>
+                <ul class="combo__list" id="f-${d.key}-list" role="listbox" aria-label="${d.label}" hidden>${opts}<li class="combo__none" hidden>Nenhum projeto com esse nome</li></ul>
+              </div>`
+            }
+            const off = d.needs && !s.f[d.needs]
+            return `<label class="field field--select ${off ? 'field--off' : ''}">
+                <span>${d.label}</span>
+                <select id="f-${d.key}" data-field="${d.key}" ${off ? 'disabled aria-describedby="f-' + d.key + '-h"' : ''}>
+                  <option value="">${d.all}</option>
+                  ${d.options.map((o) => `<option ${s.f[d.key] === o && !off ? 'selected' : ''}>${esc(o)}</option>`).join('')}
+                </select>
+                <i data-lucide="chevron-down" class="field__chev"></i>
+                ${off ? `<p class="field__hint" id="f-${d.key}-h">${d.needsHint}</p>` : ''}
+              </label>`
+          })
+          .join('')
+        return `
+          <span class="pop__grab only-m" aria-hidden="true"></span>
+          <div class="pop__head">
+            <div><h2>Filtros</h2><p>${c.title}</p></div>
+            <button type="button" class="icon-button" data-close aria-label="Fechar"><i data-lucide="x"></i></button>
+          </div>
+          <p class="pop__cap">Filtros</p>
+          <div class="fgrid">${fields}</div>
+          <div class="pop__foot">
+            <button type="button" class="linkish" data-clear-filters ${n ? '' : 'disabled'}>Limpar filtros</button>
+            <button type="button" class="btn btn--primary btn--sm" data-close>Ver ${total} ${total === 1 ? 'resultado' : 'resultados'}</button>
+          </div>`
+      }
+
+      /* =====================================================================
+         STATUS + FILTROS ATIVOS + ASIDE
+         ===================================================================== */
+      function chipsHTML() {
+        const base = baseRows()
+        return cfg()
+          .status.map(([key, label, fam, test]) => {
+            const n = test ? base.filter(test).length : base.length
+            const on = st().status === key
+            return `<button type="button" class="chip ${n ? '' : 'is-zero'}" data-status="${key}" aria-pressed="${on}">
+              ${fam ? `<span class="chip__dot" style="--dot:var(--${fam}-dot)" aria-hidden="true"></span>` : ''}${label}<span class="chip__n" aria-label="${n} ${n === 1 ? cfg().noun[0] : cfg().noun[1]}">${n}</span></button>`
+          })
+          .join('')
+      }
+      function activeRowHTML() {
+        const defs = activeFilterDefs()
+        if (!defs.length) return ''
+        return (
+          defs
+            .map((d) => {
+              const label = d.type === 'switch' ? d.chip : `<span>${d.label}:</span> ${esc(st().f[d.key])}`
+              return `<span class="tag">${label}<button type="button" data-unfilter="${d.key}" aria-label="Remover filtro ${d.type === 'switch' ? d.chip : d.label}"><i data-lucide="x"></i></button></span>`
+            })
+            .join('') + `<button type="button" class="linkish" data-clear-filters>Limpar filtros</button>`
+        )
+      }
+      function asideHTML() {
+        if (cur === 'recebiveis') {
+          const empty = visibleRows().length === 0
+          return `<button type="button" class="btn btn--outline" ${empty ? 'disabled' : ''} aria-label="Exportar PDF">
+            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg><span class="hide-m">Exportar PDF</span></button>`
+        }
+        if (cur === 'atividades') {
+          return `<button type="button" class="btn btn--outline" aria-label="Reordenar"><i data-lucide="arrow-up-down"></i><span class="hide-m">Reordenar</span></button>`
+        }
+        const v = st().view
+        return `<div class="viewseg" role="group" aria-label="Visualização">
+          <button type="button" data-viewmode="lista" aria-pressed="${v === 'lista'}" aria-label="Lista"><i data-lucide="list"></i><span class="hide-m">Lista</span></button>
+          <button type="button" data-viewmode="kanban" aria-pressed="${v === 'kanban'}" aria-label="Kanban"><i data-lucide="columns-3"></i><span class="hide-m">Kanban</span></button>
+        </div>`
+      }
+
+      /* =====================================================================
+         CORPO DE CADA TELA (como está hoje)
+         ===================================================================== */
+      function emptyHTML() {
+        return `<div class="card empty" role="status">
+          <span class="empty__icon"><i data-lucide="search-x"></i></span>
+          <h2>Nenhum resultado para estes filtros</h2>
+          <p>Nada bate com ${describeActive()}. Tente outro período ou remova algum filtro.</p>
+          <button type="button" class="btn btn--outline" data-reset><i data-lucide="rotate-ccw"></i>Limpar filtros</button>
+        </div>`
+      }
+      function describeActive() {
+        const s = st(),
+          c = cfg()
+        const bits = []
+        if (s.q.trim()) bits.push(`a busca “${esc(s.q.trim())}”`)
+        if (s.period.k !== 'all') bits.push(`o período ${periodLong(s.period).replace(/^\w/, (x) => x)}`)
+        activeFilterDefs().forEach((d) => bits.push(d.type === 'switch' ? d.chip.toLowerCase() : `${d.label.toLowerCase()} ${esc(s.f[d.key])}`))
+        const stt = c.status.find((x) => x[0] === s.status)
+        if (s.status !== c.status[0][0]) bits.push(`o status ${stt[1]}`)
+        if (!bits.length) return 'os filtros escolhidos'
+        return bits.length === 1 ? bits[0] : bits.slice(0, -1).join(', ') + ' e ' + bits[bits.length - 1]
+      }
+
+      function bodyRecebiveis(rows) {
+        const sum = (f) => rows.filter(f).reduce((a, r) => a + r.v, 0)
+        const totals = `
+          <div class="totals">
+            <div class="card total"><p class="total__label">Total</p><p class="total__value">${brl(sum(() => true))}</p></div>
+            <div class="card total"><p class="total__label">Recebido</p><p class="total__value" style="color:var(--kpi-emerald)">${brl(sum((r) => r.st === 'paid'))}</p></div>
+            <div class="card total"><p class="total__label">Previsto</p><p class="total__value" style="color:var(--kpi-blue)">${brl(sum((r) => r.st === 'forecast' && !r.overdue))}</p></div>
+            <div class="card total"><p class="total__label">Em atraso</p><p class="total__value" style="color:var(--kpi-rose)">${brl(sum((r) => r.overdue))}</p></div>
+          </div>`
+        if (!rows.length) return totals + emptyHTML()
+        const tr = rows
+          .slice()
+          .sort((a, b) => a.due.localeCompare(b.due))
+          .map(
+            (r) => `<tr>
+            <td><div class="desc"><span class="desc__tile ${r.overdue ? 'tile-rose' : 'tile-emerald'}"><i data-lucide="${r.overdue ? 'triangle-alert' : 'circle-arrow-down'}"></i></span>
+              <div><p class="desc__main">${hl(r.d)}</p><p class="desc__sub">${hl(r.c)}</p></div></div></td>
+            <td style="min-width:12rem">${hl(r.p)}</td>
+            <td><div class="date"><i data-lucide="calendar"></i><span class="${r.overdue ? 'is-late' : ''}">${br(r.due)}</span></div></td>
+            <td><span class="money">${brl(r.v)}</span></td>
+            <td>${r.overdue ? '<span class="badge b-rose">Em atraso</span>' : r.st === 'paid' ? '<span class="badge b-emerald">Pago</span>' : '<span class="badge b-blue">Previsto</span>'}</td>
+            <td><button type="button" class="row-menu" aria-label="Ações de ${esc(r.d)}"><i data-lucide="ellipsis-vertical"></i></button></td>
+          </tr>`,
+          )
+          .join('')
+        return `${totals}<div class="card" style="overflow:hidden"><div class="table-wrap"><table>
+          <thead><tr><th>Descrição</th><th>Projeto</th><th>Vencimento</th><th>Valor</th><th>Status</th><th><span class="sr-only">Ações</span></th></tr></thead>
+          <tbody>${tr}</tbody></table></div></div>`
+      }
+
+      function bodyAtividades(rows) {
+        const late = baseRows().filter((a) => a.late).length
+        const alert = late
+          ? `<div class="alert" role="status"><i data-lucide="circle-alert"></i><div>
+              <p class="alert__title">${late} ${late === 1 ? 'atividade atrasada' : 'atividades atrasadas'}</p>
+              <p class="alert__text">Revise e reatribua se necessário</p></div></div>`
+          : ''
+        if (!rows.length) return alert + emptyHTML()
+        const fmtMin = (m) => (m >= 60 ? `${Math.floor(m / 60)}h ${pad(m % 60)}min` : `${m}min`)
+        const byDone = st().status === 'concluidas'
+        const tr = rows
+          .slice()
+          .sort((a, b) => (byDone ? (b.done || '').localeCompare(a.done || '') : !a.end ? 1 : !b.end ? -1 : a.end.localeCompare(b.end)))
+          .map((a) => {
+            const [wl, wf] = WORK[a.st]
+            const exec =
+              a.st === 'not_started'
+                ? `<button type="button" class="xbtn xbtn--start"><i data-lucide="play"></i>Começar agora</button>`
+                : a.st === 'in_progress'
+                  ? `<button type="button" class="xbtn xbtn--done"><i data-lucide="circle-check"></i>Concluir</button>`
+                  : `<span class="xtime"><i data-lucide="clock"></i>${fmtMin(a.min)}</span>`
+            return `<tr>
+              <td><div class="act">${a.late ? '<i data-lucide="circle-alert"></i>' : ''}${a.o && a.st !== 'completed' ? `<span class="act__ord">${a.o}</span>` : ''}
+                <div><p class="act__title ${a.st === 'completed' ? 'is-done' : ''}">${hl(a.t)}</p>${a.n ? `<p class="act__notes">${esc(a.n)}</p>` : ''}</div></div></td>
+              <td><span class="badge p-${a.pr}">${PRIO[a.pr]}</span></td>
+              <td><span class="soft" style="font-size:0.875rem;white-space:nowrap">${a.r}</span></td>
+              <td>${a.p ? `<span class="badge b-blue" style="font-size:0.75rem">${hl(a.p)}</span>` : '<span class="muted" style="font-size:0.75rem">-</span>'}</td>
+              <td><span class="dfin ${a.late ? 'is-late' : ''}"><i data-lucide="calendar"></i>${a.end ? brShort(a.end) : 'Sem prazo'}</span></td>
+              <td><span class="badge b-${wf}">${wl}</span></td>
+              <td><div class="acts">${exec}<button type="button" class="trash" aria-label="Excluir ${esc(a.t)}"><i data-lucide="trash-2"></i></button></div></td>
+            </tr>`
+          })
+          .join('')
+        return `${alert}<div class="card" style="overflow:hidden"><div class="table-wrap"><table>
+          <thead><tr><th>Atividade</th><th>Prioridade</th><th>Responsável</th><th>Projeto</th><th>Data Finalização</th><th>Status</th><th>Ações</th></tr></thead>
+          <tbody>${tr}</tbody></table></div></div>`
+      }
+
+      function bodyContratos(rows) {
+        if (st().view === 'kanban') {
+          const cols = Object.keys(CONTRACT_LABEL)
+            .map((k) => {
+              const list = rows.filter((c) => c.st === k)
+              return `<section class="kcol" aria-label="${CONTRACT_LABEL[k]}">
+                <div class="kcol__head"><span class="badge b-${CONTRACT_FAM[k]}">${CONTRACT_LABEL[k]}</span><span>${list.length}</span></div>
+                ${
+                  list.length
+                    ? list.map((c) => `<article class="card kcard"><p class="kcard__num">${hl(c.n)}</p><p class="kcard__cli">${hl(c.c)}</p><p class="kcard__val">${brl(c.v)}</p></article>`).join('')
+                    : '<p class="kcol__empty">Nenhum contrato</p>'
+                }
+              </section>`
+            })
+            .join('')
+          return rows.length ? `<div class="kanban">${cols}</div>` : emptyHTML()
+        }
+        if (!rows.length) return emptyHTML()
+        return `<div class="clist">${rows
+          .map(
+            (c) => `<article class="card crow">
+            <i data-lucide="grip-vertical" class="crow__grip"></i>
+            <span class="desc__tile tile-emerald"><i data-lucide="file-text"></i></span>
+            <div class="crow__grid">
+              <div><p style="font-weight:500">${hl(c.n)}</p><p class="desc__sub">${hl(c.c)}</p>${c.ref ? `<p class="ref">Indicado por ${c.ref}</p>` : ''}</div>
+              <div><span class="soft wrap-any" style="font-size:0.875rem">${hl(c.p)}</span></div>
+              <div><span class="badge b-neutral" style="white-space:normal">${c.ty}</span></div>
+              <div><span class="money">${brl(c.v)}</span></div>
+              <div><span class="badge b-${CONTRACT_FAM[c.st]}">${CONTRACT_LABEL[c.st]}</span></div>
+              <div class="crow__end">${c.gen ? '<span class="badge b-emerald">Geradas</span>' : '<span class="badge b-amber">Pendente</span>'}
+                <button type="button" class="row-menu" aria-label="Ações de ${c.n}"><i data-lucide="ellipsis-vertical"></i></button></div>
+            </div>
+          </article>`,
+          )
+          .join('')}</div>`
+      }
+
+      /* Destaque do termo buscado — sem acento, como a busca. */
+      function hl(text) {
+        const q = norm(st().q.trim())
+        if (!q) return esc(text)
+        const n = norm(text)
+        const i = n.indexOf(q)
+        if (i < 0) return esc(text)
+        return `${esc(text.slice(0, i))}<mark style="background:var(--amber-bg);color:inherit;border-radius:2px;box-shadow:0 0 0 1px var(--amber-bd)">${esc(text.slice(i, i + q.length))}</mark>${esc(text.slice(i + q.length))}`
+      }
+
+      /* =====================================================================
+         RENDER
+         ===================================================================== */
+      const NAV = [
+        [null, 'Visão Geral', 'layout-dashboard'],
+        [null, 'Painel Executivo', 'trending-up'],
+        [null, 'Painel Comercial', 'briefcase'],
+        [null, 'CRM', 'users'],
+        [null, 'Pipeline', 'handshake'],
+        ['contratos', 'Contratos & Propostas', 'file-text'],
+        [null, 'Projetos', 'folder-kanban'],
+        [null, 'Mapa de Projetos', 'map-pin'],
+        [null, 'Fluxo do Projeto', 'square-check-big'],
+        ['atividades', 'Atividades', 'activity'],
+        [null, 'Fornecedores', 'store'],
+        [null, 'Orçamento por Cliente', 'clipboard-list'],
+        ['recebiveis', 'Financeiro', 'wallet', true],
+        [null, 'Equipe', 'circle-user', true],
+        [null, 'Configurações', 'sliders-horizontal'],
+      ]
+      function renderNav() {
+        document.getElementById('nav').innerHTML = NAV.map(([v, label, icon, group]) => {
+          const active = v === cur
+          const tag = v ? 'a' : 'button'
+          const attrs = v ? `href="#${v}"` : 'type="button"'
+          return `<${tag} class="nav-item ${active ? 'is-active' : ''}" ${attrs} ${active ? 'aria-current="page"' : ''}><i data-lucide="${icon}"></i>${label}${
+            active || group ? '<span class="nav-item__chev"><i data-lucide="chevron-right"></i></span>' : ''
+          }</${tag}>`
+        }).join('')
+      }
+
+      function renderScreen() {
+        open = null
+        renderNav()
+        document.getElementById('content').innerHTML = pageHTML()
+        document.querySelectorAll('#viewSeg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === cur)))
+        update()
+      }
+
+      function update() {
+        document.getElementById('periodAnchor').innerHTML = periodAnchorHTML()
+        document.getElementById('filtersAnchor').innerHTML = filtersAnchorHTML()
+        refreshResults()
+        syncScrim()
+      }
+      function refreshResults() {
+        const s = st(),
+          c = cfg()
+        document.getElementById('chips').innerHTML = chipsHTML()
+        const ar = document.getElementById('activeRow')
+        const arHtml = activeRowHTML()
+        ar.innerHTML = arHtml
+        ar.hidden = !arHtml
+        document.getElementById('aside').innerHTML = asideHTML()
+        const rows = visibleRows()
+        document.getElementById('body').innerHTML =
+          cur === 'recebiveis' ? bodyRecebiveis(rows) : cur === 'atividades' ? bodyAtividades(rows) : bodyContratos(rows)
+        document.getElementById('qClear').hidden = !s.q
+        const sub = document.getElementById('subtitle')
+        sub.textContent = c.subtitleAll && s.f.todos ? c.subtitleAll : c.subtitle
+        renderUrl()
+        lucide.createIcons()
+      }
+
+      /* Re-desenha só o popover aberto, devolvendo o foco ao mesmo controle. */
+      function refreshPop() {
+        const a = document.activeElement
+        const key = a && (a.id || (a.dataset && (a.dataset.preset && 'preset:' + a.dataset.preset)) || (a.dataset && a.dataset.day && 'day:' + a.dataset.day) || (a.dataset && a.dataset.cal && 'cal:' + a.dataset.cal))
+        const selStart = a && a.selectionStart
+        if (open === 'period') {
+          const p = document.getElementById('pop-period')
+          p.innerHTML = periodPopHTML()
+        }
+        if (open === 'filters') document.getElementById('pop-filters').innerHTML = filtersPopHTML()
+        // rótulos dos gatilhos
+        const pa = document.getElementById('periodAnchor')
+        const range = pa.querySelector('.range')
+        const tmp = document.createElement('div')
+        tmp.innerHTML = periodAnchorHTML()
+        range.replaceWith(tmp.querySelector('.range'))
+        const fb = document.getElementById('filtersBtn')
+        const tmp2 = document.createElement('div')
+        tmp2.innerHTML = filtersAnchorHTML()
+        fb.replaceWith(tmp2.querySelector('#filtersBtn'))
+        refreshResults()
+        if (key) {
+          let el = null
+          if (key.startsWith('preset:')) el = document.querySelector(`[data-preset="${key.slice(7)}"]`)
+          else if (key.startsWith('day:')) el = document.querySelector(`[data-day="${key.slice(4)}"]`)
+          else if (key.startsWith('cal:')) el = document.querySelector(`[data-cal="${key.slice(4)}"]`)
+          else el = document.getElementById(key)
+          if (el) {
+            el.focus()
+            if (typeof selStart === 'number' && el.setSelectionRange) el.setSelectionRange(selStart, selStart)
+          }
+        }
+      }
+
+      function renderUrl() {
+        const s = st(),
+          c = cfg()
+        const q = []
+        if (s.q.trim()) q.push('q=' + encodeURIComponent(s.q.trim()).replace(/%20/g, '+'))
+        if (!samePeriod(s.period, c.defaultPeriod)) q.push(periodParam(s.period))
+        activeFilterDefs().forEach((d) => q.push(d.type === 'switch' ? `${d.key}=1` : `${d.key}=${slug(s.f[d.key])}`))
+        if (s.status !== c.status[0][0]) q.push('status=' + s.status)
+        if (cur === 'contratos' && s.view !== 'lista') q.push('visao=' + s.view)
+        document.getElementById('protoUrl').innerHTML = `hausone.app${c.path}${q.length ? '<b>?' + esc(q.join('&')).replace(/&amp;/g, '&amp;') + '</b>' : ''}`
+      }
+
+      /* =====================================================================
+         POPOVERS
+         ===================================================================== */
+      const mobile = () => window.matchMedia('(max-width: 39.99rem)').matches
+      function syncScrim() {
+        document.getElementById('popScrim').hidden = !(open && mobile())
+        document.body.style.overflow = open && mobile() ? 'hidden' : ''
+      }
+      function openPop(which) {
+        open = which
+        if (which === 'period' && st().period.k === 'custom' && st().period.from) {
+          const [y, m] = parts(st().period.from)
+          st().calY = y
+          st().calM = m
+        }
+        update()
+        const pop = document.getElementById(which === 'period' ? 'pop-period' : 'pop-filters')
+        const first = which === 'period' ? pop.querySelector('.preset[tabindex="0"]') : pop.querySelector('select:not([disabled]), .switch, [data-combo]')
+        if (first) first.focus()
+      }
+      function closePop(returnFocus = true) {
+        const was = open
+        if (!was) return
+        open = null
+        update()
+        if (returnFocus) document.getElementById(was === 'period' ? 'periodBtn' : 'filtersBtn').focus()
+      }
+
+      function setPreset(k) {
+        const s = st()
+        if (k === 'custom') {
+          const r = rangeOf(s.period)
+          s.period = { k: 'custom', from: r ? r[0] : null, to: r ? r[1] : null }
+          if (s.period.from) {
+            const [y, m] = parts(s.period.to || s.period.from)
+            s.calY = y
+            s.calM = m
+          } else {
+            s.calY = TY
+            s.calM = TM
+          }
+          refreshPop()
+          const de = document.getElementById('pDe')
+          if (de) de.focus()
+          return
+        }
+        s.period = presetToPeriod(k)
+        closePop()
+      }
+      function pickDay(day) {
+        const p = st().period
+        if (!p.from || p.to) {
+          p.from = day
+          p.to = null
+        } else if (day < p.from) {
+          p.to = p.from
+          p.from = day
+        } else p.to = day
+        refreshPop()
+      }
+
+      /* Select com busca: lista abre ao focar, filtra ao digitar (sem acento),
+         setas + Enter escolhem, Esc fecha só a lista. */
+      function comboParts(input) {
+        const list = document.getElementById(input.getAttribute('aria-controls'))
+        return { list, opts: [...list.querySelectorAll('[data-combo-opt]')] }
+      }
+      function comboFilter(input, showAll) {
+        const { list, opts } = comboParts(input)
+        const q = showAll ? '' : norm(input.value.trim())
+        let n = 0
+        opts.forEach((o) => {
+          const hit = !q || norm(o.textContent).includes(q)
+          o.hidden = !hit
+          o.classList.remove('is-active')
+          if (hit) n++
+        })
+        list.querySelector('.combo__none').hidden = n > 0
+        list.hidden = false
+        input.setAttribute('aria-expanded', 'true')
+        input.removeAttribute('aria-activedescendant')
+      }
+      function comboClose(input) {
+        const { list } = comboParts(input)
+        list.hidden = true
+        input.setAttribute('aria-expanded', 'false')
+        input.value = st().f[input.dataset.combo] || ''
+      }
+      function comboPick(key, val) {
+        st().f[key] = val
+        refreshPop()
+        const input = document.getElementById('f-' + key)
+        if (input) input.focus()
+        if (input) comboClose(input)
+      }
+      document.addEventListener('focusin', (e) => {
+        if (e.target.dataset && e.target.dataset.combo) {
+          e.target.select()
+          comboFilter(e.target, true)
+        }
+      })
+      document.addEventListener('focusout', (e) => {
+        if (e.target.dataset && e.target.dataset.combo) {
+          const input = e.target
+          setTimeout(() => {
+            if (document.activeElement !== input && document.body.contains(input)) comboClose(input)
+          }, 120)
+        }
+      })
+      document.addEventListener('mousedown', (e) => {
+        const o = e.target.closest('[data-combo-opt]')
+        if (!o) return
+        e.preventDefault()
+        comboPick(o.dataset.comboKey, o.dataset.comboOpt)
+      }, true)
+
+      /* =====================================================================
+         EVENTOS
+         ===================================================================== */
+      document.addEventListener('click', (e) => {
+        const t = e.target.closest('button, a')
+        if (!t) return
+        const s = st()
+        if (t.dataset.view) location.hash = t.dataset.view
+        if (t.dataset.theme) setTheme(t.dataset.theme === 'dark')
+        if (t.id === 'themeBtn') setTheme(!document.documentElement.classList.contains('dark'))
+        if (t.id === 'burger') setSidebar(true)
+        if (t.id === 'sbClose') setSidebar(false)
+        if (t.classList.contains('nav-item') && t.tagName === 'A') setSidebar(false)
+
+        if (t.id === 'periodBtn') return open === 'period' ? closePop() : openPop('period')
+        if (t.id === 'filtersBtn') return open === 'filters' ? closePop() : openPop('filters')
+        if (t.hasAttribute('data-close')) return closePop()
+        if (t.dataset.preset) return setPreset(t.dataset.preset)
+        if (t.dataset.day) return pickDay(t.dataset.day)
+        if (t.dataset.cal) {
+          s.calM += +t.dataset.cal
+          if (s.calM < 1) (s.calM = 12), s.calY--
+          if (s.calM > 12) (s.calM = 1), s.calY++
+          return refreshPop()
+        }
+        if (t.dataset.step) {
+          const p = s.period
+          let m = p.m + +t.dataset.step,
+            y = p.y
+          if (m < 1) (m = 12), y--
+          if (m > 12) (m = 1), y++
+          s.period = { k: 'month', y, m }
+          const dir = t.dataset.step
+          open = null
+          update()
+          document.querySelector(`[data-step="${dir}"]`).focus()
+          return
+        }
+        if (t.dataset.switch) {
+          s.f[t.dataset.switch] = !s.f[t.dataset.switch]
+          return refreshPop()
+        }
+        if (t.hasAttribute('data-clear-filters')) {
+          Object.keys(s.f).forEach((k) => (s.f[k] = typeof s.f[k] === 'boolean' ? false : ''))
+          if (open === 'filters') return refreshPop()
+          update()
+          document.getElementById('filtersBtn').focus()
+          return
+        }
+        if (t.dataset.unfilterPop) {
+          return comboPick(t.dataset.unfilterPop, '')
+        }
+        if (t.dataset.unfilter) {
+          const k = t.dataset.unfilter
+          s.f[k] = typeof s.f[k] === 'boolean' ? false : ''
+          update()
+          const next = document.querySelector('[data-unfilter]') || document.getElementById('filtersBtn')
+          next.focus()
+          return
+        }
+        if (t.dataset.status) {
+          s.status = t.dataset.status
+          refreshResults()
+          document.querySelector(`[data-status="${s.status}"]`).focus()
+          return
+        }
+        if (t.dataset.viewmode) {
+          s.view = t.dataset.viewmode
+          refreshResults()
+          document.querySelector(`[data-viewmode="${s.view}"]`).focus()
+          return
+        }
+        if (t.hasAttribute('data-reset') || t.id === 'simReset') {
+          S[cur] = fresh(cur)
+          renderScreen()
+          document.getElementById('q').focus()
+          return
+        }
+        if (t.id === 'qClear') {
+          s.q = ''
+          document.getElementById('q').value = ''
+          refreshResults()
+          document.getElementById('q').focus()
+          return
+        }
+        if (t.id === 'simEmpty') {
+          const demo = { recebiveis: 'Piracicaba', atividades: 'maquete', contratos: 'C-2024' }
+          s.q = demo[cur]
+          renderScreen()
+          return
+        }
+      })
+
+      document.addEventListener('input', (e) => {
+        if (e.target.dataset && e.target.dataset.combo) return comboFilter(e.target, false)
+        if (e.target.id === 'q') {
+          st().q = e.target.value
+          if (open) closePop(false)
+          refreshResults()
+          document.getElementById('qClear').hidden = !st().q
+        }
+        if (e.target.id === 'pDe' || e.target.id === 'pAte') {
+          const el = e.target
+          let v = el.value.replace(/\D/g, '').slice(0, 8)
+          if (v.length > 4) v = v.slice(0, 2) + '/' + v.slice(2, 4) + '/' + v.slice(4)
+          else if (v.length > 2) v = v.slice(0, 2) + '/' + v.slice(2)
+          el.value = v
+          const d = parseBr(v)
+          el.setAttribute('aria-invalid', String(v.length === 10 && !d))
+          if (d) {
+            const p = st().period
+            if (el.id === 'pDe') p.from = d
+            else p.to = d
+            if (p.from && p.to && p.to < p.from) [p.from, p.to] = [p.to, p.from]
+            const [y, m] = parts(d)
+            st().calY = y
+            st().calM = m
+            refreshPop()
+          }
+        }
+      })
+      document.addEventListener('change', (e) => {
+        if (e.target.dataset.field) {
+          st().f[e.target.dataset.field] = e.target.value
+          refreshPop()
+        }
+      })
+
+      document.addEventListener('keydown', (e) => {
+        if (e.target.dataset && e.target.dataset.combo) {
+          const input = e.target
+          const { list, opts } = comboParts(input)
+          const vis = opts.filter((o) => !o.hidden)
+          let i = vis.findIndex((o) => o.classList.contains('is-active'))
+          if (e.key === 'Escape' && !list.hidden) {
+            e.preventDefault()
+            e.stopPropagation()
+            return comboClose(input)
+          }
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault()
+            if (list.hidden) comboFilter(input, true)
+            const v2 = opts.filter((o) => !o.hidden)
+            if (!v2.length) return
+            i = e.key === 'ArrowDown' ? (i + 1) % v2.length : (i - 1 + v2.length) % v2.length
+            opts.forEach((o) => o.classList.remove('is-active'))
+            v2[i].classList.add('is-active')
+            v2[i].scrollIntoView({ block: 'nearest' })
+            input.setAttribute('aria-activedescendant', v2[i].id)
+            return
+          }
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            const pick = i >= 0 ? vis[i] : vis.length === 1 ? vis[0] : null
+            if (pick) comboPick(pick.dataset.comboKey, pick.dataset.comboOpt)
+            return
+          }
+        }
+        if (e.key === 'Escape') {
+          if (open) {
+            e.preventDefault()
+            return closePop()
+          }
+          setSidebar(false)
+        }
+        // setas na lista de presets (radiogroup)
+        if (e.target.classList && e.target.classList.contains('preset') && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
+          e.preventDefault()
+          const all = [...document.querySelectorAll('.preset')]
+          let i = all.indexOf(e.target)
+          if (e.key === 'ArrowDown') i = (i + 1) % all.length
+          if (e.key === 'ArrowUp') i = (i - 1 + all.length) % all.length
+          if (e.key === 'Home') i = 0
+          if (e.key === 'End') i = all.length - 1
+          all.forEach((b) => (b.tabIndex = -1))
+          all[i].tabIndex = 0
+          all[i].focus()
+        }
+        // foco preso dentro da sheet no celular
+        if (e.key === 'Tab' && open && mobile()) {
+          const pop = document.getElementById(open === 'period' ? 'pop-period' : 'pop-filters')
+          const f = [...pop.querySelectorAll('button:not([disabled]), input, select:not([disabled])')].filter((x) => x.offsetParent && x.tabIndex !== -1)
+          if (!f.length) return
+          if (e.shiftKey && document.activeElement === f[0]) {
+            e.preventDefault()
+            f[f.length - 1].focus()
+          } else if (!e.shiftKey && document.activeElement === f[f.length - 1]) {
+            e.preventDefault()
+            f[0].focus()
+          }
+        }
+      })
+
+      // clique fora fecha
+      document.addEventListener('mousedown', (e) => {
+        if (!open) return
+        const anchor = document.getElementById(open === 'period' ? 'periodAnchor' : 'filtersAnchor')
+        if (anchor && anchor.contains(e.target)) return
+        closePop(false)
+      })
+
+      function setTheme(dark) {
+        document.documentElement.classList.toggle('dark', dark)
+        document.querySelectorAll('#themeSeg button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.theme === 'dark') === dark)))
+        document.getElementById('themeBtn').innerHTML = `<i data-lucide="${dark ? 'sun' : 'moon'}"></i>`
+        lucide.createIcons()
+      }
+      function setSidebar(o) {
+        document.getElementById('sidebar').classList.toggle('is-open', o)
+        document.getElementById('scrim').hidden = !o
+      }
+      document.getElementById('scrim').addEventListener('click', () => setSidebar(false))
+
+      function fromHash() {
+        const h = location.hash.replace('#', '')
+        if (CFG[h]) cur = h
+      }
+      window.addEventListener('hashchange', () => {
+        fromHash()
+        renderScreen()
+        window.scrollTo(0, 0)
+      })
+      function measureProto() {
+        document.documentElement.style.setProperty('--proto-h', document.querySelector('.proto-bar').offsetHeight + 'px')
+      }
+      window.addEventListener('resize', () => {
+        measureProto()
+        syncScrim()
+      })
+      window.addEventListener('scroll', () => {
+        const h = Math.max(0, document.querySelector('.proto-bar').offsetHeight - window.scrollY)
+        document.documentElement.style.setProperty('--proto-h', h + 'px')
+      }, { passive: true })
+
+      measureProto()
+      fromHash()
+      renderScreen()
+    </script>
+  </body>
+</html>
