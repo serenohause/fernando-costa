@@ -175,10 +175,15 @@ const PAYABLES_SELECT = `
   project:projects!accounts_payable_project_id_fkey(id, name)
 `
 
-export function useReceivables(filters: ReceivableFilters) {
+/*
+  As OPÇÕES da consulta, separadas do hook: a Visão Geral precisa das listas de
+  SEIS meses de uma vez (o fluxo de caixa) e usa `useQueries` com estas mesmas
+  opções — mesma chave, mesmo cache, mesmo número da tela de Recebíveis.
+*/
+export function receivablesQueryOptions(filters: ReceivableFilters) {
   const { from, to } = monthRange(filters.period)
 
-  return useQuery({
+  return {
     queryKey: financialKeys.receivableList(filters),
     queryFn: async (): Promise<ReceivableRow[]> => {
       let query = supabase
@@ -198,13 +203,17 @@ export function useReceivables(filters: ReceivableFilters) {
       if (error) throw error
       return (data ?? []) as unknown as ReceivableRow[]
     },
-  })
+  }
 }
 
-export function usePayables(filters: PayableFilters) {
+export function useReceivables(filters: ReceivableFilters) {
+  return useQuery(receivablesQueryOptions(filters))
+}
+
+export function payablesQueryOptions(filters: PayableFilters) {
   const { from, to } = monthRange(filters.period)
 
-  return useQuery({
+  return {
     queryKey: financialKeys.payableList(filters),
     queryFn: async (): Promise<PayableRow[]> => {
       let query = supabase
@@ -238,7 +247,11 @@ export function usePayables(filters: PayableFilters) {
       if (error) throw error
       return (data ?? []) as unknown as PayableRow[]
     },
-  })
+  }
+}
+
+export function usePayables(filters: PayableFilters) {
+  return useQuery(payablesQueryOptions(filters))
 }
 
 /*

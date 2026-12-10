@@ -227,6 +227,23 @@
     duas: mexer na fatia do gráfico mudaria o badge do sino, e vice-versa.
   */
   --counter: 349.7 89.2% 60.2%;
+
+  /*
+    OS TRÊS NÍVEIS DE STATUS DOS PAINÉIS (prototypes/paineis.html, aprovado).
+    Reservados para estado — nunca série de gráfico nem decoração de número — e
+    sempre acompanhados de ícone e palavra. Crítico é o "em atraso" do sino
+    (rose 50/200/600); atenção e ok são as famílias amber e emerald do
+    StatsCard, com a tinta no 700 para texto pequeno.
+  */
+  --status-crit-surface: 355.7 100% 97.3%; /* rose-50  */
+  --status-crit-border: 352.7 96.1% 90%; /* rose-200 */
+  --status-crit-ink: 346.8 77.2% 49.8%; /* rose-600 */
+  --status-warn-surface: 48 100% 96.1%; /* amber-50  */
+  --status-warn-border: 48 96.6% 76.7%; /* amber-200 */
+  --status-warn-ink: 26 90.5% 37.1%; /* amber-700 */
+  --status-ok-surface: 151.8 81% 95.9%; /* emerald-50  */
+  --status-ok-border: 149.3 80.4% 80%; /* emerald-200 */
+  --status-ok-ink: 162.9 93.5% 24.3%; /* emerald-700 */
 }
 
 .dark {
@@ -338,6 +355,17 @@
   --species-late-border: 341.5 74.6% 30.4%;
   --species-late-ink: 351 95% 71%;
 
+  /* Os três níveis de status no escuro, copiados do protótipo dos painéis. */
+  --status-crit-surface: 343.1 87.7% 15.9%;
+  --status-crit-border: 341.5 74.6% 30.4%;
+  --status-crit-ink: 351 95% 71%;
+  --status-warn-surface: 20.9 91.7% 14.1%; /* amber-950 */
+  --status-warn-border: 21.7 77.8% 26.5%; /* amber-900 */
+  --status-warn-ink: 43.3 96.4% 56.3%; /* amber-400 */
+  --status-ok-surface: 165.7 91.3% 9%; /* emerald-950 */
+  --status-ok-border: 164.2 85.7% 16.5%; /* emerald-900 */
+  --status-ok-ink: 158.1 64.4% 51.6%; /* emerald-400 */
+
   /* O CONTADOR NÃO APARECE AQUI de propósito, e a ausência é a decisão: ele é o
      alerta, e a saturação é o significado — lavar o rosa junto com o fundo
      tiraria o alerta do alerta. Mesmo argumento do comentário de --destructive
@@ -400,6 +428,17 @@
   --color-species-late-border: hsl(var(--species-late-border));
   --color-species-late-ink: hsl(var(--species-late-ink));
   --color-counter: hsl(var(--counter));
+
+  /* Os três níveis de status dos painéis. */
+  --color-status-crit-surface: hsl(var(--status-crit-surface));
+  --color-status-crit-border: hsl(var(--status-crit-border));
+  --color-status-crit-ink: hsl(var(--status-crit-ink));
+  --color-status-warn-surface: hsl(var(--status-warn-surface));
+  --color-status-warn-border: hsl(var(--status-warn-border));
+  --color-status-warn-ink: hsl(var(--status-warn-ink));
+  --color-status-ok-surface: hsl(var(--status-ok-surface));
+  --color-status-ok-border: hsl(var(--status-ok-border));
+  --color-status-ok-ink: hsl(var(--status-ok-ink));
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);

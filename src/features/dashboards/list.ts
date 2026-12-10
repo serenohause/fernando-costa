@@ -13,6 +13,7 @@ import { isOverdue as isActivityOverdue } from '@/features/activities/list'
 import { monthRange, summarizeFinancial } from '@/features/financial/hooks'
 import type { MonthYear, PayableRow, ReceivableRow } from '@/features/financial/types'
 import { isExpectedCloseOverdue } from '@/features/pipeline/filters'
+import { closedContractsBetween, closedNegotiationsBetween } from './overview'
 import type { NegotiationRow } from '@/features/pipeline/types'
 import type { ProjectProgress, ProjectRow, TaskRow } from '@/features/projects/types'
 import type { Collaborator } from '@/features/team/types'
@@ -205,20 +206,10 @@ export function closedContractsIn(
   contracts: ContractRow[],
   period: MonthYear,
 ): ClosedContracts {
-  const { from, to } = monthRange(period)
-
-  const closed = contracts.filter(
-    (contract) =>
-      contract.status === 'approved' &&
-      contract.signature_date != null &&
-      contract.signature_date >= from &&
-      contract.signature_date <= to,
-  )
-
-  return {
-    count: closed.length,
-    value: closed.reduce((total, contract) => total + (contract.total_value ?? 0), 0),
-  }
+  /* A regra mora em `closedContractsBetween` (overview.ts) desde o redesenho da
+     Visão Geral, que precisa dela também para o "mesmo período do mês
+     anterior". Uma definição de "contrato fechado", não duas. */
+  return closedContractsBetween(contracts, monthRange(period))
 }
 
 /*
@@ -793,14 +784,10 @@ export function closingMetrics(
 ): ClosingMetrics {
   const { from, to } = monthRange(period)
 
+  /* O recorte mora em `closedNegotiationsBetween` (overview.ts): a Visão Geral
+     usa a mesma régua para a conversão do mês e do período anterior. */
   const closedInMonth = (status: 'won' | 'lost') =>
-    negotiations.filter(
-      (negotiation) =>
-        negotiation.status === status &&
-        negotiation.closed_at != null &&
-        negotiation.closed_at >= from &&
-        negotiation.closed_at <= to,
-    )
+    closedNegotiationsBetween(negotiations, status, { from, to })
 
   const won = closedInMonth('won')
   const lost = closedInMonth('lost')

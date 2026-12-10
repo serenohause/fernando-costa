@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { useCurrentCollaborator } from '@/features/auth/hooks'
 import { periodRange } from '@/features/activities/productivity'
@@ -7,7 +7,7 @@ import { useCollaborators } from '@/features/team/hooks'
 import { useContracts } from '@/features/contracts/hooks'
 import { useNegotiations } from '@/features/pipeline/hooks'
 import { useProjectProgress, useProjects, useTasks } from '@/features/projects/hooks'
-import { usePayables, useReceivables } from '@/features/financial/hooks'
+import { payablesQueryOptions, receivablesQueryOptions } from '@/features/financial/hooks'
 import { useKanbanBoard } from '@/features/kanban/hooks'
 import { PROJECT_PHASE, type PhaseKey } from '@/lib/enums'
 import type { MonthYear } from '@/features/financial/types'
@@ -33,6 +33,14 @@ import {
   upcomingDeliveries,
   velocityMetrics,
 } from './list'
+import {
+  cashFlowMonths,
+  cashFlowSeries,
+  closedContractsBetween,
+  comparisonWindow,
+  conversionBetween,
+  paidUntil,
+} from './overview'
 import type {
   ActivityCounts,
   DashboardActivity,
@@ -101,6 +109,7 @@ export const dashboardKeys = {
     [...dashboardKeys.all, 'projects-awaiting-client'] as const,
   funnelCounts: (bound: string) => [...dashboardKeys.all, 'funnel-counts', bound] as const,
   overdueReceivablesCount: () => [...dashboardKeys.all, 'overdue-receivables-count'] as const,
+  overdueReceivablesTotal: () => [...dashboardKeys.all, 'overdue-receivables-total'] as const,
 }
 
 const LIST_LIMIT = 500
@@ -533,81 +542,218 @@ function combine(queries: QueryState[]) {
   }
 }
 
-/* ── Painel 1: "Dashboard Geral" ───────────────────────────────────────── */
+/* ── Painel 1: "Visão Geral" ───────────────────────────────────────────── */
 
 /*
-  Um hook para o painel inteiro (Dashboard.jsx).
+  O VALOR das parcelas vencidas — o "R$ 84,2 mil a receber" do ladrilho
+  "Contas em atraso".
 
-  DE ONDE VEM CADA NÚMERO:
-  - financeiro → `useReceivables`/`usePayables` no mês escolhido, somados por
-    `summarizeFinancial` — a MESMA função dos cartões das duas telas do módulo 7.
-  - contas em atraso → `useOverdueReceivables`, que lê `is_overdue` da view.
-  - contratos fechados → `useContracts`, a mesma lista da tela de Contratos.
-  - projetos por etapa → `useProjects`, que já é o recorte "visível no fluxo"
-    (`visible_in_list`), idêntico ao `getFlowProjects` do original.
-  - próximas entregas → `useTasks`, TODAS as tarefas e não só as do fluxo, como
-    no original (Dashboard.jsx:89-99 chama `Task.list()` sem filtro, ao contrário
-    do painel executivo).
+  MESMO WHERE de `useOverdueReceivablesCount` (`is_overdue` da view), para que o
+  número e o valor do ladrilho falem do mesmo conjunto. Só a coluna `value`
+  desce.
 
-  DOIS ESTADOS DE CARREGAMENTO, e não um. `isLoadingFinancial` é o que o original
-  usa para decidir entre os quatro esqueletos e os quatro cartões
-  (Dashboard.jsx:101) — os outros blocos ele desenha na hora, com zero enquanto o
-  dado não chegou. `isLoading` cobre o painel inteiro. Quem monta a tela escolhe;
-  os dois estão aqui para que reproduzir o original não exija inventar nada.
+  É SOMA, E SOMA TEM TETO: o PostgREST não agrega sem uma view ou função nova
+  (ver o cabeçalho deste arquivo), então o valor é somado sobre no máximo 500
+  parcelas. A CONTAGEM ao lado continua exata. Passar do teto em parcelas
+  VENCIDAS é cenário de inadimplência generalizada, e a correção é uma view de
+  totais — decisão do usuário, não deste módulo.
+*/
+export function useOverdueReceivablesTotal() {
+  return useQuery({
+    queryKey: dashboardKeys.overdueReceivablesTotal(),
+    queryFn: async (): Promise<number> => {
+      const { data, error } = await supabase
+        .from('accounts_receivable_status')
+        .select('value')
+        .eq('is_overdue', true)
+        .limit(LIST_LIMIT)
 
-  A CONSULTA DE CLIENTES DO ORIGINAL NÃO FOI PORTADA: `Dashboard.jsx:65-75`
-  baixa `Client.list()` e nenhuma linha do arquivo usa o resultado.
+      if (error) throw error
+      return (data ?? []).reduce((total, row) => total + (row.value ?? 0), 0)
+    },
+  })
+}
+
+/*
+  Um hook para o painel inteiro — o redesenho aprovado em
+  prototypes/paineis.html (tela #geral), que substituiu o "Dashboard Geral" do
+  original.
+
+  DE ONDE VEM CADA NÚMERO, e nenhum deles é conta nova onde já havia uma:
+
+  - FAIXA DE ATENÇÃO
+    - contas em atraso → `useOverdueReceivablesCount` (contagem exata no banco)
+      e `useOverdueReceivablesTotal` (o valor, mesmo WHERE).
+    - projetos em risco → `useAtRiskProjectIds` cruzado com `activeFlowProjects`,
+      exatamente o cartão "Em risco" do Painel Executivo sem filtro nenhum; o
+      "de N ativos" é o tamanho de `activeFlowProjects`.
+    - negociações paradas +30 dias → `velocityMetrics(...).stalled`, a mesma
+      lista do Painel Comercial; o valor é a soma de `estimated_value` dela.
+  - DINHEIRO DO MÊS → `overviewFinancial` sobre `useReceivables`/`usePayables`
+    do mês, os mesmos números das telas do financeiro. A base de comparação é
+    `comparisonWindow` + `paidUntil` (overview.ts) sobre as listas do mês
+    anterior — ver a decisão escrita lá.
+  - FLUXO DE CAIXA → as mesmas listas, seis meses, via `useQueries` com as
+    opções de `useReceivables`/`usePayables`: cache compartilhado, e cada barra
+    é o "Recebido"/"Pago" que a tela do financeiro mostraria naquele mês.
+  - COMERCIAL DO MÊS → `closedContractsIn` (contratos) e `closingMetrics`
+    (conversão), as duas regras de sempre; o período anterior passa pelas mesmas
+    regras via `closedContractsBetween`/`conversionBetween`.
+  - PROJETOS POR ETAPA → `countProjectStages`. PRÓXIMAS ENTREGAS →
+    `upcomingDeliveries`.
+
+  CARREGAMENTO POR BLOCO: cada bloco tem o próprio `loading`, para que o
+  esqueleto cubra só o que ainda não chegou — o fluxo de caixa depende de doze
+  listas e não precisa segurar a faixa de atenção.
 */
 export function useOverviewDashboard(period: MonthYear) {
-  const receivablesQuery = useReceivables({ period, status: 'all' })
-  const payablesQuery = usePayables({
-    period,
-    status: 'all',
-    category: 'all',
-    recurringOnly: false,
+  const comparison = comparisonWindow(period, new Date())
+  const previousRange = useMemo(
+    () => ({ from: comparison.previous.from, to: comparison.previous.to }),
+    [comparison.previous.from, comparison.previous.to],
+  )
+
+  const months = useMemo(() => cashFlowMonths(period), [period])
+  const receivableQueries = useQueries({
+    queries: months.map((month) => receivablesQueryOptions({ period: month, status: 'all' })),
   })
-  const overdueQuery = useOverdueReceivables()
+  const payableQueries = useQueries({
+    queries: months.map((month) =>
+      payablesQueryOptions({ period: month, status: 'all', category: 'all', recurringOnly: false }),
+    ),
+  })
+
+  /* O mês selecionado é o último dos seis; o anterior, o penúltimo. */
+  const currentReceivables = receivableQueries[5]
+  const currentPayables = payableQueries[5]
+  const previousReceivables = receivableQueries[4]
+  const previousPayables = payableQueries[4]
+
   const overdueCountQuery = useOverdueReceivablesCount()
+  const overdueTotalQuery = useOverdueReceivablesTotal()
   const contractsQuery = useContracts()
+  const negotiationsQuery = useNegotiations()
   const projectsQuery = useProjects()
   const tasksQuery = useTasks()
+  const atRiskQuery = useAtRiskProjectIds()
 
-  const receivables = useMemo(() => receivablesQuery.data ?? [], [receivablesQuery.data])
-  const payables = useMemo(() => payablesQuery.data ?? [], [payablesQuery.data])
   const contracts = useMemo(() => contractsQuery.data ?? [], [contractsQuery.data])
+  const negotiations = useMemo(() => negotiationsQuery.data ?? [], [negotiationsQuery.data])
   const projects = useMemo(() => projectsQuery.data ?? [], [projectsQuery.data])
   const tasks = useMemo(() => tasksQuery.data ?? [], [tasksQuery.data])
 
-  const financial = useMemo(() => overviewFinancial(receivables, payables), [receivables, payables])
-  const contractsClosed = useMemo(
-    () => closedContractsIn(contracts, period),
-    [contracts, period],
+  const receivablesData = receivableQueries.map((query) => query.data)
+  const payablesData = payableQueries.map((query) => query.data)
+
+  /*
+    SEM `useMemo` NOS DOIS BLOCOS DE DINHEIRO: as dependências seriam doze
+    listas, e a conta é uma passada por linha sobre no máximo doze páginas de
+    500 — mais barata que comparar doze referências e muito mais simples de
+    manter certa.
+  */
+  const current = overviewFinancial(receivablesData[5] ?? [], payablesData[5] ?? [])
+  const previous = overviewFinancial(receivablesData[4] ?? [], payablesData[4] ?? [])
+  const previousReceived = comparison.inProgress
+    ? paidUntil(receivablesData[4] ?? [], previousRange.to)
+    : previous.receivedRevenue
+  const previousPaid = comparison.inProgress
+    ? paidUntil(payablesData[4] ?? [], previousRange.to)
+    : previous.paidExpense
+
+  const money = {
+    received: { value: current.receivedRevenue, previous: previousReceived },
+    /* Previsto é o plano do MÊS: compara mês inteiro com mês inteiro, também no
+       mês em andamento — recortar o previsto até o dia 10 mediria só o que vence
+       nos primeiros dez dias, que não é o que o cartão diz. */
+    forecast: { value: current.forecastRevenue, previous: previous.forecastRevenue },
+    paid: { value: current.paidExpense, previous: previousPaid },
+    result: { value: current.result, previous: previousReceived - previousPaid },
+  }
+
+  const cashFlow = cashFlowSeries(
+    months.map((month, i) => ({
+      period: month,
+      received: overviewFinancial(receivablesData[i] ?? [], []).receivedRevenue,
+      paid: overviewFinancial([], payablesData[i] ?? []).paidExpense,
+    })),
   )
+
+  const commercial = useMemo(() => {
+    const closed = closedContractsIn(contracts, period)
+    const previousClosed = closedContractsBetween(contracts, previousRange)
+    return {
+      contractsCount: { value: closed.count, previous: previousClosed.count },
+      contractsValue: { value: closed.value, previous: previousClosed.value },
+      conversion: {
+        value: closingMetrics(negotiations, period).conversionRate,
+        previous: conversionBetween(negotiations, previousRange),
+      },
+    }
+  }, [contracts, negotiations, period, previousRange])
+
+  const activeProjects = useMemo(() => activeFlowProjects(projects), [projects])
+  const atRiskCount = useMemo(() => {
+    const ids = atRiskQuery.data ?? new Set<string>()
+    return activeProjects.filter((project) => ids.has(project.id)).length
+  }, [activeProjects, atRiskQuery.data])
+
+  const stalled = useMemo(() => {
+    const rows = velocityMetrics(negotiations, period).stalled
+    return {
+      count: rows.length,
+      value: rows.reduce((total, row) => total + (row.negotiation.estimated_value ?? 0), 0),
+    }
+  }, [negotiations, period])
+
   const projectStages = useMemo(() => countProjectStages(projects), [projects])
   const deliveries = useMemo(() => upcomingDeliveries(tasks), [tasks])
 
+  const all = [
+    ...receivableQueries,
+    ...payableQueries,
+    overdueCountQuery,
+    overdueTotalQuery,
+    contractsQuery,
+    negotiationsQuery,
+    projectsQuery,
+    tasksQuery,
+    atRiskQuery,
+  ]
+
   return {
-    financial,
-    overdueReceivables: overdueQuery.data ?? [],
-    /* O crachá do bloco de alerta conta o que existe, não o que coube na lista
-       de cinco — ver `useOverdueReceivablesCount`. */
-    overdueReceivablesCount: overdueCountQuery.data ?? 0,
-    contractsClosed,
+    comparison,
+    attention: {
+      overdueCount: overdueCountQuery.data ?? 0,
+      overdueValue: overdueTotalQuery.data ?? 0,
+      atRiskCount,
+      activeProjectsCount: activeProjects.length,
+      stalledCount: stalled.count,
+      stalledValue: stalled.value,
+    },
+    money,
+    cashFlow,
+    commercial,
     projectStages,
     upcomingDeliveries: deliveries.items,
-    /* Mesma separação das contas em atraso: a lista tem teto de 10, o crachá
-       mostra o total — ver `upcomingDeliveries`. */
     upcomingDeliveriesCount: deliveries.total,
-    isLoadingFinancial: receivablesQuery.isLoading || payablesQuery.isLoading,
-    ...combine([
-      receivablesQuery,
-      payablesQuery,
-      overdueQuery,
-      overdueCountQuery,
-      contractsQuery,
-      projectsQuery,
-      tasksQuery,
-    ]),
+    loading: {
+      attention:
+        overdueCountQuery.isLoading ||
+        overdueTotalQuery.isLoading ||
+        projectsQuery.isLoading ||
+        atRiskQuery.isLoading ||
+        negotiationsQuery.isLoading,
+      money:
+        currentReceivables.isLoading ||
+        currentPayables.isLoading ||
+        previousReceivables.isLoading ||
+        previousPayables.isLoading,
+      cashFlow: [...receivableQueries, ...payableQueries].some((query) => query.isLoading),
+      commercial: contractsQuery.isLoading || negotiationsQuery.isLoading,
+      stages: projectsQuery.isLoading,
+      deliveries: tasksQuery.isLoading,
+    },
+    ...combine(all),
   }
 }
 
