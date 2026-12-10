@@ -11,7 +11,9 @@ export const mapGuide: Guide = {
     {
       title: 'Achar uma propriedade',
       steps: [
-        'Na coluna da esquerda, use Buscar por Cliente, Nome do Projeto, Status (do Projeto), Cidade (pins geocodificados) e Finalidade do Projeto.',
+        'No campo Buscar, no alto, digite o nome do cliente, do projeto ou parte do endereço. Não precisa de acento.',
+        'Em Filtros, escolha Status (do Projeto), Cidade (pins geocodificados) e Finalidade do Projeto. O número entre parênteses diz quantas propriedades há em cada opção. Cada filtro ativo aparece embaixo, com um X para tirar.',
+        'O endereço da página guarda a busca e os filtros: copie e envie para abrir o mesmo recorte.',
         'Clique numa propriedade da lista para centralizar o mapa nela.',
         'Buscar Localização leva o mapa a qualquer endereço ou lugar, inclusive fora do Brasil.',
         'No canto do mapa, troque a camada: Mapa, Satélite, Híbrido ou Relevo.',
@@ -61,6 +63,16 @@ export const mapGuide: Guide = {
   ],
   tour: [
     {
+      target: 'map-search',
+      title: 'Buscar uma propriedade',
+      body: 'Busque pelo cliente, pelo projeto ou pelo endereço, sem se preocupar com acentos.',
+    },
+    {
+      target: 'map-filters',
+      title: 'Filtros',
+      body: 'Filtre por status, cidade e finalidade. O número de cada opção diz quantas propriedades há nela.',
+    },
+    {
       target: 'map-new',
       edit: true,
       title: 'Marcar uma propriedade',
@@ -69,12 +81,7 @@ export const mapGuide: Guide = {
     {
       target: 'map-geo',
       title: 'Buscar Localização',
-      body: 'Leva o mapa a qualquer endereço ou lugar, inclusive fora do Brasil.',
-    },
-    {
-      target: 'map-filters',
-      title: 'Filtrar as propriedades',
-      body: 'Busque por cliente ou nome do projeto e filtre por status, cidade e finalidade.',
+      body: 'Leva o mapa a qualquer endereço ou lugar, inclusive fora do Brasil. Não filtra as propriedades: só move o mapa.',
     },
     {
       target: 'map-list',
