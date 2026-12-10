@@ -240,11 +240,11 @@ eq('T15 Pipeline só ver: o que fica', ['Briefing a conferir', 'Briefings recebi
 eq('T16 Pipeline só ver: quatro de edição fora', 4, tPipeVe.editOut)
 
 /* Minhas Atividades é liberada pela função: o tour é igual para todos. */
-const MINHAS = ['my-late', 'my-stats', 'my-all', 'my-project', 'my-late-row', 'header-help']
-eq('T17 Minhas Atividades: seis passos, nada de edição', { n: 6, editOut: 0 },
+const MINHAS = ['my-late', 'my-stats', 'my-all', 'my-project', 'my-search', 'my-period', 'my-filters', 'my-status', 'my-late-row', 'header-help']
+eq('T17 Minhas Atividades: dez passos, nada de edição', { n: 10, editOut: 0 },
   (({ steps, editOut }) => ({ n: steps.length, editOut }))(resolveTour(arq, GUIDES.my_activities, tela(...MINHAS))))
-eq('T18 sem atraso, faixa e linha rosada pulam', ['Seus números', 'Começar e concluir', 'Seus projetos', 'Ver de novo'],
-  titulos(resolveTour(arq, GUIDES.my_activities, tela('my-stats', 'my-all', 'my-project', 'header-help'))))
+eq('T18 sem atraso, faixa e linha rosada pulam', ['Seus números', 'Começar e concluir', 'Seus projetos', 'Encontrar uma atividade', 'O período', 'Filtros', 'Abertas, Atrasadas, Concluídas', 'Ver de novo'],
+  titulos(resolveTour(arq, GUIDES.my_activities, tela('my-stats', 'my-all', 'my-project', 'my-search', 'my-period', 'my-filters', 'my-status', 'header-help'))))
 
 /* A busca da Central: título, trilha e texto dos passos, sem acento. */
 const trilhasDir = buildTrails(dir).trails

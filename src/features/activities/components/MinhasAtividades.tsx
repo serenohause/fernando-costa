@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
+import { z } from 'zod'
 import { format, isToday, isWithinInterval, parseISO, subDays } from 'date-fns'
 import {
   Activity as ActivityIcon,
@@ -13,6 +14,19 @@ import {
 } from 'lucide-react'
 import ErrorState from '@/components/shared/ErrorState'
 import StatusBadge from '@/components/shared/StatusBadge'
+import {
+  ActiveFilterChips,
+  FilterBar,
+  FilterEmptyState,
+  FiltersPopover,
+  Highlight,
+  PeriodPicker,
+  SearchInput,
+  StatusChips,
+  useFilterParams,
+  type ActiveFilter,
+  type FilterField,
+} from '@/components/shared/filter-bar'
 import { Badge } from '@/components/ui/badge'
 import ClientLink from '@/features/crm/components/ClientLink'
 import { Button } from '@/components/ui/button'
@@ -26,11 +40,20 @@ import {
   PROJECT_STATUS,
   WORK_STATUS,
   labelOf,
+  type PriorityLevel,
 } from '@/lib/enums'
 import { createPageUrl } from '@/lib/page-url'
 import { formatDateBR } from '@/lib/format'
-import { isOverdue, sortMyActivities } from '../list'
-import { useMyActivities } from '../hooks'
+import { describeActiveFilters, periodBit, searchBit } from '@/lib/filter-text'
+import { rangeOf, type Period } from '@/lib/period'
+import { isOverdue, sortByCompletion, sortMyActivities } from '../list'
+import {
+  useCompletedActivityCount,
+  useCompletedActivityList,
+  useMyActivities,
+  useOpenActivityList,
+  type ActivityListFilters,
+} from '../hooks'
 import { PRIORITY_TEXT } from './priority-styles'
 import type { ActivityRow } from '../types'
 import { usePhaseLabel } from '@/features/kanban/hooks'
@@ -67,6 +90,55 @@ import { usePhaseLabel } from '@/features/kanban/hooks'
 */
 
 const CARD = 'bg-card border-0 shadow-xs'
+
+/*
+  O PADRÃO DE FILTRO (prototypes/filtros.html) entra SÓ na tabela "Suas
+  Atividades". Os quatro cartões e "Meus Projetos" respondem "como estou", não
+  "o que procuro", e ficam como estão — sem busca nem período por cima.
+
+  Por isso a barra mora na LINHA DO TÍTULO DA TABELA, e não na do título da
+  página: ali em cima ela pareceria recortar os cartões, que ela não recorta. A
+  anatomia é a mesma do PageHeader com barra (título à esquerda, Busca · Período
+  · Filtros à direita, chips logo abaixo, chips de filtro ativo depois).
+
+  - Busca em título e projeto; período por PRAZO (padrão "Todo o período", com
+    Próximos 7/30); Filtros: Projeto e Prioridade. Chips Abertas / Atrasadas /
+    Concluídas, Abertas o padrão (como em Atividades: "Todas" que esconde as
+    concluídas mentiria). Tudo na URL.
+  - O recorte roda no BANCO, pelas mesmas leituras da tela Atividades
+    (`useOpenActivityList`, `useCompletedActivityCount`,
+    `useCompletedActivityList`), presas a quem está logado por
+    `collaboratorId` — o mesmo `.eq('collaborator_id', …)` de `useMyActivities`,
+    que é o propósito da tela, não segurança.
+*/
+const STATUS_PARAMS = ['abertas', 'atrasadas', 'concluidas'] as const
+type StatusParam = (typeof STATUS_PARAMS)[number]
+
+const STATUS_LABEL: Record<StatusParam, string> = {
+  abertas: 'Abertas',
+  atrasadas: 'Atrasadas',
+  concluidas: 'Concluídas',
+}
+
+const PRIORITY_PARAMS = ['urgent', 'high', 'medium', 'low'] as const
+
+const FILTER_SCHEMA = z.object({
+  q: z.string(),
+  projeto: z.guid(),
+  prioridade: z.enum(PRIORITY_PARAMS),
+  status: z.enum(STATUS_PARAMS),
+})
+
+const FILTER_DEFAULTS = {
+  q: '',
+  projeto: '',
+  prioridade: '',
+  status: 'abertas' as string,
+}
+
+const PERIOD_DEFAULT: Period = { k: 'all' }
+const PERIOD_OPTIONS = { future: true, all: true }
+const PERIOD_CONFIG = { default: PERIOD_DEFAULT, options: PERIOD_OPTIONS }
 
 type MyProject = ProjectRow & {
   nextDelivery: Date | null
@@ -167,8 +239,91 @@ export default function MinhasAtividades() {
     }
   }, [activities])
 
-  const orderedActivities = useMemo(() => sortMyActivities(activities), [activities])
+  const filter = useFilterParams(FILTER_SCHEMA, FILTER_DEFAULTS, PERIOD_CONFIG)
+  const today = filter.today
+  const period = filter.period ?? PERIOD_DEFAULT
+  const statusParam = filter.values.status as StatusParam
+
+  const listFilters = useMemo<ActivityListFilters>(
+    () => ({
+      range: rangeOf(period, today),
+      search: filter.values.q.trim(),
+      scopeTo: null,
+      collaboratorId: currentCollaborator?.id ?? '',
+      projectId: filter.values.projeto,
+      priority: filter.values.prioridade as PriorityLevel | '',
+    }),
+    [period, today, filter.values.q, currentCollaborator?.id, filter.values.projeto, filter.values.prioridade],
+  )
+  const listReady = Boolean(currentCollaborator?.id)
+  const openQuery = useOpenActivityList(listFilters, listReady)
+  const completedCountQuery = useCompletedActivityCount(listFilters, listReady)
+  const completedQuery = useCompletedActivityList(listFilters, listReady && statusParam === 'concluidas')
+  const listQuery = statusParam === 'concluidas' ? completedQuery : openQuery
+
+  /* As contagens dos chips respeitam busca, período e Filtros, e não o próprio
+     chip. Atrasadas é um pedaço de Abertas (é prazo, não estado). */
+  const openRows = useMemo(() => openQuery.data ?? [], [openQuery.data])
+  const lateCount = useMemo(() => openRows.filter((a) => isOverdue(a)).length, [openRows])
+
+  const orderedActivities = useMemo(() => {
+    if (statusParam === 'concluidas') return sortByCompletion(completedQuery.data ?? [])
+    if (statusParam === 'atrasadas') return sortMyActivities(openRows.filter((a) => isOverdue(a)))
+    return sortMyActivities(openRows)
+  }, [statusParam, completedQuery.data, openRows])
   const firstLateId = orderedActivities.find((activity) => isOverdue(activity))?.id
+
+  const projectOptions = useMemo(
+    () =>
+      (projectsQuery.data ?? [])
+        .map((project) => ({ value: project.id, label: project.name }))
+        .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR')),
+    [projectsQuery.data],
+  )
+  const priorityOptions = PRIORITY_PARAMS.map((value) => ({ value, label: PRIORITY_LEVEL[value] }))
+  const projectName = projectOptions.find((o) => o.value === filter.values.projeto)?.label ?? ''
+  const priorityName = filter.values.prioridade
+    ? labelOf(PRIORITY_LEVEL, filter.values.prioridade as PriorityLevel)
+    : ''
+
+  const clearPopoverFilters = () => filter.set({ projeto: '', prioridade: '' })
+
+  const filterFields: FilterField[] = [
+    {
+      type: 'select',
+      key: 'projeto',
+      label: 'Projeto',
+      all: 'Todos projetos',
+      options: projectOptions,
+      value: filter.values.projeto,
+      onChange: (projeto) => filter.set({ projeto }),
+    },
+    {
+      type: 'select',
+      key: 'prioridade',
+      label: 'Prioridade',
+      all: 'Todas prioridades',
+      options: priorityOptions,
+      value: filter.values.prioridade,
+      onChange: (prioridade) => filter.set({ prioridade }),
+    },
+  ]
+
+  const activeFilters: ActiveFilter[] = [
+    ...(filter.values.projeto
+      ? [{ key: 'projeto', label: 'Projeto', value: projectName, onRemove: () => filter.set({ projeto: '' }) }]
+      : []),
+    ...(filter.values.prioridade
+      ? [
+          {
+            key: 'prioridade',
+            label: 'Prioridade',
+            value: priorityName,
+            onRemove: () => filter.set({ prioridade: '' }),
+          },
+        ]
+      : []),
+  ]
 
   /* O original mostra este mesmo bloco enquanto o colaborador não chegou. */
   if (collaboratorQuery.isLoading || !currentCollaborator) {
@@ -499,21 +654,83 @@ export default function MinhasAtividades() {
 
       <Card className={CARD}>
         <div className="p-6">
-          <h2 className="text-lg font-semibold text-foreground mb-4">Suas Atividades</h2>
+          {/* A linha do título da tabela com a barra: a forma do PageHeader com
+              barra (`tools`), aplicada ao h2 da tabela. */}
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-4 max-sm:gap-3">
+            <h2 className="min-w-0 flex-[1_1_14rem] text-lg font-semibold text-foreground">
+              Suas Atividades
+            </h2>
+            <div className="flex min-w-0 flex-wrap items-center justify-end gap-2 max-sm:flex-[1_1_100%] max-sm:flex-col max-sm:items-stretch">
+              <FilterBar label="Filtrar Suas Atividades">
+                <SearchInput
+                  value={filter.values.q}
+                  onChange={(q) => filter.set({ q })}
+                  searchIn="título, projeto"
+                  dataTour="my-search"
+                />
+                <PeriodPicker
+                  value={period}
+                  onChange={filter.setPeriod}
+                  options={PERIOD_OPTIONS}
+                  dateBy="por prazo"
+                  today={today}
+                  dataTour="my-period"
+                />
+                <FiltersPopover
+                  fields={filterFields}
+                  title="Suas Atividades"
+                  resultCount={orderedActivities.length}
+                  onClear={clearPopoverFilters}
+                  dataTour="my-filters"
+                />
+              </FilterBar>
+            </div>
+          </div>
 
-          {/* Três estados explícitos. O original só distingue carregando e vazio;
-              falha de leitura nele fica igualzinha a "não há atividade nenhuma". */}
-          {activitiesQuery.isError ? (
+          <StatusChips
+            dataTour="my-status"
+            value={statusParam}
+            onChange={(status) => filter.set({ status })}
+            noun={['atividade', 'atividades']}
+            chips={[
+              { key: 'abertas', label: 'Abertas', count: openRows.length },
+              { key: 'atrasadas', label: 'Atrasadas', tone: 'rose', count: lateCount },
+              {
+                key: 'concluidas',
+                label: 'Concluídas',
+                tone: 'emerald',
+                count: completedCountQuery.data ?? 0,
+              },
+            ]}
+          />
+
+          <ActiveFilterChips items={activeFilters} onClear={clearPopoverFilters} />
+
+          {/* Quatro estados explícitos. O original só distingue carregando e
+              vazio; falha de leitura nele fica igualzinha a "não há atividade
+              nenhuma". Com filtro mexido, o vazio é o do padrão de filtro. */}
+          {listQuery.isError ? (
             <ErrorState
               title="Não foi possível carregar suas atividades"
               description="A lista de atividades não pôde ser lida agora."
-              error={activitiesQuery.error}
+              error={listQuery.error}
               onRetry={() => {
-                void activitiesQuery.refetch()
+                void listQuery.refetch()
               }}
             />
-          ) : activitiesQuery.isLoading ? (
+          ) : !listReady || listQuery.isLoading ? (
             <div className="text-center py-8 text-muted-foreground">Carregando atividades...</div>
+          ) : orderedActivities.length === 0 && !filter.isDefault ? (
+            <FilterEmptyState
+              description={describeActiveFilters([
+                searchBit(filter.values.q),
+                periodBit(period, today),
+                projectName ? `projeto ${projectName}` : null,
+                priorityName ? `prioridade ${priorityName}` : null,
+                statusParam !== 'abertas' ? `o status ${STATUS_LABEL[statusParam]}` : null,
+              ])}
+              onReset={filter.reset}
+            />
           ) : orderedActivities.length === 0 ? (
             <div className="text-center py-8 text-muted-foreground">
               Você não possui atividades no momento.
@@ -555,7 +772,9 @@ export default function MinhasAtividades() {
                         }`}
                       >
                         <td className="py-3 px-4">
-                          <p className="font-medium text-foreground">{activity.description}</p>
+                          <p className="font-medium text-foreground">
+                            <Highlight text={activity.description} query={filter.values.q} />
+                          </p>
                           {activity.notes && (
                             <p className="text-xs text-muted-foreground mt-1 line-clamp-1">
                               {activity.notes}
@@ -563,7 +782,13 @@ export default function MinhasAtividades() {
                           )}
                         </td>
                         <td className="py-3 px-4">
-                          <span className="text-sm text-soft">{activity.project?.name ?? '-'}</span>
+                          <span className="text-sm text-soft">
+                            {activity.project ? (
+                              <Highlight text={activity.project.name} query={filter.values.q} />
+                            ) : (
+                              '-'
+                            )}
+                          </span>
                         </td>
                         <td className="py-3 px-4">
                           <span className={`text-sm font-medium ${PRIORITY_TEXT[activity.priority]}`}>
