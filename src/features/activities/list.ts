@@ -1,5 +1,5 @@
-import { format, isBefore, isThisWeek, isToday, parseISO, startOfDay } from 'date-fns'
-import type { PriorityLevel, WorkStatus } from '@/lib/enums'
+import { format, isBefore, parseISO, startOfDay } from 'date-fns'
+import type { PriorityLevel } from '@/lib/enums'
 import type { ActivityRow } from './types'
 
 /*
@@ -49,58 +49,7 @@ export function formatDayMonth(value: string): string {
   }
 }
 
-/* ── Filtros rápidos (as quatro abas) ──────────────────────────────────── */
-
-export type QuickFilter = 'todas' | 'hoje' | 'semana' | 'atrasadas'
-
-/*
-  Atividades.jsx:234-240. A terceira condição de "hoje" é o intervalo em curso:
-  começou antes de agora e ainda não venceu. Reproduzida como está — o `isToday`
-  já cobre o que ela deixa de fora.
-*/
-function isToday_(activity: ActivityRow, now: Date): boolean {
-  const start = parseISO(activity.start_date)
-  const end = parseISO(activity.end_date)
-  return isToday(start) || isToday(end) || (isBefore(start, now) && !isBefore(end, now))
-}
-
-function isThisWeek_(activity: ActivityRow): boolean {
-  return isThisWeek(parseISO(activity.start_date)) || isThisWeek(parseISO(activity.end_date))
-}
-
-export function matchesQuickFilter(
-  activity: ActivityRow,
-  quickFilter: QuickFilter,
-  now: Date = new Date(),
-): boolean {
-  if (quickFilter === 'hoje') return isToday_(activity, now)
-  if (quickFilter === 'semana') return isThisWeek_(activity)
-  if (quickFilter === 'atrasadas') return isOverdue(activity, now)
-  return true
-}
-
-export type ActivityCounters = { hoje: number; semana: number; atrasadas: number }
-
-export function countActivities(
-  activities: ActivityRow[],
-  now: Date = new Date(),
-): ActivityCounters {
-  return {
-    hoje: activities.filter((activity) => isToday_(activity, now)).length,
-    semana: activities.filter(isThisWeek_).length,
-    atrasadas: activities.filter((activity) => isOverdue(activity, now)).length,
-  }
-}
-
-/* ── Filtros dos quatro selects ────────────────────────────────────────── */
-
-export type ActivityFilters = {
-  quick: QuickFilter
-  priority: PriorityLevel | 'all'
-  collaboratorId: string | 'all'
-  projectId: string | 'all'
-  status: WorkStatus | 'all'
-}
+/* ── Escopo ──────────────────────────────────────────────────────────── */
 
 /*
   O ESCOPO DA TELA — o que era o interruptor "Visão Gerencial" do original
@@ -143,51 +92,52 @@ export function scopeActivitiesToPerson(
   )
 }
 
-export function filterActivities(
-  activities: ActivityRow[],
-  filters: ActivityFilters,
-  now: Date = new Date(),
-): ActivityRow[] {
-  return activities.filter((activity) => {
-    if (!matchesQuickFilter(activity, filters.quick, now)) return false
-    if (filters.priority !== 'all' && activity.priority !== filters.priority) return false
-    if (filters.collaboratorId !== 'all' && activity.collaborator_id !== filters.collaboratorId) {
-      return false
-    }
-    if (filters.projectId !== 'all' && activity.project_id !== filters.projectId) return false
-    if (filters.status !== 'all' && activity.status !== filters.status) return false
-    return true
-  })
-}
-
 /* ── Ordenações ────────────────────────────────────────────────────────── */
 
 /*
-  A "ordenação inteligente" da tela gerencial (Atividades.jsx:275-296), na mesma
-  ordem de critérios: atrasada primeiro, depois a posição na fila do responsável,
-  depois o prazo de término, depois a prioridade.
+  A ORDEM DA TELA DE ATIVIDADES DEPOIS DO PADRÃO DE FILTRO
+  (prototypes/filtros.html), e também um pedido antigo do escritório: ordem
+  cronológica, com as concluídas à parte.
 
-  `execution_order` é a fila DENTRO de cada responsável (migration 0037, item 4),
-  então este segundo critério mistura filas diferentes quando a lista tem gente
-  variada — é o que o original faz, e é a lista gerencial, onde o desempate
-  seguinte (prazo) resolve. Atividade nunca arrastada não tem posição e cai
-  direto no prazo.
+  - Abertas, Não iniciadas, Em andamento, Atrasadas: PRAZO CRESCENTE, sem
+    prazo no fim. A atrasada vem primeiro sem regra própria — o prazo dela é o
+    mais antigo.
+  - Concluídas: DATA DE CONCLUSÃO decrescente (a última concluída em cima).
+
+  E A FILA DE EXECUÇÃO (`execution_order`, o "Reordenar")? Ela deixou de mandar
+  na ordem da LISTA e virou desempate entre atividades do mesmo prazo, seguida
+  da prioridade. A fila continua existindo, gravada e editada como antes no
+  diálogo Reordenar, e o número dela continua no quadrado da linha; o que mudou
+  é que a lista geral responde "o que vence primeiro", e a fila responde "em
+  que ordem cada pessoa vai fazer".
+
+  A ordem antiga ("ordenação inteligente" do original, Atividades.jsx:275-296:
+  atrasada, fila, prazo, prioridade) saiu junto com as abas Hoje/Semana e os
+  filtros em memória (`sortActivities`, `filterActivities`, `countActivities`):
+  a tela era a única que os usava.
 */
-export function sortActivities(activities: ActivityRow[], now: Date = new Date()): ActivityRow[] {
+export function sortByDeadline<T extends Pick<ActivityRow, 'end_date' | 'execution_order' | 'priority'>>(
+  activities: T[],
+): T[] {
   return [...activities].sort((a, b) => {
-    const aLate = isOverdue(a, now)
-    const bLate = isOverdue(b, now)
-    if (aLate && !bLate) return -1
-    if (!aLate && bLate) return 1
-
+    if (a.end_date !== b.end_date) {
+      if (!a.end_date) return 1
+      if (!b.end_date) return -1
+      return a.end_date < b.end_date ? -1 : 1
+    }
     if (a.execution_order && b.execution_order) return a.execution_order - b.execution_order
     if (a.execution_order) return -1
     if (b.execution_order) return 1
-
-    const byDeadline = parseISO(a.end_date).getTime() - parseISO(b.end_date).getTime()
-    if (byDeadline !== 0) return byDeadline
-
     return PRIORITY_ORDER[b.priority] - PRIORITY_ORDER[a.priority]
+  })
+}
+
+export function sortByCompletion<T extends Pick<ActivityRow, 'completed_at'>>(activities: T[]): T[] {
+  return [...activities].sort((a, b) => {
+    if (a.completed_at === b.completed_at) return 0
+    if (!a.completed_at) return 1
+    if (!b.completed_at) return -1
+    return a.completed_at < b.completed_at ? 1 : -1
   })
 }
 
