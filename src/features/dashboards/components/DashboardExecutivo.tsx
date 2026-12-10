@@ -1,20 +1,39 @@
-import { useMemo, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, CheckSquare, Clock, FolderKanban, Target, Users, Zap } from 'lucide-react'
-import ErrorState from '@/components/shared/ErrorState'
-import { Badge } from '@/components/ui/badge'
-import ClientLink from '@/features/crm/components/ClientLink'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { useMemo, useState, type ReactNode } from "react";
+import { useNavigate } from "react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  Activity,
+  Calendar,
+  CalendarX,
+  CircleAlert,
+  CircleCheck,
+  Flame,
+  FolderKanban,
+  Layers,
+  OctagonX,
+  Siren,
+  Target,
+  UserRoundSearch,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
+import { format } from "date-fns";
+import ErrorState from "@/components/shared/ErrorState";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select'
-import { Skeleton } from '@/components/ui/skeleton'
-import { COLLABORATOR_ROLE, labelOf, type PhaseKey } from '@/lib/enums'
-import { useActivityReadScope } from '@/features/activities/hooks'
+} from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useMenuPermissions } from "@/features/auth/hooks";
+import { useActivityReadScope } from "@/features/activities/hooks";
+import { usePhaseLabel } from "@/features/kanban/hooks";
+import { COLLABORATOR_ROLE, labelOf } from "@/lib/enums";
+import { createPageUrl } from "@/lib/page-url";
+import { cn } from "@/lib/utils";
+import type { MonthYear } from "@/features/financial/types";
 import {
   atRiskProjects,
   awaitingClientProjects,
@@ -22,168 +41,109 @@ import {
   projectsAbove,
   projectsBelow,
   projectsInPhase,
-} from '../executive-projects'
-import { useExecutiveDashboard } from '../hooks'
-import { OPERATIONAL_ROLES } from '../list'
-import type { CollaboratorLoad, ExecutiveFilters, ExecutivePeriod } from '../types'
-import CollaboratorProjectsDialog from './CollaboratorProjectsDialog'
-import ExecutiveDrilldownDialog, { type ExecutiveDrilldown } from './ExecutiveDrilldownDialog'
-import PhaseDistributionChart from './PhaseDistributionChart'
-import { usePhaseLabel } from '@/features/kanban/hooks'
+} from "../executive-projects";
+import { useExecutiveDashboard } from "../hooks";
+import { OPERATIONAL_ROLES } from "../list";
+import {
+  computeDelta,
+  monthOptions as buildMonthOptions,
+  plural,
+  type Delta,
+} from "../overview";
+import type { CollaboratorLoad, ExecutiveFilters } from "../types";
+import AttentionTile, { type AttentionStatus } from "./AttentionTile";
+import CollaboratorProjectsDialog from "./CollaboratorProjectsDialog";
+import DeltaText from "./DeltaText";
+import ExecutiveDrilldownDialog, {
+  type ExecutiveDrilldown,
+} from "./ExecutiveDrilldownDialog";
+import { TipRow, TipTitle, usePanelTip } from "./PanelTip";
 
 /*
-  Porta de projeto-original/src/pages/DashboardExecutivo.jsx — o "Painel
-  Executivo".
+  "PAINEL EXECUTIVO" — o redesenho aprovado em prototypes/paineis.html (tela
+  #executivo), que para esta tela substitui projeto-original/ como fonte da
+  verdade visual. A pergunta do painel: "a entrega anda? o time aguenta?".
 
-  Os quatro blocos, na ordem do original: "Visão Geral" (os quatro cartões de
-  atividade), "Visão Geral de Projetos Ativos" (quatro cartões clicáveis mais o
-  gráfico de fases), "Capacidade do Time" e "Evolução dos Projetos". Cabeçalho,
-  barra de três filtros logo abaixo dele, `space-y-8` entre blocos, grades
-  1 / md:4 e 1 / lg:3, microcopy idêntico.
+  Ordem dos blocos, a do protótipo: faixa de alerta, "Precisa de atenção",
+  capacidade do time + distribuição por fase, progresso dos projetos e, pequena
+  no fim, a produtividade das atividades. No celular (< 48rem) as tabelas viram
+  cartões empilhados.
 
-  NENHUMA CONTA MORA AQUI. Tudo vem de `useExecutiveDashboard`; os subconjuntos
-  que as gavetas abrem vêm de features/dashboards/executive-projects.ts. Cada
-  número está documentado ao lado da linha do original que ele reproduz — e,
-  onde o original erra a conta, ao lado do que ele fazia e do que passou a
-  fazer.
+  NENHUMA CONTA MORA AQUI: os números vêm de `useExecutiveDashboard`; as contas
+  novas estão em executive.ts e as antigas em list.ts. O QUE O MÊS ALCANÇA está
+  escrito no cabeçalho de executive.ts — projeto é estado atual, atividade é a
+  fotografia no fim do período.
 
-  SEIS AGREGAÇÕES DO ORIGINAL NÃO FORAM PORTADAS PORQUE NUNCA APARECERAM EM
-  TELA: `deadlineMetrics` (próximas entregas e tarefas atrasadas),
-  `statusData`, `produtividadeColaborador`, `volumeProjetos`, `criticas` e
-  `tempoMedioHoras` são calculados em DashboardExecutivo.jsx e não são
-  renderizados em lugar nenhum — junto com a paleta `COLORS` e metade dos
-  ícones importados. Se algum bloco parecer faltar em relação ao arquivo
-  original, é isto.
-
-  ESTE PAINEL NÃO ESCREVE NADA: não há formulário, botão de ação ou menu de
-  edição para esconder. Quem decide se o item "Painel Executivo"
-  (`dashboard_executive`, migration 0004) aparece na barra lateral é
-  `useAppNavigation`, e quem decide o que cada linha devolve é a RLS — ver o
-  aviso grande no bloco "Visão Geral", que é o ponto mais importante da tela.
+  ESTE PAINEL NÃO ESCREVE NADA. As linhas de projeto só viram porta quando a
+  pessoa tem o menu Projetos — mesma coerência com a barra lateral da Visão
+  Geral.
 */
 
-/* O valor que o Radix exige no lugar do `null` que o original usa como "todos"
-   (Select do Radix não aceita item de valor vazio). Mesmo sentinel de Tasks.tsx. */
-const ALL = 'all'
+/* O valor que o Radix exige no lugar de "todos" (Select não aceita item de
+   valor vazio). Mesmo sentinel de Tasks.tsx. */
+const ALL = "all";
+
+function monthYearOfValue(value: string): MonthYear {
+  const [year, month] = value.split("-");
+  return { year: Number(year), month: Number(month) - 1 };
+}
 
 /*
   ═══ O RÓTULO DIZ DE QUEM É O NÚMERO ═══
 
-  Os quatro cartões de "Visão Geral" e o crachá "N atividades abertas" de cada
-  projeto saem de `activities`, a única tabela do sistema com leitura estreita.
-  O predicado é o da migration 0059 (que substituiu o da 0038): quem tem can_view
-  OU can_edit no menu `activities` — Diretor incluído pelo atalho da 0019, que
-  `useMenuPermissions` embute igual do lado do cliente — lê o escritório inteiro;
-  quem não tem nenhum dos dois lê SÓ as próprias e as de quem coordena.
+  A leitura de `activities` é a única estreita do sistema (migrations 0038 e
+  0059): quem não tem can_view nem can_edit no menu Atividades, e não é Diretor,
+  lê só as próprias e as de quem coordena. O Financeiro abre este painel nessas
+  condições. Com rótulo fixo ele leria "Atividades atrasadas: 0" — a carga dele —
+  no lugar em que a diretoria lê o escritório.
 
-  A 0059 encolheu o problema e não o fechou: no seed, o Financeiro não tem
-  can_view nem can_edit em `activities`, e o Painel Executivo é o único painel
-  que a permissão dele abre. Com rótulo fixo ele lia "Atrasadas: 0" — a carga
-  dele — na posição em que a diretoria lê o escritório, e "0" é indistinguível
-  de "escritório em dia". Nenhum aviso na tela dizia qual dos dois era.
-
-  O ORIGINAL NÃO RESPONDE A ISTO: lá não há RLS, todo mundo lia tudo e o rótulo
-  nunca mentia. A saída é decisão do usuário e é ROTULAR POR ESCOPO — o número é
-  o mesmo, muda a frase. Quem lê o escritório inteiro vê os rótulos do original,
-  palavra por palavra; quem lê só a própria carga vê o rótulo dizendo isso.
-  Nenhum cartão é escondido e nada é travado: quem autoriza é a RLS, não a tela.
-
-  QUEM FOR SIMPLIFICAR ISTO DEPOIS: o rótulo fixo só volta a ser verdade no dia
-  em que a leitura de `activities` for larga como a das outras tabelas. Enquanto
-  a policy da 0059 estiver de pé, tirar o condicional é reintroduzir o número de
-  uma pessoa com o nome do escritório.
+  O número é o mesmo; muda a frase. Quem lê o escritório inteiro vê o microcopy
+  do protótipo, palavra por palavra. Enquanto a policy da 0059 estiver de pé,
+  tirar este condicional é pôr o número de uma pessoa com o nome do escritório.
 */
 const ACTIVITY_LABELS = {
   office: {
-    inProgress: 'Em Andamento',
-    completed: 'Concluídas',
-    overdue: 'Atrasadas',
-    productivity: 'Produtividade',
-    openBadge: 'atividades abertas',
+    lateTile: "Atividades atrasadas",
+    productivityTitle: "Produtividade das atividades",
+    capacitySub: "Atividades abertas por pessoa",
   },
   personal: {
-    inProgress: 'Minhas atividades em andamento',
-    completed: 'Minhas atividades concluídas',
-    overdue: 'Minhas atividades atrasadas',
-    productivity: 'Minha produtividade',
-    openBadge: 'atividades minhas abertas',
+    lateTile: "Minhas atividades atrasadas",
+    productivityTitle: "Produtividade das minhas atividades",
+    capacitySub: "Só as atividades que você pode ver, por pessoa",
   },
-} as const
-
-/*
-  As TRÊS APARÊNCIAS de uma linha de "Projetos por Colaborador": as três primeiras
-  posições em violeta, o balde "sem responsável" em âmbar, o resto neutro.
-
-  POR QUE UMA ESCADA EXCLUSIVA E NÃO AS CLASSES EMPILHADAS DO ORIGINAL: lá as
-  duas condições são escritas uma depois da outra no mesmo `className`
-  (DashboardExecutivo.jsx:747-749, 754-756, 777-779 e 784-786), então quando a
-  linha é as duas coisas ao mesmo tempo — e é, sempre que o balde cai nas três
-  primeiras posições — quem decide a cor não é o código, é a ORDEM DA FOLHA DE
-  ESTILO. No Tailwind essa ordem é a da paleta (slate < amber < violet), e o
-  resultado no original é sempre: violeta ganha de âmbar, âmbar ganha de slate.
-
-  Copiar as classes empilhadas mudaria a tela, porque o cinza deste projeto não é
-  mais `slate-50` e sim o token `elevated`, que a folha gera DEPOIS de `amber-50`
-  — o balde âmbar viraria cinza. A escada abaixo é a precedência do original
-  escrita à mão, e ela dá o mesmo pixel independentemente de ordem de regra.
-*/
-const ROW_TONE = {
-  top: {
-    row: 'bg-violet-50 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-900',
-    name: 'text-violet-900 dark:text-violet-200',
-    bar: 'bg-violet-500',
-    count: 'text-violet-600 dark:text-violet-400',
-  },
-  unassigned: {
-    row: 'bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900',
-    name: 'text-amber-900 dark:text-amber-200',
-    bar: 'bg-amber-500',
-    count: 'text-amber-600 dark:text-amber-400',
-  },
-  plain: {
-    row: 'bg-elevated border border-border',
-    name: 'text-foreground',
-    bar: 'bg-faint',
-    count: 'text-soft',
-  },
-} as const
+} as const;
 
 export default function DashboardExecutivo() {
-  const phaseLabel = usePhaseLabel()
-  const queryClient = useQueryClient()
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const phaseLabel = usePhaseLabel();
 
-  const [period, setPeriod] = useState<ExecutivePeriod>('mes')
-  const [projectFilter, setProjectFilter] = useState<string>(ALL)
-  const [collaboratorFilter, setCollaboratorFilter] = useState<string>(ALL)
-  const [selectedCollaborator, setSelectedCollaborator] = useState<CollaboratorLoad | null>(null)
-  const [drilldown, setDrilldown] = useState<ExecutiveDrilldown | null>(null)
+  const [selectedMonth, setSelectedMonth] = useState(() =>
+    format(new Date(), "yyyy-MM"),
+  );
+  const monthOptions = useMemo(() => buildMonthOptions(new Date()), []);
+  const [projectFilter, setProjectFilter] = useState<string>(ALL);
+  const [collaboratorFilter, setCollaboratorFilter] = useState<string>(ALL);
+  const [selectedCollaborator, setSelectedCollaborator] =
+    useState<CollaboratorLoad | null>(null);
+  const [drilldown, setDrilldown] = useState<ExecutiveDrilldown | null>(null);
 
-  /* De quem são os números de atividade desta tela — ver ACTIVITY_LABELS. */
-  const { readsAllActivities } = useActivityReadScope()
-  const activityLabels = ACTIVITY_LABELS[readsAllActivities ? 'office' : 'personal']
+  const { readsAllActivities } = useActivityReadScope();
+  const labels = ACTIVITY_LABELS[readsAllActivities ? "office" : "personal"];
 
-  /*
-    OS TRÊS FILTROS DISPARAM CONSULTA, e não são mais um recorte em memória: as
-    duas contagens que dependem deles ("Concluídas" e o denominador de
-    "Produtividade") são contadas no banco, com o critério no WHERE — ver
-    `useActivityCounts`. São dois `count` sem corpo por mudança de filtro, e os
-    três filtros são seletores: mudam por clique, nunca por tecla, então não há
-    o que segurar ou atrasar aqui.
-
-    O objeto é memoizado porque `teamMetrics` recorta a lista de projetos a
-    partir dele — um objeto novo a cada render refaria a conta a cada render. A
-    chave do React Query é comparada por valor e não sofreria com isso.
-  */
+  /* Memoizado porque `scopeProjects` recorta a lista a partir dele. */
   const filters = useMemo<ExecutiveFilters>(
     () => ({
-      period,
+      period: monthYearOfValue(selectedMonth),
       projectId: projectFilter === ALL ? null : projectFilter,
       collaboratorId: collaboratorFilter === ALL ? null : collaboratorFilter,
     }),
-    [period, projectFilter, collaboratorFilter],
-  )
+    [selectedMonth, projectFilter, collaboratorFilter],
+  );
 
   const {
+    windows,
     projects,
     allProjects,
     atRiskIds,
@@ -192,135 +152,102 @@ export default function DashboardExecutivo() {
     responsibleByProject,
     collaborators,
     activity,
+    previousActivity,
     operational,
-    team,
+    phases,
+    attention,
+    capacity,
+    lateActivityProjects,
     progress,
-    isLoading,
+    loading,
     isError,
     error,
-  } = useExecutiveDashboard(filters)
+  } = useExecutiveDashboard(filters);
+
+  const canProjects = useMenuPermissions("projects").canView;
+  const openProject = canProjects
+    ? (id: string) => navigate(`${createPageUrl("Projects")}?focus=${id}`)
+    : undefined;
 
   /* Os colaboradores do terceiro filtro: ativos nas três funções que executam
-     projeto, como no original (linha 510). O conjunto é `OPERATIONAL_ROLES`, o
-     mesmo que "Capacidade do Time" usa. */
+     projeto — o mesmo conjunto da capacidade do time. */
   const operationalCollaborators = collaborators.filter(
     (collaborator) =>
-      collaborator.status === 'active' && OPERATIONAL_ROLES.includes(collaborator.role),
-  )
-
-  /* A escala das barrinhas de "Projetos por Colaborador": o maior número da
-     lista vale 100%, como no original (linha 780). */
-  const maxCollaboratorProjects = Math.max(
-    ...team.byCollaborator.map((load) => load.projectCount),
-    0,
-  )
+      collaborator.status === "active" &&
+      OPERATIONAL_ROLES.includes(collaborator.role),
+  );
 
   /*
-    DOIS CARREGAMENTOS, e o segundo não existe no original.
-
-    Lá o `isLoading` é só a primeira leitura das oito listas: mexer nos filtros
-    depois disso não pedia nada ao servidor, era recorte em memória. Aqui os
-    filtros ALIMENTAM UM WHERE — "Concluídas" e o denominador de "Produtividade"
-    são contados no banco (ver `useActivityCounts`) —, então cada mudança de
-    filtro é uma chave nova de consulta e volta a marcar `isLoading`.
-
-    Se o esqueleto de tela cheia respondesse a esse segundo caso, o painel
-    inteiro sumiria — cabeçalho e a própria barra de filtros junto — a cada
-    clique num seletor. Então:
-
-    - PRIMEIRA CARGA (nada em cache ainda): o esqueleto do original, tela cheia.
-    - RECONTAGEM POR FILTRO: a tela fica de pé e só os quatro cartões que
-      dependem da contagem viram esqueleto. É o mesmo recorte que o Painel Geral
-      faz com `isLoadingFinancial`, que por sua vez é o do original.
-
-    O que NÃO foi feito: deixar os quatro cartões mostrarem zero enquanto a
-    contagem viaja. Zero é uma resposta, e "nenhuma atividade concluída neste
-    período" não pode ser indistinguível de "ainda estou contando".
+    A LEGENDA DO PERÍODO. No mês corrente o microcopy é o do protótipo, sem
+    acréscimo: a fotografia é "agora". Num mês passado, o que é fotografia diz
+    o dia dela ("em 30/11"), para ninguém ler o retrato de novembro como o de hoje.
   */
-  const isFirstLoad = isLoading && allProjects.length === 0 && collaborators.length === 0
-  const isRecounting = isLoading && !isFirstLoad
+  const { comparison, current } = windows;
+  const asOf = comparison.inProgress ? "" : ` em ${current.cutoffLabel}`;
+  const ref = `vs ${comparison.previousMonthShort}`;
 
-  if (isFirstLoad) {
-    return (
-      <div className="space-y-6">
-        <Skeleton className="h-12 w-64" />
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-          {[...Array(8)].map((_, index) => (
-            <Skeleton key={index} className="h-32" />
-          ))}
-        </div>
-      </div>
-    )
-  }
+  const maxOpen = Math.max(0, ...capacity.map((row) => row.open));
+  const maxPhase = Math.max(0, ...phases.bars.map((bar) => bar.count));
+  const { bind: bindTip, node: tipNode } = usePanelTip();
 
   return (
-    <div className="space-y-8">
-      {/* Header */}
-      <div>
-        <h1 className="text-3xl font-bold text-foreground tracking-tight">Painel Executivo</h1>
-        <p className="text-muted-foreground mt-1">
-          Consolidação em tempo real de projetos, fluxo e atividades
-        </p>
+    <div>
+      {/* Cabeçalho: título à esquerda, os três filtros à direita a partir de lg. */}
+      <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <div>
+          <h1 className="m-0 text-2xl font-bold leading-8 tracking-tight text-foreground">
+            Painel Executivo
+          </h1>
+          <p className="mt-1 text-muted-foreground">
+            Consolidação em tempo real de projetos, fluxo e atividades
+          </p>
+        </div>
+        <div
+          data-tour="executive-filters"
+          className="flex shrink-0 flex-wrap gap-2"
+        >
+          <FilterSelect
+            icon={Calendar}
+            label="Período"
+            value={selectedMonth}
+            onValueChange={setSelectedMonth}
+            options={monthOptions}
+          />
+          <FilterSelect
+            icon={FolderKanban}
+            label="Projeto"
+            value={projectFilter}
+            onValueChange={setProjectFilter}
+            options={[
+              { value: ALL, label: "Todos projetos" },
+              /* Os projetos ativos SEM o recorte da própria barra: filtrar por
+                 um projeto não pode esvaziar a lista de opções. */
+              ...allProjects.map((project) => ({
+                value: project.id,
+                label: project.name,
+              })),
+            ]}
+          />
+          <FilterSelect
+            icon={Users}
+            label="Colaborador"
+            value={collaboratorFilter}
+            onValueChange={setCollaboratorFilter}
+            options={[
+              { value: ALL, label: "Todos colaboradores" },
+              ...operationalCollaborators.map((collaborator) => ({
+                value: collaborator.id,
+                label: collaborator.name,
+              })),
+            ]}
+          />
+        </div>
       </div>
 
-      {/* Filtros Globais */}
-      <Card data-tour="executive-filters" className="border-0 shadow-sm bg-elevated">
-        <CardContent className="pt-6">
-          <div className="grid grid-cols-3 gap-4">
-            <Select value={period} onValueChange={(value) => setPeriod(value as ExecutivePeriod)}>
-              <SelectTrigger>
-                <SelectValue placeholder="Período" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="hoje">Hoje</SelectItem>
-                <SelectItem value="semana">Esta semana</SelectItem>
-                <SelectItem value="mes">Este mês</SelectItem>
-                <SelectItem value="todas">Todas</SelectItem>
-              </SelectContent>
-            </Select>
-
-            <Select value={projectFilter} onValueChange={setProjectFilter}>
-              <SelectTrigger>
-                <SelectValue placeholder="Todos projetos" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>Todos projetos</SelectItem>
-                {/* A lista de opções vem dos projetos ativos SEM o recorte da
-                    própria barra (`allProjects`): agora que o filtro alcança o
-                    painel inteiro, alimentá-la com a lista já filtrada deixaria
-                    só a opção escolhida no seletor. */}
-                {allProjects.map((project) => (
-                  <SelectItem key={project.id} value={project.id}>
-                    {project.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            <Select value={collaboratorFilter} onValueChange={setCollaboratorFilter}>
-              <SelectTrigger>
-                <SelectValue placeholder="Todos colaboradores" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>Todos colaboradores</SelectItem>
-                {operationalCollaborators.map((collaborator) => (
-                  <SelectItem key={collaborator.id} value={collaborator.id}>
-                    {collaborator.name} ({labelOf(COLLABORATOR_ROLE, collaborator.role)})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </CardContent>
-      </Card>
-
       {/*
-        O TERCEIRO ESTADO, que o original não tem: lá, falha de leitura vai para
-        o console e a tela desenha o painel inteiro zerado — "0 atrasadas" e
-        "nenhum projeto ativo" ficam indistinguíveis de "não deu para carregar".
-        Cabeçalho e filtros continuam de pé; só o corpo é substituído, como no
-        Painel Geral. `invalidateQueries()` sem chave porque o painel cruza sete
-        consultas de quatro módulos.
+        ERRO É ESTADO DA TELA INTEIRA, como na Visão Geral: "0 atrasadas" e
+        "nenhum projeto em risco" porque a leitura falhou seria pior que um
+        painel que não abre. Cabeçalho e filtros continuam de pé.
       */}
       {isError ? (
         <ErrorState
@@ -328,563 +255,608 @@ export default function DashboardExecutivo() {
           description="Os números do painel não puderam ser lidos agora."
           error={error}
           onRetry={() => {
-            void queryClient.invalidateQueries()
+            void queryClient.invalidateQueries();
           }}
         />
       ) : (
-        <>
-          {/* 🔹 BLOCO 1 – VISÃO GERAL */}
-          <div>
-            <h2 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
-              <FolderKanban className="w-5 h-5" />
-              Visão Geral
-            </h2>
-            {/*
-              ESTES QUATRO NÚMEROS NÃO SÃO OS MESMOS PARA TODO MUNDO, e por isso
-              o rótulo deles é condicional — o porquê inteiro está em
-              ACTIVITY_LABELS, no topo do arquivo. Resumo: a leitura de
-              `activities` é estreita (migrations 0038 e 0059) e estes quatro
-              cartões, mais os crachás "N atividades abertas" lá embaixo, saem
-              dela. Quem lê o escritório vê os rótulos do original; quem lê só a
-              própria carga vê o rótulo dizer isso.
-
-              OS QUATRO RESPEITAM PROJETO E COLABORADOR da barra logo acima. No
-              original "Em Andamento" e "Atrasadas" contavam o escritório inteiro
-              ali do lado dos dois que respeitavam. O PERÍODO continua alcançando
-              só "Concluídas" e "Produtividade", e não por omissão: os outros dois
-              são fotografia de agora, e as quatro opções do seletor contêm todas
-              o dia de hoje — ver a nota em `activityMetrics`.
-            */}
-            {isRecounting ? (
-              /* A recontagem por filtro, na mesma grade e na mesma altura dos
-                 quatro cartões — ver a nota dos dois carregamentos, acima. */
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                {[...Array(4)].map((_, index) => (
-                  <Skeleton key={index} className="h-32" />
-                ))}
-              </div>
+        <div className="flex flex-col gap-6 lg:gap-8 [&>*]:min-w-0">
+          {/* 1. FAIXA DE ALERTA */}
+          <section
+            aria-label="Alertas"
+            data-tour="executive-projects"
+            className="grid gap-2 md:grid-cols-4 md:gap-3"
+          >
+            {loading.alerts ? (
+              [0, 1, 2, 3].map((i) => (
+                <Skeleton key={i} className="h-[4.75rem] rounded-xl" />
+              ))
             ) : (
-              <div data-tour="executive-activities" className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                <Card className="border-0 shadow-sm">
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-sm text-muted-foreground font-normal flex items-center gap-2">
-                      <Zap className="w-4 h-4" />
-                      {activityLabels.inProgress}
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="text-3xl font-bold text-blue-600 dark:text-blue-400">
-                      {activity.inProgress}
-                    </div>
-                  </CardContent>
-                </Card>
-
-                <Card className="border-0 shadow-sm">
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-sm text-muted-foreground font-normal flex items-center gap-2">
-                      <CheckSquare className="w-4 h-4" />
-                      {activityLabels.completed}
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="text-3xl font-bold text-emerald-600 dark:text-emerald-400">
-                      {activity.completed}
-                    </div>
-                    {/* O RÓTULO DO PERÍODO COBRE AS QUATRO OPÇÕES. O ternário do
-                        original (linha 553) só tem três saídas e cai em "Hoje"
-                        quando o filtro é "Todas": o cartão dizia "Hoje" embaixo
-                        da contagem de todos os tempos. As quatro palavras são as
-                        do próprio seletor, logo acima. */}
-                    <p className="text-xs text-muted-foreground mt-1">
-                      {period === 'mes'
-                        ? 'Este mês'
-                        : period === 'semana'
-                          ? 'Esta semana'
-                          : period === 'todas'
-                            ? 'Todas'
-                            : 'Hoje'}
-                    </p>
-                  </CardContent>
-                </Card>
-
-                <Card className="border-0 shadow-sm">
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-sm text-muted-foreground font-normal flex items-center gap-2">
-                      <AlertCircle className="w-4 h-4" />
-                      {activityLabels.overdue}
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="text-3xl font-bold text-rose-600 dark:text-rose-400">
-                      {activity.overdue}
-                    </div>
-                  </CardContent>
-                </Card>
-
-                <Card className="border-0 shadow-sm">
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-sm text-muted-foreground font-normal flex items-center gap-2">
-                      <Target className="w-4 h-4" />
-                      {activityLabels.productivity}
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    {/*
-                      A CONTA MUDOU E O RÓTULO JUNTO (ver `activityMetrics`). No
-                      original é `concluídas ÷ previstas` com "previstas" saindo
-                      do mesmo recorte já filtrado por DATA DE CONCLUSÃO — um
-                      denominador feito só de atividades já concluídas, que
-                      prendia o cartão em ~100%. Agora é a taxa de cumprimento do
-                      período: das atividades com PRAZO no período, quantas foram
-                      concluídas. O rótulo deixa de citar meta, que não existe em
-                      lugar nenhum do sistema, e passa a dizer a divisão — mesma
-                      forma dos cartões de taxa do painel comercial.
-                    */}
-                    <div className="text-3xl font-bold text-indigo-600 dark:text-indigo-400">
-                      {activity.productivity}%
-                    </div>
-                    <p className="text-xs text-muted-foreground mt-1">Concluídas / previstas</p>
-                  </CardContent>
-                </Card>
-              </div>
-            )}
-          </div>
-
-          {/* 🔹 BLOCO 2 – PROJETOS ATIVOS (LISTA PRINCIPAL) + BLOCO 3 – DISTRIBUIÇÃO POR FASE */}
-          <div>
-            <h2 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
-              <FolderKanban className="w-5 h-5" />
-              Visão Geral de Projetos Ativos
-            </h2>
-            <div data-tour="executive-projects" className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
-              <Card
-                className="border-0 shadow-sm cursor-pointer hover:shadow-md transition-all"
-                onClick={() => setDrilldown({ title: 'Projetos Ativos', projects })}
-              >
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-sm font-medium text-soft flex items-center gap-2">
-                    <FolderKanban className="w-4 h-4" />
-                    Total Ativo
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  {/* ESTE CARTÃO RESPEITA A BARRA DE FILTROS, e no original não
-                      respeitava: ele contava todos os projetos ativos enquanto o
-                      cartão "Projetos Ativos" do bloco de baixo, com o mesmo
-                      rótulo "Total ativo", já obedecia aos mesmos seletores. Dois
-                      totais diferentes, a uma rolagem um do outro. Agora os cinco
-                      números deste bloco saem do mesmo recorte (`scopeProjects`)
-                      e os dois cartões concordam. */}
-                  <div className="text-3xl font-bold text-blue-600 dark:text-blue-400">
-                    {operational.totalProjects}
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-1">Clique para ver</p>
-                </CardContent>
-              </Card>
-
-              {/* O NÚMERO E A GAVETA SAEM DO MESMO CONJUNTO de ids vindo do
-                  banco (`useAwaitingClientProjectIds`), que conta a TAG da
-                  tarefa. Contando a FASE, como era antes, este cartão não tinha
-                  como sair de zero. Ver `awaitingClientProjects`. */}
-              <Card
-                className="border-0 shadow-sm cursor-pointer hover:shadow-md transition-all"
-                onClick={() =>
-                  setDrilldown({
-                    title: 'Projetos Aguardando Cliente',
-                    projects: awaitingClientProjects(projects, awaitingClientIds),
-                  })
-                }
-              >
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-sm font-medium text-soft flex items-center gap-2">
-                    <Clock className="w-4 h-4" />
-                    Aguardando Cliente
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="text-3xl font-bold text-amber-600 dark:text-amber-400">
-                    {operational.awaitingClient}
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-1">Clique para ver</p>
-                </CardContent>
-              </Card>
-
-              {/* O NÚMERO E A GAVETA SAEM DO MESMO CONJUNTO de ids vindo do
-                  banco (`useAtRiskProjectIds`). Antes o cartão contava no banco e
-                  a gaveta peneirava as 500 tarefas baixadas, e os dois podiam
-                  discordar. Ver `atRiskProjects`. */}
-              <Card
-                className="border-0 shadow-sm cursor-pointer hover:shadow-md transition-all"
-                onClick={() =>
-                  setDrilldown({
-                    title: 'Projetos Em Risco',
-                    projects: atRiskProjects(projects, atRiskIds),
-                  })
-                }
-              >
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-sm font-medium text-soft flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4" />
-                    Em Risco
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="text-3xl font-bold text-rose-600 dark:text-rose-400">
-                    {operational.atRisk}
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-1">Clique para ver</p>
-                </CardContent>
-              </Card>
-
-              <Card
-                className="border-0 shadow-sm cursor-pointer hover:shadow-md transition-all"
-                onClick={() =>
-                  setDrilldown({
-                    title: 'Projetos Bloqueados',
-                    projects: blockedProjects(projects, progressByProject),
-                  })
-                }
-              >
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-sm font-medium text-soft flex items-center gap-2">
-                    <CheckSquare className="w-4 h-4" />
-                    Bloqueados
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="text-3xl font-bold text-violet-600 dark:text-violet-400">
-                    {operational.blocked}
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-1">Clique para ver</p>
-                </CardContent>
-              </Card>
-            </div>
-
-            <Card data-tour="executive-phases" className="border-0 shadow-sm">
-              <CardHeader>
-                <CardTitle className="text-base">Distribuição por Fase</CardTitle>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Clique nas barras para ver detalhes
-                </p>
-              </CardHeader>
-              <CardContent>
-                <PhaseDistributionChart
-                  data={operational.byPhase}
-                  onSelectPhase={(phase: PhaseKey) =>
+              <>
+                <AttentionTile
+                  status={levelOf(operational.atRisk, "warn")}
+                  icon={Flame}
+                  label="Em risco"
+                  value={operational.atRisk}
+                  sub={`de ${operational.totalProjects} projetos ativos`}
+                  hint="Ver lista"
+                  onClick={() =>
                     setDrilldown({
-                      title: `Projetos na fase: ${phaseLabel(phase)}`,
-                      projects: projectsInPhase(projects, phase),
+                      title: "Projetos em risco",
+                      projects: atRiskProjects(projects, atRiskIds),
                     })
                   }
                 />
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* 🔹 BLOCO 4 – CAPACIDADE DO TIME */}
-          <div>
-            <h2 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
-              <Users className="w-5 h-5" />
-              Capacidade do Time
-            </h2>
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-              <Card data-tour="executive-team" className="border-0 shadow-sm lg:col-span-2">
-                <CardHeader>
-                  <CardTitle className="text-base">Projetos por Colaborador</CardTitle>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Arquitetos, Estagiários e Coordenadores • Clique para ver detalhes
-                  </p>
-                </CardHeader>
-                <CardContent>
-                  {/* O vazio deste bloco é o do original, e ele tem altura fixa
-                      para o cartão não encolher ao lado do de baixo. */}
-                  {team.byCollaborator.length === 0 ? (
-                    <div className="h-[300px] flex items-center justify-center">
-                      <p className="text-sm text-muted-foreground text-center">
-                        Nenhum projeto com responsável operacional definido
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="space-y-2 max-h-[300px] overflow-y-auto pr-2">
-                      {team.byCollaborator.map((load, index) => {
-                        const isTop = index < 3
-                        /* O balde "Sem responsável no Fluxo do Projeto", que vai
-                           para o fim da lista — ver `teamMetrics`. */
-                        const isUnassigned = load.needsAction
-                        const tone = ROW_TONE[isTop ? 'top' : isUnassigned ? 'unassigned' : 'plain']
-
-                        return (
-                          <div
-                            key={load.id}
-                            onClick={() => setSelectedCollaborator(load)}
-                            className={`p-3 rounded-lg transition-all cursor-pointer hover:shadow-md ${tone.row}`}
-                          >
-                            <div className="flex items-center justify-between">
-                              <div className="flex-1 min-w-0">
-                                <div className="flex items-center gap-2 flex-wrap">
-                                  <span className={`text-sm font-medium ${tone.name}`}>
-                                    {load.name}
-                                  </span>
-                                  {load.role && (
-                                    <Badge
-                                      variant="outline"
-                                      className="bg-muted text-soft border-border text-xs"
-                                    >
-                                      {labelOf(COLLABORATOR_ROLE, load.role)}
-                                    </Badge>
-                                  )}
-                                  {isTop && !isUnassigned && (
-                                    <Badge
-                                      variant="outline"
-                                      className="bg-violet-100 dark:bg-violet-950/40 text-violet-700 dark:text-violet-400 border-violet-300 dark:border-violet-900 text-xs"
-                                    >
-                                      Top {index + 1}
-                                    </Badge>
-                                  )}
-                                  {isUnassigned && (
-                                    <Badge
-                                      variant="outline"
-                                      className="bg-rose-100 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400 border-rose-300 dark:border-rose-900 text-xs"
-                                    >
-                                      ⚠️ Definir no Fluxo do Projeto
-                                    </Badge>
-                                  )}
-                                </div>
-                                <div className="mt-1 w-full bg-muted rounded-full h-2">
-                                  <div
-                                    className={`h-2 rounded-full transition-all ${tone.bar}`}
-                                    style={{
-                                      width: `${(load.projectCount / maxCollaboratorProjects) * 100}%`,
-                                    }}
-                                  />
-                                </div>
-                              </div>
-                              <span className={`ml-4 text-2xl font-bold ${tone.count}`}>
-                                {load.projectCount}
-                              </span>
-                            </div>
-                          </div>
-                        )
-                      })}
-                    </div>
+                <AttentionTile
+                  status={levelOf(operational.blocked, "crit")}
+                  icon={OctagonX}
+                  label="Bloqueados"
+                  value={operational.blocked}
+                  sub={plural(operational.blocked, "projeto", "projetos")}
+                  hint="Ver lista"
+                  onClick={() =>
+                    setDrilldown({
+                      title: "Projetos bloqueados",
+                      projects: blockedProjects(projects, progressByProject),
+                    })
+                  }
+                />
+                <AttentionTile
+                  status={levelOf(operational.awaitingClient, "warn")}
+                  icon={UserRoundSearch}
+                  label="Aguardando cliente"
+                  value={operational.awaitingClient}
+                  sub={plural(
+                    operational.awaitingClient,
+                    "projeto",
+                    "projetos",
                   )}
-                </CardContent>
-              </Card>
+                  hint="Ver lista"
+                  onClick={() =>
+                    setDrilldown({
+                      title: "Projetos aguardando cliente",
+                      projects: awaitingClientProjects(
+                        projects,
+                        awaitingClientIds,
+                      ),
+                    })
+                  }
+                />
+                <AttentionTile
+                  status={levelOf(activity.overdue, "crit")}
+                  icon={CalendarX}
+                  label={labels.lateTile}
+                  value={activity.overdue}
+                  sub={`prazo vencido${asOf}`}
+                  hint="Ver lista"
+                  onClick={() =>
+                    setDrilldown({
+                      title: "Projetos com atividades atrasadas",
+                      projects: lateActivityProjects,
+                    })
+                  }
+                />
+              </>
+            )}
+          </section>
 
-              <Card className="border-0 shadow-sm">
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-sm font-medium text-soft flex items-center gap-2">
-                    <FolderKanban className="w-4 h-4" />
-                    Projetos Ativos
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  {/* Este cartão sempre respeitou os filtros de projeto e
-                      colaborador; o que mudou é "Total Ativo", lá em cima,
-                      passar a respeitar também — os dois dizem "Total ativo" e
-                      no original discordavam. Ver `scopeProjects`. */}
-                  <div className="text-3xl font-bold text-violet-600 dark:text-violet-400">
-                    {team.activeProjects}
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-1">Total ativo</p>
-                </CardContent>
-              </Card>
+          {/* 2. PRECISA DE ATENÇÃO */}
+          <section
+            aria-labelledby="h-need"
+            data-tour="executive-attention"
+            className={CARD}
+          >
+            <div className={CARD_HEAD}>
+              <div>
+                <h2 id="h-need" className={CARD_TITLE}>
+                  <Siren className={CARD_TITLE_ICON} aria-hidden="true" />
+                  Precisa de atenção{" "}
+                  <span className="font-normal text-muted-foreground tabular-nums">
+                    · {attention.length}
+                  </span>
+                </h2>
+                <p className={CARD_SUB}>
+                  Projetos em risco ou bloqueados, mais tempo parado primeiro
+                </p>
+              </div>
             </div>
-          </div>
-
-          {/* 📊 BLOCO EVOLUÇÃO DOS PROJETOS */}
-          <div>
-            <h2 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
-              <Target className="w-5 h-5" />
-              Evolução dos Projetos
-            </h2>
-
-            {/* Cards de Resumo */}
-            <div data-tour="executive-progress" className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-              <Card className="border-0 shadow-sm">
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-sm font-medium text-soft">Progresso Médio</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  {/*
-                    O PROGRESSO É O DA VIEW `project_progress`, e ele DIVERGE do
-                    original por decisão do usuário registrada na migration 0035:
-                    lá uma única tarefa concluída levava o projeto a 100%. Os três
-                    cartões deste bloco e a lista abaixo mudam de valor em relação
-                    ao base44 — e mudam para melhor. É a mesma porcentagem que a
-                    lista de Projetos e o kanban já mostram.
-                  */}
-                  <div className="text-3xl font-bold text-green-600 dark:text-green-400">
-                    {progress.averageProgress}%
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-1">Projetos ativos</p>
-                </CardContent>
-              </Card>
-
-              <Card
-                className="border-0 shadow-sm cursor-pointer hover:shadow-md transition-all"
-                onClick={() =>
-                  setDrilldown({
-                    title: 'Projetos < 30% (Exigem Atenção)',
-                    projects: projectsBelow(progress.sorted, 30),
-                  })
-                }
-              >
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-sm font-medium text-soft">Projetos &lt; 30%</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="text-3xl font-bold text-rose-600 dark:text-rose-400">
-                    {progress.below30}
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-1">Clique para ver</p>
-                </CardContent>
-              </Card>
-
-              <Card
-                className="border-0 shadow-sm cursor-pointer hover:shadow-md transition-all"
-                onClick={() =>
-                  setDrilldown({
-                    title: 'Projetos > 80% (Finalização)',
-                    projects: projectsAbove(progress.sorted, 80),
-                  })
-                }
-              >
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-sm font-medium text-soft">Projetos &gt; 80%</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="text-3xl font-bold text-green-600 dark:text-green-400">
-                    {progress.above80}
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-1">Clique para ver</p>
-                </CardContent>
-              </Card>
-            </div>
-
-            {/* Lista de Projetos com Progresso */}
-            <Card className="border-0 shadow-sm">
-              <CardHeader>
-                <CardTitle className="text-base">
-                  Projetos Ativos - Ordenados por Progresso
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {progress.sorted.length === 0 ? (
-                  <p className="text-sm text-muted-foreground text-center py-8">
-                    Nenhum projeto ativo
-                  </p>
-                ) : (
-                  <div className="space-y-3">
-                    {progress.sorted.map((row, index) => {
-                      const percent = row.progressPercent
-                      const progressColor =
-                        percent < 30 ? 'bg-rose-500' : percent > 80 ? 'bg-green-500' : 'bg-blue-500'
-
+            <div className={cn(CARD_BODY, "overflow-x-auto")}>
+              {loading.attention ? (
+                <RowsSkeleton />
+              ) : attention.length === 0 ? (
+                <EmptyLine>Nenhum projeto em risco ou bloqueado.</EmptyLine>
+              ) : (
+                <table className="w-full border-collapse text-[0.875rem] max-md:block">
+                  <thead className="max-md:hidden">
+                    <tr>
+                      {[
+                        "Projeto",
+                        "Fase",
+                        "Situação",
+                        "Motivo",
+                        "Responsável",
+                      ].map((label) => (
+                        <th key={label} className={TH}>
+                          {label}
+                        </th>
+                      ))}
+                      <th className={cn(TH, "text-right")}>Parado há</th>
+                    </tr>
+                  </thead>
+                  <tbody className="max-md:block">
+                    {attention.map((row) => {
+                      const blocked = row.status === "blocked";
+                      const phase = phaseLabel(row.project.current_phase);
+                      const responsible =
+                        row.responsible?.name ?? "Sem responsável";
+                      const idle = plural(row.idleDays, "dia", "dias");
                       return (
-                        <div
+                        <tr
                           key={row.project.id}
-                          data-tour={index === 0 ? 'executive-list' : undefined}
-                          className="p-4 bg-elevated rounded-lg"
-                        >
-                          <div className="flex items-start justify-between mb-2">
-                            <div className="flex-1">
-                              <div className="flex items-center gap-2">
-                                <h4 className="font-medium text-foreground text-sm">
-                                  {row.project.name}
-                                </h4>
-                                {row.project.client && (
-                                  <Badge variant="outline" className="text-xs bg-card">
-                                    <ClientLink
-                                      clientId={row.project.client.id}
-                                      name={row.project.client.name}
-                                    />
-                                  </Badge>
-                                )}
-                              </div>
-                              <div className="flex items-center gap-3 mt-1 flex-wrap">
-                                <span className="text-xs text-muted-foreground">
-                                  📍 {phaseLabel(row.project.current_phase)}
-                                </span>
-                                {/* O responsável tem CRITÉRIO agora: a coluna
-                                    `operational_responsible_id` do projeto e, na
-                                    falta dela, o responsável do card mais antigo.
-                                    No original era a última tarefa que a consulta
-                                    devolvesse, então criar uma tarefa trocava
-                                    este nome e mexia em "Projetos por
-                                    Colaborador" logo acima. Ver
-                                    `projectResponsibleMap`. */}
-                                <span className="text-xs text-muted-foreground">
-                                  👤{' '}
-                                  {row.responsible?.name ??
-                                    'Sem responsável definido no Fluxo do Projeto'}
-                                </span>
-                                {/*
-                                  ESTE CRACHÁ TAMBÉM É LEITURA ESTREITA — mesma
-                                  ressalva dos quatro cartões do topo, e por isso
-                                  o mesmo rótulo condicional (ver
-                                  ACTIVITY_LABELS): ele conta as atividades que
-                                  QUEM ESTÁ OLHANDO pode ler, não as do projeto.
-
-                                  E ele conta o MESMO universo do cartão
-                                  "Concluídas" lá em cima: atividade excluída fica
-                                  de fora nos dois. No original ela ficava de fora
-                                  aqui e entrava no cartão, então excluir uma
-                                  atividade mexia num número e não no outro — ver
-                                  `aliveActivityCountQuery`.
-                                */}
-                                {row.openActivities > 0 && (
-                                  <Badge
-                                    variant="outline"
-                                    className={`text-xs ${
-                                      row.overdueActivities > 0
-                                        ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400 border-rose-200 dark:border-rose-900'
-                                        : 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-900'
-                                    }`}
-                                  >
-                                    {row.openActivities} {activityLabels.openBadge}
-                                    {row.overdueActivities > 0 &&
-                                      ` (${row.overdueActivities} atrasadas)`}
-                                  </Badge>
-                                )}
-                              </div>
-                            </div>
-                            <span className="text-lg font-bold text-foreground ml-3">
-                              {percent}%
-                            </span>
-                          </div>
-
-                          <div className="relative w-full h-2 bg-muted rounded-full overflow-hidden">
-                            <div
-                              className={`absolute top-0 left-0 h-full ${progressColor} transition-all duration-300`}
-                              style={{ width: `${percent}%` }}
-                            />
-                          </div>
-
-                          {row.requiredItemsTotal > 0 && (
-                            <p className="text-xs text-muted-foreground mt-2">
-                              ✓ {row.requiredItemsCompleted} de {row.requiredItemsTotal} itens
-                              obrigatórios do fluxo
-                            </p>
+                          {...rowLink(
+                            openProject
+                              ? () => openProject(row.project.id)
+                              : undefined,
                           )}
-                        </div>
-                      )
+                          className={cn(
+                            "group/row max-md:grid max-md:grid-cols-[1fr_auto] max-md:gap-x-3 max-md:gap-y-1 max-md:border-b max-md:py-3 max-md:last:border-b-0",
+                            openProject &&
+                              "cursor-pointer focus-visible:outline-none",
+                          )}
+                        >
+                          <td className={cn(TD, "max-md:col-start-1")}>
+                            <span className="font-medium">
+                              {row.project.name}
+                            </span>
+                            <span className="block text-[0.75rem] text-muted-foreground">
+                              {row.project.client?.name ?? "Sem cliente"}
+                            </span>
+                          </td>
+                          <td className={cn(TD, "max-md:hidden")}>{phase}</td>
+                          <td
+                            className={cn(
+                              TD,
+                              "max-md:col-start-2 max-md:row-start-1 max-md:text-right",
+                            )}
+                          >
+                            <span
+                              className={cn(
+                                "inline-flex items-center gap-1 rounded-full border px-2 py-px text-[0.75rem] font-medium whitespace-nowrap",
+                                blocked
+                                  ? "border-status-crit-border bg-status-crit-surface text-status-crit-ink"
+                                  : "border-status-warn-border bg-status-warn-surface text-status-warn-ink",
+                              )}
+                            >
+                              {blocked ? (
+                                <OctagonX
+                                  className="size-[0.8125rem] shrink-0"
+                                  aria-hidden="true"
+                                />
+                              ) : (
+                                <Flame
+                                  className="size-[0.8125rem] shrink-0"
+                                  aria-hidden="true"
+                                />
+                              )}
+                              {blocked ? "Bloqueado" : "Em risco"}
+                            </span>
+                          </td>
+                          <td
+                            className={cn(
+                              TD,
+                              "max-md:col-span-full max-md:text-[0.8125rem] max-md:text-soft",
+                            )}
+                          >
+                            {row.reason}
+                          </td>
+                          <td className={cn(TD, "max-md:hidden")}>
+                            {responsible}
+                          </td>
+                          <td
+                            className={cn(
+                              TD,
+                              "text-right whitespace-nowrap tabular-nums max-md:hidden",
+                            )}
+                          >
+                            {idle}
+                          </td>
+                          <td className="hidden max-md:col-span-full max-md:block max-md:text-[0.75rem] max-md:text-muted-foreground">
+                            {phase} · {responsible} · parado há {idle}
+                          </td>
+                        </tr>
+                      );
                     })}
-                  </div>
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </section>
+
+          {/* 3 e 4. CAPACIDADE DO TIME + DISTRIBUIÇÃO POR FASE */}
+          <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
+            <section
+              aria-labelledby="h-cap"
+              data-tour="executive-team"
+              className={cn(CARD, "flex flex-col")}
+            >
+              <div className={CARD_HEAD}>
+                <div>
+                  <h2 id="h-cap" className={CARD_TITLE}>
+                    <Users className={CARD_TITLE_ICON} aria-hidden="true" />
+                    Capacidade do time
+                  </h2>
+                  <p className={CARD_SUB}>
+                    {labels.capacitySub}
+                    {asOf}, mais carregado primeiro
+                  </p>
+                </div>
+                <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-[0.75rem] text-soft">
+                  <li className="inline-flex items-center gap-1.5">
+                    <span className="size-2.5 shrink-0 rounded-[2px] bg-chart-sky" />
+                    Em dia
+                  </li>
+                  <li className="inline-flex items-center gap-1.5">
+                    <span className="size-2.5 shrink-0 rounded-[2px] bg-status-crit-ink" />
+                    Atrasadas
+                  </li>
+                </ul>
+              </div>
+              <div className={cn(CARD_BODY, "flex-1")}>
+                {loading.capacity ? (
+                  <RowsSkeleton />
+                ) : capacity.length === 0 ? (
+                  <EmptyLine>
+                    Ninguém com projeto ativo ou atividade aberta.
+                  </EmptyLine>
+                ) : (
+                  capacity.map(({ load, open, late }) => {
+                    const select = () => setSelectedCollaborator(load);
+                    return (
+                      <div
+                        key={load.id}
+                        {...rowLink(select)}
+                        {...bindTip(() => (
+                          <>
+                            <TipTitle>{load.name}</TipTitle>
+                            <TipRow
+                              label="Projetos ativos"
+                              value={load.projectCount}
+                            />
+                            {load.needsAction ? null : (
+                              <>
+                                <TipRow
+                                  swatch="bg-chart-sky"
+                                  label="Em dia"
+                                  value={open - late}
+                                />
+                                <TipRow
+                                  swatch="bg-status-crit-ink"
+                                  label="Atrasadas"
+                                  value={late}
+                                />
+                              </>
+                            )}
+                          </>
+                        ))}
+                        className="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1.5 rounded-md border-t px-2 py-2.5 first:border-t-0 hover:bg-muted focus-visible:bg-muted focus-visible:outline-none max-sm:grid-cols-1"
+                      >
+                        <span className="truncate text-[0.875rem] font-medium">
+                          {load.name}
+                          {load.role ? (
+                            <small className="ml-1.5 font-normal text-muted-foreground">
+                              {labelOf(COLLABORATOR_ROLE, load.role)}
+                            </small>
+                          ) : null}
+                        </span>
+                        <span className="inline-flex items-center justify-end gap-2.5 text-right text-[0.75rem] whitespace-nowrap text-soft tabular-nums max-sm:justify-start">
+                          <span>
+                            <b className="font-semibold text-foreground">
+                              {load.projectCount}
+                            </b>{" "}
+                            {load.projectCount === 1 ? "projeto" : "projetos"}
+                          </span>
+                          {load.needsAction ? (
+                            /* O balde sem responsável não é pessoa: não tem
+                               atividade. O que ele pede é uma ação no Fluxo. */
+                            <span className="inline-flex items-center gap-1 font-medium whitespace-nowrap text-status-warn-ink">
+                              <CircleAlert
+                                className="size-[0.8125rem] shrink-0"
+                                aria-hidden="true"
+                              />
+                              Definir no Fluxo do Projeto
+                            </span>
+                          ) : (
+                            <>
+                              <span>
+                                <b className="font-semibold text-foreground">
+                                  {open}
+                                </b>{" "}
+                                {open === 1 ? "aberta" : "abertas"}
+                              </span>
+                              {late > 0 ? (
+                                <span className="inline-flex items-center gap-1 font-medium whitespace-nowrap text-status-crit-ink">
+                                  <CircleAlert
+                                    className="size-[0.8125rem] shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                  {late} {late === 1 ? "atrasada" : "atrasadas"}
+                                </span>
+                              ) : (
+                                <span className="text-muted-foreground">
+                                  0 atrasadas
+                                </span>
+                              )}
+                            </>
+                          )}
+                        </span>
+                        {load.needsAction ? null : (
+                          <div
+                            className="col-span-full flex h-2 gap-[2px] overflow-hidden rounded-[4px]"
+                            aria-hidden="true"
+                          >
+                            {open - late > 0 && maxOpen > 0 ? (
+                              <span
+                                className="block h-full rounded-[4px] bg-chart-sky"
+                                style={{
+                                  width: `${((open - late) / maxOpen) * 100}%`,
+                                }}
+                              />
+                            ) : null}
+                            {late > 0 && maxOpen > 0 ? (
+                              <span
+                                className="block h-full rounded-[4px] bg-status-crit-ink"
+                                style={{ width: `${(late / maxOpen) * 100}%` }}
+                              />
+                            ) : null}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })
                 )}
-              </CardContent>
-            </Card>
+              </div>
+            </section>
+
+            <section
+              aria-labelledby="h-phase"
+              data-tour="executive-phases"
+              className={cn(CARD, "flex flex-col")}
+            >
+              <div className={CARD_HEAD}>
+                <div>
+                  <h2 id="h-phase" className={CARD_TITLE}>
+                    <Layers className={CARD_TITLE_ICON} aria-hidden="true" />
+                    Distribuição por fase
+                  </h2>
+                  <p className={CARD_SUB}>Projetos ativos por fase atual</p>
+                </div>
+              </div>
+              <div className={cn(CARD_BODY, "flex-1")}>
+                {loading.phases ? (
+                  <RowsSkeleton />
+                ) : phases.bars.length === 0 ? (
+                  <EmptyLine>Nenhum projeto ativo.</EmptyLine>
+                ) : (
+                  <>
+                    <ul className="m-0 flex list-none flex-col gap-1 p-0">
+                      {phases.bars.map((bar) => {
+                        const open = () =>
+                          setDrilldown({
+                            title: `Projetos na fase: ${bar.label}`,
+                            projects: projectsInPhase(projects, bar.phase),
+                          });
+                        return (
+                          <li
+                            key={bar.phase}
+                            {...rowLink(open)}
+                            {...bindTip(() => (
+                              <>
+                                <TipTitle>{bar.label}</TipTitle>
+                                <TipRow label="Projetos" value={bar.count} />
+                              </>
+                            ))}
+                            className="grid cursor-pointer grid-cols-[minmax(7rem,11rem)_1fr_2rem] items-center gap-3 rounded-md px-2 py-1.5 text-[0.8125rem] hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+                          >
+                            <span className="truncate text-soft">
+                              {bar.label}
+                            </span>
+                            <span
+                              className="flex h-2 overflow-hidden rounded-[4px] bg-muted"
+                              aria-hidden="true"
+                            >
+                              <span
+                                className="block h-full rounded-[4px] bg-chart-sky"
+                                style={{
+                                  width: `${(bar.count / maxPhase) * 100}%`,
+                                }}
+                              />
+                            </span>
+                            <span className="text-right font-semibold tabular-nums">
+                              {bar.count}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    {phases.empty.length > 0 ? (
+                      <p
+                        className="mt-2 text-[0.75rem] text-muted-foreground"
+                        title={phases.empty.join(", ")}
+                      >
+                        {plural(
+                          phases.empty.length,
+                          "fase sem projeto",
+                          "fases sem projeto",
+                        )}
+                        : {phases.empty.join(", ")}.
+                      </p>
+                    ) : null}
+                  </>
+                )}
+              </div>
+            </section>
           </div>
-        </>
+
+          {/* 5. PROGRESSO DOS PROJETOS */}
+          <section
+            aria-labelledby="h-prog"
+            data-tour="executive-progress"
+            className={CARD}
+          >
+            <div className={CARD_HEAD}>
+              <div>
+                <h2 id="h-prog" className={CARD_TITLE}>
+                  <Target className={CARD_TITLE_ICON} aria-hidden="true" />
+                  Progresso dos projetos
+                </h2>
+                <p className={CARD_SUB}>Menor progresso primeiro</p>
+              </div>
+            </div>
+            <div className={CARD_BODY}>
+              {loading.progress ? (
+                <RowsSkeleton />
+              ) : progress.sorted.length === 0 ? (
+                <EmptyLine>Nenhum projeto ativo.</EmptyLine>
+              ) : (
+                <>
+                  <div className="mb-3 flex flex-wrap gap-x-6 gap-y-2 rounded-md border bg-elevated px-4 py-3 text-[0.875rem] text-soft">
+                    <span>
+                      Progresso médio{" "}
+                      <b className="text-[1rem] text-foreground tabular-nums">
+                        {progress.averageProgress}%
+                      </b>
+                    </span>
+                    <SummaryButton
+                      onClick={() =>
+                        setDrilldown({
+                          title: "Projetos abaixo de 30%",
+                          projects: projectsBelow(progress.sorted, 30),
+                        })
+                      }
+                    >
+                      <b className="text-[1rem] text-foreground tabular-nums">
+                        {progress.below30}
+                      </b>{" "}
+                      abaixo de 30%
+                    </SummaryButton>
+                    <SummaryButton
+                      onClick={() =>
+                        setDrilldown({
+                          title: "Projetos acima de 80%",
+                          projects: projectsAbove(progress.sorted, 80),
+                        })
+                      }
+                    >
+                      <b className="text-[1rem] text-foreground tabular-nums">
+                        {progress.above80}
+                      </b>{" "}
+                      acima de 80%
+                    </SummaryButton>
+                  </div>
+                  <div role="list">
+                    {progress.sorted.map((row, index) => (
+                      <div
+                        key={row.project.id}
+                        role="listitem"
+                        data-tour={index === 0 ? "executive-list" : undefined}
+                        {...rowLink(
+                          openProject
+                            ? () => openProject(row.project.id)
+                            : undefined,
+                        )}
+                        className={cn(
+                          "grid grid-cols-[minmax(0,2.2fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(6rem,1.4fr)_2.75rem] items-center gap-4 rounded-md border-t p-2 text-[0.8125rem] first:border-t-0 hover:bg-muted max-md:grid-cols-[1fr_2.75rem] max-md:gap-x-3 max-md:gap-y-1",
+                          openProject &&
+                            "cursor-pointer focus-visible:bg-muted focus-visible:outline-none",
+                        )}
+                      >
+                        <span className="min-w-0">
+                          <b className="block truncate text-[0.875rem] font-medium">
+                            {row.project.name}
+                          </b>
+                          <span className="block truncate text-[0.75rem] text-muted-foreground">
+                            {row.project.client?.name ?? "Sem cliente"}
+                          </span>
+                        </span>
+                        <span className="block truncate text-soft max-md:hidden">
+                          {phaseLabel(row.project.current_phase)}
+                        </span>
+                        <span className="block truncate text-soft max-md:hidden">
+                          {row.responsible?.name ?? "Sem responsável"}
+                        </span>
+                        <span
+                          className="flex h-2 overflow-hidden rounded-[4px] bg-muted max-md:col-span-full max-md:row-start-2"
+                          aria-hidden="true"
+                        >
+                          <span
+                            className="block h-full rounded-[4px] bg-chart-sky"
+                            style={{ width: `${row.progressPercent}%` }}
+                          />
+                        </span>
+                        <span className="text-right font-semibold tabular-nums max-md:col-start-2 max-md:row-start-1">
+                          {row.progressPercent}%
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          </section>
+
+          {/* 6. PRODUTIVIDADE DAS ATIVIDADES — pequena, no fim */}
+          <section
+            aria-label={labels.productivityTitle}
+            data-tour="executive-activities"
+            className={cn(
+              CARD,
+              "flex flex-wrap items-center gap-x-8 gap-y-3 px-5 py-3.5",
+            )}
+          >
+            <p className="m-0 flex basis-full items-center gap-1.5 text-[0.8125rem] font-semibold text-soft lg:mr-2 lg:flex-none lg:basis-auto">
+              <Activity className="size-3.5 shrink-0" aria-hidden="true" />
+              {labels.productivityTitle} · {comparison.periodLabel}
+            </p>
+            {loading.productivity ? (
+              <Skeleton className="h-6 w-80" />
+            ) : (
+              <>
+                <ProdItem
+                  label="Em andamento"
+                  value={activity.inProgress}
+                  delta={computeDelta(
+                    activity.inProgress,
+                    previousActivity.inProgress,
+                    { kind: "abs" },
+                  )}
+                />
+                <ProdItem
+                  label="Concluídas"
+                  value={activity.completed}
+                  delta={computeDelta(
+                    activity.completed,
+                    previousActivity.completed,
+                    { kind: "abs" },
+                  )}
+                />
+                <ProdItem
+                  label="Produtividade"
+                  value={`${activity.productivity}%`}
+                  delta={computeDelta(
+                    activity.productivity,
+                    previousActivity.productivity,
+                    { kind: "pp" },
+                  )}
+                  reference={ref}
+                />
+              </>
+            )}
+          </section>
+        </div>
       )}
 
-      {/*
-        AS DUAS GAVETAS. No original elas ficam dentro do bloco "Capacidade do
-        Time" (linhas 815 e 970), o que não muda nada em tela — as duas são
-        portais do Radix e a de drill-down é aberta por seis cartões e pelo
-        gráfico, espalhados por três blocos. Aqui elas ficam no fim do arquivo,
-        onde se lê que são da tela inteira.
-      */}
+      {tipNode}
+
+      {/* As duas gavetas são da tela inteira (portais do Radix). */}
       <CollaboratorProjectsDialog
         load={selectedCollaborator}
         progressByProject={progressByProject}
@@ -899,5 +871,137 @@ export default function DashboardExecutivo() {
         onClose={() => setDrilldown(null)}
       />
     </div>
-  )
+  );
+}
+
+/* Zero é "Em dia"; acima de zero, o nível que a decisão do usuário deu ao item. */
+function levelOf(count: number, level: "crit" | "warn"): AttentionStatus {
+  return count > 0 ? level : "ok";
+}
+
+/* Linha clicável por mouse e teclado (Enter/Espaço). Sem destino, não é porta. */
+function rowLink(onOpen: (() => void) | undefined) {
+  if (!onOpen) return {};
+  return {
+    tabIndex: 0,
+    onClick: onOpen,
+    onKeyDown: (event: React.KeyboardEvent) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        onOpen();
+      }
+    },
+  };
+}
+
+/* As classes do `.card` do protótipo — as mesmas da Visão Geral. */
+const CARD = "min-w-0 rounded-xl border bg-card shadow-xs";
+const CARD_HEAD =
+  "flex items-start justify-between gap-3 px-5 pt-[1.125rem] pb-3";
+const CARD_TITLE = "m-0 flex items-center gap-2 text-[0.9375rem] font-semibold";
+const CARD_TITLE_ICON = "size-4 shrink-0 text-soft";
+const CARD_SUB = "mt-0.5 text-[0.75rem] text-muted-foreground";
+const CARD_BODY = "px-5 pb-5";
+
+/* `.table th` / `.table td` do protótipo. */
+const TH =
+  "border-b px-3 py-2 text-left text-[0.75rem] font-medium whitespace-nowrap text-muted-foreground";
+const TD =
+  "border-b p-3 align-top group-last/row:border-b-0 group-hover/row:bg-elevated max-md:block max-md:border-0 max-md:p-0 max-md:group-hover/row:bg-transparent";
+
+function FilterSelect({
+  icon: Icon,
+  label,
+  value,
+  onValueChange,
+  options,
+}: {
+  icon: LucideIcon;
+  label: string;
+  value: string;
+  onValueChange: (value: string) => void;
+  options: { value: string; label: string }[];
+}) {
+  return (
+    <Select value={value} onValueChange={onValueChange}>
+      <div className="relative inline-flex basis-full items-center sm:basis-auto">
+        <Icon
+          className="pointer-events-none absolute left-3 z-10 size-4 text-faint"
+          aria-hidden="true"
+        />
+        <SelectTrigger
+          aria-label={label}
+          className="h-9 w-full rounded-md border-input bg-card pr-2.5 pl-9 text-foreground shadow-none sm:w-52 [&>span]:truncate [&>svg]:text-faint [&>svg]:opacity-100"
+        >
+          <SelectValue />
+        </SelectTrigger>
+      </div>
+      <SelectContent>
+        {options.map((option) => (
+          <SelectItem key={option.value} value={option.value}>
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+function SummaryButton({
+  onClick,
+  children,
+}: {
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="inline-flex cursor-pointer items-baseline gap-1.5 rounded-[4px] border-0 bg-transparent p-0 text-inherit underline-offset-[3px] hover:underline focus-visible:shadow-[0_0_0_1px_var(--color-ring)] focus-visible:outline-none"
+    >
+      {children}
+    </button>
+  );
+}
+
+function ProdItem({
+  label,
+  value,
+  delta,
+  reference,
+}: {
+  label: string;
+  value: ReactNode;
+  delta: Delta;
+  reference?: string;
+}) {
+  return (
+    <span className="flex items-baseline gap-2 text-[0.8125rem] text-muted-foreground">
+      {label}{" "}
+      <b className="text-[1.125rem] text-foreground tabular-nums">{value}</b>
+      <span className="inline-flex items-baseline gap-2 text-[0.75rem]">
+        <DeltaText delta={delta} reference={reference} />
+      </span>
+    </span>
+  );
+}
+
+function RowsSkeleton() {
+  return (
+    <div className="space-y-2">
+      {[0, 1, 2].map((i) => (
+        <Skeleton key={i} className="h-12 w-full" />
+      ))}
+    </div>
+  );
+}
+
+function EmptyLine({ children }: { children: ReactNode }) {
+  return (
+    <p className="m-0 flex items-center gap-2 py-1 text-[0.875rem] text-muted-foreground">
+      <CircleCheck className="size-4 shrink-0 text-faint" aria-hidden="true" />
+      {children}
+    </p>
+  );
 }

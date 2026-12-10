@@ -131,7 +131,7 @@ function SectionTitle({ children }: { children: string }) {
 
   O recharts pinta o balão de branco e o rótulo do eixo com `#666` por atributo
   embutido, o que no escuro dá um retângulo branco com texto claro dentro. É
-  exatamente o mesmo conserto do módulo 10 (ver PhaseDistributionChart e
+  exatamente o mesmo conserto do módulo 10 (ver DashboardComercial e
   `AXIS_TICK_FILL`), e no tema claro nada muda: o valor do token é o próprio
   `#666`.
 */
