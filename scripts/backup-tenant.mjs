@@ -54,6 +54,7 @@ const TABELAS = [
   'collaborators', 'collaborator_permissions', 'access_requests',
   'clients', 'client_intakes',
   'negotiations', 'negotiation_services', 'negotiation_owner_history',
+  'negotiation_stage_history',
   'contracts',
   'projects', 'project_purposes', 'project_land_types', 'project_checklist_items',
   'tasks', 'task_checklist_items',
