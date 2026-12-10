@@ -35,7 +35,8 @@ type WithLastAutoTable = jsPDF & { lastAutoTable?: { finalY: number } }
 
 
 /* Os rótulos do original (linhas 573-578) — "Previsto" para o filtro `pending`,
-   e não "Pendente". */
+   e não "Pendente". `pending` é não pago e ainda não vencido (status.ts,
+   decisão do usuário em 2026-12-10); a conta vencida sai em "Em atraso". */
 const STATUS_LABELS: Record<FinancialStatusFilter, string> = {
   all: 'Todos',
   overdue: 'Em atraso',

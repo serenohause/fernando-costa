@@ -143,6 +143,11 @@ import type {
   selecionado, "Previsto" e "Em atraso" mostram zero. É o que o original faz
   (linhas 504-525).
 
+  "PREVISTO" É NÃO PAGO E AINDA NÃO VENCIDO (`status.ts`), disjunto de "Em
+  atraso" — decisão do usuário em 2026-12-10. Antes, herdado do original, era
+  "não pago", vencido ou não, e a conta vencida contava nos dois. Chips e
+  cartões agora somam: Todos = Em atraso + Previsto + Pago.
+
   O PADRÃO DE FILTRO (prototypes/filtros.html), igual ao de Recebíveis, que é a
   tela-irmã: busca em fornecedor e projeto (no banco, sem acento), período por
   vencimento com Próximos 7/30 e setas de mês (padrão "Este mês"), Filtros com

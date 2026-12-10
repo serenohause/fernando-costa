@@ -22,9 +22,7 @@ import type {
   DeleteRecurringOption,
   FinancialCategory,
   FinancialCategoryInput,
-  FinancialStatusCounts,
   FinancialStatusFilter,
-  FinancialSummary,
   GeneratedInstallments,
   MonthYear,
   PayableFilters,
@@ -34,6 +32,7 @@ import type {
   ReceivableInput,
   ReceivableRow,
 } from './types'
+import { compareReceivables } from './status'
 
 export const financialKeys = {
   all: ['financial'] as const,
@@ -323,15 +322,18 @@ export function useReceivableList(filters: ReceivableListFilters) {
           if (filters.range) query = query.gte('due_date', filters.range.from).lte('due_date', filters.range.to)
           if (filters.projectId) query = query.eq('project_id', filters.projectId)
           if (inner) query = query.filter(`${inner}.name`, 'imatch', pattern)
+          /* Vencimento crescente, desempate por criação: `compareReceivables`
+             (status.ts), a mesma chave da lista mesclada da busca. */
           return query
-            .order('created_at', { ascending: false })
+            .order('due_date')
+            .order('created_at')
             .order('id')
             .range(from, to) as unknown as PromiseLike<{ data: ReceivableRow[] | null; error: unknown }>
         })
 
       if (!pattern) return read(null)
       const [byClient, byProject] = await Promise.all([read('client'), read('project')])
-      return byCreatedDesc(mergeById(byClient, byProject))
+      return mergeById(byClient, byProject).sort(compareReceivables)
     },
   })
 }
@@ -371,42 +373,36 @@ export function usePayableList(filters: PayableListFilters) {
   })
 }
 
-/* O chip de status escolhido, aplicado sobre a lista completa do recorte. Os
-   mesmos recortes de `applyStatusFilter`. */
-export function filterFinancialByStatus<T extends FinancialLike>(
-  rows: T[],
-  status: FinancialStatusFilter,
-): T[] {
-  if (status === 'overdue') return rows.filter((row) => row.is_overdue)
-  if (status === 'paid') return rows.filter((row) => row.status === 'paid')
-  if (status === 'pending') return rows.filter((row) => row.status !== 'paid')
-  return rows
-}
+/* Os recortes em memória (chips, cartões, contagens) e a ordem de Recebíveis
+   moram em `status.ts`, sem Supabase, para o teste Node importar. Reexportados
+   daqui porque é de onde as telas e a Visão Geral sempre importaram. */
+export {
+  compareReceivables,
+  countFinancialByStatus,
+  filterFinancialByStatus,
+  summarizeFinancial,
+} from './status'
 
 /*
-  Os quatro botões de status, traduzidos para WHERE. Os recortes do original
-  (AccountsReceivable.jsx:173-191), com UMA correção:
+  Os quatro botões de status, traduzidos para WHERE — os MESMOS recortes de
+  `status.ts` (ver o comentário lá), do lado do banco:
 
   - `overdue`  → `is_overdue`, que é "não pago e vencido" (migration 0046).
   - `paid`     → `status = 'paid'`.
-  - `pending`  → `status <> 'paid'`. O original testa
-    `'Previsto' || 'Pendente'`, e 'Pendente' não é valor de status em lugar
-    nenhum do base44 — é ramo morto.
+  - `pending`  → `status <> 'paid'` E `is_overdue = false`: não pago e ainda não
+    vencido. Disjunto de `overdue`.
 
-  POR QUE `<> 'paid'` E NÃO `= 'forecast'`: com o teste do original, a parcela
-  `renegotiated` que ainda NÃO VENCEU não aparecia em recorte nenhum — nem em
-  "Previsto" (o status não é `forecast`), nem em "Recebido", nem em "Em atraso"
-  (ainda não venceu). Só em "Todos". Dinheiro a receber invisível justamente na
-  tela onde se cobra, e some também do cartão "Previsto", que soma as mesmas
-  linhas.
+  POR QUE `<> 'paid'` E NÃO `= 'forecast'`: com o teste do original
+  (`'Previsto' || 'Pendente'`; 'Pendente' não é valor de status em lugar nenhum
+  do base44), a parcela `renegotiated` que ainda NÃO VENCEU não aparecia em
+  recorte nenhum — só em "Todos". O predicado de dinheiro que não entrou é
+  "diferente de pago", como na migration 0046, e status novo no enum já nasce
+  contando.
 
-  É a mesma escolha que a migration 0046 já fez do lado do banco, e pelo mesmo
-  motivo: o predicado de dinheiro que não entrou é "diferente de pago", e assim
-  status novo no enum já nasce contando.
-
-  O QUE NÃO MUDOU, de propósito: parcela vencida e não paga continua contando NOS
-  DOIS recortes, "Previsto" e "Em atraso", como no original — "Previsto" é o que
-  há a receber, vencido ou não. Está no relatório.
+  O QUE MUDOU EM 2026-12-10, POR DECISÃO DO USUÁRIO: até então `pending` era só
+  `status <> 'paid'` — parcela vencida e não paga contava NOS DOIS recortes,
+  "Previsto" e "Em atraso", como no original. Agora "Previsto" é só o que ainda
+  não venceu, e os recortes somam "Todos".
 */
 /*
   UMA função para as duas listas, e não a mesma cadeia de `if` copiada nas duas:
@@ -426,7 +422,7 @@ function applyStatusFilter<T extends StatusFilterable<T>>(
 ): T {
   if (status === 'overdue') return query.eq('is_overdue', true)
   if (status === 'paid') return query.eq('status', 'paid')
-  if (status === 'pending') return query.neq('status', 'paid')
+  if (status === 'pending') return query.neq('status', 'paid').eq('is_overdue', false)
   return query
 }
 
@@ -563,57 +559,8 @@ export function useFinancialCategories() {
 
 /* ── Agregados dos cartões do topo ─────────────────────────────────────── */
 
-/*
-  OS QUATRO CARTÕES — Total, Recebido/Pago, Previsto, Em atraso — como o original
-  os calcula (AccountsReceivable.jsx:196-205 e AccountsPayable.jsx:504-513).
-
-  POR QUE É FUNÇÃO PURA SOBRE AS LINHAS, E NÃO UMA CONSULTA DE AGREGAÇÃO.
-
-  No original os cartões somam `filteredData` — exatamente as linhas que a tabela
-  mostra, DEPOIS de todos os filtros, inclusive o de texto que roda em memória.
-  Uma consulta separada de soma teria que repetir cada um desses filtros, e
-  bastaria um deles divergir para os cartões pararem de descrever a tabela logo
-  abaixo deles. Somando as mesmas linhas que a tela desenha, não há como divergir.
-
-  CONSEQUÊNCIA QUE VEM DO ORIGINAL E FICA: escolher um status muda os cartões.
-  Com "Pago" selecionado, "Total" passa a ser o total pago e "Previsto" vira zero,
-  porque `filteredData` já está recortado. A tela chama esta função com a mesma
-  lista que renderiza — se ela filtra texto em memória, filtra ANTES de chamar.
-
-  Uma correção pequena em relação ao original: `overdue` sai de `is_overdue`, do
-  banco, e não de `new Date(due_date) < new Date()`. As duas linhas do original
-  que calculam atraso na soma (`stats`) e na contagem (`statusCounts`) usam
-  critérios DIFERENTES entre si — uma compara com "agora", a outra com
-  meia-noite — o que faz cartão e crachá discordarem por algumas horas por dia.
-*/
-type FinancialLike = { value: number; status: string; is_overdue: boolean }
-
-function sum(rows: FinancialLike[]): number {
-  return rows.reduce((total, row) => total + (row.value ?? 0), 0)
-}
-
-export function summarizeFinancial(rows: FinancialLike[]): FinancialSummary {
-  return {
-    total: sum(rows),
-    paid: sum(rows.filter((row) => row.status === 'paid')),
-    /* "Diferente de pago", e não "igual a previsto" — o mesmo recorte de
-       `applyStatusFilter`, pelo mesmo motivo: parcela renegociada a vencer
-       sumia do cartão. */
-    pending: sum(rows.filter((row) => row.status !== 'paid')),
-    overdue: sum(rows.filter((row) => row.is_overdue)),
-  }
-}
-
-/* Os números entre parênteses nos botões de status
-   (AccountsReceivable.jsx:207-217). Mesmos recortes de `applyStatusFilter`. */
-export function countFinancialByStatus(rows: FinancialLike[]): FinancialStatusCounts {
-  return {
-    all: rows.length,
-    overdue: rows.filter((row) => row.is_overdue).length,
-    paid: rows.filter((row) => row.status === 'paid').length,
-    pending: rows.filter((row) => row.status !== 'paid').length,
-  }
-}
+/* `summarizeFinancial` e `countFinancialByStatus` estão em `status.ts`
+   (reexportados acima). */
 
 /* ── Escrita: conta a receber ──────────────────────────────────────────── */
 

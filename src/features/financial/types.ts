@@ -197,12 +197,15 @@ export type FinancialCategoryInput = {
   O filtro de status das duas telas, na ordem dos botões do original
   (AccountsReceivable.jsx:680-719 e AccountsPayable.jsx:989-1028).
 
-  `pending` é `status <> 'paid'`. O original testa
+  `pending` é não pago E ainda não vencido: `status <> 'paid'` e não
+  `is_overdue`. Os três recortes são disjuntos e somam `all` — regra em
+  `status.ts`, trocada por decisão do usuário em 2026-12-10 (antes, herdado do
+  original, `pending` era "não pago", vencido ou não). O original testa
   `status === 'Previsto' || status === 'Pendente'` ('Pendente' não é valor de
   AccountReceivable.status em lugar nenhum do base44), e com esse teste a parcela
   `renegotiated` que ainda não venceu não aparecia em NENHUM dos três recortes —
-  só em "Todos". Corrigido em `applyStatusFilter`, com o mesmo predicado que a
-  migration 0046 usa para "Em atraso"; ver o comentário lá.
+  só em "Todos". Por isso o predicado é "diferente de pago", como o da
+  migration 0046 para "Em atraso".
 */
 export type FinancialStatusFilter = 'all' | 'overdue' | 'pending' | 'paid'
 

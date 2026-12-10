@@ -143,8 +143,11 @@ import type { FinancialStatusFilter, ReceivableInput, ReceivableRow } from '../t
   - Chips Todos / Em atraso / Previsto / Recebido. A contagem respeita busca,
     período e Projeto, e NÃO o próprio status — antes ela contava a lista já
     recortada pelo status, e "Todos" mostrava o número de "Em atraso" depois
-    do clique. Os RECORTES de cada chip são os de sempre (`applyStatusFilter`):
-    "Previsto" é "não pago", vencido ou não.
+    do clique. Os RECORTES de cada chip estão em `status.ts` e são disjuntos:
+    "Previsto" é não pago E ainda não vencido (decisão do usuário em
+    2026-12-10; antes, herdado do original, era "não pago", vencido ou não, e
+    a parcela vencida contava em "Previsto" e em "Em atraso"). Os três chips
+    somam "Todos".
   - Os cartões de total somam o que a tabela mostra, como antes.
   - Tudo isso mora na URL (`?q=…&periodo=…&projeto=…&status=…`).
 */
@@ -235,9 +238,11 @@ export default function AccountsReceivable() {
   const markPaidMutation = useMarkReceivablePaid()
 
   /*
-    A ordem já vem do hook (mais recentes primeiro, por data de criação —
-    `sortedReceivables`, linhas 219-226). Busca, período e Projeto também; o que
-    sobra para a tela é o chip de status, sobre a lista completa do recorte.
+    A ordem já vem do hook: vencimento crescente, desempate por criação
+    (`compareReceivables`, decisão do usuário em 2026-12-10 — o original,
+    `sortedReceivables` nas linhas 219-226, punha os mais recentes primeiro por
+    data de criação). Busca, período e Projeto também; o que sobra para a tela
+    é o chip de status, sobre a lista completa do recorte.
   */
   const baseRows = useMemo(() => receivablesQuery.data ?? [], [receivablesQuery.data])
   const chipCounts = useMemo(() => countFinancialByStatus(baseRows), [baseRows])

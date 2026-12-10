@@ -34,6 +34,13 @@ import type {
   3. "Em atraso" sai de `is_overdue`, do banco, e não de
      `new Date(due_date) < new Date()` recalculado aqui (migration 0043).
 
+  UMA DIFERENÇA VISÍVEL, por decisão do usuário em 2026-12-10: "Total Previsto"
+  e a linha "Previsto" da "Distribuição por Status" contam só o não pago AINDA
+  NÃO VENCIDO (`summarizeFinancial`/`countFinancialByStatus`, status.ts). No
+  original a parcela vencida entrava em "Previsto" e em "Em atraso", e a
+  distribuição passava de 100%. A coluna de status de cada lançamento já
+  dizia "Em atraso" para a vencida não paga.
+
   As cores são literais RGB porque é o que a API do jsPDF aceita — não são tema
   de tela, são tinta do documento.
 */

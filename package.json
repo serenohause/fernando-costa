@@ -113,6 +113,7 @@
     "test:asaas-cobranca": "node tests/asaas-cobranca.mjs",
     "test:ajuda": "node tests/ajuda-filtragem.mjs",
     "test:filtro": "node tests/filtro-padrao.mjs",
+    "test:financeiro-status": "node tests/financeiro-status.mjs",
     "seed:asaas": "node supabase/seed/10-asaas-cobranca.mjs",
     "test:painel-geral": "node tests/painel-geral.mjs",
     "test:painel-executivo": "node tests/painel-executivo.mjs",
