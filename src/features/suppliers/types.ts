@@ -124,8 +124,7 @@ export type SupplierInput = {
   uma delas devolve lista vazia, que é o que acontece hoje.
 
   A BUSCA POR TEXTO não está aqui: ela varre nome do fornecedor E nome de marca,
-  e continua em memória, como no original — ver `filterSuppliersBySearch` em
-  list.ts.
+  e vai como segundo argumento de `useSuppliers`, que a resolve no banco.
 */
 export type SupplierFilters = {
   category: SupplierCategory | 'all'

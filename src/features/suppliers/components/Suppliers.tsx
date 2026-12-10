@@ -1,18 +1,22 @@
 import { useMemo, useState } from 'react'
-import { Plus, Search, Store } from 'lucide-react'
+import { z } from 'zod'
+import { Store } from 'lucide-react'
 import { toast } from 'sonner'
 import ErrorState from '@/components/shared/ErrorState'
+import PageHeader from '@/components/shared/PageHeader'
+import {
+  ActiveFilterChips,
+  FilterBar,
+  FilterEmptyState,
+  FiltersPopover,
+  Highlight,
+  SearchInput,
+  useFilterParams,
+  type ActiveFilter,
+  type FilterField,
+} from '@/components/shared/filter-bar'
 import { useFocusParam } from '@/components/shared/useFocusParam'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -31,8 +35,11 @@ import {
   SUPPLIER_TYPOLOGY,
   labelOf,
   optionsOf,
+  type PartnershipTier,
+  type SupplierStatus,
+  type SupplierTypology,
 } from '@/lib/enums'
-import { filterSuppliersBySearch } from '../list'
+import { describeActiveFilters, searchBit } from '@/lib/filter-text'
 import {
   describeDatabaseError,
   useCreateSupplier,
@@ -100,13 +107,37 @@ import type { SupplierFilters, SupplierInput, SupplierRow } from '../types'
   escolha é do usuário.
 */
 
+/*
+  O PADRÃO DE FILTRO (prototypes/filtros.html): busca em nome e marcas; SEM
+  período (cadastro de fornecedor não tem data que alguém recorte); Filtros com
+  Tipologia, Nível de parceria e Status — os três selects que ficavam soltos na
+  barra, com as mesmas listas e o mesmo texto de "todos". SEM chips de status:
+  Status já é um campo dos Filtros. Tudo no BANCO e na URL.
+*/
+const TYPOLOGY_KEYS = Object.keys(SUPPLIER_TYPOLOGY) as [SupplierTypology, ...SupplierTypology[]]
+const TIER_KEYS = Object.keys(PARTNERSHIP_TIER) as [PartnershipTier, ...PartnershipTier[]]
+const STATUS_KEYS = Object.keys(SUPPLIER_STATUS) as [SupplierStatus, ...SupplierStatus[]]
+
+const FILTER_SCHEMA = z.object({
+  q: z.string(),
+  tipologia: z.enum(TYPOLOGY_KEYS),
+  nivel: z.enum(TIER_KEYS),
+  status: z.enum(STATUS_KEYS),
+})
+
+const FILTER_DEFAULTS = { q: '', tipologia: '' as string, nivel: '' as string, status: '' as string }
+
 export default function Suppliers() {
-  const [search, setSearch] = useState('')
-  const [filters, setFilters] = useState<SupplierFilters>({
-    category: 'all',
-    tier: 'all',
-    status: 'all',
-  })
+  const filter = useFilterParams(FILTER_SCHEMA, FILTER_DEFAULTS)
+  const search = filter.values.q
+  const filters = useMemo<SupplierFilters>(
+    () => ({
+      category: (filter.values.tipologia || 'all') as SupplierFilters['category'],
+      tier: (filter.values.nivel || 'all') as SupplierFilters['tier'],
+      status: (filter.values.status || 'all') as SupplierFilters['status'],
+    }),
+    [filter.values.tipologia, filter.values.nivel, filter.values.status],
+  )
   const [selected, setSelected] = useState<SupplierRow | null>(null)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [formOpen, setFormOpen] = useState(false)
@@ -117,7 +148,7 @@ export default function Suppliers() {
   /* Chegada da busca global. */
   const { registerFocusRef, focusClassName } = useFocusParam()
 
-  const suppliersQuery = useSuppliers(filters)
+  const suppliersQuery = useSuppliers(filters, search)
   const hasAnyQuery = useHasAnySuppliers()
 
   const createMutation = useCreateSupplier()
@@ -126,10 +157,68 @@ export default function Suppliers() {
   const deleteMutation = useDeleteSupplier()
 
   const suppliers = useMemo(() => suppliersQuery.data ?? [], [suppliersQuery.data])
-  const filteredSuppliers = useMemo(
-    () => filterSuppliersBySearch(suppliers, search),
-    [suppliers, search],
-  )
+  const filteredSuppliers = suppliers
+
+  const typologyLabel = filter.values.tipologia
+    ? labelOf(SUPPLIER_TYPOLOGY, filter.values.tipologia as SupplierTypology)
+    : ''
+  const tierLabel = filter.values.nivel
+    ? labelOf(PARTNERSHIP_TIER, filter.values.nivel as PartnershipTier)
+    : ''
+  const statusLabel = filter.values.status
+    ? labelOf(SUPPLIER_STATUS, filter.values.status as SupplierStatus)
+    : ''
+
+  const clearPopoverFilters = () => filter.set({ tipologia: '', nivel: '', status: '' })
+
+  const filterFields: FilterField[] = [
+    {
+      type: 'select',
+      key: 'tipologia',
+      label: 'Tipologia',
+      all: 'Todas tipologias',
+      options: optionsOf(SUPPLIER_TYPOLOGY),
+      value: filter.values.tipologia,
+      onChange: (tipologia) => filter.set({ tipologia }),
+    },
+    {
+      type: 'select',
+      key: 'nivel',
+      label: 'Nível de Parceria',
+      all: 'Todos níveis',
+      options: optionsOf(PARTNERSHIP_TIER),
+      value: filter.values.nivel,
+      onChange: (nivel) => filter.set({ nivel }),
+    },
+    {
+      type: 'select',
+      key: 'status',
+      label: 'Status',
+      all: 'Todos',
+      options: optionsOf(SUPPLIER_STATUS),
+      value: filter.values.status,
+      onChange: (status) => filter.set({ status }),
+    },
+  ]
+
+  const activeFilters = (
+    [
+      filter.values.tipologia
+        ? {
+            key: 'tipologia',
+            label: 'Tipologia',
+            value: typologyLabel,
+            onRemove: () => filter.set({ tipologia: '' }),
+          }
+        : null,
+      filter.values.nivel
+        ? { key: 'nivel', label: 'Nível', value: tierLabel, onRemove: () => filter.set({ nivel: '' }) }
+        : null,
+      filter.values.status
+        ? { key: 'status', label: 'Status', value: statusLabel, onRemove: () => filter.set({ status: '' }) }
+        : null,
+    ] as (ActiveFilter | null)[]
+  ).filter((item): item is ActiveFilter => item !== null)
 
   /*
     O drawer mostra a linha RECÉM-LIDA sempre que ela ainda estiver na lista, e a
@@ -214,103 +303,39 @@ export default function Suppliers() {
 
   return (
     <div>
-      {/* Header */}
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-2xl font-semibold text-foreground">Fornecedores</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Gerencie parceiros e fornecedores do escritório
-          </p>
-        </div>
-        {canEdit && (
-          <Button
-            data-tour="suppliers-new"
-            onClick={() => {
-              setEditing(null)
-              setFormOpen(true)
-            }}
-            className="bg-primary hover:bg-primary/90 text-primary-foreground"
-          >
-            <Plus className="w-4 h-4 mr-2" />
-            Novo Fornecedor
-          </Button>
-        )}
-      </div>
+      <PageHeader
+        title="Fornecedores"
+        subtitle="Gerencie parceiros e fornecedores do escritório"
+        actionLabel={canEdit ? 'Novo Fornecedor' : undefined}
+        onAction={
+          canEdit
+            ? () => {
+                setEditing(null)
+                setFormOpen(true)
+              }
+            : undefined
+        }
+        actionTour="suppliers-new"
+        tools={
+          <FilterBar label="Filtrar Fornecedores">
+            <SearchInput
+              value={search}
+              onChange={(q) => filter.set({ q })}
+              searchIn="nome, marcas"
+              dataTour="suppliers-search"
+            />
+            <FiltersPopover
+              fields={filterFields}
+              title="Fornecedores"
+              resultCount={filteredSuppliers.length}
+              onClear={clearPopoverFilters}
+              dataTour="suppliers-filters"
+            />
+          </FilterBar>
+        }
+      />
 
-      {/* Filtros */}
-      <div className="flex flex-wrap gap-3 mb-6" data-tour="suppliers-filters">
-        <div className="relative flex-1 min-w-[200px]">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-faint" />
-          <Input
-            placeholder="Buscar por nome ou marca..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-9"
-          />
-        </div>
-        {/*
-          `'all'` no lugar do `value={null}` do original: item de Select com valor
-          vazio não é aceito pelo Radix. Mesma tradução já feita em Atividades e
-          Tarefas — o texto do item e o do placeholder continuam os do original.
-        */}
-        <Select
-          value={filters.category}
-          onValueChange={(value) =>
-            setFilters((current) => ({
-              ...current,
-              category: value as SupplierFilters['category'],
-            }))
-          }
-        >
-          <SelectTrigger className="w-52">
-            <SelectValue placeholder="Tipologia" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Todas tipologias</SelectItem>
-            {optionsOf(SUPPLIER_TYPOLOGY).map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select
-          value={filters.tier}
-          onValueChange={(value) =>
-            setFilters((current) => ({ ...current, tier: value as SupplierFilters['tier'] }))
-          }
-        >
-          <SelectTrigger className="w-44">
-            <SelectValue placeholder="Nível de Parceria" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Todos níveis</SelectItem>
-            {optionsOf(PARTNERSHIP_TIER).map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select
-          value={filters.status}
-          onValueChange={(value) =>
-            setFilters((current) => ({ ...current, status: value as SupplierFilters['status'] }))
-          }
-        >
-          <SelectTrigger className="w-36">
-            <SelectValue placeholder="Status" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Todos</SelectItem>
-            {optionsOf(SUPPLIER_STATUS).map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      <ActiveFilterChips items={activeFilters} onClear={clearPopoverFilters} />
 
       {/*
         Três estados explícitos. O original só distingue dois — lista vazia e
@@ -332,21 +357,27 @@ export default function Suppliers() {
             <div key={index} className="h-16 bg-muted rounded-xl animate-pulse" />
           ))}
         </div>
-      ) : filteredSuppliers.length === 0 ? (
+      ) : filteredSuppliers.length === 0 && (hasAnyQuery.data === false || filter.isDefault) ? (
         /*
-          A caixa do original, com o mesmo ícone e a mesma geometria. A segunda
-          linha é que muda conforme `useHasAnySuppliers`: sem cadastro nenhum não
-          há filtro para ajustar, e a frase fica com a metade dela que se aplica.
+          A caixa do original, com o mesmo ícone e a mesma geometria, para o
+          escritório sem fornecedor nenhum: não há filtro para ajustar. Com
+          cadastro e recorte vazio, o vazio é o do padrão de filtro.
         */
         <div className="text-center py-16 bg-card rounded-xl border border-border">
           <Store className="w-12 h-12 text-faint mx-auto mb-3" />
           <p className="text-muted-foreground font-medium">Nenhum fornecedor encontrado</p>
-          <p className="text-faint text-sm mt-1">
-            {hasAnyQuery.data === false
-              ? 'Cadastre um novo fornecedor'
-              : 'Ajuste os filtros ou cadastre um novo fornecedor'}
-          </p>
+          <p className="text-faint text-sm mt-1">Cadastre um novo fornecedor</p>
         </div>
+      ) : filteredSuppliers.length === 0 ? (
+        <FilterEmptyState
+          description={describeActiveFilters([
+            searchBit(search),
+            typologyLabel ? `a tipologia ${typologyLabel}` : null,
+            tierLabel ? `o nível ${tierLabel}` : null,
+            statusLabel ? `o status ${statusLabel}` : null,
+          ])}
+          onReset={filter.reset}
+        />
       ) : (
         <div className="bg-card rounded-xl border border-border overflow-hidden">
           <table className="w-full">
@@ -391,13 +422,18 @@ export default function Suppliers() {
                   className={`hover:bg-elevated cursor-pointer transition-colors ${focusClassName(supplier.id)}`}
                 >
                   <td className="px-4 py-3">
-                    <p className="font-medium text-foreground">{supplier.name}</p>
+                    <p className="font-medium text-foreground">
+                      <Highlight text={supplier.name} query={search} />
+                    </p>
                     {supplier.brands.length > 0 && (
                       <p className="text-xs text-faint mt-0.5">
-                        {supplier.brands
-                          .slice(0, 2)
-                          .map((brand) => brand.name)
-                          .join(', ')}
+                        <Highlight
+                          text={supplier.brands
+                            .slice(0, 2)
+                            .map((brand) => brand.name)
+                            .join(', ')}
+                          query={search}
+                        />
                         {supplier.brands.length > 2 ? '...' : ''}
                       </p>
                     )}
