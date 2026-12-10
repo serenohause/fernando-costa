@@ -92,10 +92,11 @@ export function todayLocalDate(now: Date = new Date()): string {
   `meia-noite_utc(d) < now` equivale a `d <= dia UTC de (now - 1ms)`, inclusive
   no instante exato da meia-noite UTC — que é o único ponto em que o `<=` ingênuo
   sobre o dia UTC de `now` erraria por uma linha.
+
+  O corpo mora em overview.ts: o "em risco 30 dias atrás" do Painel Comercial
+  (commercial.ts) aplica a mesma régua numa data passada, em Node.
 */
-export function overdueUtcDateBound(now: Date = new Date()): string {
-  return new Date(now.getTime() - 1).toISOString().slice(0, 10)
-}
+export { overdueUtcDateBound } from './overview'
 
 /* ═══ Roteamento de entrada (Home.jsx) ═══════════════════════════════════ */
 

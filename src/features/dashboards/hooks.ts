@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { subMonths } from 'date-fns'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { useCurrentCollaborator } from '@/features/auth/hooks'
@@ -8,7 +9,7 @@ import { useNegotiations } from '@/features/pipeline/hooks'
 import { useProjectProgress, useProjects, useTasks } from '@/features/projects/hooks'
 import { payablesQueryOptions, receivablesQueryOptions } from '@/features/financial/hooks'
 import { useKanbanBoard } from '@/features/kanban/hooks'
-import { PROJECT_PHASE, type PhaseKey } from '@/lib/enums'
+import { FUNNEL_STAGE, PROJECT_PHASE, type FunnelStage, type PhaseKey } from '@/lib/enums'
 import type { MonthYear } from '@/features/financial/types'
 import {
   activeFlowProjects,
@@ -21,6 +22,7 @@ import {
   funnelMetrics,
   funnelStageTotals,
   homeTargetFor,
+  todayLocalDate,
   OPERATIONAL_ROLES,
   operationalMetrics,
   overdueUtcDateBound,
@@ -32,6 +34,18 @@ import {
   upcomingDeliveries,
   velocityMetrics,
 } from './list'
+import {
+  funnelCompareInstant,
+  funnelStateAt,
+  historyCovers,
+  movedSince,
+  resultBetween,
+  sortStalled,
+  stageConversion,
+  wonLostSeries,
+  type StageEvent,
+  type StageSnapshot,
+} from './commercial'
 import {
   cashFlowMonths,
   cashFlowSeries,
@@ -938,30 +952,112 @@ export function useExecutiveDashboard(filters: ExecutiveFilters) {
   }
 }
 
-/* ── Painel 3: "Dashboard Comercial" ───────────────────────────────────── */
+/* ── Painel 3: "Painel Comercial" ──────────────────────────────────────── */
 
 /*
-  Um hook para o painel inteiro (DashboardComercial.jsx).
+  O HISTÓRICO DO FUNIL que o bloco "Funil agora" lê — `negotiation_stage_history`
+  (migration 0141), em três leituras encadeadas numa consulta só:
 
-  UMA LISTA E DUAS CONTAGENS. O original também baixa `Contract.list()` (linha 49)
-  e não usa o resultado em lugar nenhum — só no `isLoading`. Não foi portada.
+  1. o primeiro evento OBSERVADO (`is_backfill = false`): até onde o histórico
+     cobre o passado — ver `historyCovers` (commercial.ts);
+  2. as linhas dos últimos 12 meses, só as colunas da conversão. Servem à
+     conversão etapa → etapa e dizem quem mudou depois de "30 dias atrás";
+  3. para essas (e só se a data estiver coberta), as linhas até "30 dias atrás",
+     com valor e previsão — a foto de cada uma naquele instante.
 
-  `useNegotiations` é o MESMO hook da tela de Negociações: o funil que o painel
-  soma é o funil que o quadro desenha, sem uma segunda leitura que possa
-  divergir. A lista continua sendo necessária pelos sete drill-downs e por tudo
-  que é SOMA de valor; o que saiu dela foram os dois cartões de contagem do bloco
-  1 — ver `useFunnelCounts` e a ressalva em `funnelMetrics`.
+  VOLUME. A janela de 12 meses é a leitura grande: uma linha por evento de funil
+  (entrada, troca de etapa, ganho/perda, valor ou previsão revistos). No ritmo
+  registrado em list.ts (~300 negociações/ano) e uns seis eventos cada, é da
+  ordem de 2 mil linhas de seis colunas curtas por ano. Desce paginada de 1000
+  em 1000 (o `max_rows` do PostgREST), em ordem estável pela chave natural
+  (`negotiation_id`, `changed_at`) — sem teto silencioso.
 
-  O QUE O SELETOR DE MÊS/ANO ALCANÇA, depois da correção: os blocos 2 e 2B (o que
-  ganhou e o que perdeu) e o "Tempo Médio de Fechamento" do bloco 5 — tudo que é
-  FECHAMENTO, que é o que tem data. O que ele não alcança são o bloco 1, os dois
-  gráficos por etapa e a lista de paradas: os três olham negociação ATIVA, que é
-  fotografia de agora e não tem mês. A tela diz isso onde o original deixava o
-  seletor parecer global — ver DashboardComercial.tsx.
+  AS DATAS ENTRAM NA CHAVE pelo dia local: a aba aberta na virada do dia pede de
+  novo, como `dashboardKeys.funnelCounts`.
 */
+const HISTORY_PAGE = 1000
+const HISTORY_IN_CHUNK = 100
+
+export function useFunnelHistory(today: string) {
+  return useQuery({
+    queryKey: [...dashboardKeys.all, 'funnel-history', today] as const,
+    queryFn: async () => {
+      const now = new Date()
+      const at = funnelCompareInstant(now)
+      const windowStart = subMonths(now, 12)
+
+      const first = await supabase
+        .from('negotiation_stage_history')
+        .select('changed_at')
+        .eq('is_backfill', false)
+        .order('changed_at', { ascending: true })
+        .limit(1)
+        .maybeSingle()
+      if (first.error) throw first.error
+      const firstObservedAt = first.data?.changed_at ?? null
+
+      const events: StageEvent[] = []
+      for (let from = 0; ; from += HISTORY_PAGE) {
+        const { data, error } = await supabase
+          .from('negotiation_stage_history')
+          .select('negotiation_id, changed_at, funnel_stage, status, previous_funnel_stage, previous_status')
+          .gte('changed_at', windowStart.toISOString())
+          .order('changed_at', { ascending: true })
+          .order('negotiation_id', { ascending: true })
+          .range(from, from + HISTORY_PAGE - 1)
+        if (error) throw error
+        events.push(...(data ?? []))
+        if ((data ?? []).length < HISTORY_PAGE) break
+      }
+
+      const moved = movedSince(events, at)
+      const snapshots: StageSnapshot[] = []
+      if (historyCovers(firstObservedAt, at)) {
+        for (let i = 0; i < moved.length; i += HISTORY_IN_CHUNK) {
+          const { data, error } = await supabase
+            .from('negotiation_stage_history')
+            .select('negotiation_id, changed_at, status, estimated_value, expected_close_date')
+            .in('negotiation_id', moved.slice(i, i + HISTORY_IN_CHUNK))
+            .lte('changed_at', at.toISOString())
+          if (error) throw error
+          snapshots.push(...(data ?? []))
+        }
+      }
+
+      return { at, firstObservedAt, events, moved, snapshots }
+    },
+  })
+}
+
+/*
+  Um hook para o painel inteiro — o redesenho aprovado em
+  prototypes/paineis.html (tela #comercial). As contas novas estão em
+  commercial.ts, cada uma com a decisão escrita ao lado.
+
+  DE ONDE VEM CADA NÚMERO:
+
+  - FUNIL AGORA (não segue o mês)
+    - ativas e em risco → `useFunnelCounts` (contagem exata no banco); valor e
+      ticket → `funnelMetrics` sobre `useNegotiations`, a mesma lista da tela de
+      Negociações (com o teto de 500 registrado lá).
+    - "vs 30 dias atrás" → `funnelStateAt` sobre `useFunnelHistory`; `null`
+      (sem base) enquanto o histórico não cobre a data.
+    - funil por etapa → `funnelStageTotals`; "% avançam" → `stageConversion`.
+    - paradas +30 dias → `velocityMetrics(...).stalled`, a mesma lista que a
+      Visão Geral conta, na ordem do protótipo (`sortStalled`).
+  - RESULTADO DO MÊS (segue o seletor) → `resultBetween` sobre as janelas de
+    `comparisonWindow`; "Ganho x perdido" → `wonLostSeries`.
+
+  `closing` continua saindo: as gavetas de ganhas e perdidas abrem o conjunto
+  que `commercialDrilldown` recorta dele.
+*/
+const FUNNEL_STAGES = Object.keys(FUNNEL_STAGE) as FunnelStage[]
+
 export function useCommercialDashboard(period: MonthYear) {
+  const comparison = comparisonWindow(period, new Date())
   const negotiationsQuery = useNegotiations()
   const funnelCountsQuery = useFunnelCounts()
+  const historyQuery = useFunnelHistory(todayLocalDate())
 
   const negotiations = useMemo(() => negotiationsQuery.data ?? [], [negotiationsQuery.data])
 
@@ -969,18 +1065,63 @@ export function useCommercialDashboard(period: MonthYear) {
     () => funnelMetrics(negotiations, funnelCountsQuery.data ?? EMPTY_FUNNEL_COUNTS),
     [negotiations, funnelCountsQuery.data],
   )
-  const closing = useMemo(() => closingMetrics(negotiations, period), [negotiations, period])
+
+  const previousFunnel = useMemo(() => {
+    const history = historyQuery.data
+    if (!history) return null
+    return funnelStateAt({
+      at: history.at,
+      firstObservedAt: history.firstObservedAt,
+      activeNow: negotiations.filter((negotiation) => negotiation.status === 'active'),
+      moved: history.moved,
+      snapshots: history.snapshots,
+    })
+  }, [historyQuery.data, negotiations])
+
   const stages = useMemo(() => funnelStageTotals(negotiations), [negotiations])
-  const velocity = useMemo(() => velocityMetrics(negotiations, period), [negotiations, period])
+  const conversion = useMemo(
+    () => stageConversion(historyQuery.data?.events ?? [], FUNNEL_STAGES),
+    [historyQuery.data],
+  )
+  const stalled = useMemo(
+    () => sortStalled(velocityMetrics(negotiations, period).stalled),
+    [negotiations, period],
+  )
+
+  const closing = useMemo(() => closingMetrics(negotiations, period), [negotiations, period])
+  const { from: currentFrom, to: currentTo } = comparison.current
+  const { from: previousFrom, to: previousTo } = comparison.previous
+  const result = useMemo(
+    () => resultBetween(negotiations, { from: currentFrom, to: currentTo }),
+    [negotiations, currentFrom, currentTo],
+  )
+  const previousResult = useMemo(
+    () => resultBetween(negotiations, { from: previousFrom, to: previousTo }),
+    [negotiations, previousFrom, previousTo],
+  )
+  const wonLost = useMemo(() => wonLostSeries(negotiations, period), [negotiations, period])
 
   return {
+    comparison,
     /* Cru, porque os drill-downs recortam sobre ele — ver `commercialDrilldown`. */
     negotiations,
     funnel,
-    closing,
+    previousFunnel,
     stages,
-    velocity,
-    ...combine([negotiationsQuery, funnelCountsQuery]),
+    conversion,
+    stalled,
+    closing,
+    result,
+    previousResult,
+    wonLost,
+    /* TEMPORÁRIO: a tela antiga ainda lê; sai junto com ela. */
+    velocity: { stalled, averageDaysToClose: 0 },
+    loading: {
+      funnel: negotiationsQuery.isLoading || funnelCountsQuery.isLoading || historyQuery.isLoading,
+      stages: negotiationsQuery.isLoading || historyQuery.isLoading,
+      negotiations: negotiationsQuery.isLoading,
+    },
+    ...combine([negotiationsQuery, funnelCountsQuery, historyQuery]),
   }
 }
 

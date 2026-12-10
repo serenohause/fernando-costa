@@ -220,35 +220,44 @@ export function cashFlowMonths(period: MonthYear, count = 6): MonthYear[] {
   return Array.from({ length: count }, (_, i) => shiftMonth(period, i - (count - 1)))
 }
 
+/* O rótulo de um mês no eixo dos gráficos de seis meses: "jul", ou "dez*" no
+   mês em andamento — o mesmo nos dois gráficos (fluxo de caixa e ganho x
+   perdido). */
+export type MonthPoint = { key: string; short: string; full: string; inProgress: boolean }
+
+export function monthPoint(period: MonthYear, now: Date = new Date()): MonthPoint {
+  const date = new Date(period.year, period.month, 1)
+  const inProgress = period.year === now.getFullYear() && period.month === now.getMonth()
+  const short = format(date, 'MMM', { locale: ptBR })
+  const full = monthLabel(period)
+  return {
+    key: format(date, 'yyyy-MM'),
+    short: inProgress ? `${short}*` : short,
+    full: inProgress ? `${full} (até ${format(now, 'dd/MM')})` : full,
+    inProgress,
+  }
+}
+
 export function cashFlowSeries(
   points: { period: MonthYear; received: number; paid: number }[],
   now: Date = new Date(),
 ): CashFlowPoint[] {
-  return points.map(({ period, received, paid }) => {
-    const date = new Date(period.year, period.month, 1)
-    const inProgress = period.year === now.getFullYear() && period.month === now.getMonth()
-    const short = format(date, 'MMM', { locale: ptBR })
-    const full = monthLabel(period)
-    return {
-      key: format(date, 'yyyy-MM'),
-      short: inProgress ? `${short}*` : short,
-      full: inProgress ? `${full} (até ${format(now, 'dd/MM')})` : full,
-      received,
-      paid,
-      inProgress,
-    }
-  })
+  return points.map(({ period, received, paid }) => ({
+    ...monthPoint(period, now),
+    received,
+    paid,
+  }))
 }
 
 /* ═══ Delta ══════════════════════════════════════════════════════════════ */
 
-export type DeltaKind = 'pct' | 'pp' | 'abs'
+export type DeltaKind = 'pct' | 'pp' | 'abs' | 'days'
 
 export type Delta = {
   /* 'none' = não há base para comparar (anterior zero e atual não). */
   direction: 'up' | 'down' | 'flat' | 'none'
   good: boolean
-  /* Sem sinal: "20%", "17 p.p.", "1". */
+  /* Sem sinal: "20%", "17 p.p.", "1", "6 dias". */
   text: string
 }
 
@@ -281,6 +290,9 @@ export function computeDelta(
   } else if (kind === 'pp') {
     diff = Math.round(current) - Math.round(previous)
     text = `${Math.abs(diff)} p.p.`
+  } else if (kind === 'days') {
+    diff = Math.round(current) - Math.round(previous)
+    text = plural(Math.abs(diff), 'dia', 'dias')
   } else {
     diff = current - previous
     text = `${Math.abs(diff)}`
@@ -290,6 +302,19 @@ export function computeDelta(
 
   const up = diff > 0
   return { direction: up ? 'up' : 'down', good: up === (goodWhen === 'up'), text }
+}
+
+/* ═══ Prazo vencido na leitura do original ═════════════════════════════ */
+
+/*
+  `isExpectedCloseOverdue` (pipeline/filters.ts) lê a coluna `date` como
+  meia-noite UTC: vencida quando `data <= dia UTC de (now − 1ms)`. O porquê de
+  manter essa leitura está em list.ts, que reexporta daqui. Mora aqui porque o
+  "em risco 30 dias atrás" do Painel Comercial (commercial.ts) aplica a MESMA
+  régua numa data passada, e precisa carregar em Node.
+*/
+export function overdueUtcDateBound(now: Date = new Date()): string {
+  return new Date(now.getTime() - 1).toISOString().slice(0, 10)
 }
 
 /* ═══ Formatação ═════════════════════════════════════════════════════════ */
