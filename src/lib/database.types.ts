@@ -4652,6 +4652,22 @@ export type Database = {
           },
         ]
       }
+      accounts_receivable_overdue_totals: {
+        Row: {
+          overdue_count: number | null
+          overdue_total: number | null
+          tenant_id: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "accounts_receivable_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       accounts_receivable_status: {
         Row: {
           client_id: string | null
