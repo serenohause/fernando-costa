@@ -12,7 +12,10 @@ export const projectFlowGuide: Guide = {
     {
       title: 'Ler o quadro',
       steps: [
-        'Cada coluna é uma etapa do projeto. No alto, filtre por responsável e por projeto.',
+        'Cada coluna é uma etapa do projeto.',
+        'No campo Buscar, digite o título da tarefa ou o nome do projeto. Não precisa de acento.',
+        'O botão de período recorta pelo prazo do cartão: Hoje, Próximos 7 dias, Este mês, Personalizado e outros. O padrão é Todo o período; com outro recorte, cartão sem prazo sai.',
+        'Em Filtros, escolha o Responsável e o Projeto. Cada filtro ativo aparece embaixo, com um X para tirar. O endereço da página guarda tudo.',
         'O ponto vermelho antes do título marca prioridade alta. A borda vermelha à esquerda marca prazo vencido.',
         'Cartão com status operacional mostra o status no lugar da data e não fica vermelho por atraso.',
         'Clique no cartão para abrir o detalhe, com Descrição, Objetivos, Atividade, responsável e prazos.',
@@ -70,9 +73,19 @@ export const projectFlowGuide: Guide = {
   ],
   tour: [
     {
+      target: 'flow-search',
+      title: 'Buscar',
+      body: 'Busque pelo título da tarefa ou pelo nome do projeto, sem se preocupar com acentos.',
+    },
+    {
+      target: 'flow-period',
+      title: 'O período',
+      body: 'Recorte pelo prazo do cartão: Hoje, Próximos 7 dias, Este mês ou o intervalo que quiser.',
+    },
+    {
       target: 'flow-filters',
       title: 'Filtrar o quadro',
-      body: 'Mostre só os cartões de um responsável ou de um projeto.',
+      body: 'Em Filtros, mostre só os cartões de um responsável ou de um projeto.',
     },
     {
       target: 'flow-column',
