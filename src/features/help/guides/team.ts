@@ -81,7 +81,7 @@ export const teamGuide: Guide = {
     {
       target: 'team-person',
       title: 'Cada pessoa',
-      body: 'A linha mostra nome, função e área, com E-mail, Carga Horária e Status ao lado.',
+      body: 'A linha mostra nome, função e área, com E-mail, Carga Horária e Status ao lado. Clique nela para abrir a ficha da pessoa, com projetos e atividades.',
     },
     {
       target: 'team-no-login',

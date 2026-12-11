@@ -42,7 +42,7 @@ export const myActivitiesGuide: Guide = {
       steps: [
         'O cartão Meus Projetos (Responsável) lista os projetos em que você responde por algum cartão do Fluxo do Projeto.',
         'Cada projeto mostra a fase atual, a próxima entrega e o progresso. O selo Atrasado indica tarefa vencida.',
-        'Clique no projeto para abrir Detalhes do Projeto, com a lista Tarefas do Projeto.',
+        'Clique no projeto para abrir a ficha do projeto, com as tarefas do Fluxo.',
         'O ícone ao lado do título abre o projeto no Fluxo do Projeto, numa aba nova.',
       ],
     },

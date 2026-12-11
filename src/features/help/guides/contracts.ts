@@ -14,6 +14,7 @@ export const contractsGuide: Guide = {
       steps: [
         'No campo Buscar, digite o nº do contrato, o cliente ou o projeto. Não precisa de acento.',
         'Clique no período para recortar pela data de assinatura. A proposta ainda sem assinatura entra pela data de criação. A tela abre em Todo o período.',
+        'Clique na linha ou no cartão para abrir a ficha do contrato, com as parcelas. O nome do projeto abre a ficha do projeto.',
         'Em Filtros, escolha o Responsável: a pessoa responsável pela negociação que deu origem ao contrato.',
         'Use os botões Todos, Em negociação, Aprovados, Em execução, Concluídos e Rescindidos. O número de cada botão conta os contratos do recorte.',
         'Lista e Kanban, à direita dos botões, trocam a forma de ver. O Kanban mostra os contratos em colunas, uma por status, e respeita os filtros.',
