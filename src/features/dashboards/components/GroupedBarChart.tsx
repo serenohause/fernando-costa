@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { FICHA_ATTR, refKey, useOpenDetail, type DetailRef } from '@/components/shared/detail-window'
 import { axisTicks, formatBRL, formatBRLShort, type MonthPoint } from '../overview'
-import { TipRow, TipSeparator, TipTitle, usePanelTip } from './PanelTip'
+import { TipHint, TipRow, TipSeparator, TipTitle, usePanelTip } from './PanelTip'
 
 /*
   O GRÁFICO DE BARRAS AGRUPADAS DOS PAINÉIS — o `drawChart` de
@@ -16,6 +17,14 @@ import { TipRow, TipSeparator, TipTitle, usePanelTip } from './PanelTip'
 
   As cores são tokens do tema: série principal --chart-sky, série de contraste
   --chart-slate. Verde e vermelho não aparecem — são STATUS.
+
+  BARRA CLICÁVEL (`open`, prototypes/janelas.html): cada SÉRIE da coluna vira um
+  alvo — a fatia da coluna onde a barra mora, da base ao topo do gráfico, para
+  a barra baixa (ou zero) continuar clicável. Clique, Enter ou Espaço abrem o
+  recorte daquela barra na janela de detalhe (Recebido de novembro, Pago de
+  novembro). Cada alvo é um botão no Tab, com o mês, a série e o valor no
+  rótulo; o foco acende a coluna como o hover e contorna a fatia focada. Sem
+  `open` o gráfico é o de antes (o "Ganho x perdido" do Comercial).
 */
 export type BarSeries<T> = {
   key: string
@@ -37,12 +46,19 @@ export default function GroupedBarChart<T extends MonthPoint>({
   data,
   series,
   extra,
+  open,
+  openHint,
 }: {
   data: T[]
   series: BarSeries<T>[]
   /* A linha abaixo do separador no balão ("Resultado"), quando houver. */
   extra?: (point: T) => { label: string; value: string }
+  /* O recorte que cada barra abre; sem isto, as barras não clicam. */
+  open?: (point: T, seriesKey: string) => DetailRef
+  /* O fim do rótulo de cada alvo e da dica do balão ("ver as contas"). */
+  openHint?: string
 }) {
+  const openDetail = useOpenDetail()
   const boxRef = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
   const { bind, node: tipNode } = usePanelTip()
@@ -120,8 +136,9 @@ export default function GroupedBarChart<T extends MonthPoint>({
             return (
               <g
                 key={d.key}
-                tabIndex={0}
-                aria-label={label}
+                tabIndex={open ? undefined : 0}
+                aria-label={open ? undefined : label}
+                role={open ? 'group' : undefined}
                 className="group outline-none"
                 {...bind(() => (
                   <>
@@ -140,6 +157,7 @@ export default function GroupedBarChart<T extends MonthPoint>({
                         <TipRow label={extra(d).label} value={extra(d).value} />
                       </>
                     ) : null}
+                    {open && openHint ? <TipHint>Clique numa barra para {openHint}</TipHint> : null}
                   </>
                 ))}
               >
@@ -149,7 +167,7 @@ export default function GroupedBarChart<T extends MonthPoint>({
                   width={Math.max(0, band - 4)}
                   height={innerH}
                   rx={4}
-                  className="fill-transparent group-hover:fill-muted group-focus:fill-muted group-focus:stroke-ring"
+                  className="fill-transparent group-hover:fill-muted group-focus:fill-muted group-focus:stroke-ring group-focus-within:fill-muted"
                   strokeWidth={1}
                 />
                 {series.map((s, k) => {
@@ -171,6 +189,36 @@ export default function GroupedBarChart<T extends MonthPoint>({
                 >
                   {d.short}
                 </text>
+                {open
+                  ? series.map((s, k) => {
+                      const to = open(d, s.key)
+                      const slot = Math.max(0, band - 4) / series.length
+                      const activate = () => openDetail(to)
+                      return (
+                        <rect
+                          key={`hit-${s.key}`}
+                          role="button"
+                          tabIndex={0}
+                          aria-label={`${d.full}: ${s.label} ${formatBRL(s.value(d))}${openHint ? `. Clique para ${openHint}` : ''}`}
+                          {...{ [FICHA_ATTR]: refKey(to) }}
+                          x={padL + band * i + 2 + slot * k}
+                          y={padT}
+                          width={slot}
+                          height={innerH}
+                          rx={4}
+                          onClick={activate}
+                          onKeyDown={(event: KeyboardEvent<SVGRectElement>) => {
+                            if (event.key === 'Enter' || event.key === ' ') {
+                              event.preventDefault()
+                              activate()
+                            }
+                          }}
+                          className="cursor-pointer fill-transparent outline-none focus-visible:stroke-ring"
+                          strokeWidth={1}
+                        />
+                      )
+                    })
+                  : null}
               </g>
             )
           })}

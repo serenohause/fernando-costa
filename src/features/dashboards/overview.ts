@@ -9,6 +9,7 @@ import {
   type Period,
 } from '../../lib/period.ts'
 import type { ContractRow } from '@/features/contracts/types'
+import { contractClosedIn } from './recortes.ts'
 import type { NegotiationRow } from '@/features/pipeline/types'
 
 /*
@@ -286,13 +287,7 @@ export function closedContractsBetween(
   contracts: ContractRow[],
   range: DateRange,
 ): { count: number; value: number } {
-  const closed = contracts.filter(
-    (contract) =>
-      contract.status === 'approved' &&
-      contract.signature_date != null &&
-      contract.signature_date >= range.from &&
-      contract.signature_date <= range.to,
-  )
+  const closed = contracts.filter((contract) => contractClosedIn(contract, range))
 
   return {
     count: closed.length,
@@ -555,4 +550,20 @@ export function sixMonthsCaption(end: MonthYear, now: Date = new Date()): string
   const date = new Date(end.year, end.month, 1)
   const name = format(date, end.year === now.getFullYear() ? 'MMMM' : 'MMMM/yyyy', { locale: ptBR })
   return `6 meses até ${name}`
+}
+
+/*
+  O PERÍODO QUE UM NÚMERO DO PAINEL ABRE NA JANELA DE DETALHE: o recorte das
+  listas por vencimento (`currentFull`) — o mês inteiro num recorte de mês, o
+  intervalo (cortado em hoje) nos outros. É a mesma janela que somou o
+  Recebido, o Previsto, o Pago e os contratos fechados.
+*/
+export function comparisonRecortePeriod(window: ComparisonWindow): Period {
+  if (window.kind === 'month') return { k: 'month', y: window.period.year, m: window.period.month + 1 }
+  return { k: 'custom', from: window.currentFull.from, to: window.currentFull.to }
+}
+
+/* O mês de um ponto do gráfico (`key` "2026-11") como período de recorte. */
+export function monthKeyPeriod(key: string): Period {
+  return { k: 'month', y: Number(key.slice(0, 4)), m: Number(key.slice(5, 7)) }
 }

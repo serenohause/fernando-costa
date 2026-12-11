@@ -95,10 +95,12 @@ export function ReceivableEntityRow({
 export function PayableEntityRow({
   row,
   dateBy = 'payment',
+  showStatus = false,
   first = false,
 }: {
   row: PayableRow
   dateBy?: 'payment' | 'due'
+  showStatus?: boolean
   first?: boolean
 }) {
   const date = (dateBy === 'payment' ? row.payment_date : row.due_date) ?? row.due_date
@@ -107,6 +109,7 @@ export function PayableEntityRow({
       to={{ kind: 'conta-pagar', id: row.id }}
       label={`Abrir conta ${row.description}`}
       first={first}
+      hasBadge={showStatus}
       hasDate
       lead={
         <DateLead
@@ -116,7 +119,12 @@ export function PayableEntityRow({
           meta={`${row.description} · ${labelOf(EXPENSE_CATEGORY, row.category)}`}
         />
       }
-      side={formatCurrencyWhole(row.value)}
+      side={
+        <>
+          {formatCurrencyWhole(row.value)}
+          {showStatus ? <StatusBadge status={receivableStatusLabel(row)} /> : null}
+        </>
+      }
     />
   )
 }

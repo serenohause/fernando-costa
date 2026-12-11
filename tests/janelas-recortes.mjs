@@ -9,11 +9,18 @@
     vencimento (prototypes/janelas.html). O id do recorte viaja na URL, os
     textos são os do protótipo, e o link "Ver na tela de …" tem que levar o
     filtro EQUIVALENTE — senão a tela de destino mostra outro número.
+
+    Também os recortes de PROJETOS e de CONTRATOS dos painéis
+    (src/features/dashboards/recortes.ts) e os modificadores do id financeiro
+    (`.venc`, `.p-`, `.q-`, `.rec`): o número clicado tem de abrir a lista que
+    soma ELE, na régua que o contou.
 */
 
 import {
+  cardRecorteStatus,
   daysBetween,
   parseRecorte,
+  recorteId,
   recorteScreen,
   recorteSubtitle,
   recorteTitle,
@@ -21,6 +28,21 @@ import {
   rowInRecorte,
   serializeRecorte,
 } from '../src/features/financial/recortes.ts'
+import {
+  contractClosedIn,
+  contratosRecorteScreen,
+  contratosRecorteSubtitle,
+  contratosRecorteTitle,
+  parseContratosRecorte,
+  parseProjetosRecorte,
+  projectStageOf,
+  projetosRecorteScreen,
+  projetosRecorteSubtitle,
+  projetosRecorteTitle,
+  serializeContratosRecorte,
+  serializeProjetosRecorte,
+} from '../src/features/dashboards/recortes.ts'
+import { comparisonRecortePeriod, comparisonWindow, monthKeyPeriod } from '../src/features/dashboards/overview.ts'
 
 let ok = 0
 let falhas = 0
@@ -46,8 +68,30 @@ caso('R4  pago é contas a pagar, por pagamento', ['pagar', 'paid', 'payment'], 
 caso('R5  intervalo personalizado', { k: 'custom', from: '2026-12-01', to: '2026-12-10' }, parseRecorte('recebido.2026-12-01_2026-12-10').period)
 caso('R6  intervalo invertido é endireitado', { k: 'custom', from: '2026-12-01', to: '2026-12-10' }, parseRecorte('recebido.2026-12-10_2026-12-01').period)
 caso('R7  inválidos', [null, null, null, null], [parseRecorte('xyz.2026-12'), parseRecorte('recebido.2026-13'), parseRecorte('proj.recebido'), parseRecorte('recebido.a.b')])
-caso('R8  por projeto', { side: 'receber', status: 'overdue', dateBy: 'due', period: { k: 'all' }, projectId: 'p1' }, parseRecorte('proj.atraso.p1'))
+caso('R8  por projeto', { side: 'receber', status: 'overdue', dateBy: 'due', period: { k: 'all' }, projectId: 'p1', scopeProjectId: null, search: '', recurringOnly: false }, parseRecorte('proj.atraso.p1'))
 caso('R9  ida e volta', ['recebido.2026-12', 'atraso', 'proj.previsto.p1', 'pagar-previsto.2026-11-01_2026-11-15'], ['recebido.2026-12', 'atraso', 'proj.previsto.p1', 'pagar-previsto.2026-11-01_2026-11-15'].map((id) => serializeRecorte(parseRecorte(id), TODAY)))
+
+console.log('\nModificadores: o número já contado por outra régua abre a lista que soma ele\n')
+const venc = parseRecorte('recebido.2026-12.venc')
+caso('M1  recebido pelo vencimento', ['paid', 'due'], [venc.status, venc.dateBy])
+caso('M2  pago pelo vencimento', 'due', parseRecorte('pago.2026-11.venc').dateBy)
+caso('M3  todas as parcelas, sem status', ['receber', 'all', 'due'], (({ side, status, dateBy }) => [side, status, dateBy])(parseRecorte('todas.2026-12')))
+caso('M4  pagar-todas', ['pagar', 'all'], (({ side, status }) => [side, status])(parseRecorte('pagar-todas.2026-12')))
+caso('M5  filtro de projeto, busca e recorrentes', { scopeProjectId: 'p9', search: 'joão silva.', recurringOnly: true }, (({ scopeProjectId, search, recurringOnly }) => ({ scopeProjectId, search, recurringOnly }))(parseRecorte('pagar-previsto.2026-12.p-p9.q-jo%C3%A3o%20silva%2E.rec')))
+caso('M6  inválidos', [null, null, null, null], [parseRecorte('recebido.2026-12.venc.venc'), parseRecorte('recebido.rec'), parseRecorte('recebido.2026-12.2026-11'), parseRecorte('recebido.q-%E0%A4%A')])
+caso('M7  id a partir do filtro da tela', ['recebido.2026-12.venc', 'todas.2026-12', 'atraso', 'pagar-previsto.2026-12.p-p9.q-jo%C3%A3o%20silva%2E.rec', 'previsto.2026-12-01_2026-12-07.pag'], [
+  recorteId({ side: 'receber', status: 'paid', dateBy: 'due', period: { k: 'month', y: 2026, m: 12 } }, TODAY),
+  recorteId({ side: 'receber', status: 'all', period: { k: 'month', y: 2026, m: 12 } }, TODAY),
+  recorteId({ side: 'receber', status: 'overdue', period: { k: 'all' }, search: '  ' }, TODAY),
+  recorteId({ side: 'pagar', status: 'pending', period: { k: 'month', y: 2026, m: 12 }, scopeProjectId: 'p9', search: 'joão silva.', recurringOnly: true }, TODAY),
+  recorteId({ side: 'receber', status: 'pending', dateBy: 'payment', period: { k: 'custom', from: '2026-12-01', to: '2026-12-07' } }, TODAY),
+])
+caso('M8  ida e volta com modificadores', ['pago.todo.venc', 'todas.2026-11.p-x'], ['pago.todo.venc', 'todas.2026-11.p-x'].map((id) => serializeRecorte(parseRecorte(id), TODAY)))
+caso('M9  títulos de "todas"', [{ title: 'Parcelas de dezembro', crumb: 'Parcelas de dezembro' }, { title: 'Contas a pagar · todo o período', crumb: 'Contas a pagar' }], [recorteTitle(parseRecorte('todas.2026-12')), recorteTitle(parseRecorte('pagar-todas'))])
+caso('M10 pago pelo vencimento não é cortado em hoje', 'Dezembro 2026 · por vencimento', recorteSubtitle(venc, TODAY))
+caso('M11 subtítulo leva os filtros', 'Dezembro 2026 · por vencimento · projeto Cobertura · busca “ana” · só recorrentes', recorteSubtitle(parseRecorte('pagar-todas.2026-12.p-p1.q-ana.rec'), TODAY, 'Cobertura'))
+caso('M12 "ver na tela" de recebido pelo vencimento: sem por=pagamento', '/AccountsReceivable?status=recebido', recorteScreen(venc, TODAY).href)
+caso('M13 "ver na tela" de todas com filtros', '/AccountsPayable?q=ana&projeto=p1&recorrentes=1&mes=2026-10', recorteScreen(parseRecorte('pagar-todas.2026-10.p-p1.q-ana.rec'), TODAY).href)
 
 console.log('\nTextos do recorte (os do protótipo)\n')
 caso('T1  título e migalha do recebido', { title: 'Recebido em dezembro', crumb: 'Recebido em dezembro' }, recorteTitle(rec))
@@ -78,6 +122,92 @@ caso('L8  vencida não entra no previsto', false, rowInRecorte(linha({ is_overdu
 caso('L9  atraso ignora período', true, rowInRecorte(linha({ is_overdue: true, due_date: '2025-01-01' }), parseRecorte('atraso'), TODAY))
 caso('L10 outro projeto fica fora', false, rowInRecorte(linha({ project_id: 'p2' }), parseRecorte('proj.previsto.p1'), TODAY))
 caso('L11 dias entre datas', [9, 0, -2, 31], [daysBetween('2026-12-01', '2026-12-10'), daysBetween('2026-12-10', '2026-12-10'), daysBetween('2026-12-10', '2026-12-08'), daysBetween('2026-11-30', '2026-12-31')])
+
+caso('L12 "todas" aceita qualquer status; o filtro de projeto também recorta', [true, true, false], [
+  rowInRecorte(linha({ status: 'paid', payment_date: '2026-12-01' }), parseRecorte('todas.2026-12'), TODAY),
+  rowInRecorte(linha({ is_overdue: true, due_date: '2026-12-01' }), parseRecorte('todas.2026-12'), TODAY),
+  rowInRecorte(linha({ project_id: 'p2' }), parseRecorte('todas.2026-12.p-p1'), TODAY),
+])
+caso('L13 recebido pelo vencimento: paga em nov, vencida em dez entra em dez', true, rowInRecorte(linha({ status: 'paid', due_date: '2026-12-05', payment_date: '2026-11-30' }), venc, TODAY))
+
+console.log('\nCartões do financeiro: o chip de status cruza com o cartão\n')
+caso('C1  Total é o chip', ['all', 'paid', 'overdue'], [cardRecorteStatus('all', 'all'), cardRecorteStatus('paid', 'all'), cardRecorteStatus('overdue', 'all')])
+caso('C2  cartão com chip Todos ou o mesmo status', ['paid', 'paid'], [cardRecorteStatus('all', 'paid'), cardRecorteStatus('paid', 'paid')])
+caso('C3  cartão com outro chip não abre nada (soma zero)', [null, null], [cardRecorteStatus('paid', 'pending'), cardRecorteStatus('overdue', 'paid')])
+
+console.log('\nRecortes de projetos\n')
+const fase = (p) => ({ conceptual: 'Estudo preliminar', briefing: 'Briefing' })[p] ?? p
+caso('P1  ladrilhos do executivo', ['risco', 'bloqueados', 'aguardando'], ['projetos.risco', 'projetos.bloqueados', 'projetos.aguardando'].map((id) => parseProjetosRecorte(id).k))
+caso('P2  filtros da barra no id', { k: 'risco', scopeProjectId: 'p1', collaboratorId: 'c1' }, parseProjetosRecorte('projetos.risco.p-p1.c-c1'))
+caso('P3  atividades com período', { k: 'atividades', period: { k: 'month', y: 2026, m: 11 }, scopeProjectId: null, collaboratorId: null }, parseProjetosRecorte('projetos.atividades.2026-11'))
+caso('P4  fase e etapa', [{ k: 'fase', phase: 'conceptual', scopeProjectId: null, collaboratorId: 'c9' }, { k: 'etapa', stage: 'andamento', scopeProjectId: null, collaboratorId: null }], [parseProjetosRecorte('projetos.fase.conceptual.c-c9'), parseProjetosRecorte('projetos.etapa.andamento')])
+caso('P5  progresso', ['abaixo30', 'acima80', 'todos'], ['abaixo30', 'acima80', 'todos'].map((b) => parseProjetosRecorte(`projetos.progresso.${b}`).band))
+caso('P6  inválidos', [null, null, null, null, null, null], [
+  parseProjetosRecorte('projetos.xyz'),
+  parseProjetosRecorte('projetos.etapa.outra'),
+  parseProjetosRecorte('projetos.etapa.andamento.p-p1'),
+  parseProjetosRecorte('projetos.atividades'),
+  parseProjetosRecorte('projetos.fase.Fase-X'),
+  parseProjetosRecorte('projetos.risco.p-a.p-b'),
+])
+caso('P7  ida e volta', ['projetos.risco', 'projetos.risco.p-p1.c-c1', 'projetos.atividades.2026-12-04_2026-12-10.c-c1', 'projetos.fase.briefing', 'projetos.etapa.finalizado', 'projetos.progresso.acima80.p-p1'],
+  ['projetos.risco', 'projetos.risco.c-c1.p-p1', 'projetos.atividades.2026-12-04_2026-12-10.c-c1', 'projetos.fase.briefing', 'projetos.etapa.finalizado', 'projetos.progresso.acima80.p-p1'].map((id) => serializeProjetosRecorte(parseProjetosRecorte(id), TODAY)))
+caso('P8  títulos e migalhas', [
+  { title: 'Projetos em risco', crumb: 'Em risco' },
+  { title: 'Projetos na fase: Estudo preliminar', crumb: 'Estudo preliminar' },
+  { title: 'Projetos em andamento', crumb: 'Em andamento' },
+  { title: 'Projetos abaixo de 30%', crumb: 'Abaixo de 30%' },
+], ['projetos.risco', 'projetos.fase.conceptual', 'projetos.etapa.andamento', 'projetos.progresso.abaixo30'].map((id) => projetosRecorteTitle(parseProjetosRecorte(id), fase)))
+caso('P9  subtítulo leva os filtros e o dia da fotografia', [
+  'Projetos ativos com tarefa atrasada no Fluxo do Projeto · projeto Cobertura · Ana',
+  'Atividade com prazo vencido em 30/11/2026',
+  'Atividade com prazo vencido em 10/12/2026',
+], [
+  projetosRecorteSubtitle(parseProjetosRecorte('projetos.risco.p-p1.c-c1'), TODAY, { project: 'Cobertura', collaborator: 'Ana' }),
+  projetosRecorteSubtitle(parseProjetosRecorte('projetos.atividades.2026-11'), TODAY),
+  projetosRecorteSubtitle(parseProjetosRecorte('projetos.atividades.2026-12'), TODAY),
+])
+caso('P10 tela equivalente', [
+  '/Projects?fase=conceptual',
+  '/Projects',
+  '/DashboardExecutivo?projeto=p1&colaborador=c1',
+  '/DashboardExecutivo?mes=2026-10',
+  '/DashboardExecutivo',
+], [
+  projetosRecorteScreen(parseProjetosRecorte('projetos.fase.conceptual'), TODAY).href,
+  projetosRecorteScreen(parseProjetosRecorte('projetos.etapa.finalizado'), TODAY).href,
+  projetosRecorteScreen(parseProjetosRecorte('projetos.risco.p-p1.c-c1'), TODAY).href,
+  projetosRecorteScreen(parseProjetosRecorte('projetos.atividades.2026-10'), TODAY).href,
+  projetosRecorteScreen(parseProjetosRecorte('projetos.atividades.2026-12'), TODAY).href,
+])
+caso('P11 escada da etapa (a de countProjectStages)', ['finalizado', 'finalizado', 'nao-iniciado', 'nao-iniciado', 'andamento', 'andamento'], [
+  projectStageOf({ status: 'completed', current_phase: 'not_started' }),
+  projectStageOf({ status: 'in_development', current_phase: 'finished' }),
+  projectStageOf({ status: 'prospecting', current_phase: 'briefing' }),
+  projectStageOf({ status: 'in_development', current_phase: 'not_started' }),
+  projectStageOf({ status: 'in_development', current_phase: 'briefing' }),
+  projectStageOf({ status: 'suspended', current_phase: 'briefing' }),
+])
+
+console.log('\nRecorte de contratos fechados\n')
+const fech = parseContratosRecorte('contratos.fechados.2026-12')
+caso('K1  leitura e ida e volta', [{ k: 'fechados', period: { k: 'month', y: 2026, m: 12 } }, 'contratos.fechados.2026-12', 'contratos.fechados.2026-12-04_2026-12-10'], [fech, serializeContratosRecorte(fech, TODAY), serializeContratosRecorte(parseContratosRecorte('contratos.fechados.2026-12-04_2026-12-10'), TODAY)])
+caso('K2  inválidos', [null, null, null], [parseContratosRecorte('contratos.fechados'), parseContratosRecorte('contratos.abertos.2026-12'), parseContratosRecorte('contratos.fechados.2026-13')])
+caso('K3  textos', [{ title: 'Contratos fechados em dezembro', crumb: 'Contratos fechados em dezembro' }, 'Dezembro 2026 · aprovados, por data de assinatura', '/Contracts?status=aprovados&periodo=este-mes'], [contratosRecorteTitle(fech), contratosRecorteSubtitle(fech, TODAY), contratosRecorteScreen(fech, TODAY).href])
+const dez = { from: '2026-12-01', to: '2026-12-31' }
+caso('K4  regra: aprovado com assinatura no período', [true, false, false, false], [
+  contractClosedIn({ status: 'approved', signature_date: '2026-12-01' }, dez),
+  contractClosedIn({ status: 'negotiating', signature_date: '2026-12-01' }, dez),
+  contractClosedIn({ status: 'approved', signature_date: null }, dez),
+  contractClosedIn({ status: 'approved', signature_date: '2026-11-30' }, dez),
+])
+
+console.log('\nO período que o número do painel abre\n')
+const agora = new Date(2026, 11, 10, 12)
+caso('V1  mês: o mês inteiro', { k: 'month', y: 2026, m: 12 }, comparisonRecortePeriod(comparisonWindow({ k: 'month', y: 2026, m: 12 }, agora)))
+caso('V2  mês passado', { k: 'month', y: 2026, m: 10 }, comparisonRecortePeriod(comparisonWindow({ k: 'month', y: 2026, m: 10 }, agora)))
+caso('V3  últimos 7 dias: o intervalo', { k: 'custom', from: '2026-12-04', to: '2026-12-10' }, comparisonRecortePeriod(comparisonWindow({ k: 'd7' }, agora)))
+caso('V4  barra do gráfico', { k: 'month', y: 2026, m: 7 }, monthKeyPeriod('2026-07'))
 
 console.log(`\n${ok}/${ok + falhas} casos passaram.`)
 if (falhas > 0) process.exit(1)

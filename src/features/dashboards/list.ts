@@ -15,6 +15,7 @@ import type { MonthYear, PayableRow, ReceivableRow } from '@/features/financial/
 import { isExpectedCloseOverdue } from '@/features/pipeline/filters'
 import { closedContractsBetween, closedNegotiationsBetween, type DateRange } from './overview'
 import { isProjectBlocked, productivityPercent } from './executive'
+import { projectStageOf } from './recortes'
 import type { NegotiationRow } from '@/features/pipeline/types'
 import type { ProjectProgress, ProjectRow, TaskRow } from '@/features/projects/types'
 import type { Collaborator } from '@/features/team/types'
@@ -250,14 +251,13 @@ export function closedContractsIn(
 export function countProjectStages(projects: ProjectRow[]): ProjectStageCount {
   const count = { notStarted: 0, inProgress: 0, completed: 0 }
 
+  /* A escada mora em `projectStageOf` (recortes.ts), que o recorte da etapa
+     também usa: o número e a lista saem da mesma linha. */
   for (const project of projects) {
-    if (project.status === 'completed' || project.current_phase === 'finished') {
-      count.completed += 1
-    } else if (project.status === 'prospecting' || project.current_phase === 'not_started') {
-      count.notStarted += 1
-    } else {
-      count.inProgress += 1
-    }
+    const stage = projectStageOf(project)
+    if (stage === 'finalizado') count.completed += 1
+    else if (stage === 'nao-iniciado') count.notStarted += 1
+    else count.inProgress += 1
   }
 
   return count

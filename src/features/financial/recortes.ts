@@ -22,12 +22,30 @@ import {
     pago.2026-12              contas a pagar pagas em dezembro (por PAGAMENTO)
     pagar-previsto.2026-12    contas a pagar a vencer em dezembro
     pagar-atraso              contas a pagar vencidas e não pagas
+    todas.2026-12             todas as parcelas que vencem em dezembro
+    pagar-todas.2026-12       todas as contas a pagar que vencem em dezembro
     proj.recebido.<projeto>   o mesmo, recortado pelo projeto, todo o período
 
   O período é `AAAA-MM`, `AAAA-MM-DD_AAAA-MM-DD` ou `todo` (o padrão quando
   falta). "Recebido" e "Pago" contam pela DATA DE PAGAMENTO; os outros, pelo
   VENCIMENTO — é a regra do protótipo, e é a mesma que a tela de destino aplica
   quando recebe `?por=pagamento`.
+
+  OS MODIFICADORES, depois do período, em qualquer ordem — o que deixa um número
+  JÁ CONTADO por outra régua abrir a lista que soma exatamente ele:
+
+    .venc / .pag      troca o critério de data. A Visão Geral e as telas do
+                      financeiro (sem `?por=pagamento`) contam o recebido e o
+                      pago pelo VENCIMENTO: `recebido.2026-12.venc` é a parcela
+                      paga que vence em dezembro, o número do cartão.
+    .p-<projeto>      o filtro Projeto da tela (com o período, ao contrário de
+                      `proj.`, que é a porta da ficha do projeto).
+    .q-<busca>        a busca da tela, com `encodeURIComponent` e o ponto
+                      escrito `%2E` (o ponto separa os pedaços do id).
+    .rec              "Recorrentes", só em contas a pagar.
+
+  Um número tem de abrir a lista que soma ELE: um cartão que diz R$ 3.850 e
+  abre uma janela que soma R$ 5.100 é pior que um cartão que não abre.
 
   Os recortes de status são os de `status.ts`, do lado do banco: `paid`,
   `pending` (não pago E não vencido) e `overdue` (`is_overdue`). Disjuntos.
@@ -36,7 +54,7 @@ import {
 */
 
 export type RecorteSide = 'receber' | 'pagar'
-export type RecorteStatus = 'paid' | 'pending' | 'overdue'
+export type RecorteStatus = 'paid' | 'pending' | 'overdue' | 'all'
 export type RecorteDateBy = 'payment' | 'due'
 
 export type RecorteDef = {
@@ -44,7 +62,12 @@ export type RecorteDef = {
   status: RecorteStatus
   dateBy: RecorteDateBy
   period: Period
+  /* A porta `proj.` da ficha do projeto: todo o período, título com o nome. */
   projectId: string | null
+  /* O filtro Projeto, a busca e "Recorrentes" da tela de origem. */
+  scopeProjectId: string | null
+  search: string
+  recurringOnly: boolean
 }
 
 type Kind = { side: RecorteSide; status: RecorteStatus }
@@ -53,9 +76,11 @@ const KINDS: Record<string, Kind> = {
   recebido: { side: 'receber', status: 'paid' },
   previsto: { side: 'receber', status: 'pending' },
   atraso: { side: 'receber', status: 'overdue' },
+  todas: { side: 'receber', status: 'all' },
   pago: { side: 'pagar', status: 'paid' },
   'pagar-previsto': { side: 'pagar', status: 'pending' },
   'pagar-atraso': { side: 'pagar', status: 'overdue' },
+  'pagar-todas': { side: 'pagar', status: 'all' },
 }
 
 const ALL: Period = { k: 'all' }
@@ -64,7 +89,14 @@ function kindName({ side, status }: Kind): string {
   return Object.keys(KINDS).find((k) => KINDS[k].side === side && KINDS[k].status === status)!
 }
 
+/* O critério que o recorte usa quando o id não diz: pago conta pelo
+   pagamento; o resto, pelo vencimento. */
+function defaultDateBy(status: RecorteStatus): RecorteDateBy {
+  return status === 'paid' ? 'payment' : 'due'
+}
+
 const ISO = /^\d{4}-\d{2}-\d{2}$/
+const PERIOD_TOKEN = /^(todo|\d{4}-\d{2}|\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2})$/
 
 function parsePeriodToken(token: string | undefined): Period | null {
   if (!token || token === 'todo') return ALL
@@ -88,37 +120,144 @@ function periodToken(period: Period, today: string): string {
   return `${range.from}_${range.to}`
 }
 
+/* A busca dentro do id: sem vírgula, espaço nem ponto. */
+export function encodeSearch(search: string): string {
+  return encodeURIComponent(search).replace(/\./g, '%2E')
+}
+
+function decodeSearch(token: string): string | null {
+  try {
+    return decodeURIComponent(token)
+  } catch {
+    return null
+  }
+}
+
 export function parseRecorte(id: string): RecorteDef | null {
   const parts = id.split('.')
   if (parts[0] === 'proj') {
     const [, name, projectId] = parts
     const kind = KINDS[name]
     if (!kind || !projectId || parts.length !== 3) return null
-    return { ...kind, dateBy: kind.status === 'paid' ? 'payment' : 'due', period: ALL, projectId }
+    return {
+      ...kind,
+      dateBy: defaultDateBy(kind.status),
+      period: ALL,
+      projectId,
+      scopeProjectId: null,
+      search: '',
+      recurringOnly: false,
+    }
   }
-  if (parts.length > 2) return null
   const kind = KINDS[parts[0]]
   if (!kind) return null
-  const period = parsePeriodToken(parts[1])
-  if (!period) return null
-  return { ...kind, dateBy: kind.status === 'paid' ? 'payment' : 'due', period, projectId: null }
+  let period: Period | null = null
+  let dateBy: RecorteDateBy | null = null
+  let scopeProjectId: string | null = null
+  let search: string | null = null
+  let recurringOnly = false
+  for (const token of parts.slice(1)) {
+    if (PERIOD_TOKEN.test(token)) {
+      if (period) return null
+      period = parsePeriodToken(token)
+      if (!period) return null
+    } else if (token === 'venc' || token === 'pag') {
+      if (dateBy) return null
+      dateBy = token === 'venc' ? 'due' : 'payment'
+    } else if (token.startsWith('p-') && token.length > 2) {
+      if (scopeProjectId) return null
+      scopeProjectId = token.slice(2)
+    } else if (token.startsWith('q-') && token.length > 2) {
+      if (search !== null) return null
+      search = decodeSearch(token.slice(2))
+      if (search === null) return null
+    } else if (token === 'rec' && kind.side === 'pagar') {
+      if (recurringOnly) return null
+      recurringOnly = true
+    } else {
+      return null
+    }
+  }
+  return {
+    ...kind,
+    dateBy: dateBy ?? defaultDateBy(kind.status),
+    period: period ?? ALL,
+    projectId: null,
+    scopeProjectId,
+    search: search ?? '',
+    recurringOnly,
+  }
 }
 
 export function serializeRecorte(def: RecorteDef, today: string): string {
   const name = kindName(def)
   if (def.projectId) return `proj.${name}.${def.projectId}`
+  const parts = [name]
   const token = periodToken(def.period, today)
-  return token === 'todo' ? name : `${name}.${token}`
+  const mods: string[] = []
+  if (def.dateBy !== defaultDateBy(def.status)) mods.push(def.dateBy === 'due' ? 'venc' : 'pag')
+  if (def.scopeProjectId) mods.push(`p-${def.scopeProjectId}`)
+  if (def.search) mods.push(`q-${encodeSearch(def.search)}`)
+  if (def.recurringOnly && def.side === 'pagar') mods.push('rec')
+  if (token !== 'todo' || mods.length > 0) parts.push(token)
+  return [...parts, ...mods].join('.')
+}
+
+/*
+  O id de um recorte a partir de um filtro de tela: o que o cartão contou vira
+  o que a janela lista. Busca vazia, sem projeto e sem "Recorrentes" somem do id.
+*/
+/*
+  O CARTÃO DE TOTAL DAS TELAS DO FINANCEIRO soma a lista JÁ RECORTADA pelo chip
+  de status — com "Recebido" escolhido, "Total" é o recebido e "Previsto" é
+  zero. O recorte que o cartão abre é o cruzamento dos dois: "Total" é o
+  próprio chip; os outros cartões são eles mesmos quando o chip é "Todos" ou o
+  mesmo status, e nada (cartão parado, R$ 0) quando o chip é outro.
+*/
+export function cardRecorteStatus(chip: RecorteStatus, card: RecorteStatus): RecorteStatus | null {
+  if (card === 'all') return chip
+  if (chip === 'all' || chip === card) return card
+  return null
+}
+
+export function recorteId(
+  spec: {
+    side: RecorteSide
+    status: RecorteStatus
+    period: Period
+    dateBy?: RecorteDateBy
+    scopeProjectId?: string | null
+    search?: string
+    recurringOnly?: boolean
+  },
+  today: string,
+): string {
+  return serializeRecorte(
+    {
+      side: spec.side,
+      status: spec.status,
+      dateBy: spec.dateBy ?? defaultDateBy(spec.status),
+      period: spec.period,
+      projectId: null,
+      scopeProjectId: spec.scopeProjectId || null,
+      search: (spec.search ?? '').trim(),
+      recurringOnly: Boolean(spec.recurringOnly),
+    },
+    today,
+  )
 }
 
 /* ── Textos ────────────────────────────────────────────────────────────── */
 
 const WORD: Record<RecorteSide, Record<RecorteStatus, string>> = {
-  receber: { paid: 'Recebido', pending: 'Previsto', overdue: 'Em atraso' },
-  pagar: { paid: 'Pago', pending: 'A pagar', overdue: 'Em atraso' },
+  receber: { paid: 'Recebido', pending: 'Previsto', overdue: 'Em atraso', all: 'Total' },
+  pagar: { paid: 'Pago', pending: 'A pagar', overdue: 'Em atraso', all: 'Total' },
 }
 
-/* O rótulo do número no resumo ("Recebido", "Em atraso"). */
+/* O que a lista "todas" é, no título: "Parcelas de dezembro". */
+const ALL_NOUN: Record<RecorteSide, string> = { receber: 'Parcelas', pagar: 'Contas a pagar' }
+
+/* O rótulo do número no resumo ("Recebido", "Em atraso", "Total"). */
 export function recorteLabel(def: RecorteDef): string {
   return WORD[def.side][def.status]
 }
@@ -127,13 +266,16 @@ export function recorteLabel(def: RecorteDef): string {
   O intervalo que o recorte MOSTRA, que pode ser mais curto que o do filtro: o
   "Recebido" do mês corrente vai só até hoje (não há pagamento no futuro), e o
   "Previsto" começa hoje (o que venceu antes é "Em atraso"). É o subtítulo do
-  protótipo: "01/12 – 10/12/2026", "10/12 – 31/12/2026".
+  protótipo: "01/12 – 10/12/2026", "10/12 – 31/12/2026". Pelo VENCIMENTO o pago
+  não é cortado: parcela paga adiantada vence depois de hoje e conta.
 */
 export function recorteVisibleRange(def: RecorteDef, today: string): DateRange | null {
   const range = rangeOf(def.period, today)
   if (!range) return null
-  if (def.status === 'paid' && range.to > today && range.from <= today) return { from: range.from, to: today }
-  if (def.status === 'pending' && range.from < today && range.to >= today) return { from: today, to: range.to }
+  if (def.dateBy === 'payment' && range.to > today && range.from <= today) return { from: range.from, to: today }
+  if (def.status === 'pending' && def.dateBy === 'due' && range.from < today && range.to >= today) {
+    return { from: today, to: range.to }
+  }
   return range
 }
 
@@ -156,23 +298,36 @@ export function recorteCriterion(def: RecorteDef): string {
   return def.side === 'receber' ? 'por data de recebimento' : 'por data de pagamento'
 }
 
-export function recorteSubtitle(def: RecorteDef, today: string): string {
+/* Os filtros da tela de origem que o recorte carrega, no fim do subtítulo:
+   "· projeto Cobertura · busca “silva” · só recorrentes". */
+function filtersText(def: RecorteDef, projectName?: string | null): string {
+  const bits: string[] = []
+  if (def.scopeProjectId) bits.push(projectName ? `projeto ${projectName}` : 'um projeto')
+  if (def.search) bits.push(`busca “${def.search}”`)
+  if (def.recurringOnly) bits.push('só recorrentes')
+  return bits.map((bit) => ` · ${bit}`).join('')
+}
+
+export function recorteSubtitle(def: RecorteDef, today: string, projectName?: string | null): string {
   if (def.projectId) {
     return `Todo o período · ${def.side === 'receber' ? 'parcelas' : 'contas'} deste projeto`
   }
   const visible = recorteVisibleRange(def, today)
-  if (!visible) return `Todo o período · ${recorteCriterion(def)}`
+  const filters = filtersText(def, projectName)
+  if (!visible) return `Todo o período · ${recorteCriterion(def)}${filters}`
   const when =
     def.period.k === 'month' && isWholeMonth(def, today)
       ? `${MES_LONGO[def.period.m - 1]} ${def.period.y}`
       : shortRange(visible)
-  return `${when} · ${recorteCriterion(def)}`
+  return `${when} · ${recorteCriterion(def)}${filters}`
 }
 
 /*
   O TÍTULO e a MIGALHA. Os do protótipo: "Recebido em dezembro" / "Previsto
   para dezembro" / "Contas em atraso" / "Pago em dezembro"; com projeto,
-  "Recebido · <projeto>" e a migalha só com a palavra.
+  "Recebido · <projeto>" e a migalha só com a palavra. A lista de TODAS as
+  parcelas (o "Total" e o "Previsto" da Visão Geral, que somam tudo o que vence
+  no período) se chama pelo que é: "Parcelas de dezembro".
 */
 export function recorteTitle(def: RecorteDef, projectName?: string | null): { title: string; crumb: string } {
   const word = recorteLabel(def)
@@ -182,6 +337,15 @@ export function recorteTitle(def: RecorteDef, projectName?: string | null): { ti
   if (def.status === 'overdue') {
     const title = def.side === 'receber' ? 'Contas em atraso' : 'Contas a pagar em atraso'
     return { title, crumb: 'Em atraso' }
+  }
+  if (def.status === 'all') {
+    const noun = ALL_NOUN[def.side]
+    if (def.period.k === 'month') {
+      const text = `${noun} de ${MES_LONGO[def.period.m - 1].toLowerCase()}`
+      return { title: text, crumb: text }
+    }
+    if (def.period.k === 'all') return { title: `${noun} · todo o período`, crumb: noun }
+    return { title: `${noun} no período`, crumb: `${noun} no período` }
   }
   if (def.period.k === 'month') {
     const month = MES_LONGO[def.period.m - 1].toLowerCase()
@@ -207,23 +371,28 @@ export function recorteNoun(def: RecorteDef): [string, string] {
   quando o recorte conta por pagamento, `por=pagamento`. O período padrão da
   tela ("Este mês") some da URL, como a própria tela faz.
 */
-const STATUS_PARAM: Record<RecorteSide, Record<RecorteStatus, string>> = {
-  receber: { paid: 'recebido', pending: 'previsto', overdue: 'atraso' },
-  pagar: { paid: 'pago', pending: 'previsto', overdue: 'atraso' },
+const STATUS_PARAM: Record<RecorteSide, Record<RecorteStatus, string | null>> = {
+  receber: { paid: 'recebido', pending: 'previsto', overdue: 'atraso', all: null },
+  pagar: { paid: 'pago', pending: 'previsto', overdue: 'atraso', all: null },
 }
 
 export function recorteScreen(def: RecorteDef, today: string): { label: string; href: string } {
   const path = def.side === 'receber' ? '/AccountsReceivable' : '/AccountsPayable'
   const label = def.side === 'receber' ? 'Ver na tela de Recebíveis' : 'Ver na tela de Contas a Pagar'
   const params = new URLSearchParams()
-  params.set('status', STATUS_PARAM[def.side][def.status])
-  if (def.projectId) params.set('projeto', def.projectId)
+  if (def.search) params.set('q', def.search)
+  const status = STATUS_PARAM[def.side][def.status]
+  if (status) params.set('status', status)
+  const project = def.projectId ?? def.scopeProjectId
+  if (project) params.set('projeto', project)
+  if (def.recurringOnly) params.set('recorrentes', '1')
   const screenDefault = presetToPeriod('este-mes', today)
   if (!samePeriod(def.period, screenDefault)) {
     for (const [key, value] of Object.entries(periodToParams(def.period, today))) params.set(key, value)
   }
   if (def.dateBy === 'payment') params.set('por', 'pagamento')
-  return { label, href: `${path}?${params.toString()}` }
+  const query = params.toString()
+  return { label, href: query ? `${path}?${query}` : path }
 }
 
 /*
@@ -239,8 +408,11 @@ export type RecorteRowLike = {
   project_id: string | null
 }
 
+/* A busca (nome do cliente, fornecedor ou projeto, sem acento, no banco) não
+   é reaplicada aqui: a linha não traz os nomes. */
 export function rowInRecorte(row: RecorteRowLike, def: RecorteDef, today: string): boolean {
   if (def.projectId && row.project_id !== def.projectId) return false
+  if (def.scopeProjectId && row.project_id !== def.scopeProjectId) return false
   if (def.status === 'paid' && row.status !== 'paid') return false
   if (def.status === 'overdue' && row.is_overdue !== true) return false
   if (def.status === 'pending' && (row.status === 'paid' || row.is_overdue === true)) return false
