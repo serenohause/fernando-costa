@@ -119,9 +119,15 @@ import type { NegotiationInput, NegotiationRow } from '../types'
   chips Funil / Ativas / Ganhas / Perdidas no lugar das quatro abas, com Funil
   sendo o quadro. Tudo na URL.
 
-  Os cinco cartões de PipelineHeader continuam sobre o funil INTEIRO, como no
-  original; quem segue o recorte é a lista e os cartões da visão Ganhas — o
-  "Total Ganhas (30d)" fixo virou o total do período escolhido.
+  OS CINCO CARTÕES DE PipelineHeader SEGUEM O RECORTE (busca, período,
+  Responsável, Origem, Faixa) — no original eram o funil inteiro; decisão do
+  usuário na revisão de somas, porque "R$ 3 mi em negociação" ao lado de uma
+  lista filtrada por um responsável lia como sendo dele. O chip de status NÃO
+  entra: cada cartão já escolhe o próprio status (ativas, ganhas, fechadas), e a
+  regra de período é a da linha (entrada para ativa, fechamento para ganha e
+  perdida). "Ganho (30 dias)" tem a janela no nome e não cruza com o período do
+  seletor — segue os outros filtros. Os cartões da visão Ganhas seguem o mesmo
+  recorte — o "Total Ganhas (30d)" fixo virou o total do período escolhido.
 */
 
 const STATUS_PARAMS = ['funil', 'ativas', 'ganhas', 'perdidas'] as const
@@ -361,7 +367,8 @@ export default function Negociacoes() {
     })
   }
 
-  /* O recorte de busca e Filtros, sem período e sem o chip. */
+  /* O recorte de busca e Filtros, sem período e sem o chip — a base do cartão
+     "Ganho (30 dias)", que tem a janela própria. */
   const matched = useMemo(() => {
     if (!matchesInDb) return negotiations
     const ids = matchesQuery.data
@@ -965,7 +972,13 @@ export default function Negociacoes() {
         </div>
       )}
 
-      <PipelineHeader negotiations={negotiations} />
+      <PipelineHeader
+        negotiations={visible}
+        recentPool={matched}
+        period={period}
+        ownerId={filter.values.responsavel}
+        today={today}
+      />
 
       {listError ? (
         <ErrorState

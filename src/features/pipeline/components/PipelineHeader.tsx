@@ -3,8 +3,9 @@ import { DollarSign, Percent, Target, TrendingDown, TrendingUp } from 'lucide-re
 import { motion } from 'motion/react'
 import { ClickableStat } from '@/components/shared/detail-window'
 import { formatCurrencyBRL } from '@/lib/format'
-import { todayLocal } from '@/lib/period'
+import type { Period } from '@/lib/period'
 import { inRange } from '@/lib/recorte-period'
+import { serializeNegRecorte, STALLED_DEFAULT, type NegRecorteKind } from '../recortes'
 import type { NegotiationRow } from '../types'
 
 /*
@@ -19,11 +20,21 @@ import type { NegotiationRow } from '../types'
   O `framer-motion` do original é o `motion` que este projeto já usa; o atraso
   escalonado de 0.05s por cartão é o mesmo.
 
-  "GANHO (30 DIAS)" usa a regra do recorte `ganhas.d30` que o clique abre:
-  fechamento entre hoje-29 e hoje, por DIA, comparando a coluna `date` como
-  texto. Antes era `new Date(closed_at) >= agora - 30d`: a data virava
-  meia-noite UTC, o corte tinha hora, e às 22h30 o cartão dizia R$ 3.015.000/14
-  enquanto a lista do clique somava R$ 3.049.000/15.
+  O QUE CADA CARTÃO CONTA (revisão de somas, decisão do usuário — diverge do
+  original, que contava o funil inteiro):
+
+  - `negotiations` é o recorte da tela SEM o chip de status: busca, Filtros e
+    período, este pela data de cada status (entrada no funil para a ativa,
+    fechamento para a ganha e a perdida — `inNegotiationPeriod`). Cada cartão
+    escolhe o próprio status dentro dele, então a aba aberta não muda nada.
+  - "Ganho (30 dias)" tem a janela no nome: conta sobre `recentPool` (o mesmo
+    recorte sem o período) e com a regra do recorte `ganhas.d30` — fechamento
+    entre hoje-29 e hoje, por DIA, comparando a coluna `date` como texto. Antes
+    era `new Date(closed_at) >= agora - 30d`: a data virava meia-noite UTC, o
+    corte tinha hora, e o número saía diferente da lista que o clique abre.
+  - O clique leva o período e o responsável quando o recorte os entende
+    (ganhas/fechadas por fechamento; `.resp.`). Busca, Origem e Faixa o recorte
+    não tem — com eles, a lista do clique é a do status, sem esse filtro.
 */
 
 type Stat = {
@@ -42,12 +53,23 @@ type Stat = {
   label: string
 }
 
-export default function PipelineHeader({ negotiations }: { negotiations: NegotiationRow[] }) {
+export default function PipelineHeader({
+  negotiations,
+  recentPool,
+  period,
+  ownerId,
+  today,
+}: {
+  negotiations: NegotiationRow[]
+  recentPool: NegotiationRow[]
+  period: Period
+  ownerId: string
+  today: string
+}) {
   const active = negotiations.filter((n) => n.status === 'active')
   const totalInNegotiation = sumValue(active)
 
-  const today = todayLocal()
-  const recentlyWon = negotiations.filter(
+  const recentlyWon = recentPool.filter(
     (n) => n.status === 'won' && Boolean(n.closed_at) && inRange(n.closed_at, { k: 'd30' }, today),
   )
   const recentlyWonValue = sumValue(recentlyWon)
@@ -60,6 +82,9 @@ export default function PipelineHeader({ negotiations }: { negotiations: Negotia
   const totalWonValue = sumValue(negotiations.filter((n) => n.status === 'won'))
   const averageTicket = wonCount > 0 ? totalWonValue / wonCount : 0
 
+  const recorte = (kind: NegRecorteKind, cut: Period = { k: 'all' }) =>
+    serializeNegRecorte({ kind, period: cut, stage: null, stalledDays: STALLED_DEFAULT, ownerId: ownerId || null })
+
   const stats: Stat[] = [
     {
       title: 'Negociações Ativas',
@@ -68,7 +93,7 @@ export default function PipelineHeader({ negotiations }: { negotiations: Negotia
       color: 'text-blue-600 dark:text-blue-400',
       bgColor: 'bg-blue-50 dark:bg-blue-950/40',
       borderColor: 'border-blue-100 dark:border-blue-900',
-      recorte: 'negociacoes.ativas',
+      recorte: recorte('ativas'),
       label: `Negociações ativas: ${active.length}. Ver as negociações`,
     },
     {
@@ -78,7 +103,7 @@ export default function PipelineHeader({ negotiations }: { negotiations: Negotia
       color: 'text-emerald-600 dark:text-emerald-400',
       bgColor: 'bg-emerald-50 dark:bg-emerald-950/40',
       borderColor: 'border-emerald-100 dark:border-emerald-900',
-      recorte: 'negociacoes.ativas',
+      recorte: recorte('ativas'),
       label: `Valor em negociação ${formatCurrencyBRL(totalInNegotiation, { withCents: false })}. Ver as negociações ativas`,
     },
     {
@@ -89,7 +114,7 @@ export default function PipelineHeader({ negotiations }: { negotiations: Negotia
       color: 'text-violet-600 dark:text-violet-400',
       bgColor: 'bg-violet-50 dark:bg-violet-950/40',
       borderColor: 'border-violet-100 dark:border-violet-900',
-      recorte: 'negociacoes.ganhas.d30',
+      recorte: recorte('ganhas', { k: 'd30' }),
       label: `Ganho nos últimos 30 dias ${formatCurrencyBRL(recentlyWonValue, { withCents: false })}. Ver as negociações ganhas`,
     },
     {
@@ -100,7 +125,7 @@ export default function PipelineHeader({ negotiations }: { negotiations: Negotia
       color: 'text-amber-600 dark:text-amber-400',
       bgColor: 'bg-amber-50 dark:bg-amber-950/40',
       borderColor: 'border-amber-100 dark:border-amber-900',
-      recorte: 'negociacoes.fechadas.todo',
+      recorte: recorte('fechadas', period),
       label: `Taxa de conversão ${conversionRate}%. Ver as negociações fechadas`,
     },
     {
@@ -110,7 +135,7 @@ export default function PipelineHeader({ negotiations }: { negotiations: Negotia
       color: 'text-rose-600 dark:text-rose-400',
       bgColor: 'bg-rose-50 dark:bg-rose-950/40',
       borderColor: 'border-rose-100 dark:border-rose-900',
-      recorte: 'negociacoes.ganhas.todo',
+      recorte: recorte('ganhas', period),
       label: `Ticket médio ${formatCurrencyBRL(averageTicket, { withCents: false })}. Ver as negociações ganhas`,
     },
   ]
