@@ -28,10 +28,11 @@ import { Badge } from '@/components/ui/badge'
 import { useMenuPermissions } from '@/features/auth/hooks'
 import { useClientContracts } from '@/features/contracts/hooks'
 import ContractEntityRow from '@/features/contracts/components/fichas/ContractEntityRow'
-import { usePhaseLabel } from '@/features/kanban/hooks'
+import { usePhaseLabel, usePhaseOptions } from '@/features/kanban/hooks'
 import { useClientProjectSummaries } from '@/features/projects/hooks'
 import ProjectEntityRow from '@/features/projects/components/fichas/ProjectEntityRow'
-import { CONTRACT_TYPE, LEAD_SOURCE, labelOf, type ContractType } from '@/lib/enums'
+import { projectDims, projectText } from '@/features/projects/list-filter'
+import { CONTRACT_STATUS, CONTRACT_TYPE, LEAD_SOURCE, labelOf, type ContractType } from '@/lib/enums'
 import { formatDateBR } from '@/lib/format'
 import { createPageUrl } from '@/lib/page-url'
 import { mailtoHref } from '@/lib/contact-href'
@@ -114,22 +115,27 @@ function Pessoas({ clientId }: { clientId: string }) {
 }
 
 /*
-  PROJETOS E CONTRATOS com mais de 5 ganham, cada seção, a sua busca
-  (prototypes/janelas-filtro.html). Cliente de um projeto só não ganha nada.
+  PROJETOS E CONTRATOS com mais de 5 ganham, cada seção, a sua barra de filtro
+  (prototypes/janelas-filtro-v2.html): Projetos com Status · Fase, Contratos com
+  Status · Tipo; sem ordenar. Cliente de um projeto só não ganha nada.
 */
-function Projetos({ clientId }: { clientId: string }) {
+function Projetos({ clientId, clientName }: { clientId: string; clientName: string }) {
   const query = useClientProjectSummaries(clientId)
   const phaseLabel = usePhaseLabel()
+  const phaseOptions = usePhaseOptions()
   const rows = query.data ?? []
+  const dims = projectDims(phaseLabel, phaseOptions)
   const filter = useListFilter('projetos', rows, {
-    text: (project) => [project.name, phaseLabel(project.current_phase), project.operational_responsible?.name],
+    noun: ['projeto', 'projetos'],
+    text: projectText(phaseLabel),
+    dims: [dims.status, dims.fase],
   })
   return (
     <FilteredSection
       filter={filter}
       label="Projetos"
       searchIn="projeto, fase, responsável"
-      noun={['projeto', 'projetos']}
+      subtitle={clientName}
       aside={rows.length || undefined}
       fallback={
         query.isLoading ? (
@@ -152,18 +158,35 @@ function Projetos({ clientId }: { clientId: string }) {
   )
 }
 
-function Contratos({ clientId }: { clientId: string }) {
+function Contratos({ clientId, clientName }: { clientId: string; clientName: string }) {
   const query = useClientContracts(clientId)
   const rows = query.data ?? []
   const filter = useListFilter('contratos', rows, {
+    noun: ['contrato', 'contratos'],
     text: (contract) => [contract.contract_number, labelOf(CONTRACT_TYPE, contract.contract_type as ContractType)],
+    dims: [
+      {
+        key: 'status',
+        label: 'Status',
+        many: 'status',
+        get: (contract) => contract.status,
+        options: Object.entries(CONTRACT_STATUS).map(([value, label]) => ({ value, label })),
+      },
+      {
+        key: 'tipo',
+        label: 'Tipo',
+        many: 'tipos',
+        get: (contract) => contract.contract_type,
+        options: Object.entries(CONTRACT_TYPE).map(([value, label]) => ({ value, label })),
+      },
+    ],
   })
   return (
     <FilteredSection
       filter={filter}
       label="Contratos"
       searchIn="número, tipo"
-      noun={['contrato', 'contratos']}
+      subtitle={clientName}
       aside={rows.length || undefined}
       fallback={
         query.isLoading ? (
@@ -231,8 +254,8 @@ function Conteudo({ client }: { client: Client }) {
           </Fields>
         </Section>
         <Pessoas clientId={client.id} />
-        <Projetos clientId={client.id} />
-        <Contratos clientId={client.id} />
+        <Projetos clientId={client.id} clientName={client.name} />
+        <Contratos clientId={client.id} clientName={client.name} />
       </WindowBody>
       <WindowFooter>
         {canEdit ? (
