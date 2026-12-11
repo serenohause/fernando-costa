@@ -24,6 +24,7 @@ import {
 } from '@/components/shared/detail-window'
 import { useMenuPermissions } from '@/features/auth/hooks'
 import { useReceivablesOf } from '@/features/financial/hooks'
+import { describeInstallmentTimes, describeInstallmentValue, splitInstallments } from '@/features/financial/installments'
 import { ReceivableEntityRow } from '@/features/financial/components/fichas/rows'
 import { useContractProjectSummaries } from '@/features/projects/hooks'
 import ProjectEntityRow from '@/features/projects/components/fichas/ProjectEntityRow'
@@ -71,7 +72,7 @@ function parcelamento(contract: ContractRow) {
   if (!n || !contract.first_due_date) return null
   return (
     <>
-      {`${n}× ${formatCurrencyWhole(Number(contract.total_value) / n)}`}
+      {describeInstallmentTimes(splitInstallments(Number(contract.total_value), n))}
       {contract.installment_frequency ? (
         <small>· {labelOf(INSTALLMENT_FREQUENCY, contract.installment_frequency)}</small>
       ) : null}
@@ -129,13 +130,20 @@ function Parcelas({ contract }: { contract: ContractRow }) {
 
   if (!contract.installments_generated) {
     const n = contract.installment_count
-    const total = Number(contract.total_value)
+    const split = splitInstallments(Number(contract.total_value), n)
+    /* O valor que o banco vai gravar (`splitInstallments`): o resto em centavos
+       vai na 1ª parcela, e a frase diz as duas quando elas diferem. */
+    const each = split
+      ? split.isUniform
+        ? `de ${describeInstallmentValue(split)}`
+        : `(${describeInstallmentValue(split)})`
+      : ''
     return (
       <Section title="Parcelas" aside={<StatusBadge tone="amber" status="Pendentes" />}>
         <NoteBox>
           As parcelas deste contrato ainda não foram geradas.
           {n && contract.first_due_date
-            ? ` Gerar Parcelas cria ${n} recebíveis de ${formatCurrencyWhole(total / n)}, o primeiro em ${formatDateBR(contract.first_due_date)}.`
+            ? ` Gerar Parcelas cria ${n} recebíveis ${each}, o primeiro em ${formatDateBR(contract.first_due_date)}.`
             : ' Gerar Parcelas pede o número de parcelas e o primeiro vencimento.'}
         </NoteBox>
       </Section>

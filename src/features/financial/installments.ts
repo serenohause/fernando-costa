@@ -69,6 +69,16 @@ export function describeInstallmentValue(split: InstallmentSplit | null): string
   )}`
 }
 
+/* O parcelamento numa linha só, como a ficha do contrato e a linha de contrato
+   o escrevem: "8× R$ 4.500,00" ou "12× (1ª de R$ 10.666,74, demais de
+   R$ 10.666,66)". Era `total / n` sem centavos ("12× R$ 10.667"), que não é o
+   valor de nenhuma parcela que o banco grava. */
+export function describeInstallmentTimes(split: InstallmentSplit | null): string {
+  if (!split) return ''
+  const value = describeInstallmentValue(split)
+  return split.isUniform ? `${split.count}× ${value}` : `${split.count}× (${value})`
+}
+
 /* A linha da caixa esmeralda. Uniforme, é a frase do original
    ("12 parcelas de R$ X"); com resto, ela abre nas duas. */
 export function describeInstallmentPlan(split: InstallmentSplit | null): string {

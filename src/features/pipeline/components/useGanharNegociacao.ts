@@ -1,5 +1,6 @@
 import { toast } from 'sonner'
 import { describeDatabaseError, useMarkNegotiationWon, useUndoMarkNegotiationWon } from '../hooks'
+import { needsValueToWin } from '../filters'
 import type { NegotiationRow } from '../types'
 
 /*
@@ -10,8 +11,15 @@ import type { NegotiationRow } from '../types'
   A conferência do cliente acontece antes da mutação (e não só dentro dela):
   pelo quadro ela precisa acontecer antes de o cartão sair do lugar, e o
   motivo está no comentário de `useMarkNegotiationWon`.
+
+  O VALOR TAMBÉM: negociação que gera contrato e está sem valor não chama o
+  banco — avisa e devolve para `onNeedsValue`, que abre a edição com o campo
+  marcado (`needsValueToWin`).
 */
-export function useGanharNegociacao() {
+export const NEEDS_VALUE_MESSAGE =
+  'Informe o valor estimado antes de marcar como Ganha: o contrato nasce com esse valor.'
+
+export function useGanharNegociacao(onNeedsValue?: (negotiation: NegotiationRow) => void) {
   const markWon = useMarkNegotiationWon()
   const undoMarkWonMutation = useUndoMarkNegotiationWon()
 
@@ -21,6 +29,12 @@ export function useGanharNegociacao() {
         'Vincule um cliente à negociação antes de marcá-la como Ganha. ' +
           'O formulário de briefing é enviado para ele.',
       )
+      return
+    }
+
+    if (needsValueToWin(negotiation)) {
+      toast.error(NEEDS_VALUE_MESSAGE)
+      onNeedsValue?.(negotiation)
       return
     }
 

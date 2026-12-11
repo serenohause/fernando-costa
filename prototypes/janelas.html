@@ -4003,8 +4003,10 @@
       const REC = []
       for (const [kid, k] of Object.entries(CONTRACTS)) {
         if (!k.gen) continue
-        const v = k.total / k.n
+        /* A conta do banco: centavos inteiros, o resto na 1ª parcela. */
+        const cents = Math.round(k.total * 100), base = Math.floor(cents / k.n)
         for (let i = 1; i <= k.n; i++) {
+          const v = (i === 1 ? cents - base * (k.n - 1) : base) / 100
           const due = addMonths(k.first, i - 1)
           const overdue = (k.overdue || []).includes(i)
           const paid = due < TODAY && !overdue
@@ -4094,6 +4096,14 @@
       const nf2 = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
       const brl = (v) => 'R$ ' + nf0.format(v)
       const brl2 = (v) => 'R$ ' + nf2.format(v)
+      /* O parcelamento com a conta do banco (generate_contract_installments):
+         centavos inteiros, o resto na 1ª parcela — não `total / n`. */
+      function parcelaValor(total, n) {
+        const cents = Math.round(total * 100), base = Math.floor(cents / n), rest = cents - base * n
+        return rest === 0 ? { uniform: true, txt: brl2(base / 100) } : { uniform: false, txt: `1ª de ${brl2((base + rest) / 100)}, demais de ${brl2(base / 100)}` }
+      }
+      const parcelasVezes = (total, n) => { const v = parcelaValor(total, n); return v.uniform ? `${n}× ${v.txt}` : `${n}× (${v.txt})` }
+      const parcelasCada = (total, n) => { const v = parcelaValor(total, n); return v.uniform ? `de ${v.txt}` : `(${v.txt})` }
       function brlShort(v) {
         if (v === 0) return 'R$ 0'
         if (Math.abs(v) >= 1e6) return 'R$ ' + nf1.format(v / 1e6) + ' mi'
@@ -4449,7 +4459,7 @@
 
       const contractRow = (kid, card = true) => {
         const k = CONTRACTS[kid]
-        return erow({ key: 'contrato:' + kid, label: `Abrir contrato ${k.num}`, card, lead: iconLead('file-text', `Contrato ${k.num}`, `${CONTRACT_TYPE[k.type]} · ${k.gen ? `${k.n}× ${brl(k.total / k.n)}` : 'parcelas não geradas'}`), side: `${brl(k.total)}${badge(CONTRACT_STATUS[k.status])}` })
+        return erow({ key: 'contrato:' + kid, label: `Abrir contrato ${k.num}`, card, lead: iconLead('file-text', `Contrato ${k.num}`, `${CONTRACT_TYPE[k.type]} · ${k.gen ? parcelasVezes(k.total, k.n) : 'parcelas não geradas'}`), side: `${brl(k.total)}${badge(CONTRACT_STATUS[k.status])}` })
       }
       const projectRow = (pid, card = true) => {
         const p = PROJECTS[pid]
@@ -4608,7 +4618,7 @@
           ${field('Valor total', `<strong class="money" style="font-size:1rem">${brl(k.total)}</strong>`)}
           ${field('Tipo de contrato', CONTRACT_TYPE[k.type])}
           ${field('Forma de cobrança', BILLING[k.billing])}
-          ${field('Parcelamento', `${k.n}× ${brl(k.total / k.n)} <small>· Mensal</small>`)}
+          ${field('Parcelamento', `${parcelasVezes(k.total, k.n)} <small>· Mensal</small>`)}
           ${field('1º vencimento', br(k.first))}
           ${field('Assinatura', br(k.sig))}
           ${field('Início', k.start ? br(k.start) : null)}
@@ -4624,7 +4634,7 @@
             `${badge(['Geradas', 'b-emerald'])}<span>${brl(got)} de ${brl(k.total)} recebidos</span>`,
           )
         } else {
-          parcelas = sec('Parcelas', `<p class="note-box"><i data-lucide="info"></i>As parcelas deste contrato ainda não foram geradas. Gerar Parcelas cria ${k.n} recebíveis de ${brl(k.total / k.n)}, o primeiro em ${br(k.first)}.</p>`, badge(['Pendentes', 'b-amber']))
+          parcelas = sec('Parcelas', `<p class="note-box"><i data-lucide="info"></i>As parcelas deste contrato ainda não foram geradas. Gerar Parcelas cria ${k.n} recebíveis ${parcelasCada(k.total, k.n)}, o primeiro em ${br(k.first)}.</p>`, badge(['Pendentes', 'b-amber']))
         }
         const body = sec('Resumo', resumo) + parcelas + sec('Projeto vinculado', elist([projectRow(k.project)])) + (k.notes ? sec('Observações', `<p class="desc-text">${esc(k.notes)}</p>`) : '')
         const foot = `<button type="button" class="btn btn--outline" data-act="edit" data-what="ContractForm"><i data-lucide="pencil"></i>Editar</button>

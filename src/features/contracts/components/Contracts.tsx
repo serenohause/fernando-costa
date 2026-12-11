@@ -903,6 +903,7 @@ export default function Contracts() {
         initialData={formInitialData}
         isLoading={createMutation.isPending || updateMutation.isPending}
         clients={clientsQuery.data ?? []}
+        installmentsGenerated={Boolean(editing?.installments_generated)}
       />
 
       <GerarParcelasDialog
