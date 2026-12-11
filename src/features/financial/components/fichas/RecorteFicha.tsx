@@ -18,6 +18,7 @@ import {
   type DetailLabel,
   type ListFilterConfig,
 } from '@/components/shared/detail-window'
+import { useClient } from '@/features/crm/hooks'
 import { useProjectSummary } from '@/features/projects/hooks'
 import { EXPENSE_CATEGORY, labelOf } from '@/lib/enums'
 import { formatCurrencyWhole } from '@/lib/format'
@@ -39,7 +40,7 @@ import { PayableEntityRow, ReceivableEntityRow, plural } from './rows'
   RECORTE — "a lista por trás de um número" (prototypes/janelas.html,
   `vRecorte`).
 
-  O id (`recebido.2026-12`, `proj.atraso.<projeto>`…) é lido por
+  O id (`recebido.2026-12`, `proj.atraso.<projeto>`, `cli.recebido.<cliente>`…) é lido por
   src/features/financial/recortes.ts, que também dá o título, o subtítulo
   ("Dezembro 2026 · por data de recebimento") e o link de saída com o filtro
   equivalente. Na lista de TODAS as parcelas (`todas.*`, status misturado) a
@@ -57,9 +58,11 @@ import { PayableEntityRow, ReceivableEntityRow, plural } from './rows'
 */
 function useRecorteTitle(def: RecorteDef | null) {
   const projectQuery = useProjectSummary(def?.projectId ?? null)
+  const clientQuery = useClient(def?.clientId ?? null)
   if (!def) return null
   if (def.projectId && !projectQuery.data) return null
-  return recorteTitle(def, projectQuery.data?.name)
+  if (def.clientId && !clientQuery.data) return null
+  return recorteTitle(def, projectQuery.data?.name, clientQuery.data?.name)
 }
 
 /* O nome do projeto do filtro (`.p-<id>`), para o subtítulo. */
@@ -168,12 +171,14 @@ function Conteudo({ def, rows, today }: { def: RecorteDef; rows: ReceivableRow[]
           </FilteredSection>
         )}
       </WindowBody>
-      <WindowFooter>
-        <FooterButton onClick={() => goTo(filter.screenHref(screen.href, { withStatus: def.status === 'all' }))}>
-          {screen.label}
-          <ArrowUpRight aria-hidden="true" />
-        </FooterButton>
-      </WindowFooter>
+      {screen ? (
+        <WindowFooter>
+          <FooterButton onClick={() => goTo(filter.screenHref(screen.href, { withStatus: def.status === 'all' }))}>
+            {screen.label}
+            <ArrowUpRight aria-hidden="true" />
+          </FooterButton>
+        </WindowFooter>
+      ) : null}
     </>
   )
 }

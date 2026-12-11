@@ -25,6 +25,8 @@ import {
     todas.2026-12             todas as parcelas que vencem em dezembro
     pagar-todas.2026-12       todas as contas a pagar que vencem em dezembro
     proj.recebido.<projeto>   o mesmo, recortado pelo projeto, todo o período
+    cli.recebido.<cliente>    parcelas pagas do cliente, todo o período — o
+                              "Valor Total Faturado" do detalhe do cliente
 
   O período é `AAAA-MM`, `AAAA-MM-DD_AAAA-MM-DD` ou `todo` (o padrão quando
   falta). "Recebido" e "Pago" contam pela DATA DE PAGAMENTO; os outros, pelo
@@ -66,6 +68,9 @@ export type RecorteDef = {
   period: Period
   /* A porta `proj.` da ficha do projeto: todo o período, título com o nome. */
   projectId: string | null
+  /* A porta `cli.` do detalhe do cliente (só `recebido`): todo o período,
+     título com o nome. Só existe no id `cli.`; nos outros a chave nem aparece. */
+  clientId?: string
   /* O filtro Projeto, a busca e "Recorrentes" da tela de origem. */
   scopeProjectId: string | null
   search: string
@@ -151,6 +156,21 @@ export function parseRecorte(id: string): RecorteDef | null {
       recurringOnly: false,
     }
   }
+  if (parts[0] === 'cli') {
+    const [, name, clientId] = parts
+    if (name !== 'recebido' || !clientId || parts.length !== 3) return null
+    const kind = KINDS[name]
+    return {
+      ...kind,
+      dateBy: defaultDateBy(kind.status),
+      period: ALL,
+      projectId: null,
+      clientId,
+      scopeProjectId: null,
+      search: '',
+      recurringOnly: false,
+    }
+  }
   const kind = KINDS[parts[0]]
   if (!kind) return null
   let period: Period | null = null
@@ -193,6 +213,7 @@ export function parseRecorte(id: string): RecorteDef | null {
 
 export function serializeRecorte(def: RecorteDef, today: string): string {
   const name = kindName(def)
+  if (def.clientId) return `cli.${name}.${def.clientId}`
   if (def.projectId) return `proj.${name}.${def.projectId}`
   const parts = [name]
   const token = periodToken(def.period, today)
@@ -311,6 +332,7 @@ function filtersText(def: RecorteDef, projectName?: string | null): string {
 }
 
 export function recorteSubtitle(def: RecorteDef, today: string, projectName?: string | null): string {
+  if (def.clientId) return 'Todo o período · parcelas deste cliente'
   if (def.projectId) {
     return `Todo o período · ${def.side === 'receber' ? 'parcelas' : 'contas'} deste projeto`
   }
@@ -331,8 +353,15 @@ export function recorteSubtitle(def: RecorteDef, today: string, projectName?: st
   parcelas (o "Total" e o "Previsto" da Visão Geral, que somam tudo o que vence
   no período) se chama pelo que é: "Parcelas de dezembro".
 */
-export function recorteTitle(def: RecorteDef, projectName?: string | null): { title: string; crumb: string } {
+export function recorteTitle(
+  def: RecorteDef,
+  projectName?: string | null,
+  clientName?: string | null,
+): { title: string; crumb: string } {
   const word = recorteLabel(def)
+  if (def.clientId) {
+    return { title: clientName ? `${word} de ${clientName}` : word, crumb: word }
+  }
   if (def.projectId) {
     return { title: projectName ? `${word} · ${projectName}` : word, crumb: word }
   }
@@ -378,7 +407,13 @@ const STATUS_PARAM: Record<RecorteSide, Record<RecorteStatus, string | null>> = 
   pagar: { paid: 'pago', pending: 'previsto', overdue: 'atraso', all: null },
 }
 
-export function recorteScreen(def: RecorteDef, today: string): { label: string; href: string } {
+/*
+  O recorte por CLIENTE não tem saída: Recebíveis não filtra por cliente (a
+  busca casa nome de cliente E de projeto, por trecho), e um link para uma lista
+  que soma outro número é pior que link nenhum.
+*/
+export function recorteScreen(def: RecorteDef, today: string): { label: string; href: string } | null {
+  if (def.clientId) return null
   const path = def.side === 'receber' ? '/AccountsReceivable' : '/AccountsPayable'
   const label = def.side === 'receber' ? 'Ver na tela de Recebíveis' : 'Ver na tela de Contas a Pagar'
   const params = new URLSearchParams()
@@ -428,4 +463,33 @@ export function rowInRecorte(row: RecorteRowLike, def: RecorteDef, today: string
 export function daysBetween(from: string, to: string): number {
   const utc = (s: string) => Date.UTC(Number(s.slice(0, 4)), Number(s.slice(5, 7)) - 1, Number(s.slice(8, 10)))
   return Math.round((utc(to) - utc(from)) / 86400000)
+}
+
+/* ── O faturado do cliente ─────────────────────────────────────────────── */
+
+/*
+  DE QUEM É A PARCELA, na régua do "Valor Total Faturado" do detalhe do cliente
+  (`useClientHistory`): a que aponta para o cliente, e a que não aponta para
+  cliente nenhum mas é de um projeto dele. Parcela de projeto do cliente com
+  OUTRO cliente gravado não conta — é do outro.
+
+  Uma regra só para o cartão e para o recorte `cli.` que ele abre: o número e a
+  lista não podem discordar.
+*/
+export type ClientReceivableLike = { client_id: string | null; project_id: string | null }
+
+export function belongsToClient(
+  row: ClientReceivableLike,
+  clientId: string,
+  clientProjectIds: readonly string[],
+): boolean {
+  if (row.client_id === clientId) return true
+  return row.client_id === null && row.project_id !== null && clientProjectIds.includes(row.project_id)
+}
+
+/* O `or` do PostgREST que traz as candidatas (o `belongsToClient` refina). */
+export function clientReceivablesOrFilter(clientId: string, clientProjectIds: readonly string[]): string {
+  const filtro = [`client_id.eq.${clientId}`]
+  if (clientProjectIds.length > 0) filtro.push(`project_id.in.(${clientProjectIds.join(',')})`)
+  return filtro.join(',')
 }

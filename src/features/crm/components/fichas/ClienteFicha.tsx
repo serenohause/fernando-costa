@@ -13,6 +13,7 @@ import {
   People,
   Person,
   Pill,
+  PlainLink,
   Section,
   WindowBody,
   WindowFooter,
@@ -33,10 +34,12 @@ import ProjectEntityRow from '@/features/projects/components/fichas/ProjectEntit
 import { CONTRACT_TYPE, LEAD_SOURCE, labelOf, type ContractType } from '@/lib/enums'
 import { formatDateBR } from '@/lib/format'
 import { createPageUrl } from '@/lib/page-url'
+import { mailtoHref } from '@/lib/contact-href'
 import { useClient, useClientPeople } from '../../hooks'
 import { relationshipLabel } from '../../people'
 import type { Client } from '../../types'
 import EditarCliente from '../EditarCliente'
+import PhoneText from '../PhoneText'
 import { clientKindText } from './ClientEntityRow'
 
 /*
@@ -91,7 +94,15 @@ function Pessoas({ clientId }: { clientId: string }) {
                   ) : null}
                 </>
               }
-              role={[relationshipLabel(person.relationship), person.phone].filter(Boolean).join(' · ')}
+              role={
+                person.phone ? (
+                  <>
+                    {relationshipLabel(person.relationship)} · <PhoneText phone={person.phone} />
+                  </>
+                ) : (
+                  relationshipLabel(person.relationship)
+                )
+              }
             />
           ))}
         </People>
@@ -199,9 +210,9 @@ function Conteudo({ client }: { client: Client }) {
       <WindowBody>
         <Section title="Dados principais">
           <Fields>
-            <Field label="Telefone">{client.phone || null}</Field>
+            <Field label="Telefone">{client.phone ? <PhoneText phone={client.phone} /> : null}</Field>
             <Field label="E-mail" wideMobile>
-              {client.email || null}
+              {client.email ? <PlainLink href={mailtoHref(client.email)}>{client.email}</PlainLink> : null}
             </Field>
             <Field label={company ? 'CNPJ' : 'CPF'}>{client.tax_id || null}</Field>
             <Field label="Cidade">{place}</Field>

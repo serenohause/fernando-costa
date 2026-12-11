@@ -18,7 +18,9 @@
 */
 
 import {
+  belongsToClient,
   cardRecorteStatus,
+  clientReceivablesOrFilter,
   daysBetween,
   parseRecorte,
   recorteId,
@@ -247,6 +249,37 @@ caso('G5  "Ver na tela" leva `por=pagamento`', ['/AccountsReceivable?status=rece
 caso('G6  subtítulo pelo pagamento', ['Novembro 2026 · por data de recebimento', '01/12 – 10/12/2026 · por data de pagamento'], [recorteSubtitle(parseRecorte('recebido.2026-11'), TODAY), recorteSubtitle(parseRecorte('pago.2026-12'), TODAY)])
 caso('G7  Previsto continua por vencimento (`todas.<mês>`)', ['todas.2026-12', 'due'], [recorteId({ side: 'receber', status: 'all', period: cortePainel }, TODAY), parseRecorte(recorteId({ side: 'receber', status: 'all', period: cortePainel }, TODAY)).dateBy])
 caso('G8  `.venc` segue valendo para as telas do financeiro', ['recebido.2026-12.venc', 9500], [recorteId({ side: 'receber', status: 'paid', dateBy: 'due', period: cortePainel }, TODAY), somaJanela('recebido.2026-12.venc')])
+
+console.log('\nRecorte do faturado por cliente (`cli.recebido.<cliente>`)\n')
+const cli = parseRecorte('cli.recebido.c1')
+caso('C1  só pagas, todo o período, por cliente', ['receber', 'paid', { k: 'all' }, 'c1', null], [cli.side, cli.status, cli.period, cli.clientId, cli.projectId])
+caso('C2  ida e volta', 'cli.recebido.c1', serializeRecorte(cli, TODAY))
+caso('C3  inválidos (só `recebido`, id inteiro)', [null, null, null], [parseRecorte('cli.atraso.c1'), parseRecorte('cli.recebido'), parseRecorte('cli.recebido.c1.x')])
+caso('C4  título e migalha', [{ title: 'Recebido de Maria Souza', crumb: 'Recebido' }, { title: 'Recebido', crumb: 'Recebido' }], [recorteTitle(cli, null, 'Maria Souza'), recorteTitle(cli)])
+caso('C5  subtítulo', 'Todo o período · parcelas deste cliente', recorteSubtitle(cli, TODAY))
+caso('C6  sem saída: Recebíveis não filtra por cliente', null, recorteScreen(cli, TODAY))
+caso('C7  `or` do PostgREST', ['client_id.eq.c1', 'client_id.eq.c1,project_id.in.(p1,p2)'], [clientReceivablesOrFilter('c1', []), clientReceivablesOrFilter('c1', ['p1', 'p2'])])
+/* As linhas que o `or` traz: a soma do cartão (regra de useClientHistory:
+   pertence ao cliente E paga) tem de ser a soma da janela (pertence E está no
+   recorte). Inclui parcela sem projeto, parcela de projeto sem cliente, parcela
+   de projeto do cliente gravada com OUTRO cliente, paga sem data e não paga. */
+const doCliente = [
+  { id: 'a', client_id: 'c1', project_id: null, status: 'paid', is_overdue: false, due_date: '2025-01-10', payment_date: '2025-01-10', value: 1000 },
+  { id: 'b', client_id: 'c1', project_id: 'p1', status: 'paid', is_overdue: false, due_date: '2026-03-10', payment_date: '2026-03-12', value: 2500 },
+  { id: 'c', client_id: null, project_id: 'p2', status: 'paid', is_overdue: false, due_date: '2026-05-10', payment_date: null, value: 700 },
+  { id: 'd', client_id: 'c9', project_id: 'p1', status: 'paid', is_overdue: false, due_date: '2026-06-10', payment_date: '2026-06-10', value: 9000 },
+  { id: 'e', client_id: 'c1', project_id: 'p1', status: 'forecast', is_overdue: true, due_date: '2026-07-10', payment_date: null, value: 4000 },
+  { id: 'f', client_id: null, project_id: 'p1', status: 'forecast', is_overdue: false, due_date: '2027-01-10', payment_date: null, value: 300 },
+]
+const projetosDoCliente = ['p1', 'p2']
+const cartao = doCliente
+  .filter((r) => belongsToClient(r, 'c1', projetosDoCliente) && r.status === 'paid')
+  .reduce((t, r) => t + r.value, 0)
+const janela = doCliente
+  .filter((r) => belongsToClient(r, 'c1', projetosDoCliente) && rowInRecorte(r, cli, TODAY))
+  .reduce((t, r) => t + r.value, 0)
+caso('C8  cartão = janela (com sem projeto e paga sem data)', [4200, 4200], [cartao, janela])
+caso('C9  de outro cliente fica fora mesmo no projeto dele', false, belongsToClient(doCliente[3], 'c1', projetosDoCliente))
 
 console.log(`\n${ok}/${ok + falhas} casos passaram.`)
 if (falhas > 0) process.exit(1)

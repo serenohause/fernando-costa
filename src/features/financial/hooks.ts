@@ -35,7 +35,7 @@ import type {
   ReceivableRow,
 } from './types'
 import { compareReceivables } from './status'
-import { serializeRecorte, type RecorteDef } from './recortes'
+import { belongsToClient, clientReceivablesOrFilter, serializeRecorte, type RecorteDef } from './recortes'
 import { rangeOf } from '@/lib/period'
 
 export const financialKeys = {
@@ -1471,6 +1471,34 @@ export function useReceivablesOf(by: { contractId?: string | null; projectId?: s
   `receivables()`/`payables()`: dar baixa numa parcela aberta a partir do
   recorte tira a linha dele.
 */
+/*
+  O RECORTE POR CLIENTE (`cli.recebido.<cliente>`): as parcelas do cliente na
+  régua do "Valor Total Faturado" do detalhe dele (`useClientHistory`) — a
+  gravada com o cliente, e a sem cliente de um projeto dele. Mesmo `or`, mesmo
+  `belongsToClient`, então a janela soma o número do cartão.
+*/
+async function clientReceivableRows(
+  clientId: string,
+  status: FinancialStatusFilter | undefined,
+): Promise<ReceivableRow[]> {
+  const { data: projects, error } = await supabase.from('projects').select('id').eq('client_id', clientId)
+  if (error) throw error
+  const projectIds = (projects ?? []).map((project) => project.id)
+  const rows = await fetchAllPages<ReceivableRow>((from, to) => {
+    let query = supabase
+      .from('accounts_receivable_status')
+      .select(receivablesSelect(null))
+      .or(clientReceivablesOrFilter(clientId, projectIds))
+    if (status) query = applyStatusFilter(query, status)
+    return query
+      .order('due_date')
+      .order('created_at')
+      .order('id')
+      .range(from, to) as unknown as PromiseLike<{ data: ReceivableRow[] | null; error: unknown }>
+  })
+  return rows.filter((row) => belongsToClient(row, clientId, projectIds))
+}
+
 export function useRecorteRows<S extends RecorteDef['side']>(
   def: (RecorteDef & { side: S }) | null,
   today: string,
@@ -1493,8 +1521,9 @@ export function useRecorteRows<S extends RecorteDef['side']>(
         dateBy: d.dateBy,
         status: d.status === 'all' ? undefined : d.status,
       }
-      const rows: (ReceivableRow | PayableRow)[] =
-        d.side === 'receber'
+      const rows: (ReceivableRow | PayableRow)[] = d.clientId
+        ? await clientReceivableRows(d.clientId, base.status)
+        : d.side === 'receber'
           ? await receivableListQueryOptions(base).queryFn()
           : await payableListQueryOptions({ ...base, recurringOnly: d.recurringOnly }).queryFn()
       const column = d.dateBy === 'payment' ? 'payment_date' : 'due_date'

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import { Pencil, Plus, Trash2, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import ErrorState from '@/components/shared/ErrorState'
+import { PlainLink } from '@/components/shared/detail-window'
+import { mailtoHref } from '@/lib/contact-href'
 import { useMenuPermissions } from '@/features/auth/hooks'
 import { formatDateBR } from '@/lib/format'
 import {
@@ -18,6 +20,26 @@ import {
 import { relationshipLabel } from '../people'
 import type { ClientPerson } from '../types'
 import ClientPersonDialog from './ClientPersonDialog'
+import PhoneText from './PhoneText'
+
+/* A linha de dados da pessoa, na ordem de sempre, separada por " · ";
+   telefone e e-mail ligáveis (`tel:`/`mailto:`). */
+function personFacts(person: ClientPerson): ReactNode {
+  const facts: { key: string; node: ReactNode }[] = []
+  if (person.tax_id) facts.push({ key: 'tax', node: person.tax_id })
+  if (person.birth_date) facts.push({ key: 'birth', node: formatDateBR(person.birth_date) })
+  if (person.phone) facts.push({ key: 'phone', node: <PhoneText phone={person.phone} /> })
+  if (person.email) {
+    facts.push({ key: 'email', node: <PlainLink href={mailtoHref(person.email)}>{person.email}</PlainLink> })
+  }
+  if (facts.length === 0) return 'Sem dados além do nome'
+  return facts.map((fact, index) => (
+    <Fragment key={fact.key}>
+      {index > 0 ? ' · ' : null}
+      {fact.node}
+    </Fragment>
+  ))
+}
 
 /*
   TITULARES E CONTATOS do cliente (migration 0102).
@@ -125,14 +147,7 @@ export default function ClientPeople({ clientId }: { clientId: string }) {
                   )}
                 </div>
                 <p className="text-sm text-soft mt-0.5">
-                  {[
-                    person.tax_id,
-                    person.birth_date ? formatDateBR(person.birth_date) : null,
-                    person.phone,
-                    person.email,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ') || 'Sem dados além do nome'}
+                  {personFacts(person)}
                 </p>
                 {person.notes && (
                   <p className="text-xs text-muted-foreground mt-1 whitespace-pre-line">

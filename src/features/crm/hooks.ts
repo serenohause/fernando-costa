@@ -23,6 +23,7 @@ import type {
   ClientPerson,
 } from './types'
 import type { ProjectStatus } from '@/lib/enums'
+import { belongsToClient, clientReceivablesOrFilter } from '@/features/financial/recortes'
 
 export const crmKeys = {
   all: ['crm'] as const,
@@ -785,20 +786,17 @@ export function useClientHistory(clientId: string | null | undefined) {
         faturamento total e o de cada projeto, e buscá-las em dois momentos
         deixaria as duas contas discordarem quando alguém dá baixa no meio.
       */
-      const filtro = [`client_id.eq.${clientId}`]
-      if (projectIds.length > 0) filtro.push(`project_id.in.(${projectIds.join(',')})`)
-
       const { data: receivableRows, error: receivablesError } = await supabase
         .from('accounts_receivable')
         .select('id, value, status, payment_date, created_at, client_id, project_id')
-        .or(filtro.join(','))
+        .or(clientReceivablesOrFilter(clientId!, projectIds))
 
       if (receivablesError) throw receivablesError
 
-      const receivables = (receivableRows ?? []).filter(
-        (receivable) =>
-          receivable.client_id === clientId ||
-          (receivable.project_id !== null && receivable.client_id === null),
+      /* A régua do recorte `cli.recebido.<cliente>` que o cartão abre
+         (financial/recortes.ts): o total e a lista são a mesma conta. */
+      const receivables = (receivableRows ?? []).filter((receivable) =>
+        belongsToClient(receivable, clientId!, projectIds),
       ) as HistoryReceivable[]
 
       const paid = receivables.filter((receivable) => receivable.status === 'paid')
@@ -1034,6 +1032,15 @@ export type ClientSiteAddress = {
   detail: string
   address: string
   date: string
+  /*
+    Para onde a linha leva. Contrato: o PROJETO dele quando há exatamente um
+    (`projects.contract_id`, lado único da ligação — um contrato pode gerar mais
+    de um, e aí não há escolha certa; mesma regra da 0045), senão a ficha do
+    contrato. Briefing: a negociação dele.
+  */
+  contractId: string | null
+  projectId: string | null
+  negotiationId: string | null
 }
 
 export function useClientSiteAddresses(clientId: string | null | undefined) {
@@ -1070,6 +1077,21 @@ export function useClientSiteAddresses(clientId: string | null | undefined) {
       const negociacaoIds = [
         ...new Set(semContrato.flatMap((briefing) => (briefing.negotiation_id ? [briefing.negotiation_id] : []))),
       ]
+      const contratoIds = (contratos.data ?? []).map((contrato) => contrato.id)
+      const projetosPorContrato = new Map<string, string[]>()
+      if (contratoIds.length > 0) {
+        const { data, error } = await supabase.from('projects').select('id, contract_id').in('contract_id', contratoIds)
+        if (error) throw error
+        for (const projeto of data ?? []) {
+          if (!projeto.contract_id) continue
+          projetosPorContrato.set(projeto.contract_id, [...(projetosPorContrato.get(projeto.contract_id) ?? []), projeto.id])
+        }
+      }
+      const projetoDoContrato = (contratoId: string) => {
+        const projetos = projetosPorContrato.get(contratoId) ?? []
+        return projetos.length === 1 ? projetos[0] : null
+      }
+
       const nomes = new Map<string, string>()
       if (negociacaoIds.length > 0) {
         const { data, error } = await supabase.from('negotiations').select('id, name').in('id', negociacaoIds)
@@ -1092,6 +1114,9 @@ export function useClientSiteAddresses(clientId: string | null | undefined) {
             zipcode: contrato.site_zipcode,
           }),
           date: contrato.created_at,
+          contractId: contrato.id,
+          projectId: projetoDoContrato(contrato.id),
+          negotiationId: contrato.negotiation_id,
         })),
         ...semContrato.map((briefing) => ({
           key: `briefing:${briefing.id}`,
@@ -1108,6 +1133,9 @@ export function useClientSiteAddresses(clientId: string | null | undefined) {
             zipcode: briefing.site_zipcode,
           }),
           date: briefing.submitted_at ?? briefing.created_at,
+          contractId: null,
+          projectId: null,
+          negotiationId: briefing.negotiation_id,
         })),
       ]
 
