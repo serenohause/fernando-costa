@@ -24,6 +24,7 @@ import {
   type DetailRef,
 } from '@/components/shared/detail-window'
 import { FilterBar, PeriodPicker, useFilterParams } from '@/components/shared/filter-bar'
+import { TipLabel, type DicaId } from '@/components/shared/info-tip'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useMenuPermissions } from '@/features/auth/hooks'
 import { recorteId } from '@/features/financial/recortes'
@@ -739,7 +740,7 @@ function Kpi({
       <ClickableStat
         to={to}
         label={hint ?? ''}
-        className={cn(classes, 'focus-visible:shadow-[0_0_0_1px_var(--color-ring)] focus-visible:outline-none')}
+        className={cn(classes, 'hit-focus:shadow-[0_0_0_1px_var(--color-ring)]')}
       >
         {body}
       </ClickableStat>
@@ -759,21 +760,22 @@ function MiniKpi({
   delta,
   to,
   hint,
+  dica,
 }: {
   label: string
   value: ReactNode
   delta: Delta
   to?: DetailRef
   hint?: string
+  dica?: DicaId
 }) {
-  const openDetail = useOpenDetail()
   const body = (
     <>
       <span className="m-0 flex items-center gap-1 text-[0.75rem] text-muted-foreground">
-        {label}
+        {dica ? <TipLabel dica={dica}>{label}</TipLabel> : label}
         {to ? (
           <ChevronRight
-            className="ml-auto size-3.5 shrink-0 text-faint group-hover:text-foreground"
+            className="ml-auto size-3.5 shrink-0 text-faint group-stat-hover:text-foreground"
             aria-hidden="true"
           />
         ) : null}
@@ -787,15 +789,16 @@ function MiniKpi({
     </>
   )
   if (!to) return <div>{body}</div>
+  /* O mini-cartão é o container com o alvo esticado (ClickableStat), para a
+     dica "i" ficar por cima dele (prototypes/dicas.html). */
   return (
-    <button
-      type="button"
-      {...{ [FICHA_ATTR]: refKey(to) }}
-      aria-label={hint}
-      onClick={() => openDetail(to)}
-      className="group -m-2 block w-[calc(100%+1rem)] cursor-pointer rounded-md border border-transparent p-2 text-left [font:inherit] text-inherit transition-colors hover:border-faint hover:bg-elevated focus-visible:shadow-[0_0_0_1px_var(--color-ring)] focus-visible:outline-none"
+    <ClickableStat
+      to={to}
+      label={hint ?? ''}
+      cornerChevron={false}
+      className="-m-2 block w-[calc(100%+1rem)] rounded-md border border-transparent p-2 hit-focus:shadow-[0_0_0_1px_var(--color-ring)]"
     >
       {body}
-    </button>
+    </ClickableStat>
   )
 }

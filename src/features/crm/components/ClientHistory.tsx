@@ -100,7 +100,7 @@ function Indicator({
           {label}
           {clickable ? (
             <ChevronRight
-              className="size-3.5 shrink-0 text-faint group-hover:text-foreground"
+              className="size-3.5 shrink-0 text-faint group-stat-hover:text-foreground"
               aria-hidden="true"
             />
           ) : null}
@@ -115,7 +115,7 @@ function Indicator({
   )
   if (!clickable) return <Card className="p-4">{body}</Card>
   const classes =
-    'block rounded-xl border bg-card p-4 text-card-foreground shadow-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
+    'block rounded-xl border bg-card p-4 text-card-foreground shadow-sm hit-focus:ring-2 hit-focus:ring-ring'
   return to ? (
     <ClickableStat to={to} label={actionLabel ?? label} className={classes} cornerChevron={false}>
       {body}

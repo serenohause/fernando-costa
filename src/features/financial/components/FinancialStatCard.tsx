@@ -47,7 +47,7 @@ export default function FinancialStatCard({
     <ClickableStat
       to={to}
       label={hint ?? `${label} ${value}`}
-      className="rounded-xl border-0 bg-card p-4 text-card-foreground shadow-xs hover:ring-1 hover:ring-faint focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      className="rounded-xl border-0 bg-card p-4 text-card-foreground shadow-xs stat-hover:ring-1 stat-hover:ring-faint hit-focus:ring-2 hit-focus:ring-ring"
     >
       <span className="block text-sm text-muted-foreground">{label}</span>
       <span className={cn('block text-xl font-bold', valueClassName)}>{value}</span>

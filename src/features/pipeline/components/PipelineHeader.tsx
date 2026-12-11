@@ -155,7 +155,7 @@ export default function PipelineHeader({
             <ClickableStat
               to={{ kind: 'recorte', id: stat.recorte }}
               label={stat.label}
-              className={`block rounded-xl border ${stat.borderColor} bg-card text-card-foreground shadow-sm hover:shadow-md transition-shadow`}
+              className={`block rounded-xl border ${stat.borderColor} bg-card text-card-foreground shadow-sm stat-hover:shadow-md transition-shadow`}
             >
               <span className="block p-4">
                 <span className="flex items-start justify-between mb-2">

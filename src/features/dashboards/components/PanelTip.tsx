@@ -1,6 +1,8 @@
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { MousePointerClick } from 'lucide-react'
+import { TIP_BOX } from '@/components/shared/info-tip'
+import { cn } from '@/lib/utils'
 
 /*
   O TOOLTIP DOS PAINÉIS (`.tip` de prototypes/paineis.html): um só por gráfico,
@@ -60,7 +62,7 @@ function PanelTipBox({ tip }: { tip: TipState }) {
     <div
       ref={ref}
       role="tooltip"
-      className="pointer-events-none fixed z-[100] min-w-44 max-w-64 rounded-md border bg-popover px-2.5 py-2 text-[0.75rem] text-foreground shadow-md"
+      className={cn(TIP_BOX, 'pointer-events-none fixed z-[100] min-w-44 max-w-64')}
     >
       {tip.content}
     </div>,

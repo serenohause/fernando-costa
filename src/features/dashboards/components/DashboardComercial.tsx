@@ -781,7 +781,7 @@ function Kpi({
     <ClickableStat
       to={to}
       label={hint ?? ''}
-      className={cn(classes, 'focus-visible:shadow-[0_0_0_1px_var(--color-ring)] focus-visible:outline-none')}
+      className={cn(classes, 'hit-focus:shadow-[0_0_0_1px_var(--color-ring)]')}
     >
       {content}
     </ClickableStat>
