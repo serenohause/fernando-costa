@@ -777,14 +777,7 @@
           gap: 0.75rem;
         }
       }
-      /* Painel Executivo: 5 alertas (Sem responsável entrou em 2026-12-11).
-         VARIANTE A (padrão): 3 por linha a partir da tela média — 3 + 2. */
-      @media (min-width: 48rem) {
-        .attn--5 {
-          grid-template-columns: repeat(3, minmax(0, 1fr));
-        }
-      }
-      /* VARIANTE B (?alertas=b): faixa única. Um cartão só, alertas lado a lado
+      /* FAIXA ÚNICA (aprovada em 2026-12-11 para os dois painéis). Um cartão só, alertas lado a lado
          separados por fio, sem o quadrado do ícone — o ícone de status fica na
          palavra (ATENÇÃO / CRÍTICO), então nada se perde. */
       .attn--strip {
@@ -796,7 +789,7 @@
       }
       @media (min-width: 48rem) {
         .attn--strip {
-          grid-template-columns: repeat(5, minmax(0, 1fr));
+          grid-template-columns: repeat(var(--cols, 5), minmax(0, 1fr));
           gap: 0;
         }
       }
@@ -2199,7 +2192,7 @@
 
         return `${pageHead('Visão Geral', 'Visão Geral', 'Visão executiva consolidada', periodSelect())}
         <div class="stack">
-          <section aria-label="Precisa de atenção" class="attn" style="--cols:3">
+          <section aria-label="Precisa de atenção" class="attn attn--strip" style="--cols:3">
             ${attnItem({ status: 'crit', icon: 'wallet', label: 'Contas em atraso', value: D.overdue.count, sub: `${brlShort(D.overdue.value)} a receber`, hint: 'Ver recebíveis em atraso' })}
             ${attnItem({ status: 'warn', icon: 'folder-kanban', label: 'Projetos em risco', value: D.projectsAtRisk, sub: `de ${D.activeProjects} ativos`, hint: 'Ver no Painel Executivo' })}
             ${attnItem({ status: 'warn', icon: 'hourglass', label: 'Negociações paradas +30 dias', value: D.stalledDeals.length, sub: `${brlShort(stalledValue)} parados`, hint: 'Ver no Painel Comercial' })}
@@ -2329,7 +2322,7 @@
 
         return `${pageHead('Painel Executivo', 'Painel Executivo', 'Consolidação em tempo real de projetos, fluxo e atividades', filters)}
         <div class="stack">
-          <section aria-label="Alertas" class="attn ${new URLSearchParams(location.search).get('alertas') === 'b' ? 'attn--strip' : 'attn--5'}">
+          <section aria-label="Alertas" class="attn attn--strip" style="--cols:5">
             ${attnItem({ status: 'warn', icon: 'flame', label: 'Em risco', value: e.risk, sub: `de ${D.activeProjects} projetos ativos` })}
             ${attnItem({ status: 'crit', icon: 'octagon-x', label: 'Bloqueados', value: e.blocked, sub: plural(e.blocked, 'projeto', 'projetos') })}
             ${attnItem({ status: 'warn', icon: 'user-round-search', label: 'Aguardando cliente', value: e.awaiting, sub: plural(e.awaiting, 'projeto', 'projetos') })}
