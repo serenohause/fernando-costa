@@ -17,6 +17,7 @@ import DataTable, { type Column } from '@/components/shared/DataTable'
 import EmptyState from '@/components/shared/EmptyState'
 import ErrorState from '@/components/shared/ErrorState'
 import StatusBadge from '@/components/shared/StatusBadge'
+import { EntityLink, useOpenDetail, type DetailRef } from '@/components/shared/detail-window'
 import {
   ActiveFilterChips,
   FilterBar,
@@ -30,7 +31,6 @@ import {
   type FilterField,
 } from '@/components/shared/filter-bar'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -72,6 +72,8 @@ import {
   useUpdateReceivable,
 } from '../hooks'
 import { exportReceivablesPDF } from '../receivable-pdf'
+import { cardRecorteStatus, recorteId, type RecorteStatus } from '../recortes'
+import FinancialStatCard from './FinancialStatCard'
 import { useBaixaDeParcela } from './BaixaDeParcela'
 import AccountReceivableForm, {
   toFormValues,
@@ -148,7 +150,24 @@ import type { FinancialStatusFilter, ReceivableInput, ReceivableRow } from '../t
     somam "Todos".
   - Os cartões de total somam o que a tabela mostra, como antes.
   - Tudo isso mora na URL (`?q=…&periodo=…&projeto=…&status=…`).
+  - "Vencimento | Pagamento" no topo do Período (`?por=pagamento`): qual data o
+    período recorta.
+
+  A JANELA DE DETALHE (prototypes/janelas.html): a linha abre a ficha da
+  parcela — o painel da cobrança, que a linha abria antes, é o "Ver cobrança" /
+  "Gerar cobrança" do rodapé da ficha, e continua no menu de três pontos. A
+  descrição é o link da ficha (o alvo do teclado: a linha da tabela não entra
+  no Tab); cliente e projeto abrem a ficha deles. Cada cartão de total abre o
+  recorte do que ele somou — o filtro inteiro da tela (período e a data dele,
+  busca, Projeto) cruzado com o chip de status (`cardRecorteStatus`).
 */
+const STATUS_RECORTE: Record<StatusParam, RecorteStatus> = {
+  all: 'all',
+  atraso: 'overdue',
+  previsto: 'pending',
+  recebido: 'paid',
+}
+
 const STATUS_PARAMS = ['all', 'atraso', 'previsto', 'recebido'] as const
 type StatusParam = (typeof STATUS_PARAMS)[number]
 
@@ -204,6 +223,27 @@ export default function AccountsReceivable() {
   const statusFilter = STATUS_OF[statusParam]
 
   const porPagamento = filter.values.por === 'pagamento'
+  const openDetail = useOpenDetail()
+
+  /* O recorte de cada cartão: o filtro da tela cruzado com o chip. */
+  const cardRef = (card: RecorteStatus): DetailRef | null => {
+    const status = cardRecorteStatus(STATUS_RECORTE[statusParam], card)
+    if (!status) return null
+    return {
+      kind: 'recorte',
+      id: recorteId(
+        {
+          side: 'receber',
+          status,
+          period,
+          dateBy: porPagamento ? 'payment' : 'due',
+          scopeProjectId: filter.values.projeto,
+          search: filter.values.q,
+        },
+        today,
+      ),
+    }
+  }
   const listFilters = useMemo(
     () => ({
       range: rangeOf(period, today),
@@ -406,10 +446,20 @@ export default function AccountsReceivable() {
             )}
           </div>
           <div>
-            <p className="font-medium text-foreground">{row.description}</p>
+            <p className="font-medium text-foreground">
+              <EntityLink to={{ kind: 'parcela', id: row.id }}>{row.description}</EntityLink>
+            </p>
             {/* Nome ATUAL do cadastro, via join: no original ele é copiado no
                 momento em que a parcela nasce e envelhece sozinho. */}
-            <p className="text-sm text-muted-foreground">{row.client ? <Highlight text={row.client.name} query={filter.values.q} /> : 'Sem cliente'}</p>
+            <p className="text-sm text-muted-foreground">
+              {row.client ? (
+                <EntityLink to={{ kind: 'cliente', id: row.client.id }}>
+                  <Highlight text={row.client.name} query={filter.values.q} />
+                </EntityLink>
+              ) : (
+                'Sem cliente'
+              )}
+            </p>
           </div>
         </div>
       ),
@@ -418,7 +468,9 @@ export default function AccountsReceivable() {
       header: 'Projeto',
       cell: (row) =>
         row.project ? (
-          <Highlight text={row.project.name} query={filter.values.q} />
+          <EntityLink to={{ kind: 'projeto', id: row.project.id }}>
+            <Highlight text={row.project.name} query={filter.values.q} />
+          </EntityLink>
         ) : (
           <span className="text-faint">-</span>
         ),
@@ -647,28 +699,34 @@ export default function AccountsReceivable() {
 
       {/* Stats */}
       <div data-tour="receivables-stats" className="grid grid-cols-2 md:grid-cols-4 gap-4 max-sm:gap-3 mb-6">
-        <Card className="p-4 bg-card border-0 shadow-xs">
-          <p className="text-sm text-muted-foreground">Total</p>
-          <p className="text-xl font-bold text-foreground">{formatCurrencyBRL(stats.total)}</p>
-        </Card>
-        <Card className="p-4 bg-card border-0 shadow-xs">
-          <p className="text-sm text-muted-foreground">Recebido</p>
-          <p className="text-xl font-bold text-emerald-600 dark:text-emerald-400">
-            {formatCurrencyBRL(stats.paid)}
-          </p>
-        </Card>
-        <Card className="p-4 bg-card border-0 shadow-xs">
-          <p className="text-sm text-muted-foreground">Previsto</p>
-          <p className="text-xl font-bold text-blue-600 dark:text-blue-400">
-            {formatCurrencyBRL(stats.pending)}
-          </p>
-        </Card>
-        <Card className="p-4 bg-card border-0 shadow-xs">
-          <p className="text-sm text-muted-foreground">Em atraso</p>
-          <p className="text-xl font-bold text-rose-600 dark:text-rose-400">
-            {formatCurrencyBRL(stats.overdue)}
-          </p>
-        </Card>
+        <FinancialStatCard
+          label="Total"
+          value={formatCurrencyBRL(stats.total)}
+          valueClassName="text-foreground"
+          to={cardRef('all')}
+          hint={`Total ${formatCurrencyBRL(stats.total)}: ver as contas da lista`}
+        />
+        <FinancialStatCard
+          label="Recebido"
+          value={formatCurrencyBRL(stats.paid)}
+          valueClassName="text-emerald-600 dark:text-emerald-400"
+          to={cardRef('paid')}
+          hint={`Recebido ${formatCurrencyBRL(stats.paid)}: ver as contas recebidas`}
+        />
+        <FinancialStatCard
+          label="Previsto"
+          value={formatCurrencyBRL(stats.pending)}
+          valueClassName="text-blue-600 dark:text-blue-400"
+          to={cardRef('pending')}
+          hint={`Previsto ${formatCurrencyBRL(stats.pending)}: ver as contas previstas`}
+        />
+        <FinancialStatCard
+          label="Em atraso"
+          value={formatCurrencyBRL(stats.overdue)}
+          valueClassName="text-rose-600 dark:text-rose-400"
+          to={cardRef('overdue')}
+          hint={`Em atraso ${formatCurrencyBRL(stats.overdue)}: ver as contas em atraso`}
+        />
       </div>
 
       {/*
@@ -716,10 +774,11 @@ export default function AccountsReceivable() {
           data={visibleRows}
           isLoading={receivablesQuery.isLoading}
           emptyMessage="Nenhuma conta encontrada com os filtros aplicados"
-          /* A LINHA INTEIRA ABRE O PAINEL DA COBRANÇA (protótipo, seção 7). É a
-             única porta larga o bastante para um polegar em 360px, onde o que
-             rola de lado é justamente a coluna de ações. */
-          onRowClick={(row) => setPainel({ open: true, id: row.id })}
+          /* A LINHA INTEIRA ABRE A FICHA DA PARCELA (janela de detalhe), e o
+             painel da cobrança está no rodapé dela. Continua sendo a porta
+             larga o bastante para um polegar em 360px, onde o que rola de lado
+             é justamente a coluna de ações. */
+          onRowClick={(row) => openDetail({ kind: 'parcela', id: row.id })}
         />
       )}
 

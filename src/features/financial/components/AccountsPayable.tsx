@@ -20,6 +20,7 @@ import DataTable, { type Column } from '@/components/shared/DataTable'
 import EmptyState from '@/components/shared/EmptyState'
 import ErrorState from '@/components/shared/ErrorState'
 import StatusBadge from '@/components/shared/StatusBadge'
+import { EntityLink, useOpenDetail, type DetailRef } from '@/components/shared/detail-window'
 import {
   ActiveFilterChips,
   FilterBar,
@@ -36,7 +37,6 @@ import {
 import { useNavigation } from '@/components/shared/useNavigation'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -58,6 +58,8 @@ import { useMenuPermissions } from '@/features/auth/hooks'
 import { useProjects } from '@/features/projects/hooks'
 import { formatCurrencyBRL, formatDateBR } from '@/lib/format'
 import { describeActiveFilters, periodBit, searchBit } from '@/lib/filter-text'
+import { cardRecorteStatus, recorteId, type RecorteStatus } from '../recortes'
+import FinancialStatCard from './FinancialStatCard'
 import { presetToPeriod, rangeOf, todayLocal } from '@/lib/period'
 import {
   EXPENSE_CATEGORY,
@@ -156,7 +158,21 @@ import type {
   chips deixaram de herdar o recorte do próprio status (antes, com "Pago"
   selecionado, "Todos" mostrava o número dos pagos): agora respeitam busca,
   período e Filtros, e não o status — decisão do protótipo. Tudo na URL.
+  "Vencimento | Pagamento" no topo do Período (`?por=pagamento`) troca a data
+  que o período recorta.
+
+  A JANELA DE DETALHE (prototypes/janelas.html): a linha abre a ficha da conta,
+  e a descrição é o link dela (o alvo do teclado). Cada cartão de total abre o
+  recorte do que somou: o filtro inteiro da tela (período e a data dele, busca,
+  Projeto, Recorrentes) cruzado com o chip de status (`cardRecorteStatus`).
 */
+const STATUS_RECORTE: Record<StatusParam, RecorteStatus> = {
+  all: 'all',
+  atraso: 'overdue',
+  previsto: 'pending',
+  pago: 'paid',
+}
+
 
 const STATUS_PARAMS = ['all', 'atraso', 'previsto', 'pago'] as const
 type StatusParam = (typeof STATUS_PARAMS)[number]
@@ -258,6 +274,29 @@ export default function AccountsPayable() {
   const statusFilter = STATUS_OF[statusParam]
 
   const porPagamento = filter.values.por === 'pagamento'
+  const openDetail = useOpenDetail()
+
+  /* O recorte de cada cartão: o filtro da tela cruzado com o chip. */
+  const cardRef = (card: RecorteStatus): DetailRef | null => {
+    const status = cardRecorteStatus(STATUS_RECORTE[statusParam], card)
+    if (!status) return null
+    return {
+      kind: 'recorte',
+      id: recorteId(
+        {
+          side: 'pagar',
+          status,
+          period,
+          dateBy: porPagamento ? 'payment' : 'due',
+          scopeProjectId: filter.values.projeto,
+          search: filter.values.q,
+          recurringOnly: filter.values.recorrentes,
+        },
+        today,
+      ),
+    }
+  }
+
   const listFilters = useMemo(
     () => ({
       range: rangeOf(period, today),
@@ -509,7 +548,9 @@ export default function AccountsPayable() {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <p className="font-medium text-foreground">{row.description}</p>
+              <p className="font-medium text-foreground">
+                <EntityLink to={{ kind: 'conta-pagar', id: row.id }}>{row.description}</EntityLink>
+              </p>
               {row.is_recurring && (
                 <Badge
                   variant="outline"
@@ -587,73 +628,77 @@ export default function AccountsPayable() {
          deste menu são escrita. */
       cell: (row) =>
         canEdit ? (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8"
-                data-tour={row.id === firstRowId ? 'payables-menu' : undefined}
-              >
-                <MoreVertical className="w-4 h-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {/* Editar sempre primeiro */}
-              <DropdownMenuItem onClick={() => handleEdit(row)}>
-                <Pencil className="w-4 h-4 mr-2" />
-                {row.recurrence_parent_id ? 'Editar este lançamento' : 'Editar'}
-              </DropdownMenuItem>
-
-              {/* Marcar como Pago - sempre mostrar se não estiver pago */}
-              {row.status !== 'paid' && (
-                <DropdownMenuItem onClick={() => setMarkAsPaidDialog({ open: true, account: row })}>
-                  <CheckCircle className="w-4 h-4 mr-2" />
-                  Marcar como Pago
+          /* O clique no menu não pode abrir a ficha atrás dele: a linha inteira
+             é clicável, e o gatilho (e os itens, pelo portal) vivem dentro dela. */
+          <div onClick={(evento) => evento.stopPropagation()}>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8"
+                  data-tour={row.id === firstRowId ? 'payables-menu' : undefined}
+                >
+                  <MoreVertical className="w-4 h-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {/* Editar sempre primeiro */}
+                <DropdownMenuItem onClick={() => handleEdit(row)}>
+                  <Pencil className="w-4 h-4 mr-2" />
+                  {row.recurrence_parent_id ? 'Editar este lançamento' : 'Editar'}
                 </DropdownMenuItem>
-              )}
 
-              {/* Ações de recorrência */}
-              {row.is_recurring && (
-                <>
-                  <DropdownMenuSeparator />
-                  {row.recurrence_status === 'active' && (
-                    <DropdownMenuItem
-                      onClick={() => changeRecurrence(row, 'paused', 'Recorrência pausada')}
-                    >
-                      <Pause className="w-4 h-4 mr-2" />
-                      Pausar Recorrência
-                    </DropdownMenuItem>
-                  )}
-                  {row.recurrence_status === 'paused' && (
-                    <DropdownMenuItem
-                      onClick={() => changeRecurrence(row, 'active', 'Recorrência reativada')}
-                    >
-                      <Play className="w-4 h-4 mr-2" />
-                      Reativar Recorrência
-                    </DropdownMenuItem>
-                  )}
-                  <DropdownMenuItem
-                    onClick={() => changeRecurrence(row, 'ended', 'Recorrência encerrada')}
-                    className="text-orange-600 dark:text-orange-400"
-                  >
-                    <XIcon className="w-4 h-4 mr-2" />
-                    Encerrar Recorrência
+                {/* Marcar como Pago - sempre mostrar se não estiver pago */}
+                {row.status !== 'paid' && (
+                  <DropdownMenuItem onClick={() => setMarkAsPaidDialog({ open: true, account: row })}>
+                    <CheckCircle className="w-4 h-4 mr-2" />
+                    Marcar como Pago
                   </DropdownMenuItem>
-                </>
-              )}
+                )}
 
-              {/* Excluir sempre por último */}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onClick={() => handleDelete(row)}
-                className="text-rose-600 focus:text-rose-600 dark:text-rose-400 dark:focus:text-rose-400"
-              >
-                <Trash2 className="w-4 h-4 mr-2" />
-                {row.is_recurring ? 'Excluir Modelo' : 'Excluir'}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+                {/* Ações de recorrência */}
+                {row.is_recurring && (
+                  <>
+                    <DropdownMenuSeparator />
+                    {row.recurrence_status === 'active' && (
+                      <DropdownMenuItem
+                        onClick={() => changeRecurrence(row, 'paused', 'Recorrência pausada')}
+                      >
+                        <Pause className="w-4 h-4 mr-2" />
+                        Pausar Recorrência
+                      </DropdownMenuItem>
+                    )}
+                    {row.recurrence_status === 'paused' && (
+                      <DropdownMenuItem
+                        onClick={() => changeRecurrence(row, 'active', 'Recorrência reativada')}
+                      >
+                        <Play className="w-4 h-4 mr-2" />
+                        Reativar Recorrência
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem
+                      onClick={() => changeRecurrence(row, 'ended', 'Recorrência encerrada')}
+                      className="text-orange-600 dark:text-orange-400"
+                    >
+                      <XIcon className="w-4 h-4 mr-2" />
+                      Encerrar Recorrência
+                    </DropdownMenuItem>
+                  </>
+                )}
+
+                {/* Excluir sempre por último */}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={() => handleDelete(row)}
+                  className="text-rose-600 focus:text-rose-600 dark:text-rose-400 dark:focus:text-rose-400"
+                >
+                  <Trash2 className="w-4 h-4 mr-2" />
+                  {row.is_recurring ? 'Excluir Modelo' : 'Excluir'}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         ) : null,
     },
   ]
@@ -742,28 +787,34 @@ export default function AccountsPayable() {
 
       {/* Stats */}
       <div data-tour="payables-stats" className="grid grid-cols-2 md:grid-cols-4 gap-4 max-sm:gap-3 mb-6">
-        <Card className="p-4 bg-card border-0 shadow-xs">
-          <p className="text-sm text-muted-foreground">Total</p>
-          <p className="text-xl font-bold text-foreground">{formatCurrencyBRL(stats.total)}</p>
-        </Card>
-        <Card className="p-4 bg-card border-0 shadow-xs">
-          <p className="text-sm text-muted-foreground">Pago</p>
-          <p className="text-xl font-bold text-emerald-600 dark:text-emerald-400">
-            {formatCurrencyBRL(stats.paid)}
-          </p>
-        </Card>
-        <Card className="p-4 bg-card border-0 shadow-xs">
-          <p className="text-sm text-muted-foreground">Previsto</p>
-          <p className="text-xl font-bold text-blue-600 dark:text-blue-400">
-            {formatCurrencyBRL(stats.pending)}
-          </p>
-        </Card>
-        <Card className="p-4 bg-card border-0 shadow-xs">
-          <p className="text-sm text-muted-foreground">Em atraso</p>
-          <p className="text-xl font-bold text-rose-600 dark:text-rose-400">
-            {formatCurrencyBRL(stats.overdue)}
-          </p>
-        </Card>
+        <FinancialStatCard
+          label="Total"
+          value={formatCurrencyBRL(stats.total)}
+          valueClassName="text-foreground"
+          to={cardRef('all')}
+          hint={`Total ${formatCurrencyBRL(stats.total)}: ver as contas da lista`}
+        />
+        <FinancialStatCard
+          label="Pago"
+          value={formatCurrencyBRL(stats.paid)}
+          valueClassName="text-emerald-600 dark:text-emerald-400"
+          to={cardRef('paid')}
+          hint={`Pago ${formatCurrencyBRL(stats.paid)}: ver as contas pagas`}
+        />
+        <FinancialStatCard
+          label="Previsto"
+          value={formatCurrencyBRL(stats.pending)}
+          valueClassName="text-blue-600 dark:text-blue-400"
+          to={cardRef('pending')}
+          hint={`Previsto ${formatCurrencyBRL(stats.pending)}: ver as contas previstas`}
+        />
+        <FinancialStatCard
+          label="Em atraso"
+          value={formatCurrencyBRL(stats.overdue)}
+          valueClassName="text-rose-600 dark:text-rose-400"
+          to={cardRef('overdue')}
+          hint={`Em atraso ${formatCurrencyBRL(stats.overdue)}: ver as contas em atraso`}
+        />
       </div>
 
       {/*
@@ -810,6 +861,7 @@ export default function AccountsPayable() {
           data={visiblePayables}
           isLoading={payablesQuery.isLoading}
           emptyMessage="Nenhuma conta encontrada com os filtros aplicados"
+          onRowClick={(row) => openDetail({ kind: 'conta-pagar', id: row.id })}
         />
       )}
 

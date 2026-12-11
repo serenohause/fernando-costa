@@ -1,0 +1,48 @@
+import { ClickableStat, type DetailRef } from '@/components/shared/detail-window'
+import { Card } from '@/components/ui/card'
+import { cn } from '@/lib/utils'
+
+/*
+  O CARTÃO DE TOTAL de Recebíveis e de Contas a Pagar (Total / Recebido ou Pago
+  / Previsto / Em atraso), com o desenho do original: `Card p-4 border-0
+  shadow-xs`, rótulo `text-sm` e valor `text-xl` na cor do status.
+
+  Com `to`, o cartão abre o RECORTE por trás do número na janela de detalhe
+  (prototypes/janelas.html, `button.kpi`): vira botão, ganha o chevron no
+  canto, o fundo `--elevated` no hover e a borda — aqui um anel de 1px, porque o
+  cartão do original não tem borda e uma borda nova mudaria a altura dele.
+  Sem `to` (cartão sem lista por trás, como "Previsto" com o chip "Recebido"),
+  fica o cartão parado de sempre.
+*/
+export default function FinancialStatCard({
+  label,
+  value,
+  valueClassName,
+  to,
+  hint,
+}: {
+  label: string
+  value: string
+  valueClassName: string
+  to?: DetailRef | null
+  hint?: string
+}) {
+  if (!to) {
+    return (
+      <Card className="p-4 bg-card border-0 shadow-xs">
+        <p className="text-sm text-muted-foreground">{label}</p>
+        <p className={cn('text-xl font-bold', valueClassName)}>{value}</p>
+      </Card>
+    )
+  }
+  return (
+    <ClickableStat
+      to={to}
+      label={hint ?? `${label} ${value}`}
+      className="rounded-xl border-0 bg-card p-4 text-card-foreground shadow-xs hover:ring-1 hover:ring-faint focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+    >
+      <span className="block text-sm text-muted-foreground">{label}</span>
+      <span className={cn('block text-xl font-bold', valueClassName)}>{value}</span>
+    </ClickableStat>
+  )
+}

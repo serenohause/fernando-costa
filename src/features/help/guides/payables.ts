@@ -17,7 +17,7 @@ export const payablesGuide: Guide = {
         'No campo Buscar, digite o nome do fornecedor ou do projeto. Não precisa de acento.',
         'Em Filtros, escolha um Projeto ou ligue Recorrentes para ver só os pagamentos recorrentes. Os filtros escolhidos aparecem embaixo dos botões de status; clique no × para tirar um.',
         'Filtre pelos botões Todos, Em atraso, Previsto e Pago. O número de cada botão conta as contas do recorte.',
-        'Os cartões Total, Pago, Previsto e Em atraso somam só o que está na lista.',
+        'Os cartões Total, Pago, Previsto e Em atraso somam só o que está na lista. Clique num cartão para ver as contas que ele soma; clique na linha para abrir a conta.',
         'Exportar PDF gera o relatório do que está na tela.',
       ],
     },
@@ -101,7 +101,7 @@ export const payablesGuide: Guide = {
     {
       target: 'payables-stats',
       title: 'Os totais',
-      body: 'Total, Pago, Previsto e Em atraso somam só o que está na lista.',
+      body: 'Total, Pago, Previsto e Em atraso somam só o que está na lista. Clique num cartão para ver as contas.',
     },
     {
       target: 'payables-menu',
