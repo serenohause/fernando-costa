@@ -1,4 +1,5 @@
 import { ClickableStat, type DetailRef } from '@/components/shared/detail-window'
+import { TipLabel, type InfoTipProps } from '@/components/shared/info-tip'
 import { Card } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 
@@ -25,6 +26,7 @@ export default function FinancialStatCard({
   to,
   hint,
   sub,
+  dica,
 }: {
   label: string
   value: string
@@ -32,12 +34,15 @@ export default function FinancialStatCard({
   to?: DetailRef | null
   hint?: string
   sub?: string
+  /* A dica "i" depois do rótulo (prototypes/dicas.html). */
+  dica?: InfoTipProps['dica']
 }) {
+  const labelText = dica ? <TipLabel dica={dica}>{label}</TipLabel> : label
   const subLine = sub ? <span className="block text-xs leading-normal text-muted-foreground tabular-nums">{sub}</span> : null
   if (!to) {
     return (
       <Card className="p-4 bg-card border-0 shadow-xs">
-        <p className="text-sm text-muted-foreground">{label}</p>
+        <p className="text-sm text-muted-foreground">{labelText}</p>
         <p className={cn('text-xl font-bold', valueClassName)}>{value}</p>
         {subLine}
       </Card>
@@ -49,7 +54,7 @@ export default function FinancialStatCard({
       label={hint ?? `${label} ${value}`}
       className="rounded-xl border-0 bg-card p-4 text-card-foreground shadow-xs stat-hover:ring-1 stat-hover:ring-faint hit-focus:ring-2 hit-focus:ring-ring"
     >
-      <span className="block text-sm text-muted-foreground">{label}</span>
+      <span className="block text-sm text-muted-foreground">{labelText}</span>
       <span className={cn('block text-xl font-bold', valueClassName)}>{value}</span>
       {subLine}
     </ClickableStat>

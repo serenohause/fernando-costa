@@ -536,6 +536,7 @@ export default function AccountsReceivable() {
     },
     {
       header: 'Status',
+      dica: 'rc-status',
       /*
         DUAS LINHAS, E A HIERARQUIA ENTRE ELAS É A DECISÃO (protótipo, seção 7).
 
@@ -758,6 +759,7 @@ export default function AccountsReceivable() {
       <div data-tour="receivables-stats" className="grid grid-cols-2 md:grid-cols-4 gap-4 max-sm:gap-3 mb-6">
         <FinancialStatCard
           label="Total"
+          dica="rc-total"
           value={formatCurrencyBRL(stats.total)}
           valueClassName="text-foreground"
           to={cardRef('all')}
@@ -765,6 +767,7 @@ export default function AccountsReceivable() {
         />
         <FinancialStatCard
           label="Recebido"
+          dica="rc-recebido"
           value={formatCurrencyBRL(stats.paid)}
           valueClassName="text-emerald-600 dark:text-emerald-400"
           to={cardRef('paid')}
@@ -772,6 +775,7 @@ export default function AccountsReceivable() {
         />
         <FinancialStatCard
           label="Previsto"
+          dica="rc-previsto"
           value={formatCurrencyBRL(stats.pending)}
           valueClassName="text-blue-600 dark:text-blue-400"
           to={cardRef('pending')}
@@ -779,6 +783,7 @@ export default function AccountsReceivable() {
         />
         <FinancialStatCard
           label="Em atraso"
+          dica="rc-atraso"
           value={formatCurrencyBRL(stats.overdue)}
           valueClassName="text-rose-600 dark:text-rose-400"
           to={cardRef('overdue')}

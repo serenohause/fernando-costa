@@ -827,6 +827,7 @@ export default function AccountsPayable() {
       <div data-tour="payables-stats" className="grid grid-cols-2 md:grid-cols-4 gap-4 max-sm:gap-3 mb-6">
         <FinancialStatCard
           label="Total"
+          dica="cp-total"
           value={formatCurrencyBRL(stats.total)}
           valueClassName="text-foreground"
           to={cardRef('all')}
@@ -834,6 +835,7 @@ export default function AccountsPayable() {
         />
         <FinancialStatCard
           label="Pago"
+          dica="cp-pago"
           value={formatCurrencyBRL(stats.paid)}
           valueClassName="text-emerald-600 dark:text-emerald-400"
           to={cardRef('paid')}
@@ -841,6 +843,7 @@ export default function AccountsPayable() {
         />
         <FinancialStatCard
           label="Previsto"
+          dica="cp-previsto"
           value={formatCurrencyBRL(stats.pending)}
           valueClassName="text-blue-600 dark:text-blue-400"
           to={cardRef('pending')}
@@ -848,6 +851,7 @@ export default function AccountsPayable() {
         />
         <FinancialStatCard
           label="Em atraso"
+          dica="cp-atraso"
           value={formatCurrencyBRL(stats.overdue)}
           valueClassName="text-rose-600 dark:text-rose-400"
           to={cardRef('overdue')}
