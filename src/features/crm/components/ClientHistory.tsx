@@ -1,6 +1,8 @@
 import { Activity, DollarSign, FolderKanban, TrendingUp, type LucideIcon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
+import { EntityLink, useOpenDetail } from '@/components/shared/detail-window'
+import { useMenuPermissions } from '@/features/auth/hooks'
 import { Skeleton } from '@/components/ui/skeleton'
 import ErrorState from '@/components/shared/ErrorState'
 import StatusBadge from '@/components/shared/StatusBadge'
@@ -85,6 +87,8 @@ function Indicator({
 
 export default function ClientHistory({ clientId }: { clientId: string }) {
   const historyQuery = useClientHistory(clientId)
+  const openDetail = useOpenDetail()
+  const { canView: canViewReceivables } = useMenuPermissions('receivables')
 
   if (historyQuery.isLoading) {
     return (
@@ -197,7 +201,20 @@ export default function ClientHistory({ clientId }: { clientId: string }) {
                 </thead>
                 <tbody className="divide-y divide-border">
                   {history.projects.map((project) => (
-                    <tr key={project.id} className="hover:bg-elevated transition-colors">
+                    <tr
+                      key={project.id}
+                      /* A linha abre a ficha do projeto (janela de detalhe); o
+                         valor faturado abre as parcelas pagas dele. */
+                      onClick={() => openDetail({ kind: 'projeto', id: project.id })}
+                      tabIndex={0}
+                      onKeyDown={(event) => {
+                        if (event.key !== 'Enter' || event.target !== event.currentTarget) return
+                        event.preventDefault()
+                        openDetail({ kind: 'projeto', id: project.id })
+                      }}
+                      aria-label={`Abrir projeto ${project.name}`}
+                      className="hover:bg-elevated transition-colors cursor-pointer focus-visible:outline-hidden focus-visible:bg-elevated focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    >
                       <td className="px-4 py-3">
                         <p className="text-sm font-medium text-foreground">{project.name}</p>
                       </td>
@@ -213,7 +230,12 @@ export default function ClientHistory({ clientId }: { clientId: string }) {
                       </td>
                       <td className="px-4 py-3 text-right">
                         <span className="text-sm font-semibold text-foreground">
-                          {formatCurrencyBRL(project.revenue)}
+                          <EntityLink
+                            to={{ kind: 'recorte', id: `proj.recebido.${project.id}` }}
+                            enabled={canViewReceivables && project.revenue > 0}
+                          >
+                            {formatCurrencyBRL(project.revenue)}
+                          </EntityLink>
                         </span>
                       </td>
                       <td className="px-4 py-3">
