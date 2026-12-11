@@ -786,9 +786,15 @@ const RECURRENCE_MONTHS: Record<string, number> = {
 */
 const MAX_OCCURRENCES = 120
 
+/*
+  AS OCORRÊNCIAS SAEM DO VENCIMENTO DA MÃE, e não de `recurrence_start_date`.
+  A mãe É a primeira ocorrência e mora no `due_date`; partir do início gerava
+  ocorrência repetida no mês da mãe quando os dois campos divergiam (dado antigo,
+  de antes do schema forçar início = vencimento).
+*/
 function occurrenceRows(parent: AccountPayable): TablesInsert<'accounts_payable'>[] {
   const frequency = parent.recurrence_frequency
-  const startDate = parent.recurrence_start_date
+  const startDate = parent.due_date
   if (!frequency || !startDate) return []
 
   const monthsToAdd = RECURRENCE_MONTHS[frequency]
