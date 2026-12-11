@@ -27,6 +27,11 @@ import {
     proj.recebido.<projeto>   o mesmo, recortado pelo projeto, todo o período
     cli.recebido.<cliente>    parcelas pagas do cliente, todo o período — o
                               "Valor Total Faturado" do detalhe do cliente
+    cli.previsto.<cliente>    parcelas do cliente a vencer (cartão "A vencer"
+                              da seção Pagamentos do detalhe do cliente)
+    cli.atraso.<cliente>      parcelas do cliente vencidas e não pagas
+    cli.receber.<cliente>     a vencer + em atraso do cliente ("A receber",
+                              o "Ver as N a receber" da mesma seção)
 
   O período é `AAAA-MM`, `AAAA-MM-DD_AAAA-MM-DD` ou `todo` (o padrão quando
   falta). "Recebido" e "Pago" contam pela DATA DE PAGAMENTO; os outros, pelo
@@ -58,7 +63,8 @@ import {
 */
 
 export type RecorteSide = 'receber' | 'pagar'
-export type RecorteStatus = 'paid' | 'pending' | 'overdue' | 'all'
+/* `open` (não pago, vencido ou não) só existe na porta `cli.receber`. */
+export type RecorteStatus = 'paid' | 'pending' | 'overdue' | 'open' | 'all'
 export type RecorteDateBy = 'payment' | 'due'
 
 export type RecorteDef = {
@@ -68,8 +74,8 @@ export type RecorteDef = {
   period: Period
   /* A porta `proj.` da ficha do projeto: todo o período, título com o nome. */
   projectId: string | null
-  /* A porta `cli.` do detalhe do cliente (só `recebido`): todo o período,
-     título com o nome. Só existe no id `cli.`; nos outros a chave nem aparece. */
+  /* A porta `cli.` do detalhe do cliente: todo o período, título com o nome.
+     Só existe no id `cli.`; nos outros a chave nem aparece. */
   clientId?: string
   /* O filtro Projeto, a busca e "Recorrentes" da tela de origem. */
   scopeProjectId: string | null
@@ -90,10 +96,23 @@ const KINDS: Record<string, Kind> = {
   'pagar-todas': { side: 'pagar', status: 'all' },
 }
 
+/*
+  AS PORTAS DO DETALHE DO CLIENTE (prototypes/cliente.html, seção Pagamentos):
+  os cartões "A vencer" e "Em atraso", o "Valor Total Faturado" e o "Ver as N"
+  da lista. `receber` (a vencer + em atraso) só existe aqui — nas telas do
+  financeiro "a receber" não é recorte.
+*/
+const CLI_KINDS: Record<string, Kind> = {
+  recebido: { side: 'receber', status: 'paid' },
+  previsto: { side: 'receber', status: 'pending' },
+  atraso: { side: 'receber', status: 'overdue' },
+  receber: { side: 'receber', status: 'open' },
+}
+
 const ALL: Period = { k: 'all' }
 
-function kindName({ side, status }: Kind): string {
-  return Object.keys(KINDS).find((k) => KINDS[k].side === side && KINDS[k].status === status)!
+function kindName({ side, status }: Kind, kinds: Record<string, Kind> = KINDS): string {
+  return Object.keys(kinds).find((k) => kinds[k].side === side && kinds[k].status === status)!
 }
 
 /* O critério que o recorte usa quando o id não diz: pago conta pelo
@@ -158,8 +177,8 @@ export function parseRecorte(id: string): RecorteDef | null {
   }
   if (parts[0] === 'cli') {
     const [, name, clientId] = parts
-    if (name !== 'recebido' || !clientId || parts.length !== 3) return null
-    const kind = KINDS[name]
+    const kind = Object.hasOwn(CLI_KINDS, name) ? CLI_KINDS[name] : undefined
+    if (!kind || !clientId || parts.length !== 3) return null
     return {
       ...kind,
       dateBy: defaultDateBy(kind.status),
@@ -212,8 +231,8 @@ export function parseRecorte(id: string): RecorteDef | null {
 }
 
 export function serializeRecorte(def: RecorteDef, today: string): string {
+  if (def.clientId) return `cli.${kindName(def, CLI_KINDS)}.${def.clientId}`
   const name = kindName(def)
-  if (def.clientId) return `cli.${name}.${def.clientId}`
   if (def.projectId) return `proj.${name}.${def.projectId}`
   const parts = [name]
   const token = periodToken(def.period, today)
@@ -273,8 +292,8 @@ export function recorteId(
 /* ── Textos ────────────────────────────────────────────────────────────── */
 
 const WORD: Record<RecorteSide, Record<RecorteStatus, string>> = {
-  receber: { paid: 'Recebido', pending: 'Previsto', overdue: 'Em atraso', all: 'Total' },
-  pagar: { paid: 'Pago', pending: 'A pagar', overdue: 'Em atraso', all: 'Total' },
+  receber: { paid: 'Recebido', pending: 'Previsto', overdue: 'Em atraso', open: 'A receber', all: 'Total' },
+  pagar: { paid: 'Pago', pending: 'A pagar', overdue: 'Em atraso', open: 'Em aberto', all: 'Total' },
 }
 
 /* O que a lista "todas" é, no título: "Parcelas de dezembro". */
@@ -282,6 +301,9 @@ const ALL_NOUN: Record<RecorteSide, string> = { receber: 'Parcelas', pagar: 'Con
 
 /* O rótulo do número no resumo ("Recebido", "Em atraso", "Total"). */
 export function recorteLabel(def: RecorteDef): string {
+  /* No detalhe do cliente o cartão se chama "A vencer" (nome aprovado), e a
+     janela que ele abre tem de dizer o mesmo. */
+  if (def.clientId && def.status === 'pending') return 'A vencer'
   return WORD[def.side][def.status]
 }
 
@@ -403,8 +425,8 @@ export function recorteNoun(def: RecorteDef): [string, string] {
   tela ("Este mês") some da URL, como a própria tela faz.
 */
 const STATUS_PARAM: Record<RecorteSide, Record<RecorteStatus, string | null>> = {
-  receber: { paid: 'recebido', pending: 'previsto', overdue: 'atraso', all: null },
-  pagar: { paid: 'pago', pending: 'previsto', overdue: 'atraso', all: null },
+  receber: { paid: 'recebido', pending: 'previsto', overdue: 'atraso', open: null, all: null },
+  pagar: { paid: 'pago', pending: 'previsto', overdue: 'atraso', open: null, all: null },
 }
 
 /*
@@ -453,6 +475,7 @@ export function rowInRecorte(row: RecorteRowLike, def: RecorteDef, today: string
   if (def.status === 'paid' && row.status !== 'paid') return false
   if (def.status === 'overdue' && row.is_overdue !== true) return false
   if (def.status === 'pending' && (row.status === 'paid' || row.is_overdue === true)) return false
+  if (def.status === 'open' && row.status === 'paid') return false
   const range = rangeOf(def.period, today)
   if (!range) return true
   const date = def.dateBy === 'payment' ? row.payment_date : row.due_date
@@ -473,7 +496,8 @@ export function daysBetween(from: string, to: string): number {
   cliente nenhum mas é de um projeto dele. Parcela de projeto do cliente com
   OUTRO cliente gravado não conta — é do outro.
 
-  Uma regra só para o cartão e para o recorte `cli.` que ele abre: o número e a
+  Uma regra só para os cartões (o faturado do Histórico, "A vencer" e "Em
+  atraso" de Pagamentos) e para os recortes `cli.` que eles abrem: o número e a
   lista não podem discordar.
 */
 export type ClientReceivableLike = { client_id: string | null; project_id: string | null }

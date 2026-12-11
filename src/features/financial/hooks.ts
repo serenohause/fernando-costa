@@ -1472,14 +1472,15 @@ export function useReceivablesOf(by: { contractId?: string | null; projectId?: s
   recorte tira a linha dele.
 */
 /*
-  O RECORTE POR CLIENTE (`cli.recebido.<cliente>`): as parcelas do cliente na
+  O RECORTE POR CLIENTE (`cli.<recorte>.<cliente>`): as parcelas do cliente na
   régua do "Valor Total Faturado" do detalhe dele (`useClientHistory`) — a
   gravada com o cliente, e a sem cliente de um projeto dele. Mesmo `or`, mesmo
-  `belongsToClient`, então a janela soma o número do cartão.
+  `belongsToClient`, então a janela soma o número do cartão. Sem status, todas:
+  é a lista da seção Pagamentos (`useClientReceivables`), que os cartões somam.
 */
 async function clientReceivableRows(
   clientId: string,
-  status: FinancialStatusFilter | undefined,
+  status: RecorteDef['status'] | undefined,
 ): Promise<ReceivableRow[]> {
   const { data: projects, error } = await supabase.from('projects').select('id').eq('client_id', clientId)
   if (error) throw error
@@ -1489,7 +1490,8 @@ async function clientReceivableRows(
       .from('accounts_receivable_status')
       .select(receivablesSelect(null))
       .or(clientReceivablesOrFilter(clientId, projectIds))
-    if (status) query = applyStatusFilter(query, status)
+    if (status === 'open') query = query.neq('status', 'paid')
+    else if (status && status !== 'all') query = applyStatusFilter(query, status)
     return query
       .order('due_date')
       .order('created_at')
@@ -1519,10 +1521,11 @@ export function useRecorteRows<S extends RecorteDef['side']>(
         search: d.search,
         projectId: d.projectId ?? d.scopeProjectId ?? '',
         dateBy: d.dateBy,
-        status: d.status === 'all' ? undefined : d.status,
+        /* `open` só existe no recorte por cliente (parseRecorte). */
+        status: d.status === 'all' || d.status === 'open' ? undefined : d.status,
       }
       const rows: (ReceivableRow | PayableRow)[] = d.clientId
-        ? await clientReceivableRows(d.clientId, base.status)
+        ? await clientReceivableRows(d.clientId, d.status)
         : d.side === 'receber'
           ? await receivableListQueryOptions(base).queryFn()
           : await payableListQueryOptions({ ...base, recurringOnly: d.recurringOnly }).queryFn()
