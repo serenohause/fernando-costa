@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2, Search } from 'lucide-react'
 import { useAppNavigation } from '@/features/auth/hooks'
 import { MIN_TERM, useDebounced, useGlobalSearch } from '../hooks'
-import { SEARCH_KIND_META, searchHitFicha, type SearchHit } from '../types'
+import { SEARCH_KIND_META, maskSearchHit, searchHitFicha, type SearchHit } from '../types'
+import { Sig } from '@/components/shared/Sigilo'
 import { useOpenDetail } from '@/components/shared/detail-window'
 
 /*
@@ -45,7 +46,7 @@ export default function GlobalSearch({ onClose }: { onClose: () => void }) {
   }, [navigation.items])
 
   const hits = useMemo(
-    () => (data ?? []).filter((hit) => menusVisiveis.has(SEARCH_KIND_META[hit.kind].menu)),
+    () => (data ?? []).filter((hit) => menusVisiveis.has(SEARCH_KIND_META[hit.kind].menu)).map(maskSearchHit),
     [data, menusVisiveis],
   )
 
@@ -171,7 +172,9 @@ export default function GlobalSearch({ onClose }: { onClose: () => void }) {
                         meuIndice === active ? 'bg-elevated' : 'hover:bg-elevated'
                       }`}
                     >
-                      <p className="text-sm font-medium text-foreground truncate">{hit.title}</p>
+                      <p className="text-sm font-medium text-foreground truncate">
+                        <Sig>{hit.title}</Sig>
+                      </p>
                       {(hit.subtitle || hit.detail) && (
                         <p className="text-xs text-muted-foreground truncate">
                           {[hit.subtitle, hit.detail].filter(Boolean).join(' · ')}

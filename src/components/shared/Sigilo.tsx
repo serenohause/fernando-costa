@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, isValidElement, useContext, useState, type ReactNode } from 'react'
 import { Eye, EyeOff, User, type LucideIcon } from 'lucide-react'
 import { Highlight } from '@/components/shared/filter-bar/Highlight'
 import { Button } from '@/components/ui/button'
@@ -47,6 +47,15 @@ export function HiddenPhoto({ className }: { className?: string }) {
 export function Sig({ children, className }: { children: string | null | undefined; className?: string }) {
   if (!isMasked(children)) return <>{children}</>
   return <span className={cn(SIG, className)}>{children}</span>
+}
+
+/* O nó (texto ou elementos) traz alguma máscara? Para cartão de KPI que recebe
+   o valor já montado e precisa saber se ele saiu mascarado. */
+export function nodeHasMask(node: ReactNode): boolean {
+  if (typeof node === 'string') return isMasked(node)
+  if (Array.isArray(node)) return node.some(nodeHasMask)
+  if (isValidElement<{ children?: ReactNode }>(node)) return nodeHasMask(node.props.children)
+  return false
 }
 
 /* A classe de cor da máscara, para quem já tem o próprio elemento. */

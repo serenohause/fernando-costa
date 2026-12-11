@@ -207,3 +207,10 @@ export function privateDescription(value: string | null | undefined): string {
   if (!value || !privacyOn) return value ?? ''
   return DESCRIPTION_MASK
 }
+
+/* Nome de arquivo anexado ("Orcamento_Alves.pdf") vira "Arquivo PDF". */
+export function privateFileName(value: string | null | undefined): string {
+  if (!value || !privacyOn) return value ?? ''
+  const ext = value.includes('.') ? value.slice(value.lastIndexOf('.') + 1).toUpperCase() : ''
+  return ext && ext.length <= 5 ? `Arquivo ${ext}` : 'Arquivo'
+}

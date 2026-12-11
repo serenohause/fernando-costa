@@ -1,3 +1,4 @@
+import { isPrivate, privateName } from '@/lib/privacy'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import {
@@ -152,7 +153,7 @@ export default function PainelDaCobranca({
   }, [aberto])
 
   const cobranca = cobrancasQuery.data?.get(parcela.id)
-  const cliente = parcela.client?.name ?? 'Sem cliente'
+  const cliente = parcela.client ? privateName('client', parcela.client.id, parcela.client.name) : 'Sem cliente'
 
   const emitir = () => {
     setRecusa(null)
@@ -259,7 +260,7 @@ export default function PainelDaCobranca({
               <Button asChild>
                 <Link to={`${createPageUrl('ClientDetail')}?id=${parcela.client.id}`}>
                   <UserPen />
-                  {primeiroNome(parcela.client.name)
+                  {primeiroNome(parcela.client.name) && !isPrivate()
                     ? `Abrir ficha de ${primeiroNome(parcela.client.name)}`
                     : 'Abrir ficha do cliente'}
                 </Link>

@@ -1,3 +1,4 @@
+import { privateName } from '@/lib/privacy'
 import { CalendarClock, Check, ChevronRight, FolderOpen, UserPlus } from 'lucide-react'
 import { useOpenDetail } from '@/components/shared/detail-window'
 import { rotuloDaEspecie, rotuloDeQuando } from '../agrupar'
@@ -113,7 +114,8 @@ export default function NotificationItem({
         {aviso.project_name !== null && (
           <>
             <FolderOpen aria-hidden="true" className="w-3 h-3 shrink-0 text-faint" />
-            <span className="truncate">{aviso.project_name}</span>
+            {/* Modo privacidade: o projeto costuma levar o nome do cliente. */}
+            <span className="truncate">{privateName('project', null, aviso.project_name)}</span>
           </>
         )}
         {!compacto && (

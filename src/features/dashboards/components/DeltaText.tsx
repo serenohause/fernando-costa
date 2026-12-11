@@ -11,8 +11,26 @@ import type { Delta } from '../overview'
   tratamento neutro do "igual", com a palavra "sem base" — dizer "igual" ali
   seria mentir.
 */
-export default function DeltaText({ delta, reference }: { delta: Delta; reference?: string }) {
+export default function DeltaText({
+  delta,
+  reference,
+  masked = false,
+}: {
+  delta: Delta
+  reference?: string
+  /* Modo privacidade: delta de um valor em dinheiro vira "••%", sem seta nem cor. */
+  masked?: boolean
+}) {
   const ref = reference ? <span className="whitespace-nowrap">{reference}</span> : null
+
+  if (masked) {
+    return (
+      <>
+        <span className="whitespace-nowrap tabular-nums text-muted-foreground">••%</span>
+        {ref}
+      </>
+    )
+  }
 
   if (delta.direction === 'flat' || delta.direction === 'none') {
     return (

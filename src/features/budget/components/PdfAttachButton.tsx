@@ -1,3 +1,4 @@
+import { privateFileName } from '@/lib/privacy'
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { ExternalLink, FileText, Loader2, RefreshCw, Upload, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -163,8 +164,8 @@ export default function PdfAttachButton({
     return (
       <div className="flex items-center gap-2 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 rounded-lg px-3 py-2">
         <FileText className="w-4 h-4 text-red-500 dark:text-red-400 shrink-0" />
-        <span className="text-sm text-soft flex-1 truncate" title={file.name}>
-          {file.name}
+        <span className="text-sm text-soft flex-1 truncate" title={privateFileName(file.name)}>
+          {privateFileName(file.name)}
         </span>
         <PdfOpenButton path={file.path} />
         {canEdit && (

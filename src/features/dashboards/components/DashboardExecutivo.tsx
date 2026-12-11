@@ -37,7 +37,7 @@ import { COLLABORATOR_ROLE, labelOf } from "@/lib/enums";
 import { presetToPeriod, todayLocal } from "@/lib/period";
 import { privateName } from "@/lib/privacy";
 import { cn } from "@/lib/utils";
-import { Sig } from "@/components/shared/Sigilo";
+import { Sig, nodeHasMask } from "@/components/shared/Sigilo";
 import { useExecutiveDashboard } from "../hooks";
 import { OPERATIONAL_ROLES, unassignedProjects } from "../list";
 import { computeDelta, plural, type Delta } from "../overview";
@@ -985,9 +985,11 @@ function ProdItem({
   return (
     <span className="flex items-baseline gap-2 text-[0.8125rem] text-muted-foreground">
       {label}{" "}
-      <b className="text-[1.125rem] text-foreground tabular-nums">{value}</b>
+      <b className={cn("text-[1.125rem] text-foreground tabular-nums", nodeHasMask(value) && "text-muted-foreground")}>
+        {value}
+      </b>
       <span className="inline-flex items-baseline gap-2 text-[0.75rem]">
-        <DeltaText delta={delta} reference={reference} />
+        <DeltaText delta={delta} reference={reference} masked={nodeHasMask(value)} />
       </span>
     </span>
   );

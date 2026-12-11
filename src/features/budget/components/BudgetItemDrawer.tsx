@@ -1,3 +1,5 @@
+import { SigNote } from '@/components/shared/Sigilo'
+import { privateFileName, privateName, privateText } from '@/lib/privacy'
 import type { ReactNode } from 'react'
 import { CheckCircle, FileText, Paperclip, Pencil, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -197,10 +199,13 @@ export default function BudgetItemDrawer({
           <InfoRow label="Prazo" value={item.due_date ? formatDateBR(item.due_date) : null} />
           <InfoRow label="Valor Estimado" value={money(item.estimated_value)} />
           <InfoRow label="Valor Aprovado" value={money(item.approved_value)} />
-          <InfoRow label="Fornecedor Escolhido" value={item.supplier?.name} />
+          <InfoRow
+            label="Fornecedor Escolhido"
+            value={item.supplier ? privateName('supplier', item.supplier.id, item.supplier.name) : null}
+          />
           <InfoRow
             label="% Comissão"
-            value={item.commission_percent ? `${item.commission_percent}%` : null}
+            value={item.commission_percent ? privateText('percent', `${item.commission_percent}%`) : null}
           />
           {/* Coluna GERADA pelo banco (migration 0049), e não conta feita no
               formulário como no original. */}
@@ -222,7 +227,7 @@ export default function BudgetItemDrawer({
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-medium text-foreground">
-                        {quote.supplier?.name}
+                        {quote.supplier ? privateName('supplier', quote.supplier.id, quote.supplier.name) : null}
                       </span>
                       {quote.supplier_id === item.chosen_supplier_id && (
                         <Badge className="text-xs bg-emerald-100 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400">
@@ -241,7 +246,11 @@ export default function BudgetItemDrawer({
                       </span>
                     )}
                   </div>
-                  {quote.notes && <p className="text-xs text-muted-foreground">{quote.notes}</p>}
+                  {quote.notes && (
+                    <SigNote>
+                      <p className="text-xs text-muted-foreground">{quote.notes}</p>
+                    </SigNote>
+                  )}
                   <PdfAttachButton
                     file={quoteFile(quote)}
                     label="Anexar orçamento PDF"
@@ -289,7 +298,7 @@ export default function BudgetItemDrawer({
                 >
                   <FileText className="w-4 h-4 text-red-500 dark:text-red-400 shrink-0" />
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm text-soft truncate">{approval.file_name}</p>
+                    <p className="text-sm text-soft truncate">{privateFileName(approval.file_name)}</p>
                     {/* `uploaded_on` tem default `current_date` e é NOT NULL
                         (migration 0054): quem responde que dia é hoje passou a
                         ser o banco, e a data está sempre lá. */}
@@ -317,7 +326,9 @@ export default function BudgetItemDrawer({
             <p className="text-xs font-semibold text-faint uppercase tracking-wider mb-2">
               Observações
             </p>
-            <p className="text-sm text-soft bg-elevated rounded-xl p-3">{item.notes}</p>
+            <SigNote>
+              <p className="text-sm text-soft bg-elevated rounded-xl p-3">{item.notes}</p>
+            </SigNote>
           </div>
         )}
 

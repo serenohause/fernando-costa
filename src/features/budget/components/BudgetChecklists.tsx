@@ -1,3 +1,4 @@
+import { privateName } from '@/lib/privacy'
 import { useMemo, useState } from 'react'
 import { z } from 'zod'
 import {
@@ -597,7 +598,7 @@ export default function BudgetChecklists() {
             <AlertDialogTitle>Excluir checklist</AlertDialogTitle>
             <AlertDialogDescription>
               Tem certeza que deseja excluir o checklist de{' '}
-              <strong>{deleting?.client?.name}</strong>? Todos os itens, as cotações dos
+              <strong>{privateName('client', deleting?.client?.id, deleting?.client?.name)}</strong>? Todos os itens, as cotações dos
               fornecedores e os PDFs anexados a eles são excluídos junto. Esta ação não pode ser
               desfeita.
             </AlertDialogDescription>

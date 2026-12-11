@@ -6,6 +6,8 @@
   navegação muda, e não tem por que estar gravado numa função de banco.
 */
 
+import { isPrivate, privateName, privateText } from '../../lib/privacy.ts'
+
 export type SearchKind =
   | 'cliente'
   | 'projeto'
@@ -78,4 +80,40 @@ const FICHA_OF: Record<SearchKind, 'cliente' | 'projeto' | 'contrato' | 'negocia
 
 export function searchHitFicha(hit: Pick<SearchHit, 'kind' | 'id'>) {
   return { kind: FICHA_OF[hit.kind], id: hit.id }
+}
+
+/*
+  MODO PRIVACIDADE (prototypes/privacidade.html, "Busca e filtros"): a busca
+  continua achando pelo dado real (o banco procura), e o resultado aparece
+  mascarado — nome vira código, telefone vira bullets. Cidade, número de
+  contrato, título de tarefa e colaborador ficam.
+*/
+export function maskSearchHit(hit: SearchHit): SearchHit {
+  if (!isPrivate()) return hit
+  const client = (name: string) => privateName('client', null, name)
+  const project = (name: string) => privateName('project', null, name)
+  switch (hit.kind) {
+    case 'cliente':
+      return { ...hit, title: privateName('client', hit.id, hit.title), detail: privateText('phone', hit.detail) }
+    case 'projeto':
+      return { ...hit, title: privateName('project', hit.id, hit.title), subtitle: client(hit.subtitle) }
+    case 'contrato':
+    case 'proposta':
+      return {
+        ...hit,
+        subtitle: hit.subtitle === hit.detail ? client(hit.subtitle) : project(hit.subtitle),
+        detail: client(hit.detail),
+      }
+    case 'negociacao':
+      return { ...hit, title: privateName('negotiation', hit.id, hit.title), subtitle: client(hit.subtitle) }
+    case 'tarefa':
+    case 'atividade':
+      return { ...hit, subtitle: project(hit.subtitle) }
+    case 'fornecedor':
+      return {
+        ...hit,
+        title: privateName('supplier', hit.id, hit.title),
+        detail: privateName('person', null, hit.detail),
+      }
+  }
 }

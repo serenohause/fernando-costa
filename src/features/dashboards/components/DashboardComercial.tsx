@@ -33,7 +33,7 @@ import { FUNNEL_STAGE, labelOf } from '@/lib/enums'
 import { presetToPeriod, todayLocal, type Period } from '@/lib/period'
 import { privateName } from '@/lib/privacy'
 import { cn } from '@/lib/utils'
-import { Sig } from '@/components/shared/Sigilo'
+import { Sig, nodeHasMask } from '@/components/shared/Sigilo'
 import { useCommercialDashboard } from '../hooks'
 import { STALLED_DAYS } from '../list'
 import { deltaOrNoBase, NO_BASE, resultRecortePeriod, type WonLostPoint } from '../commercial'
@@ -766,12 +766,13 @@ function Kpi({
             className={cn(
               'm-0 block font-bold tracking-tight whitespace-nowrap text-foreground tabular-nums',
               hero ? 'text-[2rem] leading-10 lg:text-[2.25rem]' : 'text-2xl leading-8',
+              nodeHasMask(value) && 'text-muted-foreground',
             )}
           >
             {value}
           </span>
           <span className="m-0 flex flex-wrap items-center gap-1.5 text-[0.75rem] text-muted-foreground">
-            <DeltaText delta={delta} reference={reference} />
+            <DeltaText delta={delta} reference={reference} masked={nodeHasMask(value)} />
           </span>
         </>
       )}

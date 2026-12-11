@@ -51,6 +51,7 @@ import { serializeContratosRecorte, type ProjectStageKey } from '../recortes'
 import AttentionTile, { AttentionStrip, type AttentionStatus } from './AttentionTile'
 import CashFlowChart from './CashFlowChart'
 import { ChartDataTable, ChartLegend, HeadTools, TableToggle } from './chart-parts'
+import { nodeHasMask } from '@/components/shared/Sigilo'
 import DeltaText from './DeltaText'
 import { ChartKey, TipHint, TipRow, TipTitle, usePanelTip } from './PanelTip'
 
@@ -723,12 +724,13 @@ function Kpi({
             className={cn(
               'm-0 block font-bold tracking-tight whitespace-nowrap text-foreground tabular-nums',
               hero ? 'text-[2rem] leading-10 lg:text-[2.25rem]' : 'text-2xl leading-8',
+              nodeHasMask(value) && 'text-muted-foreground',
             )}
           >
             {value}
           </span>
           <span className="m-0 flex flex-wrap items-center gap-1.5 text-[0.75rem] text-muted-foreground">
-            <DeltaText delta={delta} reference={reference} />
+            <DeltaText delta={delta} reference={reference} masked={nodeHasMask(value)} />
           </span>
         </>
       )}
@@ -778,11 +780,16 @@ function MiniKpi({
           />
         ) : null}
       </span>
-      <span className="my-0.5 block text-[1.25rem] leading-7 font-bold tracking-[-0.02em] whitespace-nowrap tabular-nums">
+      <span
+        className={cn(
+          'my-0.5 block text-[1.25rem] leading-7 font-bold tracking-[-0.02em] whitespace-nowrap tabular-nums',
+          nodeHasMask(value) && 'text-muted-foreground',
+        )}
+      >
         {value}
       </span>
       <span className="text-[0.75rem]">
-        <DeltaText delta={delta} />
+        <DeltaText delta={delta} masked={nodeHasMask(value)} />
       </span>
     </>
   )
