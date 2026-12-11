@@ -7,7 +7,8 @@
   POR QUE ESTE ARQUIVO EXISTE
     O redesenho trouxe três coisas que o painel antigo não tinha e que erram
     em silêncio: a JANELA DE COMPARAÇÃO (mês corrente contra o mesmo período do
-    mês anterior — decisão do usuário), o DELTA (incluindo os casos que o
+    mês anterior; os outros recortes do PeriodPicker contra o período anterior
+    de mesmo tamanho — decisões do usuário), o DELTA (incluindo os casos que o
     protótipo não cobre: anterior zero e anterior negativo) e o EIXO R$
     abreviado do fluxo de caixa. Um erro em qualquer um deles mostra uma seta
     verde onde devia haver vermelha, sem nada quebrar.
@@ -26,7 +27,9 @@ import {
   conversionBetween,
   formatBRL,
   formatBRLShort,
+  groupByDueMonth,
   monthBounds,
+  monthKey,
   monthOptions,
   paidUntil,
   weekdayShort,
@@ -59,6 +62,33 @@ caso('J5  31/03 compara com fevereiro até o dia 28', { from: '2026-02-01', to: 
 const jan = comparisonWindow({ year: 2027, month: 0 }, new Date(2027, 0, 5))
 caso('J6  janeiro compara com dezembro do ano anterior', [{ from: '2026-12-01', to: '2026-12-05' }, 'dezembro'], [jan.previous, jan.previousMonthName])
 caso('J7  monthBounds de fevereiro bissexto', { from: '2028-02-01', to: '2028-02-29' }, monthBounds({ year: 2028, month: 1 }))
+
+console.log('\nJanela de comparação: o PeriodPicker\n')
+const P = (o) => comparisonWindow(o, hoje)
+const esteMes = P({ k: 'month', y: 2026, m: 12 })
+caso('K1  Este mês (Period) = o mês corrente de sempre', [dez.current, dez.previous, dez.cutoffLabel, 'month'], [esteMes.current, esteMes.previous, esteMes.cutoffLabel, esteMes.kind])
+caso('K2  mês em andamento: microcopy', ['vs nov', 'vs mesmo período de novembro', 'comparado ao mesmo período de novembro'], [esteMes.reference, esteMes.comparedTo, esteMes.comparedLong])
+const mesAnt = P({ k: 'month', y: 2026, m: 11 })
+caso('K3  Mês anterior: novembro inteiro contra outubro inteiro', [{ from: '2026-11-01', to: '2026-11-30' }, { from: '2026-10-01', to: '2026-10-31' }, false, 'vs outubro inteiro'], [mesAnt.current, mesAnt.previous, mesAnt.inProgress, mesAnt.comparedTo])
+const d7 = P({ k: 'd7' })
+caso('K4  Últimos 7 dias contra os 7 anteriores', [{ from: '2026-12-04', to: '2026-12-10' }, { from: '2026-11-27', to: '2026-12-03' }, 7], [d7.current, d7.previous, d7.days])
+caso('K5  Últimos 7 dias: microcopy e rótulos', ['vs. os 7 dias anteriores', 'comparado aos 7 dias anteriores', 'Últimos 7 dias', 'últimos 7 dias', '04/12 a 10/12', 'span', true], [d7.reference, d7.comparedLong, d7.periodLabel, d7.periodName, d7.rangeLabel, d7.kind, d7.inProgress])
+const custom = P({ k: 'custom', from: '2026-12-04', to: '2026-12-10' })
+caso('K6  Personalizado 04/12–10/12 contra 27/11–03/12', [{ from: '2026-11-27', to: '2026-12-03' }, '04/12 – 10/12'], [custom.previous, custom.periodLabel])
+const hj = P({ k: 'hoje' })
+caso('K7  Hoje contra ontem', [{ from: '2026-12-10', to: '2026-12-10' }, { from: '2026-12-09', to: '2026-12-09' }, 'vs. o dia anterior'], [hj.current, hj.previous, hj.reference])
+const ont = P({ k: 'ontem' })
+caso('K8  Ontem é fechado: a fotografia é a do dia', [false, { from: '2026-12-08', to: '2026-12-08' }], [ont.inProgress, ont.previous])
+const d30 = P({ k: 'd30' })
+caso('K9  Últimos 30 dias atravessa o mês', [{ from: '2026-11-11', to: '2026-12-10' }, { from: '2026-10-12', to: '2026-11-10' }], [d30.current, d30.previous])
+const futuro = P({ k: 'custom', from: '2026-12-04', to: '2026-12-20' })
+caso('K10 Personalizado até depois de hoje é cortado em hoje', [{ from: '2026-12-04', to: '2026-12-10' }, { from: '2026-11-27', to: '2026-12-03' }, true], [futuro.current, futuro.previous, futuro.inProgress])
+const nov15 = P({ k: 'custom', from: '2026-10-20', to: '2026-11-05' })
+caso('K11 o mês dos gráficos é o do fim do recorte', [{ year: 2026, month: 10 }, 17, { from: '2026-10-03', to: '2026-10-19' }], [nov15.period, nov15.days, nov15.previous])
+caso('K12 Personalizado sem data cai no mês corrente', ['month', dez.current], (() => { const w = P({ k: 'custom', from: null, to: null }); return [w.kind, w.current] })())
+caso('K13 recorte de mês: a lista é do mês inteiro', [{ from: '2026-12-01', to: '2026-12-31' }, { from: '2026-11-01', to: '2026-11-30' }], [esteMes.currentFull, esteMes.previousFull])
+const virada = comparisonWindow({ k: 'd7' }, new Date(2027, 0, 3, 9))
+caso('K14 Últimos 7 dias na virada do ano', [{ from: '2026-12-28', to: '2027-01-03' }, { from: '2026-12-21', to: '2026-12-27' }], [virada.current, virada.previous])
 
 console.log('\nPago até o corte\n')
 const parcelas = [
@@ -113,6 +143,8 @@ const serie = cashFlowSeries(meses.map((period) => ({ period, received: 1, paid:
 caso('S2  rótulos do eixo', ['jul', 'ago', 'set', 'out', 'nov', 'dez*'], serie.map((p) => p.short))
 caso('S3  mês em andamento no tooltip', 'Dezembro 2026 (até 10/12)', serie[5].full)
 caso('S4  seletor: 12 meses, do atual para trás', [12, 'Dezembro 2026', 'Janeiro 2026'], (() => { const o = monthOptions(hoje); return [o.length, o[0].label, o[11].label] })())
+caso('S5  chave do mês', ['2026-12', '2027-01'], [monthKey({ year: 2026, month: 11 }), monthKey({ year: 2027, month: 0 })])
+caso('S6  seis meses de uma lista só, pelo mês do vencimento', [['2026-11', 2], ['2026-12', 1]], (() => { const g = groupByDueMonth([{ due_date: '2026-11-30' }, { due_date: '2026-12-01' }, { due_date: '2026-11-01' }, { due_date: null }]); return [...g.entries()].map(([k, v]) => [k, v.length]) })())
 
 caso('W1  dia da semana curto, com acento', ['sáb', 'qua', 'dom'], [12, 16, 13].map((d) => weekdayShort(new Date(2026, 11, d))))
 

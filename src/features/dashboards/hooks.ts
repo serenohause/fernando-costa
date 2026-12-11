@@ -7,10 +7,11 @@ import { useCollaborators } from '@/features/team/hooks'
 import { useContracts } from '@/features/contracts/hooks'
 import { useNegotiations } from '@/features/pipeline/hooks'
 import { useProjectProgress, useProjects, useTasks } from '@/features/projects/hooks'
-import { payablesQueryOptions, receivablesQueryOptions } from '@/features/financial/hooks'
+import { payableListQueryOptions, receivableListQueryOptions } from '@/features/financial/hooks'
 import { useKanbanBoard } from '@/features/kanban/hooks'
 import { FUNNEL_STAGE, PROJECT_PHASE, type FunnelStage, type PhaseKey } from '@/lib/enums'
 import type { MonthYear } from '@/features/financial/types'
+import type { Period } from '@/lib/period'
 import {
   activeFlowProjects,
   activityMetrics,
@@ -52,6 +53,9 @@ import {
   closedContractsBetween,
   comparisonWindow,
   conversionBetween,
+  groupByDueMonth,
+  monthBounds,
+  monthKey,
   paidUntil,
 } from './overview'
 import { activityWindows, attentionRows, lateAt, phaseBars, teamCapacity, type ActivityWindow } from './executive'
@@ -572,13 +576,15 @@ export function useOverdueReceivablesTotal() {
       "de N ativos" é o tamanho de `activeFlowProjects`.
     - negociações paradas +30 dias → `velocityMetrics(...).stalled`, a mesma
       lista do Painel Comercial; o valor é a soma de `estimated_value` dela.
-  - DINHEIRO DO MÊS → `overviewFinancial` sobre `useReceivables`/`usePayables`
-    do mês, os mesmos números das telas do financeiro. A base de comparação é
-    `comparisonWindow` + `paidUntil` (overview.ts) sobre as listas do mês
-    anterior — ver a decisão escrita lá.
-  - FLUXO DE CAIXA → as mesmas listas, seis meses, via `useQueries` com as
-    opções de `useReceivables`/`usePayables`: cache compartilhado, e cada barra
-    é o "Recebido"/"Pago" que a tela do financeiro mostraria naquele mês.
+  - DINHEIRO DO PERÍODO → `overviewFinancial` sobre as listas por vencimento
+    do recorte (`receivableListQueryOptions`/`payableListQueryOptions`, as
+    mesmas das telas do financeiro, sem teto). A base de comparação é
+    `comparisonWindow` (+ `paidUntil` no mês em andamento), ver a decisão
+    escrita lá.
+  - FLUXO DE CAIXA → uma lista de seis meses por lado, repartida por mês de
+    vencimento (`groupByDueMonth`): cada barra é o "Recebido"/"Pago" que a tela
+    do financeiro mostraria naquele mês. Os seis meses terminam no mês em que o
+    recorte termina.
   - COMERCIAL DO MÊS → `closedContractsIn` (contratos) e `closingMetrics`
     (conversão), as duas regras de sempre; o período anterior passa pelas mesmas
     regras via `closedContractsBetween`/`conversionBetween`.
@@ -586,31 +592,46 @@ export function useOverdueReceivablesTotal() {
     `upcomingDeliveries`.
 
   CARREGAMENTO POR BLOCO: cada bloco tem o próprio `loading`, para que o
-  esqueleto cubra só o que ainda não chegou — o fluxo de caixa depende de doze
-  listas e não precisa segurar a faixa de atenção.
+  esqueleto cubra só o que ainda não chegou — o fluxo de caixa depende de duas
+  listas de seis meses e não precisa segurar a faixa de atenção.
 */
-export function useOverviewDashboard(period: MonthYear) {
+export function useOverviewDashboard(period: MonthYear | Period) {
   const comparison = comparisonWindow(period, new Date())
+  const { from: previousFrom, to: previousTo } = comparison.previous
   const previousRange = useMemo(
-    () => ({ from: comparison.previous.from, to: comparison.previous.to }),
-    [comparison.previous.from, comparison.previous.to],
+    () => ({ from: previousFrom, to: previousTo }),
+    [previousFrom, previousTo],
+  )
+  const { from: currentFullFrom, to: currentFullTo } = comparison.currentFull
+  const currentFull = useMemo(
+    () => ({ from: currentFullFrom, to: currentFullTo }),
+    [currentFullFrom, currentFullTo],
   )
 
-  const months = useMemo(() => cashFlowMonths(period), [period])
+  /*
+    AS LISTAS POR VENCIMENTO, SEM TETO: as mesmas opções de Recebíveis e
+    Pagamentos com o recorte do padrão de filtro (`fetchAllPages`). Três janelas
+    para cada lado — o recorte, a base de comparação e os seis meses do fluxo de
+    caixa, que terminam no mês em que o recorte termina.
+  */
+  const months = cashFlowMonths(comparison.period)
+  const chartRange = {
+    from: monthBounds(months[0]).from,
+    to: monthBounds(months[months.length - 1]).to,
+  }
+  const windows = [comparison.currentFull, comparison.previousFull, chartRange]
   const receivableQueries = useQueries({
-    queries: months.map((month) => receivablesQueryOptions({ period: month, status: 'all' })),
-  })
-  const payableQueries = useQueries({
-    queries: months.map((month) =>
-      payablesQueryOptions({ period: month, status: 'all', category: 'all', recurringOnly: false }),
+    queries: windows.map((range) =>
+      receivableListQueryOptions({ range, search: '', projectId: '' }),
     ),
   })
-
-  /* O mês selecionado é o último dos seis; o anterior, o penúltimo. */
-  const currentReceivables = receivableQueries[5]
-  const currentPayables = payableQueries[5]
-  const previousReceivables = receivableQueries[4]
-  const previousPayables = payableQueries[4]
+  const payableQueries = useQueries({
+    queries: windows.map((range) =>
+      payableListQueryOptions({ range, search: '', projectId: '', recurringOnly: false }),
+    ),
+  })
+  const [currentReceivables, previousReceivables, chartReceivables] = receivableQueries
+  const [currentPayables, previousPayables, chartPayables] = payableQueries
 
   const overdueCountQuery = useOverdueReceivablesCount()
   const overdueTotalQuery = useOverdueReceivablesTotal()
@@ -625,54 +646,58 @@ export function useOverviewDashboard(period: MonthYear) {
   const projects = useMemo(() => projectsQuery.data ?? [], [projectsQuery.data])
   const tasks = useMemo(() => tasksQuery.data ?? [], [tasksQuery.data])
 
-  const receivablesData = receivableQueries.map((query) => query.data)
-  const payablesData = payableQueries.map((query) => query.data)
-
   /*
-    SEM `useMemo` NOS DOIS BLOCOS DE DINHEIRO: as dependências seriam doze
-    listas, e a conta é uma passada por linha sobre no máximo doze páginas de
-    500 — mais barata que comparar doze referências e muito mais simples de
-    manter certa.
+    SEM `useMemo` NOS DOIS BLOCOS DE DINHEIRO: a conta é uma passada por linha,
+    mais barata que comparar as seis referências e muito mais simples de manter
+    certa.
   */
-  const current = overviewFinancial(receivablesData[5] ?? [], payablesData[5] ?? [])
-  const previous = overviewFinancial(receivablesData[4] ?? [], payablesData[4] ?? [])
-  const previousReceived = comparison.inProgress
-    ? paidUntil(receivablesData[4] ?? [], previousRange.to)
+  const current = overviewFinancial(currentReceivables.data ?? [], currentPayables.data ?? [])
+  const previous = overviewFinancial(previousReceivables.data ?? [], previousPayables.data ?? [])
+  /* Mês em andamento: quanto do mês anterior já estava pago no mesmo dia. Nos
+     outros recortes a base já é a janela anterior inteira. */
+  const cutAtSameDay = comparison.kind === 'month' && comparison.inProgress
+  const previousReceived = cutAtSameDay
+    ? paidUntil(previousReceivables.data ?? [], previousRange.to)
     : previous.receivedRevenue
-  const previousPaid = comparison.inProgress
-    ? paidUntil(payablesData[4] ?? [], previousRange.to)
+  const previousPaid = cutAtSameDay
+    ? paidUntil(previousPayables.data ?? [], previousRange.to)
     : previous.paidExpense
 
   const money = {
     received: { value: current.receivedRevenue, previous: previousReceived },
-    /* Previsto é o plano do MÊS: compara mês inteiro com mês inteiro, também no
-       mês em andamento — recortar o previsto até o dia 10 mediria só o que vence
-       nos primeiros dez dias, que não é o que o cartão diz. */
+    /* Previsto é o plano do RECORTE: no mês em andamento compara mês inteiro com
+       mês inteiro — recortar o previsto até o dia 10 mediria só o que vence nos
+       primeiros dez dias, que não é o que o cartão diz. */
     forecast: { value: current.forecastRevenue, previous: previous.forecastRevenue },
     paid: { value: current.paidExpense, previous: previousPaid },
     result: { value: current.result, previous: previousReceived - previousPaid },
   }
 
+  const receivedByMonth = groupByDueMonth(chartReceivables.data ?? [])
+  const paidByMonth = groupByDueMonth(chartPayables.data ?? [])
   const cashFlow = cashFlowSeries(
-    months.map((month, i) => ({
-      period: month,
-      received: overviewFinancial(receivablesData[i] ?? [], []).receivedRevenue,
-      paid: overviewFinancial([], payablesData[i] ?? []).paidExpense,
-    })),
+    months.map((month) => {
+      const key = monthKey(month)
+      return {
+        period: month,
+        received: overviewFinancial(receivedByMonth.get(key) ?? [], []).receivedRevenue,
+        paid: overviewFinancial([], paidByMonth.get(key) ?? []).paidExpense,
+      }
+    }),
   )
 
   const commercial = useMemo(() => {
-    const closed = closedContractsIn(contracts, period)
+    const closed = closedContractsIn(contracts, currentFull)
     const previousClosed = closedContractsBetween(contracts, previousRange)
     return {
       contractsCount: { value: closed.count, previous: previousClosed.count },
       contractsValue: { value: closed.value, previous: previousClosed.value },
       conversion: {
-        value: closingMetrics(negotiations, period).conversionRate,
+        value: closingMetrics(negotiations, currentFull).conversionRate,
         previous: conversionBetween(negotiations, previousRange),
       },
     }
-  }, [contracts, negotiations, period, previousRange])
+  }, [contracts, negotiations, currentFull, previousRange])
 
   const activeProjects = useMemo(() => activeFlowProjects(projects), [projects])
   const atRiskCount = useMemo(() => {
@@ -681,12 +706,12 @@ export function useOverviewDashboard(period: MonthYear) {
   }, [activeProjects, atRiskQuery.data])
 
   const stalled = useMemo(() => {
-    const rows = velocityMetrics(negotiations, period).stalled
+    const rows = velocityMetrics(negotiations, currentFull).stalled
     return {
       count: rows.length,
       value: rows.reduce((total, row) => total + (row.negotiation.estimated_value ?? 0), 0),
     }
-  }, [negotiations, period])
+  }, [negotiations, currentFull])
 
   const projectStages = useMemo(() => countProjectStages(projects), [projects])
   const deliveries = useMemo(() => upcomingDeliveries(tasks), [tasks])
@@ -731,7 +756,7 @@ export function useOverviewDashboard(period: MonthYear) {
         currentPayables.isLoading ||
         previousReceivables.isLoading ||
         previousPayables.isLoading,
-      cashFlow: [...receivableQueries, ...payableQueries].some((query) => query.isLoading),
+      cashFlow: chartReceivables.isLoading || chartPayables.isLoading,
       commercial: contractsQuery.isLoading || negotiationsQuery.isLoading,
       stages: projectsQuery.isLoading,
       deliveries: tasksQuery.isLoading,
@@ -1053,7 +1078,7 @@ export function useFunnelHistory(today: string) {
 */
 const FUNNEL_STAGES = Object.keys(FUNNEL_STAGE) as FunnelStage[]
 
-export function useCommercialDashboard(period: MonthYear) {
+export function useCommercialDashboard(period: MonthYear | Period) {
   const comparison = comparisonWindow(period, new Date())
   const negotiationsQuery = useNegotiations()
   const funnelCountsQuery = useFunnelCounts()
@@ -1083,12 +1108,18 @@ export function useCommercialDashboard(period: MonthYear) {
     () => stageConversion(historyQuery.data?.events ?? [], FUNNEL_STAGES),
     [historyQuery.data],
   )
+  const { from: fullFrom, to: fullTo } = comparison.currentFull
+  /* As paradas +30 dias são do "Funil agora": `stalled` olha `updated_at`
+     contra hoje e não depende do recorte que vai junto. */
   const stalled = useMemo(
-    () => sortStalled(velocityMetrics(negotiations, period).stalled),
-    [negotiations, period],
+    () => sortStalled(velocityMetrics(negotiations, { from: fullFrom, to: fullTo }).stalled),
+    [negotiations, fullFrom, fullTo],
   )
 
-  const closing = useMemo(() => closingMetrics(negotiations, period), [negotiations, period])
+  const closing = useMemo(
+    () => closingMetrics(negotiations, { from: fullFrom, to: fullTo }),
+    [negotiations, fullFrom, fullTo],
+  )
   const { from: currentFrom, to: currentTo } = comparison.current
   const { from: previousFrom, to: previousTo } = comparison.previous
   const result = useMemo(
@@ -1099,7 +1130,11 @@ export function useCommercialDashboard(period: MonthYear) {
     () => resultBetween(negotiations, { from: previousFrom, to: previousTo }),
     [negotiations, previousFrom, previousTo],
   )
-  const wonLost = useMemo(() => wonLostSeries(negotiations, period), [negotiations, period])
+  const { year: endYear, month: endMonth } = comparison.period
+  const wonLost = useMemo(
+    () => wonLostSeries(negotiations, { year: endYear, month: endMonth }),
+    [negotiations, endYear, endMonth],
+  )
 
   return {
     comparison,

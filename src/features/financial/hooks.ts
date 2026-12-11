@@ -306,8 +306,11 @@ const payablesSelect = (inner: 'project' | null) => `
   project:projects!accounts_payable_project_id_fkey${inner === 'project' ? '!inner' : ''}(id, name)
 `
 
-export function useReceivableList(filters: ReceivableListFilters) {
-  return useQuery({
+/* As OPÇÕES separadas do hook pelo mesmo motivo de `receivablesQueryOptions`:
+   a Visão Geral lê vários intervalos de uma vez (`useQueries`), com a mesma
+   chave e o mesmo cache das telas do financeiro. */
+export function receivableListQueryOptions(filters: ReceivableListFilters) {
+  return {
     queryKey: [...financialKeys.receivables(), 'filtered', filters] as const,
     placeholderData: keepPreviousData,
     queryFn: async (): Promise<ReceivableRow[]> => {
@@ -332,11 +335,11 @@ export function useReceivableList(filters: ReceivableListFilters) {
       const [byClient, byProject] = await Promise.all([read('client'), read('project')])
       return mergeById(byClient, byProject).sort(compareReceivables)
     },
-  })
+  }
 }
 
-export function usePayableList(filters: PayableListFilters) {
-  return useQuery({
+export function payableListQueryOptions(filters: PayableListFilters) {
+  return {
     queryKey: [...financialKeys.payables(), 'filtered', filters] as const,
     placeholderData: keepPreviousData,
     queryFn: async (): Promise<PayableRow[]> => {
@@ -368,7 +371,15 @@ export function usePayableList(filters: PayableListFilters) {
       const [bySupplier, byProject] = await Promise.all([read('supplier'), read('project')])
       return mergeById(bySupplier, byProject).sort(compareReceivables)
     },
-  })
+  }
+}
+
+export function useReceivableList(filters: ReceivableListFilters) {
+  return useQuery(receivableListQueryOptions(filters))
+}
+
+export function usePayableList(filters: PayableListFilters) {
+  return useQuery(payableListQueryOptions(filters))
 }
 
 /* Os recortes em memória (chips, cartões, contagens) e a ordem de Recebíveis
