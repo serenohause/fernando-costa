@@ -1,0 +1,4508 @@
+<!doctype html>
+<!--
+  ============================================================================
+  PROTÓTIPO: FILTRO DENTRO DA JANELA  (proposta para aprovação)
+  ============================================================================
+
+  Pedido: "filtrar também dentro dos modais pertinentes, só nos que têm
+  listas, usando o mesmo padrão do filtro que criamos".
+
+  Este arquivo NÃO redesenha a janela nem o filtro. A janela é a de
+  janelas.html (aprovada) e a busca, os chips e o vazio são os de
+  filtros.html (aprovado): o <style> abaixo é o de janelas.html COPIADO SEM
+  ALTERAÇÃO (que por sua vez já traz a busca, os chips e o .empty de
+  filtros.html). O que é novo fica todo no bloco "NOVO: FAIXA DE FILTRO DA
+  LISTA", no fim do CSS.
+
+  Por que arquivo à parte e não estados novos em janelas.html: janelas.html
+  é aprovado, tem 4.900 linhas e uma máquina de estados (pilha, foco, URL)
+  que esta proposta não precisa tocar. Misturar uma proposta num arquivo
+  aprovado deixaria o aprovado "meio aprovado" até a decisão. Aprovado,
+  o bloco novo de CSS entra no janelas.html e este arquivo vira a
+  referência do comportamento.
+
+  Alternar (moldura): janela · estado (Sem filtro / Filtrado / Vazio) · tema.
+  Tudo também funciona de verdade: digitar, clicar chip, ×, Esc, "/".
+  Hash para link direto: #w=atividades&f=filtrado&th=dark
+
+  ----------------------------------------------------------------------------
+  ONDE TEM FILTRO (regra)
+  ----------------------------------------------------------------------------
+  - Toda janela que É uma lista (os RECORTES: financeiro, atividades,
+    negociações, projetos, contratos) tem a faixa de filtro.
+  - Ficha com lista dentro (Projeto › Tarefas do fluxo; Cliente › Projetos
+    e Contratos; Contrato › Parcelas geradas; Colaborador › Projetos em que
+    é responsável) tem a faixa NAQUELA SEÇÃO, não na janela inteira.
+  - LIMIAR: a faixa só aparece quando a lista tem MAIS DE 5 itens. Lista de
+    1 a 5 cabe de uma olhada; busca nela é ruído. (Cliente com 1 projeto não
+    ganha busca; a Pedra Alta, com 7, ganha.) O limiar é sobre o TOTAL da
+    lista, não sobre o que sobrou depois do filtro, senão a faixa sumiria
+    no meio da digitação.
+  - Sem filtro: Parcela, Conta a pagar, Tarefa, Atividade, Negociação,
+    Fornecedor (listas curtas ou nenhuma) e o Diário (tem abas e UI
+    próprias; fora desta proposta).
+
+  ----------------------------------------------------------------------------
+  INVENTÁRIO (janela → lista → faixa → controles)
+  ----------------------------------------------------------------------------
+  RECORTES (a janela inteira é a lista; volume real 5 a 60+):
+  - Financeiro (recebido/previsto/atraso/pago, proj.*)  parcelas/contas
+      → busca (cliente, descrição, contrato). Sem chips: status único.
+  - Financeiro "todas"/"pagar-todas" (status misturado)
+      → busca + chips Todas · Em atraso · Previstas · Pagas (os de Recebíveis).
+  - Atividades "abertas"  → busca (descrição, responsável, projeto) + chips
+      Abertas · Não iniciadas · Em andamento · Atrasadas.
+    Atividades nao-iniciadas/andamento/atrasadas/prazo/concluidas → só busca.
+  - Negociações "ativas"/"paradas"/"risco" → busca (negociação, cliente,
+      responsável) + chips por etapa: Todas · Lead recebido · Qualificado ·
+      Proposta enviada · Em negociação · Fechamento.
+    "fechadas" → chips Todas · Ganhas · Perdidas. ganhas/perdidas/etapa → só busca.
+  - Projetos (Fluxo etc.) → só busca (projeto, cliente, responsável).
+  - Contratos → só busca (número, cliente).
+  FICHAS COM LISTA (faixa só na seção, e só acima de 5 itens):
+  - Projeto › Tarefas do fluxo (10–30)  → busca + chips Todas · Não
+      iniciadas · Em andamento · Concluídas.
+  - Contrato › Parcelas geradas (3–12)  → busca + chips Todas · Em atraso ·
+      Previstas · Pagas.
+  - Cliente › Projetos, › Contratos (quase sempre 1–3; cliente recorrente
+      passa de 5) → só busca, cada seção com a sua.
+  - Colaborador › Projetos em que é responsável (diretoria: 10+) → só busca.
+    Colaborador › Atividades: NÃO (já mostra 8 e manda para o recorte
+      "Abertas", que tem filtro).
+  SEM FILTRO: Parcela (histórico de cobrança ≤ 5), Conta a pagar, Tarefa,
+  Atividade, Negociação (histórico de etapas ≤ 6), Fornecedor (marcas em
+  crachás), Diário (abas próprias; fora desta proposta).
+
+  ----------------------------------------------------------------------------
+  ANATOMIA DA FAIXA (igual em todas as janelas, sempre logo acima da lista)
+  ----------------------------------------------------------------------------
+    RÓTULO DA LISTA  contagem ......................... [ Buscar…       ]
+    [Todas 14] [• Não iniciadas 6] [• Em andamento 8] [• Atrasadas 3]   ← só se a lista tem status
+    linha 1
+    linha 2 …
+
+  - É o cabeçalho de Section da janela (rótulo xs uppercase) com a busca
+    encostada à direita. No recorte, a lista ganha esse rótulo
+    ("Parcelas", "Atividades", "Negociações"), para a faixa ter o mesmo
+    lugar que na ficha. (Stripe: filtro numa linha fina colada na tabela.)
+  - Busca: a MESMA .search de filtros.html (h-9, lupa, "Buscar…", ×, dica
+    "Busca em: …" ao focar). Sem acento e sem caixa. O trecho achado ganha
+    o <mark> âmbar do Highlight.tsx. (Vercel: borda de 1px, sem enfeite.)
+  - Chips: os MESMOS .chip de filtros.html (ponto da família do crachá,
+    contagem em pílula, ativo em --primary, o único acento). Primeiro chip
+    é o padrão ("Todas"; em atividades abertas, "Abertas", pela regra do
+    filtros.html de não chamar de "Todas" o que esconde algo). Contagem dos
+    chips respeita a busca e não o próprio chip, como lá.
+    Na janela os chips ficam numa linha só e rolam de lado (o
+    comportamento do celular em filtros.html) com o esmaecido na borda só
+    quando transbordam: a faixa não cresce para duas linhas de chips.
+  - Contagem: sem filtro, o total ("14"); filtrado, "3 de 14"; em lista de
+    dinheiro, "2 de 9 · R$ 22.000" (a soma do que sobrou). (Stripe: "N
+    resultados" discreto ao lado.)
+  - Fixa no topo ao rolar: a faixa é sticky dentro do corpo da janela; ao
+    grudar ganha a borda de baixo. Na ficha, gruda só enquanto a seção
+    dela está à vista. (Linear/Stripe: o filtro não some quando a lista é
+    longa.)
+
+  ----------------------------------------------------------------------------
+  DECISÕES
+  ----------------------------------------------------------------------------
+  TOTAIS: o resumo do recorte (R$ 98.100 · 9 parcelas) NÃO muda com o
+    filtro. Ele é o número do cartão que abriu a janela; se mudasse, o
+    número da tela e o da janela deixariam de bater. O que o filtro mudou
+    aparece na contagem da faixa ("2 de 9 · R$ 22.000"). (Stripe: totais do
+    topo não reagem ao filtro de lista.)
+  ESTADO LOCAL, NÃO URL: `?ficha=` guarda a PILHA (que janela, em que
+    nível). A busca dentro dela é consulta de momento: link copiado abre o
+    recorte inteiro, que é o que o número do cartão promete. O filtro fica
+    guardado POR NÍVEL na memória da pilha: abrir uma linha e voltar
+    devolve a lista filtrada como estava; fechar a janela descarta.
+    E o filtro NÃO se perde: o botão do rodapé "Ver na tela de …" leva a
+    busca e o chip para a URL da tela (`&q=pedra`), onde aí sim vive na URL.
+  ESC: primeiro Esc com texto na busca LIMPA a busca (foco fica no campo);
+    Esc com a busca vazia fecha a janela, como hoje. Chip não volta com
+    Esc (está à vista, desfaz-se com um clique). "/" fora de um campo leva
+    o foco para a busca da primeira lista da janela. (Linear: Esc limpa
+    antes de fechar; "/" foca a busca.)
+  VAZIO: o FilterEmptyState de filtros.html em escala de janela (mesmo
+    ícone, título, frase e botão; padding menor, sem cartão porque já está
+    dentro de um). Frase sem "período" (a janela não tem período):
+    "Nada bate com a busca “x” e o status Y. Tente outra busca ou remova
+    algum filtro." "Limpar filtros" limpa SÓ aquela lista. (Linear: vazio
+    curto com uma saída.)
+  PERÍODO: não entra. O recorte JÁ É um período ("Recebido em novembro");
+    um seletor de período dentro dele contradiria o título. Mudar o
+    período é trabalho da tela, para onde o rodapé leva.
+  "FILTROS" (popover) e chips removíveis: não entram. Lista de janela é
+    curta demais para pedir campos extras; busca + status resolvem.
+
+  ----------------------------------------------------------------------------
+  PALETA E TIPOGRAFIA: nenhuma nova. Tokens de src/index.css via
+  janelas.html. --primary só no chip ativo. Âmbar (--amber-bg/--amber-bd)
+  só no <mark>. Sem webfont (o app não carrega nenhuma).
+  - rótulo da lista: 0.75rem uppercase tracking-wider --muted-foreground
+  - contagem: 0.75rem tabular-nums --muted-foreground; filtrada, --foreground
+
+  ELEMENTO DE ASSINATURA: a contagem "3 de 14" ao lado do rótulo — o resumo
+  continua dizendo o recorte inteiro e a faixa diz o pedaço que você está
+  olhando. Os dois números juntos são o que impede o filtro de mentir.
+
+  ----------------------------------------------------------------------------
+  AUTOCRÍTICA (o que mudou no caminho)
+  ----------------------------------------------------------------------------
+  - Faixa numa tarja cinza própria sob o resumo, com todos os controles
+    numa barra (estilo toolbar de SaaS): descartado. Seria um terceiro
+    "cabeçalho" na janela (trilha, cabeçalho, tarja) e, na ficha, não teria
+    lugar óbvio entre seções. Ficou o cabeçalho de Section que já existe,
+    ganhando a busca à direita.
+  - Resumo refletindo o filtro: descartado (ver TOTAIS).
+  - Chips quebrando em duas linhas (as 6 etapas do funil): descartado.
+    Rolam de lado, como no celular do filtros.html.
+  - Faixa em toda lista, até de 2 itens: descartado (limiar de 5).
+  - Busca dentro da URL: descartado (ver ESTADO LOCAL).
+  - Busca "ao vivo" no banco: não precisa. A janela já tem a lista inteira
+    em mãos; filtra no cliente, sem debounce de rede.
+-->
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Protótipo · Filtro dentro das janelas · HausOne</title>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+      /* ===== CSS de janelas.html, copiado sem alteração (até o bloco NOVO) ===== */
+      /* ===== copiado de paineis.html (tokens, base, moldura, casca) ===== */
+      /* ===================================================================
+         TOKENS — valores copiados de src/index.css, sem alteração.
+         =================================================================== */
+      :root {
+        --background: 210 40% 98%;
+        --foreground: 222.2 84% 4.9%;
+        --card: 0 0% 100%;
+        --popover: 0 0% 100%;
+        --primary: 222.2 47.4% 11.2%;
+        --primary-foreground: 210 40% 98%;
+        --muted: 210 40% 96.1%;
+        --muted-foreground: 215.4 16.3% 46.9%;
+        --accent: 210 40% 96.1%;
+        --accent-foreground: 222.2 47.4% 11.2%;
+        --border: 214.3 31.8% 91.4%;
+        --input: 214.3 31.8% 91.4%;
+        --ring: 222.2 84% 4.9%;
+        --elevated: 210 40% 98%;
+        --text-soft: 215.3 19.3% 34.5%;
+        --text-faint: 215 20.2% 65.1%;
+        --radius: 0.5rem;
+
+        --chart-sky: 198.6 88.7% 48.4%;
+        --chart-slate: 215 20.2% 65.1%;
+        --chart-indigo: 238.7 83.5% 66.7%;
+        --chart-axis: 0 0% 40%;
+
+        --sidebar-background: 0 0% 100%;
+        --sidebar-foreground: 215.4 16.3% 36%;
+        --sidebar-primary: 222.2 47.4% 11.2%;
+        --sidebar-primary-foreground: 210 40% 98%;
+        --sidebar-accent: 210 40% 94%;
+        --sidebar-accent-foreground: 222.2 47.4% 11.2%;
+        --sidebar-border: 214.3 31.8% 91.4%;
+
+        /* Estado crítico = o "em atraso" do sino (--species-late-*). */
+        --status-crit-surface: 355.7 100% 97.3%; /* rose-50  */
+        --status-crit-border: 352.7 96.1% 90%; /* rose-200 */
+        --status-crit-ink: 346.8 77.2% 49.8%; /* rose-600 */
+        /* Atenção = amber do StatsCard; tinta no 700 para texto pequeno. */
+        --status-warn-surface: 48 100% 96.1%; /* amber-50  */
+        --status-warn-border: 48 96.6% 76.7%; /* amber-200 */
+        --status-warn-ink: 26 90.5% 37.1%; /* amber-700 */
+        /* Ok = emerald do StatsCard; tinta no 700 para texto pequeno. */
+        --status-ok-surface: 151.8 81% 95.9%; /* emerald-50  */
+        --status-ok-border: 149.3 80.4% 80%; /* emerald-200 */
+        --status-ok-ink: 162.9 93.5% 24.3%; /* emerald-700 */
+      }
+
+      .dark {
+        --background: 222 8% 4.5%;
+        --foreground: 210 14% 96%;
+        --card: 222 8% 8%;
+        --popover: 222 8% 10%;
+        --primary: 210 14% 96%;
+        --primary-foreground: 222 10% 10%;
+        --muted: 222 7% 13%;
+        --muted-foreground: 215 9% 67%;
+        --accent: 222 7% 16%;
+        --accent-foreground: 210 14% 96%;
+        --border: 222 8% 20%;
+        --input: 222 8% 22%;
+        --ring: 213 12% 70%;
+        --elevated: 222 8% 12%;
+        --text-soft: 215 11% 81%;
+        --text-faint: 215 8% 55%;
+        --chart-axis: 215 9% 67%;
+
+        --sidebar-background: 222 8% 6%;
+        --sidebar-foreground: 215 10% 78%;
+        --sidebar-primary: 210 14% 96%;
+        --sidebar-primary-foreground: 222 10% 10%;
+        --sidebar-accent: 222 7% 14%;
+        --sidebar-accent-foreground: 210 14% 96%;
+        --sidebar-border: 222 8% 17%;
+
+        --status-crit-surface: 343.1 87.7% 15.9%;
+        --status-crit-border: 341.5 74.6% 30.4%;
+        --status-crit-ink: 351 95% 71%;
+        --status-warn-surface: 20.9 91.7% 14.1%; /* amber-950 */
+        --status-warn-border: 21.7 77.8% 26.5%; /* amber-900 */
+        --status-warn-ink: 43.3 96.4% 56.3%; /* amber-400 */
+        --status-ok-surface: 165.7 91.3% 9%; /* emerald-950 */
+        --status-ok-border: 164.2 85.7% 16.5%; /* emerald-900 */
+        --status-ok-ink: 158.1 64.4% 51.6%; /* emerald-400 */
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        border-color: hsl(var(--border));
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+        font-size: 16px;
+        line-height: 1.5;
+        background: hsl(var(--background));
+        color: hsl(var(--foreground));
+      }
+      button,
+      select {
+        font-family: inherit;
+      }
+      :focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 1px hsl(var(--ring));
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          transition-duration: 0.01ms !important;
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+          scroll-behavior: auto !important;
+        }
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+      svg.lucide {
+        flex-shrink: 0;
+      }
+      .num {
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* ===================================================================
+         MOLDURA DO PROTÓTIPO — não é produto. Tracejada de propósito.
+         =================================================================== */
+      .proto-bar {
+        position: relative;
+        z-index: 60;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem 1.25rem;
+        padding: 0.5rem 1rem;
+        border-bottom: 1px dashed hsl(var(--text-faint));
+        background: hsl(var(--background));
+        font-size: 0.75rem;
+        color: hsl(var(--text-soft));
+      }
+      .proto-bar__tag {
+        font-size: 0.6875rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+      }
+      .proto-group {
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+      }
+      .proto-seg {
+        display: inline-flex;
+        border: 1px dashed hsl(var(--text-faint));
+        border-radius: calc(var(--radius) - 2px);
+        padding: 2px;
+        gap: 2px;
+      }
+      .proto-seg button {
+        border: 0;
+        background: transparent;
+        color: hsl(var(--text-soft));
+        font-size: 0.75rem;
+        font-weight: 500;
+        padding: 0.1875rem 0.5rem;
+        border-radius: calc(var(--radius) - 4px);
+        cursor: pointer;
+      }
+      .proto-seg button[aria-pressed='true'] {
+        background: hsl(var(--muted));
+        color: hsl(var(--foreground));
+      }
+
+      /* ===================================================================
+         CASCA — AppLayout.tsx: sidebar w-72, header h-16, bottom nav md:hidden.
+         =================================================================== */
+      .sb {
+        position: fixed;
+        top: var(--proto-h, 0px);
+        left: 0;
+        bottom: 0;
+        width: 18rem;
+        max-width: 100%;
+        background: hsl(var(--sidebar-background));
+        border-right: 1px solid hsl(var(--sidebar-border));
+        transform: translateX(-100%);
+        transition: transform 0.3s ease-out;
+        z-index: 70;
+        display: flex;
+        flex-direction: column;
+      }
+      .sb.is-open {
+        transform: none;
+      }
+      .sb__logo {
+        height: 4rem;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        padding: 0 1.5rem;
+        border-bottom: 1px solid hsl(var(--sidebar-border));
+      }
+      .sb__brand {
+        text-align: center;
+        width: 100%;
+        min-width: 0;
+      }
+      .sb__tenant {
+        font-weight: 300;
+        font-size: 1.125rem;
+        letter-spacing: 0.15em;
+        line-height: 1.25;
+        text-transform: uppercase;
+        margin: 0;
+        white-space: nowrap;
+      }
+      .sb__product {
+        font-size: 10px;
+        letter-spacing: 0.3em;
+        color: hsl(var(--muted-foreground));
+        margin: 0.25rem 0 0;
+      }
+      .sb__close {
+        border: 0;
+        background: transparent;
+        padding: 0.375rem;
+        border-radius: var(--radius);
+        color: hsl(var(--muted-foreground));
+        cursor: pointer;
+        display: inline-flex;
+      }
+      .sb__nav {
+        flex: 1;
+        overflow-y: auto;
+        padding: 1.5rem 1rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+      }
+      .nav-item {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.75rem 1rem;
+        border: 0;
+        background: transparent;
+        border-radius: calc(var(--radius) + 4px);
+        font-size: 0.875rem;
+        font-weight: 500;
+        color: hsl(var(--sidebar-foreground));
+        cursor: pointer;
+        text-align: left;
+        text-decoration: none;
+        transition: all 0.2s;
+      }
+      .nav-item svg {
+        width: 1.25rem;
+        height: 1.25rem;
+        color: hsl(var(--text-faint));
+      }
+      .nav-item:hover {
+        background: hsl(var(--sidebar-accent));
+        color: hsl(var(--sidebar-accent-foreground));
+      }
+      .nav-item.is-active {
+        background: hsl(var(--sidebar-primary));
+        color: hsl(var(--sidebar-primary-foreground));
+        box-shadow:
+          0 10px 15px -3px rgb(15 23 42 / 0.2),
+          0 4px 6px -4px rgb(15 23 42 / 0.2);
+      }
+      .nav-item.is-active svg {
+        color: hsl(var(--sidebar-primary-foreground));
+      }
+      .nav-item__chev {
+        margin-left: auto;
+        display: inline-flex;
+      }
+      .nav-item__chev svg {
+        width: 1rem;
+        height: 1rem;
+      }
+      .sb__user {
+        padding: 1rem;
+        border-top: 1px solid hsl(var(--sidebar-border));
+      }
+      .user-card {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.5rem 1rem;
+      }
+      .avatar {
+        width: 36px;
+        height: 36px;
+        border-radius: 9999px;
+        background: hsl(var(--muted));
+        color: hsl(var(--text-soft));
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.75rem;
+        font-weight: 600;
+      }
+      .user-card__name {
+        display: block;
+        font-size: 0.875rem;
+        font-weight: 500;
+      }
+      .user-card__area {
+        display: block;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .scrim {
+        position: fixed;
+        inset: 0;
+        background: rgb(0 0 0 / 0.2);
+        backdrop-filter: blur(4px);
+        z-index: 65;
+      }
+      .scrim[hidden] {
+        display: none;
+      }
+
+      .hdr {
+        position: sticky;
+        top: 0;
+        height: 4rem;
+        background: hsl(var(--card));
+        border-bottom: 1px solid hsl(var(--border));
+        display: flex;
+        align-items: center;
+        padding: 0 1rem;
+        z-index: 20;
+      }
+      .hdr__burger,
+      .icon-button {
+        height: 2.25rem;
+        width: 2.25rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        background: transparent;
+        color: hsl(var(--foreground));
+        border-radius: calc(var(--radius) - 2px);
+        cursor: pointer;
+      }
+      .hdr__burger {
+        color: hsl(var(--text-soft));
+      }
+      .hdr__burger:hover,
+      .icon-button:hover {
+        background: hsl(var(--accent));
+      }
+      .hdr__burger svg,
+      .icon-button svg {
+        width: 1.25rem;
+        height: 1.25rem;
+      }
+      .hdr__spacer {
+        flex: 1;
+      }
+      .hdr__actions {
+        display: flex;
+        gap: 0.5rem;
+      }
+
+      .content {
+        padding: 0.75rem 0.75rem 6rem;
+      }
+      .bnav {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 4rem;
+        background: hsl(var(--card));
+        border-top: 1px solid hsl(var(--border));
+        display: flex;
+        z-index: 20;
+      }
+      .bnav button {
+        flex: 1;
+        border: 0;
+        background: transparent;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        color: hsl(var(--text-faint));
+        font-size: 0.75rem;
+        cursor: pointer;
+      }
+      .bnav button.is-active {
+        color: hsl(var(--foreground));
+      }
+      .bnav svg {
+        width: 1.5rem;
+        height: 1.5rem;
+        margin-bottom: 0.25rem;
+      }
+
+      @media (min-width: 40rem) {
+        .content {
+          padding: 1rem 1rem 6rem;
+        }
+      }
+      @media (min-width: 48rem) {
+        .bnav {
+          display: none;
+        }
+        .content {
+          padding-bottom: 2rem;
+        }
+      }
+      @media (min-width: 64rem) {
+        .sb {
+          transform: none;
+          z-index: 30;
+        }
+        .sb__close,
+        .hdr__burger,
+        .scrim {
+          display: none;
+        }
+        .main {
+          padding-left: 18rem;
+        }
+        .hdr {
+          padding: 0 2rem;
+        }
+        .content {
+          padding: 2rem;
+        }
+      }
+
+      /* ===== famílias de estado (StatusBadge) — copiado de filtros.html ===== */
+      :root {
+        /* Famílias de estado do StatusBadge.tsx: 50 / 200 / 700, ponto 600. */
+        --blue-bg: #eff6ff;
+        --blue-bd: #bfdbfe;
+        --blue-ink: #1d4ed8;
+        --blue-dot: #2563eb;
+        --emerald-bg: #ecfdf5;
+        --emerald-bd: #a7f3d0;
+        --emerald-ink: #047857;
+        --emerald-dot: #059669;
+        --rose-bg: #fff1f2;
+        --rose-bd: #fecdd3;
+        --rose-ink: #be123c;
+        --rose-dot: #e11d48;
+        --amber-bg: #fffbeb;
+        --amber-bd: #fde68a;
+        --amber-ink: #b45309;
+        --amber-dot: #d97706;
+        --neutral-dot: hsl(215 20.2% 65.1%); /* --text-faint */
+        --violet-bg: #f5f3ff;
+        --violet-bd: #ddd6fe;
+        --violet-ink: #6d28d9;
+        --violet-dot: #7c3aed;
+        /* Prioridade (priority-styles.ts): 100 / 700 / 300. */
+        --p-urgent-bg: #ffe4e6;
+        --p-urgent-ink: #be123c;
+        --p-urgent-bd: #fda4af;
+        --p-high-bg: #ffedd5;
+        --p-high-ink: #c2410c;
+        --p-high-bd: #fdba74;
+        --p-medium-bg: #dbeafe;
+        --p-medium-ink: #1d4ed8;
+        --p-medium-bd: #93c5fd;
+        /* Cartões de total do Recebíveis: 600 no claro, 400 no escuro. */
+        --kpi-emerald: #059669;
+        --kpi-blue: #2563eb;
+        --kpi-rose: #e11d48;
+        /* Ladrilho do ícone da linha (gradiente 100 → 200). */
+        --tile-rose-a: #ffe4e6;
+        --tile-rose-b: #fecdd3;
+        --tile-emerald-a: #d1fae5;
+        --tile-emerald-b: #a7f3d0;
+        /* Aviso rosado de atrasadas (Atividades): rose-50/200/900/700. */
+        --alert-bg: #fff1f2;
+        --alert-bd: #fecdd3;
+        --alert-title: #881337;
+        --alert-text: #be123c;
+        /* Botões de execução (BotoesExecucao.tsx). */
+        --exec-blue: #2563eb;
+        --exec-emerald: #059669;
+      }
+      .dark {
+        /* 950/40 · 900 · 400 */
+        --blue-bg: rgb(23 37 84 / 0.4);
+        --blue-bd: #1e3a8a;
+        --blue-ink: #60a5fa;
+        --blue-dot: #60a5fa;
+        --emerald-bg: rgb(2 44 34 / 0.4);
+        --emerald-bd: #064e3b;
+        --emerald-ink: #34d399;
+        --emerald-dot: #34d399;
+        --rose-bg: rgb(76 5 25 / 0.4);
+        --rose-bd: #881337;
+        --rose-ink: #fb7185;
+        --rose-dot: #fb7185;
+        --amber-bg: rgb(69 26 3 / 0.4);
+        --amber-bd: #78350f;
+        --amber-ink: #fbbf24;
+        --amber-dot: #fbbf24;
+        --neutral-dot: hsl(215 8% 55%);
+        --violet-bg: rgb(46 16 101 / 0.4);
+        --violet-bd: #4c1d95;
+        --violet-ink: #a78bfa;
+        --violet-dot: #a78bfa;
+        --p-urgent-bg: rgb(76 5 25 / 0.4);
+        --p-urgent-ink: #fb7185;
+        --p-urgent-bd: #881337;
+        --p-high-bg: rgb(67 20 7 / 0.4);
+        --p-high-ink: #fb923c;
+        --p-high-bd: #7c2d12;
+        --p-medium-bg: rgb(23 37 84 / 0.4);
+        --p-medium-ink: #60a5fa;
+        --p-medium-bd: #1e3a8a;
+        --kpi-emerald: #34d399;
+        --kpi-blue: #60a5fa;
+        --kpi-rose: #fb7185;
+        --tile-rose-a: rgb(76 5 25 / 0.4);
+        --tile-rose-b: rgb(136 19 55 / 0.4);
+        --tile-emerald-a: rgb(2 44 34 / 0.4);
+        --tile-emerald-b: rgb(6 78 59 / 0.4);
+        --alert-bg: rgb(76 5 25 / 0.4);
+        --alert-bd: #881337;
+        --alert-title: #fecdd3;
+        --alert-text: #fda4af;
+      }
+      /* ===== moldura: botão e URL — filtros.html ===== */
+      .proto-btn {
+        border: 0;
+        background: transparent;
+        color: hsl(var(--text-soft));
+        font-size: 0.75rem;
+        font-weight: 500;
+        padding: 0.1875rem 0.5rem;
+        border-radius: calc(var(--radius) - 4px);
+        cursor: pointer;
+      }
+      .proto-btn {
+        border: 1px dashed hsl(var(--text-faint));
+      }
+      .proto-seg button[aria-pressed='true'] {
+        background: hsl(var(--muted));
+        color: hsl(var(--foreground));
+      }
+      .proto-url {
+        flex-basis: 100%;
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        min-width: 0;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.6875rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .proto-url svg {
+        width: 0.75rem;
+        height: 0.75rem;
+      }
+      .proto-url code {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        min-width: 0;
+      }
+      .proto-url b {
+        color: hsl(var(--foreground));
+        font-weight: 500;
+      }
+
+      /* ===== página (paineis.html; .page-head renomeado para .ph) ===== */
+      /* ===================================================================
+         PÁGINA
+         =================================================================== */
+      .crumbs {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-size: 0.875rem;
+        color: hsl(var(--text-soft));
+        margin-bottom: 1rem;
+      }
+      .crumbs svg {
+        width: 0.875rem;
+        height: 0.875rem;
+      }
+      .crumbs strong {
+        color: hsl(var(--foreground));
+        font-weight: 500;
+      }
+      .ph {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        margin-bottom: 1.5rem;
+      }
+      .ph h1 {
+        font-size: 1.5rem;
+        line-height: 2rem;
+        font-weight: 700;
+        letter-spacing: -0.025em;
+        margin: 0;
+      }
+      .ph p {
+        color: hsl(var(--muted-foreground));
+        margin: 0.25rem 0 0;
+      }
+      @media (min-width: 64rem) {
+        .ph {
+          flex-direction: row;
+          align-items: flex-start;
+          justify-content: space-between;
+        }
+      }
+
+      /* BARRA DE FILTROS — igual nos três painéis. Select do shadcn:
+         h-9, border-input, bg-card, rounded-md, text-sm. */
+      .filters {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        flex-shrink: 0;
+      }
+      .select {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+      }
+      .select svg {
+        position: absolute;
+        width: 1rem;
+        height: 1rem;
+        pointer-events: none;
+        color: hsl(var(--text-faint));
+      }
+      .select .select__lead {
+        left: 0.75rem;
+      }
+      .select .select__chev {
+        right: 0.625rem;
+      }
+      .select select {
+        appearance: none;
+        height: 2.25rem;
+        padding: 0 2rem 0 2.25rem;
+        border: 1px solid hsl(var(--input));
+        border-radius: calc(var(--radius) - 2px);
+        background: hsl(var(--card));
+        color: hsl(var(--foreground));
+        font-size: 0.875rem;
+        cursor: pointer;
+        width: 13rem;
+        text-overflow: ellipsis;
+      }
+      @media (max-width: 39.99rem) {
+        .filters .select {
+          flex: 1 1 100%;
+        }
+        .filters .select select {
+          width: 100%;
+        }
+      }
+
+      .stack {
+        display: flex;
+        flex-direction: column;
+        gap: 1.5rem;
+      }
+      @media (min-width: 64rem) {
+        .stack {
+          gap: 2rem;
+        }
+      }
+
+      .block-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 0.25rem 1rem;
+        margin: 0 0 0.75rem;
+      }
+      .block-head h2 {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-size: 1rem;
+        font-weight: 600;
+        margin: 0;
+      }
+      .block-head h2 svg {
+        width: 1.125rem;
+        height: 1.125rem;
+        color: hsl(var(--text-soft));
+      }
+      .block-head p {
+        margin: 0;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .block-label {
+        font-size: 0.75rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+        margin: 0 0 0.75rem;
+      }
+
+      /* Bloco do Comercial: cabeçalho forte, separado do bloco anterior. */
+      .zone + .zone {
+        margin-top: 0.5rem;
+        padding-top: 1.75rem;
+        border-top: 1px solid hsl(var(--border));
+      }
+      .zone__head {
+        margin-bottom: 1rem;
+      }
+      .zone__head h2 {
+        font-size: 1.125rem;
+        font-weight: 700;
+        letter-spacing: -0.015em;
+        margin: 0;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+      .zone__head h2 svg {
+        width: 1.25rem;
+        height: 1.25rem;
+        color: hsl(var(--text-soft));
+      }
+      .zone__head p {
+        margin: 0.125rem 0 0;
+        font-size: 0.8125rem;
+        color: hsl(var(--muted-foreground));
+      }
+
+      /* Card: rounded-xl, bg-card, borda, shadow-sm. */
+      .card {
+        background: hsl(var(--card));
+        border: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) + 4px);
+        box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+        min-width: 0;
+      }
+      .card__head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 1.125rem 1.25rem 0.75rem;
+      }
+      .card__title {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-size: 0.9375rem;
+        font-weight: 600;
+        margin: 0;
+      }
+      .card__title svg {
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-soft));
+      }
+      .card__title .count {
+        font-weight: 400;
+        color: hsl(var(--muted-foreground));
+      }
+      .card__sub {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        margin: 0.125rem 0 0;
+      }
+      .card__body {
+        padding: 0 1.25rem 1.25rem;
+      }
+      .card__foot {
+        border-top: 1px solid hsl(var(--border));
+        padding: 0.625rem 1.25rem;
+        display: flex;
+        justify-content: flex-end;
+      }
+      .link {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        font-size: 0.8125rem;
+        font-weight: 500;
+        color: hsl(var(--text-soft));
+        text-decoration: none;
+        border-radius: calc(var(--radius) - 4px);
+        padding: 0.125rem 0.25rem;
+      }
+      .link:hover {
+        color: hsl(var(--foreground));
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      .link svg {
+        width: 0.875rem;
+        height: 0.875rem;
+      }
+
+      /* ===================================================================
+         FAIXA DE ATENÇÃO — elemento de assinatura.
+         =================================================================== */
+      .attn {
+        display: grid;
+        gap: 0.5rem;
+      }
+      @media (min-width: 48rem) {
+        .attn {
+          grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
+          gap: 0.75rem;
+        }
+      }
+      .attn-item {
+        position: relative;
+        display: grid;
+        grid-template-columns: auto 1fr auto;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.75rem 0.75rem 0.75rem 0.875rem;
+        background: hsl(var(--card));
+        border: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) + 4px);
+        text-align: left;
+        color: inherit;
+        cursor: pointer;
+        width: 100%;
+        transition:
+          background-color 0.15s,
+          border-color 0.15s;
+      }
+      .attn-item:hover {
+        background: hsl(var(--elevated));
+        border-color: hsl(var(--text-faint));
+      }
+      .attn-item__tile {
+        width: 2.25rem;
+        height: 2.25rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: calc(var(--radius) - 2px);
+        border: 1px solid;
+      }
+      .attn-item__tile svg {
+        width: 1.125rem;
+        height: 1.125rem;
+      }
+      .attn-item__text {
+        min-width: 0;
+      }
+      .attn-item__label {
+        display: block;
+        font-size: 0.8125rem;
+        font-weight: 500;
+        color: hsl(var(--text-soft));
+      }
+      .attn-item__value {
+        display: flex;
+        align-items: baseline;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+        margin-top: 0.125rem;
+      }
+      .attn-item__value strong {
+        font-size: 1.375rem;
+        line-height: 1.2;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        font-variant-numeric: tabular-nums;
+      }
+      .attn-item__value span {
+        font-size: 0.8125rem;
+        color: hsl(var(--text-soft));
+        font-variant-numeric: tabular-nums;
+      }
+      .attn-item__chev {
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+      }
+      .attn-item:hover .attn-item__chev {
+        color: hsl(var(--foreground));
+      }
+
+      /* Status: superfície + borda + tinta. Sempre com ícone e palavra. */
+      .st-crit {
+        --s-surface: var(--status-crit-surface);
+        --s-border: var(--status-crit-border);
+        --s-ink: var(--status-crit-ink);
+      }
+      .st-warn {
+        --s-surface: var(--status-warn-surface);
+        --s-border: var(--status-warn-border);
+        --s-ink: var(--status-warn-ink);
+      }
+      .st-ok {
+        --s-surface: var(--status-ok-surface);
+        --s-border: var(--status-ok-border);
+        --s-ink: var(--status-ok-ink);
+      }
+      .st-tile {
+        background: hsl(var(--s-surface));
+        border-color: hsl(var(--s-border));
+        color: hsl(var(--s-ink));
+      }
+      .attn-item__label .st-word {
+        display: flex;
+        margin-bottom: 0.0625rem;
+      }
+      .st-word {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        font-size: 0.6875rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--s-ink));
+      }
+      .st-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        padding: 0.0625rem 0.5rem;
+        border-radius: 9999px;
+        border: 1px solid hsl(var(--s-border));
+        background: hsl(var(--s-surface));
+        color: hsl(var(--s-ink));
+        font-size: 0.75rem;
+        font-weight: 500;
+        white-space: nowrap;
+      }
+      .st-chip svg,
+      .st-inline svg {
+        width: 0.8125rem;
+        height: 0.8125rem;
+      }
+      .st-inline {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        color: hsl(var(--s-ink));
+        font-weight: 500;
+        white-space: nowrap;
+      }
+
+      /* ===================================================================
+         KPI
+         =================================================================== */
+      .kpis {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.75rem;
+      }
+      @media (min-width: 64rem) {
+        .kpis {
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          gap: 1rem;
+        }
+        .kpis--hero-last {
+          grid-template-columns: 1fr 1fr 1fr 1.35fr;
+        }
+        .kpis--hero-2nd {
+          grid-template-columns: 1fr 1.5fr 1fr 1fr;
+        }
+      }
+      .kpi {
+        padding: 1rem 1.125rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+      }
+      @media (min-width: 64rem) {
+        .kpi {
+          padding: 1.25rem 1.5rem;
+        }
+      }
+      .kpi__label {
+        font-size: 0.875rem;
+        font-weight: 500;
+        color: hsl(var(--muted-foreground));
+        margin: 0;
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        flex-wrap: wrap;
+      }
+      .kpi__value {
+        font-size: 1.5rem;
+        line-height: 2rem;
+        font-weight: 700;
+        letter-spacing: -0.025em;
+        font-variant-numeric: tabular-nums;
+        margin: 0;
+        color: hsl(var(--foreground));
+        white-space: nowrap;
+      }
+      .kpi__value small {
+        font-size: 0.875rem;
+        font-weight: 500;
+        letter-spacing: 0;
+        color: hsl(var(--text-soft));
+        margin-left: 0.25rem;
+      }
+      .kpi--hero {
+        background: hsl(var(--elevated));
+      }
+      .kpi--hero .kpi__value {
+        font-size: 2.25rem;
+        line-height: 2.5rem;
+      }
+      .kpi__foot {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        margin: 0;
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        flex-wrap: wrap;
+      }
+      @media (max-width: 63.99rem) {
+        .kpi--hero,
+        .kpi--span-m {
+          grid-column: span 2;
+        }
+        .kpi--hero {
+          order: -1;
+        }
+        .kpi--hero .kpi__value {
+          font-size: 2rem;
+        }
+      }
+
+      /* Delta: a ÚNICA coisa verde/vermelha num KPI. */
+      .delta {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.1875rem;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .delta svg {
+        width: 0.875rem;
+        height: 0.875rem;
+      }
+      .delta--good {
+        color: hsl(var(--status-ok-ink));
+      }
+      .delta--bad {
+        color: hsl(var(--status-crit-ink));
+      }
+      .delta--flat {
+        color: hsl(var(--muted-foreground));
+      }
+      .delta-ref {
+        white-space: nowrap;
+      }
+
+      /* ===================================================================
+         GRÁFICOS
+         =================================================================== */
+      .chart {
+        position: relative;
+        width: 100%;
+      }
+      .chart svg {
+        display: block;
+        overflow: visible;
+      }
+      .chart .grid line {
+        stroke: hsl(var(--border));
+        stroke-width: 1;
+      }
+      .chart .axis text {
+        fill: hsl(var(--chart-axis));
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+      }
+      .chart .hit {
+        fill: transparent;
+        cursor: default;
+      }
+      .chart g.col:hover .hit,
+      .chart g.col:focus .hit,
+      .chart g.col.is-hot .hit {
+        fill: hsl(var(--muted));
+      }
+      .chart g.col:focus {
+        outline: none;
+      }
+      .chart g.col:focus .hit {
+        stroke: hsl(var(--ring));
+        stroke-width: 1;
+      }
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem 1rem;
+        font-size: 0.75rem;
+        color: hsl(var(--text-soft));
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .legend li {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+      }
+      .swatch {
+        width: 0.625rem;
+        height: 0.625rem;
+        border-radius: 2px;
+        flex-shrink: 0;
+      }
+      .note {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        margin: 0.5rem 0 0;
+      }
+
+      .tip {
+        position: fixed;
+        z-index: 100;
+        pointer-events: none;
+        min-width: 10rem;
+        max-width: 16rem;
+        background: hsl(var(--popover));
+        color: hsl(var(--foreground));
+        border: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) - 2px);
+        box-shadow:
+          0 4px 6px -1px rgb(0 0 0 / 0.1),
+          0 2px 4px -2px rgb(0 0 0 / 0.1);
+        padding: 0.5rem 0.625rem;
+        font-size: 0.75rem;
+      }
+      .tip[hidden] {
+        display: none;
+      }
+      .tip__title {
+        font-weight: 600;
+        margin: 0 0 0.25rem;
+      }
+      .tip__row {
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        justify-content: space-between;
+      }
+      .tip__row span:first-child {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        color: hsl(var(--text-soft));
+      }
+      .tip__row strong {
+        font-variant-numeric: tabular-nums;
+        font-weight: 600;
+      }
+      .tip__sep {
+        border-top: 1px solid hsl(var(--border));
+        margin: 0.25rem 0;
+      }
+
+      /* Barra horizontal genérica (fases, capacidade, progresso). */
+      .hbar {
+        position: relative;
+        height: 0.5rem;
+        border-radius: 4px;
+        background: hsl(var(--muted));
+        overflow: hidden;
+        display: flex;
+        gap: 2px;
+      }
+      .hbar > span {
+        display: block;
+        height: 100%;
+        border-radius: 4px;
+      }
+
+      /* ===================================================================
+         VISÃO GERAL
+         =================================================================== */
+      .two-col {
+        display: grid;
+        gap: 1.5rem;
+      }
+      @media (min-width: 64rem) {
+        .two-col {
+          grid-template-columns: 1fr 1fr;
+        }
+        .two-col--wide-left {
+          grid-template-columns: 3fr 2fr;
+        }
+      }
+      .two-col > .card {
+        display: flex;
+        flex-direction: column;
+      }
+      .two-col > .card > .card__body {
+        flex: 1;
+      }
+
+      .mini-kpis {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.75rem;
+      }
+      .mini-kpi__label {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        margin: 0;
+      }
+      .mini-kpi__value {
+        font-size: 1.25rem;
+        line-height: 1.75rem;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        font-variant-numeric: tabular-nums;
+        margin: 0.125rem 0;
+        white-space: nowrap;
+      }
+      .mini-kpi .delta {
+        font-size: 0.75rem;
+      }
+
+      .seg {
+        display: flex;
+        gap: 2px;
+        height: 0.75rem;
+        margin: 0.25rem 0 1rem;
+      }
+      .seg span {
+        display: block;
+        height: 100%;
+      }
+      .seg span:first-child {
+        border-radius: 4px 0 0 4px;
+      }
+      .seg span:last-child {
+        border-radius: 0 4px 4px 0;
+      }
+      .seg-legend {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.75rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .seg-legend li {
+        display: flex;
+        flex-direction: column;
+        gap: 0.125rem;
+      }
+      .seg-legend .lbl {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        font-size: 0.75rem;
+        color: hsl(var(--text-soft));
+      }
+      .seg-legend strong {
+        font-size: 1.25rem;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+      .seg-legend strong small {
+        font-size: 0.75rem;
+        font-weight: 500;
+        color: hsl(var(--muted-foreground));
+        margin-left: 0.25rem;
+      }
+
+      .rows {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: auto 1fr auto;
+        align-items: center;
+        gap: 0.875rem;
+        padding: 0.625rem 0.5rem;
+        border-top: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) - 2px);
+        cursor: pointer;
+      }
+      .row:first-child {
+        border-top: 0;
+      }
+      .row:hover {
+        background: hsl(var(--muted));
+      }
+      .date-chip {
+        width: 2.75rem;
+        text-align: center;
+        line-height: 1.1;
+        padding: 0.25rem 0;
+        border-radius: calc(var(--radius) - 2px);
+        background: hsl(var(--muted));
+      }
+      .date-chip b {
+        display: block;
+        font-size: 1rem;
+        font-variant-numeric: tabular-nums;
+      }
+      .date-chip span {
+        font-size: 0.6875rem;
+        color: hsl(var(--muted-foreground));
+        text-transform: lowercase;
+      }
+      .row__main {
+        min-width: 0;
+      }
+      .row__title {
+        display: block;
+        font-size: 0.875rem;
+        font-weight: 500;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .row__meta {
+        display: block;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .row__side {
+        text-align: right;
+        font-size: 0.8125rem;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .row__side small {
+        display: block;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .empty-line {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-size: 0.875rem;
+        color: hsl(var(--muted-foreground));
+        padding: 0.25rem 0;
+        margin: 0;
+      }
+      .empty-line svg {
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+      }
+
+
+      /* ORDEM NO CELULAR: listas antes de gráficos. */
+      @media (max-width: 47.99rem) {
+        .m-first {
+          order: -1;
+        }
+        .m-mid {
+          order: 5;
+        }
+        .m-late {
+          order: 10;
+        }
+      }
+      .stack > * {
+        min-width: 0;
+      }
+      /* ===== botões, cabeçalho e barra de filtro — filtros.html ===== */
+      /* ===================================================================
+         BOTÕES (shadcn Button: h-9 px-4 rounded-md text-sm font-medium)
+         =================================================================== */
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        height: 2.25rem;
+        padding: 0 1rem;
+        border-radius: calc(var(--radius) - 2px);
+        border: 1px solid transparent;
+        font-size: 0.875rem;
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+        transition:
+          background-color 0.15s,
+          color 0.15s,
+          border-color 0.15s;
+      }
+      .btn svg {
+        width: 1rem;
+        height: 1rem;
+      }
+      .btn--primary {
+        background: hsl(var(--primary));
+        color: hsl(var(--primary-foreground));
+        box-shadow:
+          0 10px 15px -3px rgb(15 23 42 / 0.2),
+          0 4px 6px -4px rgb(15 23 42 / 0.2);
+      }
+      .btn--primary:hover {
+        background: hsl(var(--primary) / 0.9);
+      }
+      .btn--outline {
+        background: hsl(var(--card));
+        border-color: hsl(var(--input));
+        color: hsl(var(--foreground));
+      }
+      .btn--outline:hover {
+        background: hsl(var(--accent));
+      }
+      .btn--ghost {
+        background: transparent;
+        color: hsl(var(--text-soft));
+      }
+      .btn--ghost:hover {
+        background: hsl(var(--accent));
+        color: hsl(var(--foreground));
+      }
+      .btn--sm {
+        height: 2rem;
+        padding: 0 0.75rem;
+        font-size: 0.8125rem;
+      }
+      .btn[disabled] {
+        opacity: 0.5;
+        pointer-events: none;
+      }
+
+      /* ===================================================================
+         CABEÇALHO DA TELA (PageHeader) + BARRA DE FILTRO
+         =================================================================== */
+      .page-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem 1.5rem;
+        margin-bottom: 1.25rem;
+      }
+      .page-head__title {
+        flex: 1 1 14rem;
+        min-width: 0;
+      }
+      .page-head h1 {
+        font-size: 1.5rem;
+        line-height: 2rem;
+        font-weight: 700;
+        letter-spacing: -0.025em;
+        margin: 0;
+      }
+      .page-head__title p {
+        color: hsl(var(--muted-foreground));
+        margin: 0.25rem 0 0;
+      }
+      .page-head__tools {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        min-width: 0;
+      }
+      .fbar {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+      .page-head__action {
+        margin-left: 0.5rem;
+      }
+
+      /* Busca */
+      .search {
+        position: relative;
+        width: 13rem;
+      }
+      .search > svg {
+        position: absolute;
+        left: 0.75rem;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+        pointer-events: none;
+      }
+      .search input {
+        width: 100%;
+        height: 2.25rem;
+        padding: 0 2.25rem 0 2.25rem;
+        border: 1px solid hsl(var(--input));
+        border-radius: calc(var(--radius) - 2px);
+        background: hsl(var(--card));
+        color: hsl(var(--foreground));
+        font-size: 0.875rem;
+      }
+      .search input::-webkit-search-cancel-button {
+        display: none;
+      }
+      .search input::placeholder {
+        color: hsl(var(--muted-foreground));
+      }
+      .search input:focus-visible {
+        border-color: hsl(var(--ring));
+        box-shadow: 0 0 0 1px hsl(var(--ring));
+      }
+      .search__clear {
+        position: absolute;
+        right: 0.25rem;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 1.75rem;
+        height: 1.75rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        border-radius: calc(var(--radius) - 4px);
+        background: transparent;
+        color: hsl(var(--muted-foreground));
+        cursor: pointer;
+      }
+      .search__clear:hover {
+        background: hsl(var(--accent));
+        color: hsl(var(--foreground));
+      }
+      .search__clear svg {
+        width: 0.875rem;
+        height: 0.875rem;
+      }
+      .search__clear[hidden] {
+        display: none;
+      }
+      .search__hint {
+        position: absolute;
+        top: calc(100% + 0.375rem);
+        left: 0;
+        z-index: 40;
+        white-space: nowrap;
+        padding: 0.25rem 0.5rem;
+        border-radius: calc(var(--radius) - 4px);
+        background: hsl(var(--primary));
+        color: hsl(var(--primary-foreground));
+        font-size: 0.75rem;
+        opacity: 0;
+        transform: translateY(-2px);
+        pointer-events: none;
+        transition:
+          opacity 0.12s,
+          transform 0.12s;
+      }
+      .search:has(input:placeholder-shown):focus-within .search__hint,
+      .search:has(input:placeholder-shown):hover .search__hint {
+        opacity: 1;
+        transform: none;
+      }
+
+      /* Âncora dos popovers */
+      .fb-anchor {
+        position: relative;
+      }
+
+      /* Período: ‹ [calendário  Este mês ▾] › — elemento de assinatura */
+      .range {
+        display: inline-flex;
+        align-items: stretch;
+        height: 2.25rem;
+        border: 1px solid hsl(var(--input));
+        border-radius: calc(var(--radius) - 2px);
+        background: hsl(var(--card));
+      }
+      .range__step {
+        width: 2.125rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        background: transparent;
+        color: hsl(var(--text-soft));
+        cursor: pointer;
+      }
+      .range__step:first-child {
+        border-right: 1px solid hsl(var(--input));
+        border-radius: calc(var(--radius) - 3px) 0 0 calc(var(--radius) - 3px);
+      }
+      .range__step:last-child {
+        border-left: 1px solid hsl(var(--input));
+        border-radius: 0 calc(var(--radius) - 3px) calc(var(--radius) - 3px) 0;
+      }
+      .range__step:hover {
+        background: hsl(var(--accent));
+        color: hsl(var(--foreground));
+      }
+      .range__step svg {
+        width: 1rem;
+        height: 1rem;
+      }
+      .range__step[disabled] {
+        color: hsl(var(--text-faint));
+        pointer-events: none;
+      }
+      .trigger {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0 0.75rem;
+        border: 0;
+        background: transparent;
+        color: hsl(var(--foreground));
+        font-size: 0.875rem;
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+        border-radius: calc(var(--radius) - 3px);
+        min-width: 0;
+      }
+      .trigger:hover {
+        background: hsl(var(--accent));
+      }
+      .trigger svg {
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+      }
+      .trigger .trigger__chev {
+        width: 0.875rem;
+        height: 0.875rem;
+        margin-left: -0.125rem;
+      }
+      .trigger__label {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-variant-numeric: tabular-nums;
+      }
+      .range .trigger {
+        border-radius: 0;
+      }
+      .range--solo .trigger {
+        border-radius: calc(var(--radius) - 3px);
+      }
+      .filters-btn {
+        height: 2.25rem;
+        border: 1px solid hsl(var(--input));
+        background: hsl(var(--card));
+        border-radius: calc(var(--radius) - 2px);
+      }
+      .filters-btn[aria-expanded='true'],
+      .range:has(.trigger[aria-expanded='true']) {
+        border-color: hsl(var(--ring));
+      }
+      .count-badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 1.25rem;
+        height: 1.25rem;
+        padding: 0 0.3125rem;
+        border-radius: 9999px;
+        background: hsl(var(--primary));
+        color: hsl(var(--primary-foreground));
+        font-size: 0.6875rem;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* ===================================================================
+         CHIPS DE STATUS (base: fileira do Financeiro)
+         =================================================================== */
+      .status-row {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        margin-bottom: 1rem;
+      }
+      .chips {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.5rem 0.875rem;
+        border-radius: var(--radius);
+        border: 1px solid hsl(var(--border));
+        background: hsl(var(--card));
+        color: hsl(var(--text-soft));
+        font-size: 0.875rem;
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+        transition:
+          background-color 0.15s,
+          color 0.15s;
+      }
+      .chip:hover {
+        background: hsl(var(--elevated));
+        color: hsl(var(--foreground));
+      }
+      .chip[aria-pressed='true'] {
+        background: hsl(var(--primary));
+        border-color: hsl(var(--primary));
+        color: hsl(var(--primary-foreground));
+      }
+      .chip__dot {
+        width: 0.5rem;
+        height: 0.5rem;
+        border-radius: 9999px;
+        background: var(--dot);
+        box-shadow: 0 0 0 2px hsl(var(--card));
+      }
+      .chip[aria-pressed='true'] .chip__dot {
+        box-shadow: 0 0 0 2px hsl(var(--primary));
+      }
+      .chip__n {
+        min-width: 1.375rem;
+        padding: 0 0.375rem;
+        border-radius: 9999px;
+        background: hsl(var(--muted));
+        color: hsl(var(--text-soft));
+        font-size: 0.75rem;
+        font-weight: 600;
+        line-height: 1.25rem;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+      }
+      .chip[aria-pressed='true'] .chip__n {
+        background: hsl(var(--primary-foreground) / 0.16);
+        color: hsl(var(--primary-foreground));
+      }
+      .chip.is-zero:not([aria-pressed='true']) {
+        color: hsl(var(--muted-foreground));
+      }
+      .status-row__aside {
+        flex-shrink: 0;
+        display: flex;
+        gap: 0.5rem;
+        align-self: flex-start;
+      }
+      .viewseg {
+        display: inline-flex;
+        padding: 3px;
+        gap: 2px;
+        border: 1px solid hsl(var(--border));
+        background: hsl(var(--card));
+        border-radius: var(--radius);
+      }
+      .viewseg button {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        height: 1.875rem;
+        padding: 0 0.625rem;
+        border: 0;
+        border-radius: calc(var(--radius) - 3px);
+        background: transparent;
+        color: hsl(var(--text-soft));
+        font-size: 0.8125rem;
+        font-weight: 500;
+        cursor: pointer;
+      }
+      .viewseg button svg {
+        width: 0.9375rem;
+        height: 0.9375rem;
+      }
+      .viewseg button[aria-pressed='true'] {
+        background: hsl(var(--muted));
+        color: hsl(var(--foreground));
+      }
+
+      /* Filtros ativos (só os de dentro de "Filtros") */
+      .active-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.375rem;
+        margin: -0.25rem 0 1rem;
+        font-size: 0.8125rem;
+      }
+      .active-row[hidden] {
+        display: none;
+      }
+      .tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        height: 1.75rem;
+        padding: 0 0.25rem 0 0.625rem;
+        border-radius: 9999px;
+        border: 1px solid hsl(var(--border));
+        background: hsl(var(--muted));
+        color: hsl(var(--foreground));
+        font-size: 0.8125rem;
+        white-space: nowrap;
+      }
+      .tag span {
+        color: hsl(var(--muted-foreground));
+      }
+      .tag button {
+        width: 1.25rem;
+        height: 1.25rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        border-radius: 9999px;
+        background: transparent;
+        color: hsl(var(--text-soft));
+        cursor: pointer;
+      }
+      .tag button:hover {
+        background: hsl(var(--border));
+        color: hsl(var(--foreground));
+      }
+      .tag button svg {
+        width: 0.75rem;
+        height: 0.75rem;
+      }
+      .linkish {
+        border: 0;
+        background: transparent;
+        padding: 0.25rem 0.375rem;
+        border-radius: calc(var(--radius) - 4px);
+        color: hsl(var(--text-soft));
+        font-size: 0.8125rem;
+        font-weight: 500;
+        cursor: pointer;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+        text-decoration-color: hsl(var(--text-faint));
+      }
+      .linkish:hover {
+        color: hsl(var(--foreground));
+      }
+      .linkish[disabled] {
+        opacity: 0.45;
+        pointer-events: none;
+      }
+
+      .desc {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        min-width: 14rem;
+      }
+      .desc__tile {
+        width: 2.5rem;
+        height: 2.5rem;
+        border-radius: calc(var(--radius) + 4px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .desc__tile svg {
+        width: 1.25rem;
+        height: 1.25rem;
+      }
+      .tile-rose {
+        background: linear-gradient(135deg, var(--tile-rose-a), var(--tile-rose-b));
+        color: var(--rose-dot);
+      }
+      .tile-emerald {
+        background: linear-gradient(135deg, var(--tile-emerald-a), var(--tile-emerald-b));
+        color: var(--emerald-dot);
+      }
+      .desc p {
+        margin: 0;
+      }
+      .desc__main {
+        font-weight: 500;
+      }
+      .desc__sub {
+        font-size: 0.875rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .muted {
+        color: hsl(var(--text-faint));
+      }
+      .soft {
+        color: hsl(var(--text-soft));
+      }
+      .date {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      .date svg {
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+      }
+      .is-late {
+        color: var(--rose-dot);
+        font-weight: 500;
+      }
+      .money {
+        font-weight: 600;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        border: 1px solid;
+        border-radius: calc(var(--radius) - 2px);
+        padding: 0.125rem 0.625rem;
+        font-size: 0.75rem;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .b-blue {
+        background: var(--blue-bg);
+        border-color: var(--blue-bd);
+        color: var(--blue-ink);
+      }
+      .b-emerald {
+        background: var(--emerald-bg);
+        border-color: var(--emerald-bd);
+        color: var(--emerald-ink);
+      }
+      .b-rose {
+        background: var(--rose-bg);
+        border-color: var(--rose-bd);
+        color: var(--rose-ink);
+      }
+      .b-amber {
+        background: var(--amber-bg);
+        border-color: var(--amber-bd);
+        color: var(--amber-ink);
+      }
+      .b-neutral {
+        background: hsl(var(--elevated));
+        border-color: hsl(var(--border));
+        color: hsl(var(--text-soft));
+      }
+      .p-urgent {
+        background: var(--p-urgent-bg);
+        border-color: var(--p-urgent-bd);
+        color: var(--p-urgent-ink);
+      }
+      .p-high {
+        background: var(--p-high-bg);
+        border-color: var(--p-high-bd);
+        color: var(--p-high-ink);
+      }
+      .p-medium {
+        background: var(--p-medium-bg);
+        border-color: var(--p-medium-bd);
+        color: var(--p-medium-ink);
+      }
+      .p-low {
+        background: hsl(var(--muted));
+        border-color: hsl(var(--border));
+        color: hsl(var(--text-soft));
+      }
+      .row-menu {
+        width: 2rem;
+        height: 2rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        background: transparent;
+        border-radius: calc(var(--radius) - 2px);
+        color: hsl(var(--foreground));
+        cursor: pointer;
+      }
+      .row-menu:hover {
+        background: hsl(var(--accent));
+      }
+      .row-menu svg {
+        width: 1rem;
+        height: 1rem;
+      }
+
+      .empty {
+        padding: 3rem 1.5rem;
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+      .empty__icon {
+        width: 3rem;
+        height: 3rem;
+        border-radius: 9999px;
+        background: hsl(var(--muted));
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: hsl(var(--text-soft));
+        margin-bottom: 1rem;
+      }
+      .empty__icon svg {
+        width: 1.375rem;
+        height: 1.375rem;
+      }
+      .empty h2 {
+        font-size: 1rem;
+        font-weight: 600;
+        margin: 0;
+      }
+      .empty p {
+        margin: 0.375rem 0 1.25rem;
+        max-width: 28rem;
+        font-size: 0.875rem;
+        color: hsl(var(--muted-foreground));
+      }
+
+      @media (max-width: 39.99rem) {
+        .page-head {
+          gap: 0.75rem;
+        }
+        .page-head__tools {
+          flex: 1 1 100%;
+          flex-direction: column;
+          align-items: stretch;
+        }
+        .page-head__action {
+          order: -1;
+          margin-left: 0;
+          align-self: flex-start;
+        }
+        .fbar {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        }
+        .search {
+          grid-column: 1 / -1;
+          width: 100%;
+        }
+        .search input {
+          height: 2.5rem;
+          font-size: 1rem;
+        }
+        .fb-anchor {
+          position: static;
+          min-width: 0;
+        }
+        .range,
+        .filters-btn {
+          width: 100%;
+          height: 2.5rem;
+        }
+        .range .trigger {
+          flex: 1;
+          justify-content: center;
+          padding: 0 0.375rem;
+        }
+        .range .trigger > svg:first-child {
+          display: none;
+        }
+        .filters-btn {
+          justify-content: center;
+        }
+        .status-row {
+          margin-left: -0.75rem;
+          margin-right: -0.75rem;
+        }
+        .chips {
+          flex-wrap: nowrap;
+          overflow-x: auto;
+          scrollbar-width: none;
+          padding: 2px 0.75rem;
+          scroll-padding: 0 0.75rem;
+          -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 1.5rem), transparent);
+          mask-image: linear-gradient(to right, #000 calc(100% - 1.5rem), transparent);
+        }
+        .chips::-webkit-scrollbar {
+          display: none;
+        }
+        .status-row__aside {
+          padding-right: 0.75rem;
+          align-self: center;
+        }
+        .hide-m {
+          display: none;
+        }
+        .viewseg button {
+          padding: 0 0.5rem;
+        }
+        .totals {
+          gap: 0.75rem;
+        }
+      }
+
+      /* ===================================================================
+         AJUSTES DESTE PROTÓTIPO
+         =================================================================== */
+      :focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 2px hsl(var(--background)), 0 0 0 4px hsl(var(--ring));
+      }
+      .proto-seg {
+        flex-wrap: wrap;
+      }
+      .fcard {
+        background: hsl(var(--card));
+        border-radius: calc(var(--radius) + 4px);
+        box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+        min-width: 0;
+      }
+      .b-violet {
+        background: var(--violet-bg);
+        border-color: var(--violet-bd);
+        color: var(--violet-ink);
+      }
+      .num,
+      .money {
+        font-variant-numeric: tabular-nums;
+      }
+      .muted-t {
+        color: hsl(var(--muted-foreground));
+      }
+
+      /* ===================================================================
+         LINK DE ENTIDADE — nome de cliente/projeto/contrato em qualquer lugar.
+         Base: CardLink.tsx (sublinha no hover). Acréscimo: sublinhado
+         PONTILHADO em repouso, para o nome se anunciar clicável antes do mouse.
+         =================================================================== */
+      .ent {
+        display: inline;
+        padding: 0;
+        margin: 0;
+        border: 0;
+        background: transparent;
+        font: inherit;
+        color: inherit;
+        text-align: left;
+        cursor: pointer;
+        text-decoration: underline dotted hsl(var(--text-faint));
+        text-decoration-thickness: 1px;
+        text-underline-offset: 3px;
+        border-radius: 2px;
+        transition: color 0.15s;
+      }
+      .ent:hover {
+        color: hsl(var(--foreground));
+        text-decoration: underline solid hsl(var(--foreground));
+      }
+
+      /* ===================================================================
+         KPI e barra clicáveis (Visão Geral) — affordance de recorte
+         =================================================================== */
+      button.kpi {
+        position: relative;
+        width: 100%;
+        text-align: left;
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+        transition:
+          background-color 0.15s,
+          border-color 0.15s;
+      }
+      button.kpi:hover {
+        background: hsl(var(--elevated));
+        border-color: hsl(var(--text-faint));
+      }
+      .kpi__go {
+        position: absolute;
+        top: 1rem;
+        right: 1rem;
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+      }
+      button.kpi:hover .kpi__go {
+        color: hsl(var(--foreground));
+      }
+      .kpi--hero.kpi--static {
+        cursor: default;
+      }
+      .chart .hit {
+        cursor: pointer;
+      }
+      .tip__hint {
+        margin: 0.375rem 0 0;
+        color: hsl(var(--muted-foreground));
+        display: flex;
+        align-items: center;
+        gap: 0.25rem;
+      }
+      .tip__hint svg {
+        width: 0.75rem;
+        height: 0.75rem;
+      }
+
+      /* Linha com alvo esticado: a linha inteira abre a ficha; o nome de
+         cliente/projeto dentro dela abre a ficha DELE (fica por cima). */
+      .row {
+        position: relative;
+      }
+      .hit-btn {
+        all: unset;
+        position: absolute;
+        inset: 0;
+        cursor: pointer;
+        border-radius: inherit;
+      }
+      .row:has(.hit-btn:focus-visible),
+      .erow:has(.hit-btn:focus-visible),
+      .prow:has(.hit-btn:focus-visible) {
+        box-shadow: 0 0 0 2px hsl(var(--background)), 0 0 0 4px hsl(var(--ring));
+      }
+      .row .ent,
+      .erow .ent,
+      .prow .ent,
+      .prow .row-menu {
+        position: relative;
+        z-index: 1;
+      }
+
+      /* ===================================================================
+         LISTA DE PROJETOS — linha de Projects.tsx (Card border-0 shadow-xs p-4)
+         =================================================================== */
+      .plist {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+      }
+      .prow {
+        position: relative;
+        padding: 1rem;
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        cursor: pointer;
+        border: 1px solid transparent;
+        transition:
+          border-color 0.15s,
+          background-color 0.15s;
+      }
+      .prow:hover {
+        border-color: hsl(var(--border));
+        background: hsl(var(--elevated));
+      }
+      .prow__grip {
+        width: 1.25rem;
+        height: 1.25rem;
+        color: hsl(var(--text-faint));
+        position: relative;
+        z-index: 1;
+        cursor: grab;
+      }
+      .tile-blue {
+        width: 2.5rem;
+        height: 2.5rem;
+        border-radius: calc(var(--radius) + 4px);
+        background: linear-gradient(135deg, var(--tile-blue-a), var(--tile-blue-b));
+        color: var(--blue-dot);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .tile-blue svg {
+        width: 1.25rem;
+        height: 1.25rem;
+      }
+      :root {
+        --tile-blue-a: #dbeafe;
+        --tile-blue-b: #bfdbfe;
+      }
+      .dark {
+        --tile-blue-a: rgb(23 37 84 / 0.4);
+        --tile-blue-b: rgb(30 58 138 / 0.4);
+      }
+      .prow__main {
+        flex: 1;
+        min-width: 0;
+      }
+      .prow__grid {
+        display: none;
+      }
+      .prow__m {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 0.5rem;
+      }
+      .prow__name {
+        font-weight: 500;
+        margin: 0;
+      }
+      .prow__client {
+        font-size: 0.875rem;
+        color: hsl(var(--muted-foreground));
+        margin: 0;
+      }
+      .prow__badges {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        margin-top: 0.5rem;
+      }
+      .prow__cell {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-size: 0.875rem;
+        color: hsl(var(--text-soft));
+        min-width: 0;
+      }
+      .prow__cell svg {
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+      }
+      .prow__dl {
+        font-size: 0.75rem;
+        color: hsl(var(--text-soft));
+      }
+      @media (min-width: 48rem) {
+        .prow__m {
+          display: none;
+        }
+        .prow__grid {
+          display: grid;
+          grid-template-columns: repeat(7, minmax(0, 1fr));
+          gap: 1rem;
+          align-items: center;
+        }
+        .prow__grid > * {
+          min-width: 0;
+        }
+        .prow__grid > :first-child {
+          grid-column: span 2;
+        }
+        .prow__end {
+          display: flex;
+          align-items: center;
+          justify-content: flex-end;
+          gap: 0.75rem;
+        }
+      }
+
+      /* ===================================================================
+         A JANELA — Dialog do app (bg-card, border, rounded-lg, shadow-lg,
+         overlay bg-black/80). Larguras: recorte 40rem · ficha 45rem ·
+         Diário 60rem. Altura: cresce com o conteúdo até min(88dvh, 54rem),
+         a mesma conta do TaskDetailDialog.
+         =================================================================== */
+      .win-layer {
+        position: fixed;
+        inset: 0;
+        z-index: 200;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1rem;
+      }
+      .win-layer[hidden] {
+        display: none;
+      }
+      .win-scrim {
+        position: absolute;
+        inset: 0;
+        background: rgb(0 0 0 / 0.8);
+        animation: fade-in 0.15s ease-out;
+      }
+      @keyframes fade-in {
+        from {
+          opacity: 0;
+        }
+      }
+      @keyframes win-in {
+        from {
+          opacity: 0;
+          transform: scale(0.97);
+        }
+      }
+      @keyframes level-in {
+        from {
+          opacity: 0;
+          transform: translateX(10px);
+        }
+      }
+      @keyframes level-back {
+        from {
+          opacity: 0;
+          transform: translateX(-10px);
+        }
+      }
+      .win {
+        --win-w: 45rem;
+        position: relative;
+        width: 100%;
+        max-width: var(--win-w);
+        max-height: min(88dvh, 54rem);
+        display: flex;
+        flex-direction: column;
+        background: hsl(var(--card));
+        color: hsl(var(--foreground));
+        border: 1px solid hsl(var(--border));
+        border-radius: var(--radius);
+        box-shadow:
+          0 10px 15px -3px rgb(0 0 0 / 0.1),
+          0 4px 6px -4px rgb(0 0 0 / 0.1);
+        overflow: hidden;
+        animation: win-in 0.18s ease-out;
+        transition: max-width 0.2s ease-out;
+      }
+      .win--recorte {
+        --win-w: 40rem;
+      }
+      .win--ficha {
+        --win-w: 45rem;
+      }
+      .win--diario {
+        --win-w: 60rem;
+        height: min(88dvh, 54rem);
+      }
+      .win__level {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        flex: 1;
+      }
+      .win__level.is-fwd {
+        animation: level-in 0.16s ease-out;
+      }
+      .win__level.is-back {
+        animation: level-back 0.16s ease-out;
+      }
+      .win__close {
+        position: absolute;
+        top: 0.75rem;
+        right: 0.75rem;
+        z-index: 3;
+        color: hsl(var(--muted-foreground));
+      }
+      .win__close:hover {
+        color: hsl(var(--foreground));
+      }
+
+      /* TRILHA — elemento de assinatura: Voltar + caminho percorrido. */
+      .trail {
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        min-height: 3.25rem;
+        padding: 0.5rem 3.5rem 0.5rem 0.75rem;
+        background: hsl(var(--elevated));
+        border-bottom: 1px solid hsl(var(--border));
+      }
+      .trail__back {
+        flex-shrink: 0;
+        height: 2rem;
+        padding: 0 0.625rem 0 0.5rem;
+        gap: 0.375rem;
+      }
+      .trail__sep-v {
+        width: 1px;
+        align-self: stretch;
+        margin: 0.375rem 0.125rem;
+        background: hsl(var(--border));
+      }
+      .crumbs-w {
+        display: flex;
+        align-items: center;
+        gap: 0.125rem;
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        font-size: 0.8125rem;
+        color: hsl(var(--muted-foreground));
+        overflow: hidden;
+      }
+      .crumbs-w li {
+        display: flex;
+        align-items: center;
+        gap: 0.125rem;
+        min-width: 0;
+        flex-shrink: 1;
+      }
+      .crumbs-w li > svg {
+        width: 0.875rem;
+        height: 0.875rem;
+        color: hsl(var(--text-faint));
+        flex-shrink: 0;
+      }
+      .crumb {
+        border: 0;
+        background: transparent;
+        font: inherit;
+        color: inherit;
+        padding: 0.25rem 0.375rem;
+        border-radius: calc(var(--radius) - 4px);
+        cursor: pointer;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 13rem;
+      }
+      .crumb:hover {
+        background: hsl(var(--accent));
+        color: hsl(var(--foreground));
+      }
+      .crumb[aria-current='page'] {
+        color: hsl(var(--foreground));
+        font-weight: 500;
+        cursor: default;
+        background: transparent;
+      }
+      .crumbs-w li:last-child {
+        flex-shrink: 0;
+        max-width: 60%;
+      }
+
+      /* Cabeçalho: tipo · título · crachás */
+      .wh {
+        flex-shrink: 0;
+        padding: 1.25rem 1.5rem 1rem;
+        padding-right: 3.5rem;
+        border-bottom: 1px solid hsl(var(--border));
+      }
+      .wh__type {
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        margin: 0 0 0.375rem;
+        font-size: 0.75rem;
+        font-weight: 500;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+      }
+      .wh__type svg {
+        width: 0.875rem;
+        height: 0.875rem;
+      }
+      .wh__title {
+        margin: 0;
+        font-size: 1.375rem;
+        line-height: 1.3;
+        font-weight: 600;
+        letter-spacing: -0.015em;
+        overflow-wrap: anywhere;
+      }
+      .wh__title:focus {
+        outline: none;
+      }
+      .wh__title:focus-visible {
+        box-shadow: none;
+        text-decoration: underline;
+        text-underline-offset: 4px;
+        text-decoration-color: hsl(var(--text-faint));
+      }
+      .wh__meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.375rem 0.75rem;
+        margin-top: 0.625rem;
+        font-size: 0.875rem;
+        color: hsl(var(--text-soft));
+      }
+      .wh__meta > span {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        min-width: 0;
+      }
+      .wh__meta svg {
+        width: 0.875rem;
+        height: 0.875rem;
+        color: hsl(var(--text-faint));
+      }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        border: 1px solid hsl(var(--border));
+        border-radius: 9999px;
+        padding: 0.0625rem 0.5rem;
+        font-size: 0.75rem;
+        font-weight: 500;
+        color: hsl(var(--text-soft));
+        white-space: nowrap;
+      }
+
+      /* Corpo e rodapé */
+      .wb {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        padding: 1.25rem 1.5rem 1.5rem;
+        display: flex;
+        flex-direction: column;
+        gap: 1.75rem;
+      }
+      .wf {
+        flex-shrink: 0;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 0.5rem;
+        padding: 0.75rem 1.5rem;
+        border-top: 1px solid hsl(var(--border));
+        background: hsl(var(--card));
+      }
+      .wf__start {
+        margin-right: auto;
+        display: flex;
+        gap: 0.25rem;
+      }
+      .btn--danger {
+        background: transparent;
+        color: var(--rose-dot);
+      }
+      .btn--danger:hover {
+        background: var(--rose-bg);
+      }
+
+      /* Seção — a Section do TaskDetailDialog */
+      .sec__head {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        margin-bottom: 0.75rem;
+      }
+      .sec__head h3 {
+        flex: 1;
+        margin: 0;
+        font-size: 0.75rem;
+        font-weight: 500;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+      }
+      .sec__aside {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        font-variant-numeric: tabular-nums;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+
+      /* Campos (DetailRow: rótulo pequeno em cima, valor embaixo) */
+      .fields {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 1rem 1.25rem;
+        margin: 0;
+      }
+      .fields--2 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .fields > div {
+        min-width: 0;
+      }
+      .fields dt {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        margin-bottom: 0.25rem;
+      }
+      .fields dd {
+        margin: 0;
+        font-size: 0.875rem;
+        min-height: 1.5rem;
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        flex-wrap: wrap;
+        overflow-wrap: anywhere;
+      }
+      .fields .wide {
+        grid-column: 1 / -1;
+      }
+      .fields .none {
+        color: hsl(var(--text-faint));
+      }
+      .fields small {
+        color: hsl(var(--muted-foreground));
+        font-size: 0.75rem;
+      }
+
+      /* Progresso (Progress do shadcn: trilho muted, barra primary) */
+      .prog {
+        height: 0.5rem;
+        border-radius: 9999px;
+        background: hsl(var(--muted));
+        overflow: hidden;
+      }
+      .prog > span {
+        display: block;
+        height: 100%;
+        background: hsl(var(--primary));
+        border-radius: 9999px;
+      }
+      .prog--thin {
+        height: 0.25rem;
+      }
+      .prog-line {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+      }
+      .prog-line .prog {
+        flex: 1;
+      }
+      .prog-line strong {
+        font-size: 1.25rem;
+        font-variant-numeric: tabular-nums;
+      }
+      .prog-note {
+        margin: 0.5rem 0 0;
+        font-size: 0.8125rem;
+        color: hsl(var(--text-soft));
+      }
+
+      /* Pessoa (avatar + nome + papel) */
+      .people {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.75rem;
+      }
+      .person {
+        display: flex;
+        align-items: center;
+        gap: 0.625rem;
+        min-width: 0;
+      }
+      .person .avatar {
+        width: 2rem;
+        height: 2rem;
+        font-size: 0.6875rem;
+        flex-shrink: 0;
+      }
+      .person__txt {
+        min-width: 0;
+        font-size: 0.875rem;
+        line-height: 1.3;
+      }
+      .person__txt small {
+        display: block;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+
+      /* LINHA DE ENTIDADE — tudo que abre outra ficha.
+         Affordance: chevron sempre visível + hover com fundo e borda. */
+      .elist {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+      }
+      .erow {
+        position: relative;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.625rem 0.625rem 0.625rem 0.75rem;
+        border-radius: calc(var(--radius) - 2px);
+        border: 1px solid transparent;
+        cursor: pointer;
+        transition:
+          background-color 0.15s,
+          border-color 0.15s;
+      }
+      .elist > li + li .erow {
+        border-top-color: hsl(var(--border));
+        border-top-left-radius: 0;
+        border-top-right-radius: 0;
+      }
+      .erow:hover,
+      .elist > li + li .erow:hover {
+        background: hsl(var(--elevated));
+        border-color: hsl(var(--text-faint));
+        border-radius: calc(var(--radius) - 2px);
+      }
+      .elist:has(> li > .erow--card) {
+        gap: 0.5rem;
+      }
+      .elist > li + li .erow--card {
+        border-color: hsl(var(--border));
+        border-radius: calc(var(--radius) - 2px);
+      }
+      .erow--static {
+        cursor: default;
+      }
+      .erow.erow--static:hover {
+        background: transparent;
+        border-color: transparent;
+      }
+      .elist > li + li .erow--static:hover {
+        border-top-color: hsl(var(--border));
+        border-radius: 0;
+      }
+      .erow--card {
+        border-color: hsl(var(--border));
+      }
+      .erow__lead {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        min-width: 0;
+      }
+      .erow__icon {
+        width: 2rem;
+        height: 2rem;
+        border-radius: calc(var(--radius) - 2px);
+        background: hsl(var(--muted));
+        color: hsl(var(--text-soft));
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .erow__icon svg {
+        width: 1rem;
+        height: 1rem;
+      }
+      .erow__date {
+        width: 3rem;
+        flex-shrink: 0;
+        font-size: 0.8125rem;
+        font-variant-numeric: tabular-nums;
+        color: hsl(var(--text-soft));
+      }
+      .erow__date small {
+        display: block;
+        font-size: 0.6875rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .erow__txt {
+        min-width: 0;
+      }
+      .erow__title {
+        display: block;
+        font-size: 0.875rem;
+        font-weight: 500;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .erow__meta {
+        display: block;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .erow__side {
+        text-align: right;
+        font-size: 0.875rem;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 0.125rem;
+      }
+      .erow__side .badge {
+        font-weight: 600;
+      }
+      .erow__chev {
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+      }
+      .erow:hover .erow__chev {
+        color: hsl(var(--foreground));
+      }
+
+      /* Resumo financeiro do projeto: três portas para recortes */
+      .fin3 {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.625rem;
+      }
+      .fin {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        gap: 0.125rem;
+        padding: 0.75rem 2rem 0.75rem 0.875rem;
+        border: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) + 2px);
+        background: hsl(var(--card));
+        text-align: left;
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+        transition:
+          background-color 0.15s,
+          border-color 0.15s;
+      }
+      .fin:hover {
+        background: hsl(var(--elevated));
+        border-color: hsl(var(--text-faint));
+      }
+      .fin__label {
+        font-size: 0.8125rem;
+        color: hsl(var(--muted-foreground));
+        display: flex;
+        align-items: center;
+        gap: 0.25rem;
+      }
+      .fin__value {
+        font-size: 1.125rem;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .fin__sub {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .fin__chev {
+        position: absolute;
+        top: 50%;
+        right: 0.625rem;
+        transform: translateY(-50%);
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+      }
+      .fin:hover .fin__chev {
+        color: hsl(var(--foreground));
+      }
+      .fin.st-crit {
+        border-color: hsl(var(--status-crit-border));
+      }
+      .fin.st-crit .fin__label {
+        color: hsl(var(--status-crit-ink));
+        font-weight: 500;
+      }
+      .fin.st-crit .fin__label svg {
+        width: 0.8125rem;
+        height: 0.8125rem;
+      }
+
+      /* Recorte: resumo no topo */
+      .cut-sum {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: 0.5rem 2rem;
+      }
+      .cut-sum__n {
+        display: flex;
+        flex-direction: column;
+        gap: 0.125rem;
+      }
+      .cut-sum__n span {
+        font-size: 0.8125rem;
+        color: hsl(var(--muted-foreground));
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+      }
+      .cut-sum__n strong {
+        font-size: 1.75rem;
+        line-height: 1.15;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .cut-sum__n--sm strong {
+        font-size: 1.25rem;
+      }
+      .cut-tabs {
+        display: inline-flex;
+        padding: 3px;
+        gap: 2px;
+        border: 1px solid hsl(var(--border));
+        background: hsl(var(--card));
+        border-radius: var(--radius);
+      }
+      .cut-tabs button {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        height: 1.875rem;
+        padding: 0 0.75rem;
+        border: 0;
+        border-radius: calc(var(--radius) - 3px);
+        background: transparent;
+        color: hsl(var(--text-soft));
+        font-size: 0.8125rem;
+        font-weight: 500;
+        cursor: pointer;
+      }
+      .cut-tabs button[aria-selected='true'] {
+        background: hsl(var(--muted));
+        color: hsl(var(--foreground));
+      }
+      .cut-tabs .chip__n {
+        line-height: 1.125rem;
+      }
+
+      /* Histórico de cobrança: linha do tempo vertical */
+      .tl {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .tl li {
+        position: relative;
+        display: grid;
+        grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+        gap: 0.625rem;
+        padding-bottom: 0.875rem;
+        font-size: 0.875rem;
+      }
+      .tl li:last-child {
+        padding-bottom: 0;
+      }
+      .tl li::before {
+        content: '';
+        position: absolute;
+        left: 0.75rem;
+        top: 1.5rem;
+        bottom: 0;
+        width: 1px;
+        background: hsl(var(--border));
+      }
+      .tl li:last-child::before {
+        display: none;
+      }
+      .tl__dot {
+        width: 1.5rem;
+        height: 1.5rem;
+        border-radius: 9999px;
+        border: 1px solid hsl(var(--border));
+        background: hsl(var(--card));
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: hsl(var(--text-soft));
+      }
+      .tl__dot svg {
+        width: 0.75rem;
+        height: 0.75rem;
+      }
+      .tl__dot.is-ok {
+        background: var(--emerald-bg);
+        border-color: var(--emerald-bd);
+        color: var(--emerald-ink);
+      }
+      .tl__dot.is-crit {
+        background: var(--rose-bg);
+        border-color: var(--rose-bd);
+        color: var(--rose-ink);
+      }
+      .tl small {
+        display: block;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .tl__when {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .note-box {
+        font-size: 0.875rem;
+        color: hsl(var(--text-soft));
+        background: hsl(var(--elevated));
+        border: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) - 2px);
+        padding: 0.75rem 0.875rem;
+        margin: 0;
+        display: flex;
+        gap: 0.5rem;
+      }
+      .note-box svg {
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+        margin-top: 0.125rem;
+      }
+
+      /* Tarefa: o cartão do TaskDetailDialog (conteúdo + lateral de detalhes) */
+      .wb--task {
+        padding: 0;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 15rem;
+        gap: 0;
+        align-items: start;
+      }
+      .task-main {
+        padding: 1.25rem 1.5rem 1.5rem;
+        display: flex;
+        flex-direction: column;
+        gap: 2rem;
+        min-width: 0;
+      }
+      .task-aside {
+        align-self: stretch;
+        padding: 1.25rem 1.25rem;
+        border-left: 1px solid hsl(var(--border));
+        background: hsl(var(--elevated) / 0.4);
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+      }
+      .drow {
+        display: block;
+        width: calc(100% + 1rem);
+        margin: 0 -0.5rem;
+        padding: 0.25rem 0.5rem;
+        border: 0;
+        border-radius: calc(var(--radius) - 2px);
+        background: transparent;
+        text-align: left;
+        font: inherit;
+        color: inherit;
+      }
+      button.drow {
+        cursor: pointer;
+      }
+      button.drow:hover {
+        background: hsl(var(--muted));
+      }
+      .drow__l {
+        display: block;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        margin-bottom: 0.25rem;
+      }
+      .drow__v {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        min-height: 1.5rem;
+        font-size: 0.875rem;
+        min-width: 0;
+      }
+      .drow__v .avatar {
+        width: 1.5rem;
+        height: 1.5rem;
+        font-size: 0.625rem;
+      }
+      .desc-text {
+        margin: 0;
+        font-size: 0.875rem;
+        color: hsl(var(--text-soft));
+        white-space: pre-line;
+      }
+      .check {
+        list-style: none;
+        margin: 0 -0.5rem;
+        padding: 0;
+      }
+      .check li label {
+        display: flex;
+        align-items: center;
+        gap: 0.625rem;
+        padding: 0.375rem 0.5rem;
+        border-radius: calc(var(--radius) - 2px);
+        font-size: 0.875rem;
+        cursor: pointer;
+      }
+      .check li label:hover {
+        background: hsl(var(--elevated));
+      }
+      .check input {
+        width: 1rem;
+        height: 1rem;
+        margin: 0;
+        accent-color: hsl(var(--primary));
+      }
+      .check .is-done span {
+        color: hsl(var(--muted-foreground));
+        text-decoration: line-through;
+      }
+      .check .req {
+        color: hsl(var(--muted-foreground));
+        margin-left: 0.25rem;
+      }
+      .check__due {
+        margin-left: auto;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        font-variant-numeric: tabular-nums;
+      }
+      .legend-req {
+        margin: 0.5rem 0 0;
+        font-size: 0.75rem;
+        color: hsl(var(--text-faint));
+      }
+      .feed {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 0.875rem;
+      }
+      .feed li {
+        display: flex;
+        gap: 0.625rem;
+        font-size: 0.875rem;
+      }
+      .feed .avatar {
+        width: 1.75rem;
+        height: 1.75rem;
+        font-size: 0.625rem;
+        flex-shrink: 0;
+      }
+      .feed small {
+        display: block;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .feed b {
+        font-weight: 500;
+      }
+
+      /* Diário — casca do ProjectDiaryDrawer, agora janela larga */
+      .dh {
+        flex-shrink: 0;
+        padding: 1.25rem 1.5rem 1rem;
+        padding-right: 3.5rem;
+        border-bottom: 1px solid hsl(var(--border));
+      }
+      .dh__top {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+      }
+      .dh__tile {
+        padding: 0.5rem;
+        border-radius: var(--radius);
+        background: hsl(var(--primary));
+        color: hsl(var(--primary-foreground));
+        display: flex;
+      }
+      .dh__tile svg {
+        width: 1rem;
+        height: 1rem;
+      }
+      .dh__meta {
+        margin-top: 1rem;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, auto));
+        justify-content: start;
+        gap: 0.5rem 1.5rem;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .dh__meta > span {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        min-width: 0;
+      }
+      .dh__meta svg {
+        width: 0.75rem;
+        height: 0.75rem;
+      }
+      .dtabs {
+        margin-top: 1rem;
+        display: flex;
+        gap: 0.25rem;
+        overflow-x: auto;
+      }
+      .dtabs button {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        padding: 0.375rem 0.75rem;
+        border: 0;
+        border-radius: var(--radius);
+        background: transparent;
+        color: hsl(var(--muted-foreground));
+        font-size: 0.75rem;
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+      .dtabs button:hover {
+        background: hsl(var(--elevated));
+      }
+      .dtabs button[aria-selected='true'] {
+        background: hsl(var(--primary));
+        color: hsl(var(--primary-foreground));
+      }
+      .dtabs svg {
+        width: 0.875rem;
+        height: 0.875rem;
+      }
+      .stat-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.625rem;
+      }
+      .stat {
+        border: 1px solid hsl(var(--border));
+        border-radius: var(--radius);
+        padding: 0.75rem;
+      }
+      .stat span {
+        display: block;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .stat strong {
+        font-size: 1.25rem;
+        font-variant-numeric: tabular-nums;
+      }
+      .diary-cols {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 1.75rem;
+      }
+
+      /* Carregando / erro dentro da janela */
+      .sk {
+        display: block;
+        background: hsl(var(--muted));
+        border-radius: calc(var(--radius) - 2px);
+        animation: pulse 1.6s ease-in-out infinite;
+      }
+      @keyframes pulse {
+        50% {
+          opacity: 0.5;
+        }
+      }
+      .werr {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        padding: 2.5rem 1.5rem;
+      }
+      .werr__tile {
+        width: 3rem;
+        height: 3rem;
+        border-radius: 9999px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid;
+        margin-bottom: 1rem;
+      }
+      .werr__tile svg {
+        width: 1.375rem;
+        height: 1.375rem;
+      }
+      .werr h3 {
+        margin: 0;
+        font-size: 1rem;
+        font-weight: 600;
+      }
+      .werr p {
+        margin: 0.375rem 0 1.25rem;
+        max-width: 26rem;
+        font-size: 0.875rem;
+        color: hsl(var(--muted-foreground));
+      }
+
+      /* Aviso (toast do sonner) */
+      .toast {
+        position: fixed;
+        left: 50%;
+        bottom: 1.25rem;
+        transform: translateX(-50%);
+        z-index: 400;
+        max-width: calc(100% - 2rem);
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.75rem 1rem;
+        background: hsl(var(--popover));
+        color: hsl(var(--foreground));
+        border: 1px solid hsl(var(--border));
+        border-radius: var(--radius);
+        box-shadow:
+          0 10px 15px -3px rgb(0 0 0 / 0.1),
+          0 4px 6px -4px rgb(0 0 0 / 0.1);
+        font-size: 0.875rem;
+        animation: fade-in 0.15s ease-out;
+      }
+      .toast[hidden] {
+        display: none;
+      }
+      .toast svg {
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-soft));
+      }
+      .toast code {
+        font-size: 0.75rem;
+        overflow-wrap: anywhere;
+      }
+
+      /* ===================================================================
+         RESPONSIVO DA JANELA
+         =================================================================== */
+      @media (max-width: 47.99rem) {
+        .wb--task {
+          display: flex;
+          flex-direction: column;
+        }
+        .task-aside {
+          order: -1;
+          border-left: 0;
+          border-bottom: 1px solid hsl(var(--border));
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 0.5rem 1rem;
+          padding: 1rem 1.5rem;
+        }
+        .fields {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .stat-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .diary-cols {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .dh__meta {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      /* CELULAR: tela cheia; trilha+cabeçalho fixos em cima, ações fixas
+         embaixo, só o corpo rola. */
+      @media (max-width: 39.99rem) {
+        .win-layer {
+          padding: 0;
+        }
+        .win,
+        .win--diario {
+          max-width: none;
+          width: 100%;
+          height: 100dvh;
+          max-height: none;
+          border: 0;
+          border-radius: 0;
+        }
+        .trail {
+          padding-left: 0.5rem;
+        }
+        .crumbs-w li:not(:last-child) {
+          display: none;
+        }
+        .crumbs-w li:last-child {
+          max-width: 100%;
+          flex-shrink: 1;
+        }
+        .crumbs-w li:last-child > svg {
+          display: none;
+        }
+        .wh,
+        .dh {
+          padding: 1rem 3.25rem 0.875rem 1rem;
+        }
+        .wh__title {
+          font-size: 1.1875rem;
+        }
+        .wb,
+        .task-main {
+          padding: 1rem 1rem 1.5rem;
+        }
+        .task-aside {
+          padding: 1rem;
+        }
+        .wf {
+          padding: 0.625rem 1rem calc(0.625rem + env(safe-area-inset-bottom));
+        }
+        .wf > .btn,
+        .wf__end > .btn {
+          flex: 1 1 auto;
+        }
+        .wf__start {
+          margin-right: 0;
+          flex: 1 1 100%;
+          justify-content: center;
+        }
+        .fin3 {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .fields,
+        .fields--2 {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 0.875rem 1rem;
+        }
+        .people {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .fields .wide-m {
+          grid-column: 1 / -1;
+        }
+        /* Linha com crachá: o crachá desce para baixo do texto. */
+        .erow:has(.erow__side .badge) {
+          grid-template-columns: minmax(0, 1fr) auto;
+        }
+        .erow:has(.erow__side .badge) .erow__side {
+          grid-column: 1;
+          grid-row: 2;
+          flex-direction: row;
+          align-items: center;
+          justify-content: flex-start;
+          gap: 0.5rem;
+          padding-left: 2.75rem;
+          margin-top: -0.25rem;
+        }
+        .erow:has(.erow__date) .erow__side {
+          padding-left: 3.25rem;
+        }
+        .erow:has(.erow__side .badge) .erow__chev {
+          grid-column: 2;
+          grid-row: 1 / span 2;
+        }
+        .erow__date {
+          width: 2.5rem;
+        }
+        .cut-sum__n strong {
+          font-size: 1.5rem;
+        }
+      }
+
+      /* ===================================================================
+         NOVO: FAIXA DE FILTRO DA LISTA (a única peça nova deste arquivo)
+         Cabeçalho de Section + busca à direita + chips numa linha.
+         Busca (.search), chips (.chip) e vazio (.empty) são os de
+         filtros.html, sem alteração; aqui só o encaixe na janela.
+         =================================================================== */
+      .lf {
+        position: sticky;
+        top: -1.25rem; /* o padding-top do .wb: gruda na borda de cima */
+        z-index: 2;
+        margin: -0.5rem -1.5rem 0.5rem;
+        padding: 0.5rem 1.5rem 0.625rem;
+        background: hsl(var(--card));
+        border-bottom: 1px solid transparent;
+        transition: border-color 0.15s;
+      }
+      .lf.is-stuck {
+        border-bottom-color: hsl(var(--border));
+      }
+      .lf__head {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        min-height: 2.25rem;
+      }
+      .lf__label {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        align-items: baseline;
+        gap: 0.5rem;
+        margin: 0;
+      }
+      .lf__label h3 {
+        margin: 0;
+        font-size: 0.75rem;
+        font-weight: 500;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+        white-space: nowrap;
+      }
+      .lf__count {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .lf__count.is-filtered {
+        color: hsl(var(--foreground));
+        font-weight: 500;
+      }
+      .lf .search {
+        flex-shrink: 0;
+      }
+      .lf .chips {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+        margin: 0.625rem -1.5rem 0;
+        padding: 2px 1.5rem;
+        scroll-padding: 0 1.5rem;
+      }
+      /* Chip em escala de janela: mesma peça, um degrau menor (h-8,
+         text-[13px]); a faixa não pesa mais que a lista. */
+      .lf .chips {
+        gap: 0.375rem;
+      }
+      .lf .chip {
+        gap: 0.375rem;
+        padding: 0.3125rem 0.6875rem;
+        font-size: 0.8125rem;
+      }
+      .lf .chip__n {
+        min-width: 1.25rem;
+        line-height: 1.125rem;
+      }
+      .lf .chips::-webkit-scrollbar {
+        display: none;
+      }
+      .lf .chips.is-overflow {
+        -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+        mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+      }
+      .lf .chips.is-overflow.is-scrolled {
+        -webkit-mask-image: linear-gradient(to right, transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent);
+        mask-image: linear-gradient(to right, transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent);
+      }
+      .lf .chips.is-overflow.is-scrolled.is-end {
+        -webkit-mask-image: linear-gradient(to right, transparent, #000 2.5rem);
+        mask-image: linear-gradient(to right, transparent, #000 2.5rem);
+      }
+      /* <mark> do Highlight.tsx (amber-50 + ring amber-200). */
+      .hl {
+        background: var(--amber-bg);
+        color: inherit;
+        border-radius: 2px;
+        box-shadow: 0 0 0 1px var(--amber-bd);
+      }
+      /* FilterEmptyState em escala de janela: sem cartão (já está num). */
+      .empty--win {
+        padding: 2rem 1rem 1.5rem;
+      }
+      .empty--win p {
+        margin-bottom: 1rem;
+      }
+
+      /* Palco do protótipo: a tela por trás da janela. */
+      .stage {
+        min-height: calc(100dvh - 3rem);
+        padding: 2rem;
+        display: grid;
+        gap: 1rem;
+        align-content: start;
+        max-width: 72rem;
+        margin: 0 auto;
+      }
+      .stage__row {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 1rem;
+      }
+      .stage .ghost {
+        height: 7rem;
+        border-radius: calc(var(--radius) + 4px);
+        background: hsl(var(--card));
+        border: 1px solid hsl(var(--border));
+      }
+      .stage .ghost--tall {
+        height: 22rem;
+      }
+      .proto-note {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .proto-note code {
+        color: hsl(var(--foreground));
+      }
+
+      @media (max-width: 39.99rem) {
+        .lf {
+          top: -1rem;
+          margin: -0.5rem -1rem 0.5rem;
+          padding: 0.5rem 1rem 0.625rem;
+        }
+        .lf__head {
+          flex-wrap: wrap;
+          row-gap: 0.5rem;
+        }
+        .lf__label {
+          flex: 1 1 100%;
+        }
+        .lf .search {
+          flex: 1 1 100%;
+          width: 100%;
+        }
+        .lf .search input {
+          height: 2.5rem;
+          font-size: 1rem;
+        }
+        .lf .chips {
+          margin: 0.5rem -1rem 0;
+          padding: 2px 1rem;
+          scroll-padding: 0 1rem;
+        }
+        .stage__row {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="proto-bar" aria-label="Controles do protótipo">
+      <span class="proto-bar__tag">Protótipo · Filtro nas janelas</span>
+      <div class="proto-group">
+        <span>Janela:</span>
+        <div class="proto-seg" id="wSeg">
+          <button type="button" data-w="recebido">Recorte financeiro</button>
+          <button type="button" data-w="atividades">Recorte de atividades</button>
+          <button type="button" data-w="negociacoes">Recorte de negociações</button>
+          <button type="button" data-w="projeto">Projeto · tarefas</button>
+          <button type="button" data-w="cliente">Cliente · 7 projetos</button>
+          <button type="button" data-w="cliente-curto">Cliente · lista curta</button>
+        </div>
+      </div>
+      <div class="proto-group">
+        <span>Filtro:</span>
+        <div class="proto-seg" id="fSeg">
+          <button type="button" data-f="limpo">Sem filtro</button>
+          <button type="button" data-f="filtrado">Filtrado</button>
+          <button type="button" data-f="vazio">Vazio</button>
+        </div>
+      </div>
+      <div class="proto-group">
+        <span>Tema:</span>
+        <div class="proto-seg" id="themeSeg">
+          <button type="button" data-theme="light" aria-pressed="true">Claro</button>
+          <button type="button" data-theme="dark" aria-pressed="false">Escuro</button>
+        </div>
+      </div>
+      <div class="proto-url" aria-live="polite"><i data-lucide="link"></i><code id="protoUrl"></code></div>
+      <span class="proto-note" id="protoNote"></span>
+    </div>
+
+    <main class="stage" aria-hidden="true">
+      <div class="stage__row"><div class="ghost"></div><div class="ghost"></div><div class="ghost"></div><div class="ghost"></div></div>
+      <div class="ghost ghost--tall"></div>
+    </main>
+
+    <div class="win-layer" id="winLayer">
+      <div class="win-scrim"></div>
+      <div class="win" id="win" role="dialog" aria-modal="true" aria-labelledby="winTitle"></div>
+    </div>
+
+    <script>
+      /* =====================================================================
+         UTILITÁRIOS (os de janelas.html)
+         ===================================================================== */
+      const TODAY = '2026-12-10'
+      const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+      const nf0 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 })
+      const brl = (v) => 'R$ ' + nf0.format(v)
+      const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
+      const pad = (n) => String(n).padStart(2, '0')
+      const brs = (s) => `${s.slice(8, 10)}/${s.slice(5, 7)}`
+      const WD = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
+      const wd = (s) => WD[new Date(s + 'T12:00').getDay()]
+      const fold = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+      const initials = (n) => n.split(' ').filter((w) => w.length > 2 || w === w.toUpperCase()).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
+      const badge = ([label, cls]) => `<span class="badge ${cls}">${esc(label)}</span>`
+      const chev = '<i data-lucide="chevron-right" class="erow__chev"></i>'
+
+      /* Highlight.tsx: marca a primeira ocorrência, sem acento e sem caixa. */
+      function hl(text, q) {
+        const t = String(text ?? '')
+        const k = fold(q.trim())
+        if (!k) return esc(t)
+        const i = fold(t).indexOf(k)
+        if (i < 0) return esc(t)
+        return `${esc(t.slice(0, i))}<mark class="hl">${esc(t.slice(i, i + k.length))}</mark>${esc(t.slice(i + k.length))}`
+      }
+      const erow = ({ label, lead, side = '', card = false }) =>
+        `<div class="erow ${card ? 'erow--card' : ''}">${lead}<span class="erow__side">${side}</span>${chev}<button type="button" class="hit-btn" aria-label="${esc(label)}"></button></div>`
+      const iconLead = (icon, title, meta) =>
+        `<span class="erow__lead"><span class="erow__icon"><i data-lucide="${icon}"></i></span><span class="erow__txt"><span class="erow__title">${title}</span><span class="erow__meta">${meta}</span></span></span>`
+      const dateLead = (d, title, meta) =>
+        `<span class="erow__lead"><span class="erow__date">${brs(d)}<small>${wd(d)}</small></span><span class="erow__txt"><span class="erow__title">${title}</span><span class="erow__meta">${meta}</span></span></span>`
+      const sec = (title, body, aside = '') =>
+        `<section><div class="sec__head"><h3>${title}</h3>${aside ? `<span class="sec__aside">${aside}</span>` : ''}</div>${body}</section>`
+      const field = (dt, dd, cls = '') => `<div class="${cls}"><dt>${dt}</dt><dd>${dd ?? '<span class="none">—</span>'}</dd></div>`
+
+      const TEAM = { hv: 'Helena Vasconcelos', lf: 'Larissa Fontes', ra: 'Rafael Antunes', cn: 'Camila Nogueira', jp: 'Juliana Prado', tm: 'Tiago Mello' }
+      const WORK = { not_started: ['Não iniciada', 'b-neutral'], in_progress: ['Em andamento', 'b-blue'], completed: ['Concluída', 'b-emerald'] }
+      const PROJECT_STATUS = { in_development: ['Em desenvolvimento', 'b-blue'], in_approval: ['Em aprovação', 'b-amber'], completed: ['Concluído', 'b-emerald'], suspended: ['Suspenso', 'b-rose'] }
+      const CONTRACT_STATUS = { negotiating: ['Em negociação', 'b-amber'], approved: ['Aprovado', 'b-blue'], in_progress: ['Em execução', 'b-blue'], completed: ['Concluído', 'b-emerald'], terminated: ['Rescindido', 'b-rose'] }
+      const STAGE = { lead_received: 'Lead recebido', qualified: 'Qualificado', proposal_sent: 'Proposta enviada', negotiating: 'Em negociação', closing: 'Fechamento' }
+
+      /* =====================================================================
+         DADOS (mesmo escritório de janelas.html; hoje: quinta, 10/12/2026)
+         ===================================================================== */
+      const RECEBIDO_NOV = [
+        ['2026-11-02', 'Mariana Rezende Andrade', 'Parcela 1/6 - 0671', 'PIX', 2800],
+        ['2026-11-05', 'Paulo Teixeira', 'Parcela 4/8 - 0664', 'Boleto', 4500],
+        ['2026-11-09', 'Ateliê Lume Ltda', 'Parcela 2/5 - 0642', 'Boleto', 2200],
+        ['2026-11-10', 'Beatriz Salgado Pinheiro', 'Parcela 5/10 - 0598', 'PIX', 6500],
+        ['2026-11-12', 'Construtora Horizonte Norte Ltda', 'Parcela 3/6 - 0620', 'TED', 21000],
+        ['2026-11-16', 'Agropecuária Vale do Araguaia S/A', 'Parcela 3/4 - 0633', 'TED', 29500],
+        ['2026-11-17', 'Construtora Pedra Alta Ltda', 'Parcela 6/6 - 0612', 'TED', 18000],
+        ['2026-11-20', 'Família Moura', 'Parcela 2/3 - 0655', 'PIX', 9600],
+        ['2026-11-25', 'Construtora Pedra Alta Ltda', 'Parcela 6/6 - 0590', 'Boleto', 4000],
+      ].map(([pay, client, description, method, value]) => ({ pay, client, description, method, value }))
+
+      const ATIVIDADES = [
+        ['2026-12-04', 'Enviar memorial descritivo para a prefeitura', 'ra', 'Galpão logístico Cajamar', 'not_started'],
+        ['2026-12-07', 'Ligar para a marmoraria sobre o prazo da bancada', 'cn', 'Loja conceito Oscar Freire', 'in_progress'],
+        ['2026-12-09', 'Conferir medidas do terraço com o síndico', 'tm', 'Cobertura Vila Nova Conceição', 'in_progress'],
+        ['2026-12-11', 'Revisar quadro de esquadrias do executivo', 'lf', 'Sede administrativa — Vale do Araguaia', 'in_progress'],
+        ['2026-12-11', 'Cotar porcelanato 120×120 com dois fornecedores', 'cn', 'Interiores Alphaville — Beatriz', 'not_started'],
+        ['2026-12-14', 'Montar apresentação do anteprojeto em PDF', 'ra', 'Cobertura Vila Nova Conceição', 'in_progress'],
+        ['2026-12-15', 'Agendar visita técnica ao terreno', 'jp', 'Casa de campo Itaipava', 'not_started'],
+        ['2026-12-16', 'Responder comentários do condomínio sobre a fachada', 'cn', 'Interiores Alphaville — Beatriz', 'in_progress'],
+        ['2026-12-17', 'Atualizar cronograma de entregas', 'lf', 'Geminadas Cidade Vera Cruz — Horizonte Norte', 'in_progress'],
+        ['2026-12-18', 'Levantamento fotográfico do apartamento', 'tm', 'Reforma de apartamento — Eduardo Vilhena', 'not_started'],
+        ['2026-12-21', 'Compatibilizar projeto elétrico com o forro', 'ra', 'Escritório Faria Lima', 'in_progress'],
+        ['2026-12-22', 'Briefing de interiores com a Dra. Renata', 'hv', 'Clínica odontológica Jardins', 'not_started'],
+        ['2027-01-08', 'Detalhar marcenaria da suíte master', 'jp', 'Cobertura Vila Nova Conceição', 'in_progress'],
+        ['2027-01-12', 'Revisar orçamento de esquadrias com a Pedra Alta', 'hv', 'Galpão logístico Cajamar', 'not_started'],
+      ].map(([end, d, who, project, st]) => ({ end, d, who, project, st, late: end < TODAY }))
+
+      const NEGOCIACOES = [
+        ['Residência Jardim Europa', 'Gustavo Lemos Bittencourt', 'lead_received', 'hv', null],
+        ['Apartamento Moema — reforma integral', 'Carolina Duarte', 'lead_received', 'lf', 85000],
+        ['Lead do Instagram — Vila Madalena', null, 'lead_received', 'lf', null],
+        ['Casa de praia Juquehy', 'Família Albuquerque', 'qualified', 'hv', 140000],
+        ['Consultório de dermatologia Itaim', 'Patrícia Sena', 'qualified', 'lf', 48000],
+        ['Loft industrial Barra Funda', 'Eduardo Sampaio Vilhena', 'qualified', 'hv', 54000],
+        ['Galpão de distribuição Jundiaí', 'Construtora Pedra Alta Ltda', 'proposal_sent', 'hv', 96000],
+        ['Restaurante Pinheiros — interiores', 'Grupo Sabor da Vila', 'proposal_sent', 'lf', 72000],
+        ['Casa térrea Alphaville 4', 'Marcos e Lívia Prado', 'proposal_sent', 'hv', 118000],
+        ['Escritório de advocacia — Paulista', 'Teixeira Advogados', 'negotiating', 'hv', 64000],
+        ['Pousada em Cunha', 'Roberto Saldanha', 'negotiating', 'lf', 210000],
+        ['Residência Condomínio Tamboré', 'Beatriz Salgado Pinheiro', 'closing', 'hv', 132000],
+      ].map(([name, client, stage, owner, value]) => ({ name, client, stage, owner, value }))
+
+      const TAREFAS = [
+        ['Briefing com o cliente', 'Briefing', 'ra', '2026-08-14', 'completed'],
+        ['Levantamento cadastral do apartamento', 'Estudo preliminar', 'tm', '2026-08-28', 'completed'],
+        ['Estudo de layout — planta humanizada', 'Layout', 'jp', '2026-09-25', 'completed'],
+        ['Aprovação do layout pelo cliente', 'Layout', 'ra', '2026-10-02', 'completed'],
+        ['Pesquisa de referências de marcenaria', 'Anteprojeto', 'cn', '2026-10-16', 'completed'],
+        ['Anteprojeto — plantas, cortes e fachada', 'Anteprojeto', 'ra', '2026-11-13', 'completed'],
+        ['Consulta prévia ao condomínio', 'Anteprojeto', 'lf', '2026-11-20', 'completed'],
+        ['Pré-dimensionamento da marcenaria', 'Anteprojeto', 'jp', '2026-12-18', 'in_progress'],
+        ['Compatibilização com a estrutura da cobertura', 'Anteprojeto', 'lf', '2026-12-22', 'in_progress'],
+        ['Revisão do anteprojeto com o cliente', 'Anteprojeto', 'ra', '2026-12-23', 'in_progress'],
+        ['Perspectivas da sala e varanda gourmet', 'Perspectivas', 'cn', '2027-01-15', 'not_started'],
+        ['Perspectivas da suíte master', 'Perspectivas', 'cn', '2027-01-22', 'not_started'],
+        ['Memorial de acabamentos', 'Projeto Executivo', 'jp', '2027-02-12', 'not_started'],
+        ['Detalhamento de marcenaria', 'Projeto Executivo', 'jp', '2027-02-26', 'not_started'],
+        ['Projeto luminotécnico', 'Projeto Executivo', 'cn', '2027-03-05', 'not_started'],
+        ['Caderno de especificações para a obra', 'Projeto Executivo', 'ra', '2027-03-19', 'not_started'],
+      ].map(([title, phase, resp, due, st]) => ({ title, phase, resp, due, st }))
+
+      const PEDRA_PROJETOS = [
+        ['Escritório Faria Lima', 'Projeto Legal', 62, 'lf', 'in_approval'],
+        ['Galpão logístico Cajamar', 'Alvará de Construção', 48, 'ra', 'in_approval'],
+        ['Galpão de apoio Jundiaí', 'Estudo preliminar', 12, 'ra', 'in_development'],
+        ['Showroom Pedra Alta — Vila Leopoldina', 'Projeto Executivo', 81, 'cn', 'in_development'],
+        ['Stand de vendas Residencial Aurora', 'Finalizado', 100, 'jp', 'completed'],
+        ['Residencial Aurora — áreas comuns', 'Finalizado', 100, 'jp', 'completed'],
+        ['Retrofit da sede — Rua Funchal', 'Layout', 30, 'lf', 'suspended'],
+      ].map(([name, phase, p, op, st]) => ({ name, phase, p, op, st }))
+      const PEDRA_CONTRATOS = [
+        ['0691', 'Projeto de Arquitetura + Complementares', 22000, null, 'negotiating'],
+        ['0688', 'Projeto de Arquitetura', 38000, 4, 'approved'],
+        ['0612', 'Projeto de Arquitetura + Complementares', 108000, 6, 'in_progress'],
+        ['0604', 'Projeto de Arquitetura + Interiores', 46000, 8, 'in_progress'],
+        ['0590', 'Projeto de Arquitetura + Complementares', 24000, 6, 'in_progress'],
+        ['0547', 'Projeto de Arquitetura', 33000, 6, 'terminated'],
+        ['0518', 'Projeto de Arquitetura + Interiores', 52000, 8, 'completed'],
+        ['0512', 'Projeto de Arquitetura', 18000, 3, 'completed'],
+      ].map(([num, type, total, n, st]) => ({ num, type, total, n, st }))
+
+      /* =====================================================================
+         LISTAS FILTRÁVEIS — uma definição por lista.
+         chips: [chave, rótulo, família do ponto | null, teste]
+         ===================================================================== */
+      const MIN_ITEMS = 5
+      const LISTS = {
+        recebido: {
+          label: 'Parcelas', noun: ['parcela', 'parcelas'], searchIn: 'cliente, descrição, contrato', money: (r) => r.value,
+          items: RECEBIDO_NOV, text: (r) => [r.client, r.description],
+          row: (r, q) => erow({ label: `Abrir ${r.description} de ${r.client}`, lead: dateLead(r.pay, `<button type="button" class="ent">${hl(r.client, q)}</button>`, `${hl(r.description, q)} · ${r.method}`), side: brl(r.value) }),
+          screen: ['Ver na tela de Recebíveis', '/AccountsReceivable?status=recebido&mes=2026-11'],
+        },
+        atividades: {
+          label: 'Atividades', noun: ['atividade', 'atividades'], searchIn: 'descrição, responsável, projeto',
+          items: ATIVIDADES, text: (a) => [a.d, TEAM[a.who], a.project],
+          chips: [
+            ['abertas', 'Abertas', null, () => true],
+            ['nao-iniciadas', 'Não iniciadas', 'neutral', (a) => a.st === 'not_started'],
+            ['em-andamento', 'Em andamento', 'blue', (a) => a.st === 'in_progress'],
+            ['atrasadas', 'Atrasadas', 'rose', (a) => a.late],
+          ],
+          row: (a, q) => erow({ label: `Abrir atividade ${a.d}`, lead: dateLead(a.end, hl(a.d, q), `${hl(TEAM[a.who], q)} · ${hl(a.project, q)}${a.late ? ' · <span class="is-late">em atraso</span>' : ''}`), side: badge(WORK[a.st]) }),
+          screen: ['Ver na tela de Atividades', '/Atividades?todos=1'],
+          screenChip: true,
+        },
+        negociacoes: {
+          label: 'Negociações', noun: ['negociação', 'negociações'], searchIn: 'negociação, cliente, responsável', money: (n) => n.value || 0,
+          items: NEGOCIACOES, text: (n) => [n.name, n.client, TEAM[n.owner]],
+          chips: [['todas', 'Todas', null, () => true], ...Object.entries(STAGE).map(([k, l]) => [k, l, null, (n) => n.stage === k])],
+          row: (n, q) => erow({ label: `Abrir negociação ${n.name}`, lead: iconLead('trending-up', hl(n.name, q), `${n.client ? hl(n.client, q) : 'Sem cliente'} · ${STAGE[n.stage]} · ${hl(TEAM[n.owner], q)}`), side: n.value ? brl(n.value) : '—' }),
+          screen: ['Ver no Pipeline', '/Negociacoes?status=ativas'],
+        },
+        tarefas: {
+          label: 'Tarefas do fluxo', noun: ['tarefa', 'tarefas'], searchIn: 'tarefa, fase, responsável',
+          aside: () => `${TAREFAS.filter((t) => t.st === 'completed').length}/${TAREFAS.length}`,
+          items: TAREFAS, text: (t) => [t.title, t.phase, TEAM[t.resp]],
+          chips: [
+            ['todas', 'Todas', null, () => true],
+            ['nao-iniciadas', 'Não iniciadas', 'neutral', (t) => t.st === 'not_started'],
+            ['em-andamento', 'Em andamento', 'blue', (t) => t.st === 'in_progress'],
+            ['concluidas', 'Concluídas', 'emerald', (t) => t.st === 'completed'],
+          ],
+          row: (t, q) => erow({ label: `Abrir tarefa ${t.title}`, lead: iconLead(t.st === 'completed' ? 'circle-check' : t.st === 'in_progress' ? 'circle-dot' : 'circle', hl(t.title, q), `${hl(t.phase, q)} · ${hl(TEAM[t.resp], q)} · prazo ${brs(t.due)}`), side: badge(WORK[t.st]) }),
+        },
+        'cli-projetos': {
+          label: 'Projetos', noun: ['projeto', 'projetos'], searchIn: 'projeto, fase, responsável',
+          items: PEDRA_PROJETOS, text: (p) => [p.name, p.phase, TEAM[p.op]],
+          row: (p, q) => erow({ label: `Abrir projeto ${p.name}`, lead: iconLead('folder-kanban', hl(p.name, q), `${hl(p.phase, q)} · ${p.p}% · ${hl(TEAM[p.op], q)}`), side: badge(PROJECT_STATUS[p.st]) }),
+        },
+        'cli-contratos': {
+          label: 'Contratos', noun: ['contrato', 'contratos'], searchIn: 'número, tipo',
+          items: PEDRA_CONTRATOS, text: (k) => [k.num, k.type],
+          row: (k, q) => erow({ label: `Abrir contrato ${k.num}`, lead: iconLead('file-text', `Contrato ${hl(k.num, q)}`, `${hl(k.type, q)} · ${k.n ? `${k.n}× ${brl(k.total / k.n)}` : 'parcelas não geradas'}`), side: `${brl(k.total)}${badge(CONTRACT_STATUS[k.st])}` }),
+        },
+      }
+
+      /* Filtro por lista, local, guardado por nível da pilha. */
+      const F = {}
+      const st = (id) => (F[id] ||= { q: '', chip: LISTS[id].chips ? LISTS[id].chips[0][0] : null })
+
+      const PRESETS = {
+        recebido: { filtrado: { recebido: { q: 'pedra' } }, vazio: { recebido: { q: 'okamoto' } } },
+        atividades: { filtrado: { atividades: { q: 'cobertura', chip: 'em-andamento' } }, vazio: { atividades: { q: 'cobertura', chip: 'nao-iniciadas' } } },
+        negociacoes: { filtrado: { negociacoes: { q: 'casa', chip: 'todas' } }, vazio: { negociacoes: { q: 'casa', chip: 'closing' } } },
+        projeto: { filtrado: { tarefas: { q: 'marcenaria', chip: 'todas' } }, vazio: { tarefas: { q: 'elétrico', chip: 'todas' } } },
+        cliente: { filtrado: { 'cli-projetos': { q: 'galpão' } }, vazio: { 'cli-contratos': { q: '0700' } } },
+        'cliente-curto': { filtrado: {}, vazio: {} },
+      }
+
+      function matches(L, s, item, ignoreChip = false) {
+        const k = fold(s.q.trim())
+        if (k && !L.text(item).some((t) => fold(t).includes(k))) return false
+        if (!ignoreChip && L.chips) {
+          const c = L.chips.find((x) => x[0] === s.chip)
+          if (c && !c[3](item)) return false
+        }
+        return true
+      }
+      const isDefault = (L, s) => !s.q.trim() && (!L.chips || s.chip === L.chips[0][0])
+
+      function describe(L, s) {
+        const bits = []
+        if (s.q.trim()) bits.push(`a busca “${esc(s.q.trim())}”`)
+        if (L.chips && s.chip !== L.chips[0][0]) bits.push(`o status ${L.chips.find((c) => c[0] === s.chip)[1]}`)
+        return bits.length ? bits.join(' e ') : 'os filtros escolhidos'
+      }
+
+      function countHTML(L, s, shown) {
+        const total = L.items.length
+        if (isDefault(L, s)) return { html: L.aside ? L.aside() : String(total), filtered: false }
+        const money = L.money ? ` · ${brl(shown.reduce((a, r) => a + L.money(r), 0))}` : ''
+        return { html: `${shown.length} de ${total}${money}`, filtered: true }
+      }
+
+      function chipsHTML(L, s) {
+        return L.chips
+          .map(([key, label, fam, test]) => {
+            const n = L.items.filter((r) => matches(L, s, r, true) && test(r)).length
+            const on = s.chip === key
+            return `<button type="button" class="chip ${n ? '' : 'is-zero'}" data-chip="${key}" aria-pressed="${on}">${fam ? `<span class="chip__dot" style="--dot:var(--${fam}-dot)" aria-hidden="true"></span>` : ''}${label}<span class="chip__n" aria-label="${plural(n, L.noun[0], L.noun[1])}">${n}</span></button>`
+          })
+          .join('')
+      }
+
+      function bodyHTML(L, s, shown) {
+        if (shown.length)
+          return `<ul class="elist">${shown.map((r) => `<li>${L.row(r, s.q)}</li>`).join('')}</ul>`
+        return `<div class="empty empty--win" role="status">
+          <span class="empty__icon"><i data-lucide="search-x"></i></span>
+          <h2>Nenhum resultado para estes filtros</h2>
+          <p>Nada bate com ${describe(L, s)}. Tente outra busca ou remova algum filtro.</p>
+          <button type="button" class="btn btn--outline" data-reset><i data-lucide="rotate-ccw"></i>Limpar filtros</button>
+        </div>`
+      }
+
+      /* A lista inteira: com faixa se passar do limiar; sem, igual a hoje. */
+      function listBlock(id) {
+        const L = LISTS[id]
+        const s = st(id)
+        if (L.items.length <= MIN_ITEMS) {
+          return sec(L.label, `<ul class="elist">${L.items.map((r) => `<li>${L.row(r, '')}</li>`).join('')}</ul>`, L.aside ? L.aside() : L.items.length)
+        }
+        const shown = L.items.filter((r) => matches(L, s, r))
+        const c = countHTML(L, s, shown)
+        return `<section class="lb" data-list="${id}">
+          <div class="lf" role="search" aria-label="Filtrar ${L.label.toLowerCase()}">
+            <div class="lf__head">
+              <div class="lf__label"><h3 id="lbl-${id}">${L.label}</h3><span class="lf__count ${c.filtered ? 'is-filtered' : ''}" data-count aria-live="polite">${c.html}</span></div>
+              <div class="search">
+                <i data-lucide="search"></i>
+                <input type="search" autocomplete="off" placeholder="Buscar…" aria-label="Buscar em ${L.label.toLowerCase()}" aria-describedby="hint-${id}" value="${esc(s.q)}" />
+                <button type="button" class="search__clear" aria-label="Limpar busca" ${s.q ? '' : 'hidden'}><i data-lucide="x"></i></button>
+                <span class="search__hint" id="hint-${id}" role="tooltip">Busca em: ${L.searchIn}</span>
+              </div>
+            </div>
+            ${L.chips ? `<div class="chips" role="group" aria-label="Status" data-chips>${chipsHTML(L, s)}</div>` : ''}
+          </div>
+          <div data-body>${bodyHTML(L, s, shown)}</div>
+        </section>`
+      }
+
+      /* Atualiza só contagem, chips e linhas — o campo de busca não é
+         recriado, então o foco e o cursor ficam onde estão. */
+      function refreshList(id) {
+        const el = document.querySelector(`[data-list="${id}"]`)
+        const L = LISTS[id], s = st(id)
+        const shown = L.items.filter((r) => matches(L, s, r))
+        const c = countHTML(L, s, shown)
+        const cnt = el.querySelector('[data-count]')
+        cnt.innerHTML = c.html
+        cnt.classList.toggle('is-filtered', c.filtered)
+        const chips = el.querySelector('[data-chips]')
+        if (chips) chips.innerHTML = chipsHTML(L, s)
+        el.querySelector('[data-body]').innerHTML = bodyHTML(L, s, shown)
+        el.querySelector('.search__clear').hidden = !s.q
+        const input = el.querySelector('input')
+        if (input.value !== s.q) input.value = s.q
+        lucide.createIcons()
+        afterRender()
+        updateUrl()
+      }
+
+      /* =====================================================================
+         AS JANELAS
+         ===================================================================== */
+      const head = (icon, word, title, meta) =>
+        `<header class="wh"><p class="wh__type"><i data-lucide="${icon}"></i>${word}</p><h2 class="wh__title" id="winTitle" tabindex="-1">${esc(title)}</h2>${meta ? `<div class="wh__meta">${meta}</div>` : ''}</header>`
+      const cutSum = (label, value, qty, crit) =>
+        `<div class="cut-sum"><div class="cut-sum__n"><span>${label}</span><strong>${value}</strong></div><div class="cut-sum__n cut-sum__n--sm"><span>Quantidade</span><strong>${qty}</strong></div></div>`
+      const footBtn = (screen) => `<button type="button" class="btn btn--outline" data-screen>${screen[0]}<i data-lucide="arrow-up-right"></i></button>`
+
+      const WINDOWS = {
+        recebido: () => ({
+          size: 'recorte', ficha: 'recorte:recebido.2026-11', lists: ['recebido'],
+          head: head('list-filter', 'Recorte', 'Recebido em novembro', '<span><i data-lucide="calendar"></i>Novembro 2026 · por data de recebimento</span>'),
+          body: cutSum('Recebido', brl(RECEBIDO_NOV.reduce((a, r) => a + r.value, 0)), plural(RECEBIDO_NOV.length, 'parcela', 'parcelas')) + listBlock('recebido'),
+          foot: footBtn(LISTS.recebido.screen),
+        }),
+        atividades: () => ({
+          size: 'recorte', ficha: 'recorte:atividades.abertas', lists: ['atividades'],
+          head: head('list-filter', 'Recorte', 'Atividades abertas', '<span><i data-lucide="calendar"></i>Todo o período · pelo andamento</span>'),
+          body: `<div class="cut-sum"><div class="cut-sum__n"><span>Quantidade</span><strong>${plural(ATIVIDADES.length, 'atividade', 'atividades')}</strong></div></div>` + listBlock('atividades'),
+          foot: footBtn(LISTS.atividades.screen),
+        }),
+        negociacoes: () => ({
+          size: 'recorte', ficha: 'recorte:negociacoes.ativas', lists: ['negociacoes'],
+          head: head('list-filter', 'Recorte', 'Negociações ativas', '<span><i data-lucide="calendar"></i>Todo o funil · status Ativa</span>'),
+          body: cutSum('Valor em negociação', brl(NEGOCIACOES.reduce((a, n) => a + (n.value || 0), 0)), plural(NEGOCIACOES.length, 'negociação', 'negociações')) + listBlock('negociacoes'),
+          foot: footBtn(LISTS.negociacoes.screen),
+        }),
+        projeto: () => ({
+          size: 'ficha', ficha: 'projeto:p-cob', lists: ['tarefas'], scrollTo: 'tarefas',
+          head: head('folder-kanban', 'Projeto', 'Cobertura Vila Nova Conceição', `${badge(['Em desenvolvimento', 'b-blue'])}<span class="pill">Fase: Anteprojeto</span><span><i data-lucide="user"></i><button type="button" class="ent">Paulo Teixeira</button></span><span class="muted-t">Arquitetura + Interiores</span>`),
+          body:
+            sec('Progresso', `<div class="prog-line"><div class="prog" role="img" aria-label="46% concluído"><span style="width:46%"></span></div><strong>46%</strong></div><p class="prog-note">Fase atual: <b>Anteprojeto</b> · 7 de 16 tarefas concluídas</p>`) +
+            sec('Responsáveis', `<div class="people"><div class="person"><span class="avatar">HV</span><span class="person__txt">Helena Vasconcelos<small>Responsável comercial</small></span></div><div class="person"><span class="avatar">RA</span><span class="person__txt">Rafael Antunes<small>Responsável operacional</small></span></div></div>`) +
+            sec('Contrato vinculado', `<ul class="elist"><li>${erow({ label: 'Abrir contrato 0664', card: true, lead: iconLead('file-text', 'Contrato 0664', 'Projeto de Arquitetura + Interiores · 8× R$ 4.500'), side: `R$ 36.000${badge(['Em execução', 'b-blue'])}` })}</li></ul>`) +
+            listBlock('tarefas') +
+            sec('Financeiro', `<div class="fin3">
+              <button type="button" class="fin"><span class="fin__label">Recebido</span><span class="fin__value">R$ 18.000</span><span class="fin__sub">4 parcelas</span><i data-lucide="chevron-right" class="fin__chev"></i></button>
+              <button type="button" class="fin"><span class="fin__label">Previsto</span><span class="fin__value">R$ 18.000</span><span class="fin__sub">4 parcelas</span><i data-lucide="chevron-right" class="fin__chev"></i></button>
+              <button type="button" class="fin"><span class="fin__label">Em atraso</span><span class="fin__value">R$ 0</span><span class="fin__sub">0 parcelas</span><i data-lucide="chevron-right" class="fin__chev"></i></button></div>`, 'Contrato 0664 · R$ 36.000'),
+          foot: `<button type="button" class="btn btn--outline"><i data-lucide="book-open"></i>Abrir Diário do Projeto</button><button type="button" class="btn btn--outline"><i data-lucide="pencil"></i>Editar</button>`,
+        }),
+        cliente: () => ({
+          size: 'ficha', ficha: 'cliente:cl-pedra', lists: ['cli-projetos', 'cli-contratos'], scrollTo: F['cli-contratos']?.q ? 'cli-contratos' : 'cli-projetos',
+          head: head('user-round', 'Cliente', 'Construtora Pedra Alta Ltda', '<span class="pill">Pessoa jurídica</span><span class="muted-t">Pedra Alta</span><span><i data-lucide="map-pin"></i>São Paulo / SP</span><span class="muted-t">Cliente desde 04/11/2025</span>'),
+          body:
+            sec('Dados principais', `<dl class="fields">${field('Telefone', '(11) 3845-7710')}${field('E-mail', 'projetos@pedraalta.com.br', 'wide-m')}${field('CNPJ', '12.604.551/0001-08')}${field('Cidade', 'São Paulo / SP')}${field('Origem', 'Indicação')}${field('Indicado por', null)}</dl>`) +
+            sec('Pessoas', `<div class="people"><div class="person"><span class="avatar">MA</span><span class="person__txt">Marcelo Avelar <span class="badge b-neutral" style="font-size:0.6875rem;padding:0 0.375rem">Assina o contrato</span><small>Diretor de engenharia · (11) 99311-4086</small></span></div></div>`, 1) +
+            listBlock('cli-projetos') +
+            listBlock('cli-contratos'),
+          foot: `<button type="button" class="btn btn--outline"><i data-lucide="pencil"></i>Editar</button><button type="button" class="btn btn--primary">Abrir página do cliente<i data-lucide="arrow-up-right"></i></button>`,
+        }),
+        'cliente-curto': () => {
+          const save = [LISTS['cli-projetos'].items, LISTS['cli-contratos'].items]
+          LISTS['cli-projetos'].items = [{ name: 'Cobertura Vila Nova Conceição', phase: 'Anteprojeto', p: 46, op: 'ra', st: 'in_development' }]
+          LISTS['cli-contratos'].items = [{ num: '0664', type: 'Projeto de Arquitetura + Interiores', total: 36000, n: 8, st: 'in_progress' }]
+          const out = {
+            size: 'ficha', ficha: 'cliente:cl-paulo', lists: [], scrollTo: 'short',
+            head: head('user-round', 'Cliente', 'Paulo Teixeira', '<span class="pill">Pessoa física</span><span><i data-lucide="map-pin"></i>São Paulo / SP</span><span class="muted-t">Cliente desde 18/06/2026</span>'),
+            body:
+              sec('Dados principais', `<dl class="fields">${field('Telefone', '(11) 99214-5580')}${field('E-mail', 'paulo.teixeira@teixeiraadv.com.br', 'wide-m')}${field('CPF', '284.519.338-07')}${field('Cidade', 'São Paulo / SP')}${field('Origem', 'Indicação')}${field('Indicado por', '<button type="button" class="ent">Mariana Rezende Andrade</button>')}</dl>`) +
+              sec('Pessoas', `<div class="people"><div class="person"><span class="avatar">CT</span><span class="person__txt">Cláudia Teixeira<small>Cônjuge · (11) 99871-2204</small></span></div><div class="person"><span class="avatar">BT</span><span class="person__txt">Bruno Teixeira<small>Filho</small></span></div></div>`, 2) +
+              `<div id="short">${listBlock('cli-projetos')}</div>` +
+              listBlock('cli-contratos'),
+            foot: `<button type="button" class="btn btn--outline"><i data-lucide="pencil"></i>Editar</button><button type="button" class="btn btn--primary">Abrir página do cliente<i data-lucide="arrow-up-right"></i></button>`,
+          }
+          ;[LISTS['cli-projetos'].items, LISTS['cli-contratos'].items] = save
+          return out
+        },
+      }
+
+      /* =====================================================================
+         MONTAGEM
+         ===================================================================== */
+      const S = { w: 'recebido', f: 'limpo' }
+      const win = document.getElementById('win')
+
+      function applyPreset() {
+        for (const k of Object.keys(F)) delete F[k]
+        const p = PRESETS[S.w][S.f] || {}
+        for (const [id, v] of Object.entries(p)) Object.assign(st(id), v)
+      }
+
+      function render({ scroll = true } = {}) {
+        const v = WINDOWS[S.w]()
+        S.v = v
+        win.className = `win win--${v.size}`
+        win.innerHTML = `<button type="button" class="icon-button win__close" aria-label="Fechar" title="Fechar (Esc)"><i data-lucide="x"></i></button>
+          <div class="win__level">${v.head}<div class="wb" id="wb">${v.body}</div><footer class="wf">${v.foot}</footer></div>`
+        document.querySelectorAll('#wSeg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.w === S.w)))
+        document.querySelectorAll('#fSeg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.f === S.f)))
+        lucide.createIcons()
+        const wb = document.getElementById('wb')
+        wb.addEventListener('scroll', markStuck, { passive: true })
+        if (scroll && v.scrollTo && S.f !== 'limpo') {
+          const target = document.querySelector(`[data-list="${v.scrollTo}"]`) || document.getElementById(v.scrollTo)
+          if (target) wb.scrollTop = target.offsetTop - wb.offsetTop - 12
+        } else if (scroll && v.scrollTo === 'short') {
+          const target = document.getElementById('short')
+          if (target) wb.scrollTop = target.offsetTop - wb.offsetTop - 12
+        }
+        if (S.sc) wb.scrollTop = S.sc
+        afterRender()
+        updateUrl()
+      }
+
+      function afterRender() {
+        document.querySelectorAll('.lf .chips').forEach((c) => {
+          const on = c.querySelector('[aria-pressed="true"]')
+          const x = on ? on.offsetLeft - c.offsetLeft : 0
+          if (on && (x + on.offsetWidth > c.scrollLeft + c.clientWidth - 40 || x < c.scrollLeft)) c.scrollLeft = x - c.clientWidth / 2 + on.offsetWidth / 2
+          c.classList.toggle('is-overflow', c.scrollWidth > c.clientWidth + 1)
+          const edges = () => {
+            c.classList.toggle('is-scrolled', c.scrollLeft > 1)
+            c.classList.toggle('is-end', c.scrollLeft + c.clientWidth >= c.scrollWidth - 1)
+          }
+          edges()
+          c.onscroll = edges
+        })
+        markStuck()
+      }
+
+      /* Borda de baixo só quando a faixa está grudada no topo. */
+      function markStuck() {
+        const wb = document.getElementById('wb')
+        if (!wb) return
+        const top = wb.getBoundingClientRect().top
+        document.querySelectorAll('.lf').forEach((lf) => {
+          const sectionTop = lf.parentElement.getBoundingClientRect().top
+          lf.classList.toggle('is-stuck', wb.scrollTop > 0 && sectionTop < top - 1)
+        })
+      }
+
+      function screenHref() {
+        const L = LISTS[S.v.lists[0]]
+        if (!L || !L.screen) return null
+        const s = st(S.v.lists[0])
+        const u = new URL('https://x' + L.screen[1])
+        if (s.q.trim()) u.searchParams.set('q', s.q.trim())
+        if (L.chips && L.screenChip && s.chip !== L.chips[0][0]) u.searchParams.set('status', s.chip)
+        return decodeURIComponent(u.pathname + u.search)
+      }
+      function updateUrl() {
+        document.getElementById('protoUrl').innerHTML = `hausone.app/…<b>?ficha=${esc(S.v.ficha)}</b>`
+        const href = screenHref()
+        document.getElementById('protoNote').innerHTML = `Filtro da janela: estado local (não vai para a URL).${href ? ` Rodapé leva para <code>${esc(href)}</code>` : ''}`
+      }
+
+      function setTheme(dark) {
+        document.documentElement.classList.toggle('dark', dark)
+        document.querySelectorAll('#themeSeg button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.theme === 'dark') === dark)))
+      }
+      function writeHash() {
+        history.replaceState(null, '', `#w=${S.w}&f=${S.f}${document.documentElement.classList.contains('dark') ? '&th=dark' : ''}`)
+      }
+
+      /* =====================================================================
+         EVENTOS
+         ===================================================================== */
+      document.addEventListener('click', (e) => {
+        const t = e.target.closest('button')
+        if (!t) return
+        if (t.dataset.w) {
+          S.w = t.dataset.w
+          applyPreset()
+          render()
+          return writeHash()
+        }
+        if (t.dataset.f) {
+          S.f = t.dataset.f
+          applyPreset()
+          render()
+          return writeHash()
+        }
+        if (t.dataset.theme) {
+          setTheme(t.dataset.theme === 'dark')
+          return writeHash()
+        }
+        const lb = t.closest('[data-list]')
+        if (!lb) return
+        const id = lb.dataset.list
+        if (t.dataset.chip) {
+          st(id).chip = t.dataset.chip
+          refreshList(id)
+          lb.querySelector(`[data-chip="${t.dataset.chip}"]`).focus()
+        } else if (t.classList.contains('search__clear')) {
+          st(id).q = ''
+          refreshList(id)
+          lb.querySelector('input').focus()
+        } else if (t.hasAttribute('data-reset')) {
+          F[id] = null
+          delete F[id]
+          refreshList(id)
+          lb.querySelector('input').focus()
+        }
+      })
+      document.addEventListener('input', (e) => {
+        const lb = e.target.closest('[data-list]')
+        if (!lb) return
+        st(lb.dataset.list).q = e.target.value
+        refreshList(lb.dataset.list)
+      })
+
+      /* TECLADO: Esc limpa a busca antes de fechar; "/" foca a busca. */
+      document.addEventListener('keydown', (e) => {
+        const a = document.activeElement
+        if (e.key === 'Escape') {
+          const lb = a && a.matches('.lf input') && a.closest('[data-list]')
+          if (lb && a.value) {
+            e.preventDefault()
+            st(lb.dataset.list).q = ''
+            refreshList(lb.dataset.list)
+            return
+          }
+          e.preventDefault()
+          document.getElementById('protoNote').textContent = 'Esc com a busca vazia: a janela fecharia aqui (protótipo mantém aberta).'
+          return
+        }
+        if (e.key === '/' && !(a && a.matches('input, textarea, [contenteditable]'))) {
+          const first = win.querySelector('.lf input')
+          if (first) {
+            e.preventDefault()
+            first.focus()
+          }
+        }
+        if (e.key !== 'Tab') return
+        const f = [...win.querySelectorAll('button, input')].filter((el) => !el.disabled && el.offsetParent !== null)
+        if (!f.length) return
+        const first = f[0], last = f[f.length - 1]
+        if (e.shiftKey && (a === first || !win.contains(a))) {
+          e.preventDefault()
+          last.focus()
+        } else if (!e.shiftKey && a === last) {
+          e.preventDefault()
+          first.focus()
+        }
+      })
+      window.addEventListener('resize', afterRender)
+
+      const kv = Object.fromEntries(location.hash.slice(1).split('&').filter(Boolean).map((p) => p.split('=')))
+      if (kv.w && WINDOWS[kv.w]) S.w = kv.w
+      if (kv.sc) S.sc = Number(kv.sc)
+      if (kv.f && ['limpo', 'filtrado', 'vazio'].includes(kv.f)) S.f = kv.f
+      setTheme(kv.th === 'dark')
+      applyPreset()
+      render()
+    </script>
+  </body>
+</html>
