@@ -242,7 +242,12 @@ caso('S5  chave desconhecida cai na primeira', 'Pousada em Cunha', applyListFilt
 console.log('\nLinha de leitura, chips e vazio\n')
 caso('R1  limpa: total e ordem', { clean: true, text: '12 negociações · por valor, maior primeiro' }, readLineOf(NEG, NEG, D, CONFIG))
 const shownM2 = applyListFilter(NEG, etapa2hv, CONFIG)
-caso('R2  filtrada: "3 de 12" e a soma', { clean: false, text: '3 de 12', sum: 278000 }, readLineOf(NEG, shownM2, etapa2hv, CONFIG))
+caso('R2  filtrada: "3 de 12 negociações" e a soma', { clean: false, text: '3 de 12 negociações', sum: 278000 }, readLineOf(NEG, shownM2, etapa2hv, CONFIG))
+caso(
+  'R2b filtrada sobre uma só: o substantivo concorda com o total',
+  { clean: false, text: '0 de 1 negociação', sum: 0 },
+  readLineOf(NEG.slice(0, 1), [], etapa2hv, CONFIG),
+)
 caso(
   'R3  lista sem dinheiro nem ordem: só o total',
   { clean: true, text: '6 atividades' },
@@ -375,7 +380,7 @@ caso('V10 "Limpar filtros" (linha e vazio) não mexe na visão', ['recebidas', '
 caso('V11 escopo: só a visão, sem busca nem menus', ['P3', 'P4'], nomes(scopeOf(PARC, { ...setView(V0, SIT, 'situacao', 'atraso'), q: 'zzz' }, SIT)))
 caso(
   'V12 leitura: limpa sobre o total da visão; filtrada, "N de M" da visão',
-  [{ clean: true, text: '4 parcelas · por vencimento, mais antigo primeiro' }, { clean: false, text: '3 de 4', sum: 5000 }],
+  [{ clean: true, text: '4 parcelas · por vencimento, mais antigo primeiro' }, { clean: false, text: '3 de 4 parcelas', sum: 5000 }],
   [readLineOf(PARC, applyListFilter(PARC, V0, SIT), V0, SIT), readLineOf(PARC, applyListFilter(PARC, VP, SIT), VP, SIT)],
 )
 caso(
