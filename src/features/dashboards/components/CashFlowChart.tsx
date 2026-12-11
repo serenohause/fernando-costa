@@ -90,6 +90,11 @@ export default function CashFlowChart({
   const yr = last >= 0 ? y(data[last].received) : 0
   const yp = last >= 0 ? y(data[last].paid) : 0
   const nudge = Math.abs(yr - yp) < 14 ? 7 - Math.abs(yr - yp) / 2 : 0
+  const recebidoAcima = yr <= yp
+  const yrLbl = recebidoAcima ? yr - nudge : yr + nudge
+  const ypLbl = recebidoAcima ? yp + nudge : yp - nudge
+  /* Perto do zero, o par sobe junto para não encostar no rótulo do mês. */
+  const lift = Math.max(0, Math.max(yrLbl, ypLbl) - (y(0) - 6))
 
   return (
     <div ref={boxRef} className="relative w-full" style={{ height: W > 0 ? undefined : H }}>
@@ -210,8 +215,8 @@ export default function CashFlowChart({
           {!narrow
             ? (
                 [
-                  [BY_KEY.received, yr - nudge],
-                  [BY_KEY.paid, yp + nudge],
+                  [BY_KEY.received, yrLbl - lift],
+                  [BY_KEY.paid, ypLbl - lift],
                 ] as const
               ).map(([s, yy]) => (
                 <text
