@@ -117,6 +117,7 @@
     "test:janelas": "node tests/janelas-pilha.mjs",
     "test:janelas-recortes": "node tests/janelas-recortes.mjs",
     "test:janelas-listas": "node tests/janelas-recortes-listas.mjs",
+    "test:janelas-filtro": "node tests/janelas-filtro.mjs",
     "seed:asaas": "node supabase/seed/10-asaas-cobranca.mjs",
     "test:painel-geral": "node tests/painel-geral.mjs",
     "test:painel-executivo": "node tests/painel-executivo.mjs",

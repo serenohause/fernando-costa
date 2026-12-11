@@ -5,6 +5,7 @@ import {
   CutSummary,
   EmptyLine,
   EntityList,
+  FilteredSection,
   FooterButton,
   MetaItem,
   WindowBody,
@@ -13,6 +14,7 @@ import {
   WindowHeader,
   WindowQuery,
   useDetailWindow,
+  useListFilter,
   type DetailLabel,
 } from '@/components/shared/detail-window'
 import { usePhaseLabel } from '@/features/kanban/hooks'
@@ -40,6 +42,10 @@ import {
   funções de executive-projects.ts), agora na janela padrão.
 
   O id é lido por src/features/dashboards/recortes.ts.
+
+  FILTRO DA LISTA (prototypes/janelas-filtro.html): com mais de 5 linhas, a
+  faixa só com a busca (projeto, fase, responsável). O rodapé leva a busca
+  quando vai para Projetos; o Painel Executivo não tem busca, e vai sem.
 */
 export function useProjetosRecorteLabel(id: string): DetailLabel | null {
   const phaseLabel = usePhaseLabel()
@@ -62,6 +68,9 @@ function Conteudo({ def, data }: { def: ProjetosRecorte; data: ProjetosRecorteDa
     data.rows.length > 0
       ? Math.round(data.rows.reduce((sum, row) => sum + row.progress_percent, 0) / data.rows.length)
       : 0
+  const filter = useListFilter('lista', data.rows, {
+    text: (row) => [row.name, phaseLabel(row.current_phase), row.operational_responsible?.name],
+  })
 
   return (
     <>
@@ -87,16 +96,33 @@ function Conteudo({ def, data }: { def: ProjetosRecorte; data: ProjetosRecorteDa
         {data.rows.length === 0 ? (
           <EmptyLine icon={Inbox}>Nenhum projeto neste recorte.</EmptyLine>
         ) : (
-          <EntityList>
-            {data.rows.map((project, i) => (
-              <ProjectEntityRow key={project.id} project={project} card={false} first={i === 0} />
-            ))}
-          </EntityList>
+          <FilteredSection
+            filter={filter}
+            label="Projetos"
+            searchIn="projeto, fase, responsável"
+            noun={['projeto', 'projetos']}
+          >
+            {(shown, highlight) => (
+              <EntityList>
+                {shown.map((project, i) => (
+                  <ProjectEntityRow
+                    key={project.id}
+                    project={project}
+                    card={false}
+                    first={i === 0}
+                    highlight={highlight}
+                  />
+                ))}
+              </EntityList>
+            )}
+          </FilteredSection>
         )}
       </WindowBody>
       {pathname === screen.path ? null : (
         <WindowFooter>
-          <FooterButton onClick={() => goTo(screen.href)}>
+          <FooterButton
+            onClick={() => goTo(screen.path === '/Projects' ? filter.screenHref(screen.href) : screen.href)}
+          >
             {screen.label}
             <ArrowUpRight aria-hidden="true" />
           </FooterButton>

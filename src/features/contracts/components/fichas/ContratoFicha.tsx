@@ -8,6 +8,7 @@ import {
   EntityList,
   Field,
   Fields,
+  FilteredSection,
   FooterButton,
   MetaItem,
   Money,
@@ -18,6 +19,7 @@ import {
   WindowFooter,
   WindowHeader,
   WindowQuery,
+  useListFilter,
   type DetailLabel,
 } from '@/components/shared/detail-window'
 import { useMenuPermissions } from '@/features/auth/hooks'
@@ -31,11 +33,13 @@ import {
   CONTRACT_TYPE,
   INSTALLMENT_FREQUENCY,
   LEAD_ORIGIN,
+  PAYMENT_METHOD,
   labelOf,
 } from '@/lib/enums'
 import { formatCurrencyWhole, formatDateBR } from '@/lib/format'
 import { todayLocal } from '@/lib/period'
 import { useContractDetail } from '../../hooks'
+import type { ReceivableRow } from '@/features/financial/types'
 import type { ContractRow } from '../../types'
 import EditarContrato from '../EditarContrato'
 import GerarParcelasDialog from '../GerarParcelasDialog'
@@ -74,9 +78,40 @@ function parcelamento(contract: ContractRow) {
   )
 }
 
+/*
+  PARCELAS GERADAS com mais de 5 ganham a faixa de filtro
+  (prototypes/janelas-filtro.html): busca e os chips de Recebíveis, Todas ·
+  Em atraso · Previstas · Pagas. A barra de recebido fica embaixo da faixa,
+  onde estava embaixo do cabeçalho, e não muda com o filtro.
+*/
+function installmentText(row: ReceivableRow): string {
+  return row.installment_number && row.installment_total
+    ? `Parcela ${row.installment_number}/${row.installment_total}`
+    : row.description
+}
+
 function Parcelas({ contract }: { contract: ContractRow }) {
   const today = todayLocal()
   const rowsQuery = useReceivablesOf({ contractId: contract.id })
+  const filter = useListFilter('parcelas', rowsQuery.data ?? [], {
+    text: (row) => [
+      installmentText(row),
+      row.description,
+      row.payment_method ? labelOf(PAYMENT_METHOD, row.payment_method) : null,
+    ],
+    money: (row) => Number(row.value),
+    chips: [
+      { key: 'all', label: 'Todas', test: () => true },
+      { key: 'atraso', label: 'Em atraso', tone: 'rose', test: (row) => row.is_overdue === true },
+      {
+        key: 'previsto',
+        label: 'Previstas',
+        tone: 'blue',
+        test: (row) => row.status !== 'paid' && row.is_overdue !== true,
+      },
+      { key: 'recebido', label: 'Pagas', tone: 'emerald', test: (row) => row.status === 'paid' },
+    ],
+  })
 
   if (!contract.installments_generated) {
     const n = contract.installment_count
@@ -99,32 +134,49 @@ function Parcelas({ contract }: { contract: ContractRow }) {
   const label = `${formatCurrencyWhole(got)} de ${formatCurrencyWhole(total)} recebidos`
 
   return (
-    <Section
-      title="Parcelas geradas"
+    <FilteredSection
+      filter={filter}
+      label="Parcelas geradas"
+      searchIn="parcela, descrição, forma de pagamento"
+      noun={['parcela', 'parcelas']}
       aside={
         <>
           <StatusBadge tone="emerald" status="Geradas" />
           <span>{label}</span>
         </>
       }
+      lead={
+        <div className="mb-3">
+          <ProgressBar thin percent={total > 0 ? (got / total) * 100 : 0} label={label} />
+        </div>
+      }
+      fallback={
+        rowsQuery.isLoading ? (
+          <EmptyLine>Carregando parcelas…</EmptyLine>
+        ) : rowsQuery.isError ? (
+          <EmptyLine>Não foi possível carregar as parcelas.</EmptyLine>
+        ) : rows.length === 0 ? (
+          <EmptyLine>Nenhuma parcela deste contrato em Recebíveis.</EmptyLine>
+        ) : null
+      }
     >
-      <div className="mb-3">
-        <ProgressBar thin percent={total > 0 ? (got / total) * 100 : 0} label={label} />
-      </div>
-      {rowsQuery.isLoading ? (
-        <EmptyLine>Carregando parcelas…</EmptyLine>
-      ) : rowsQuery.isError ? (
-        <EmptyLine>Não foi possível carregar as parcelas.</EmptyLine>
-      ) : rows.length === 0 ? (
-        <EmptyLine>Nenhuma parcela deste contrato em Recebíveis.</EmptyLine>
-      ) : (
+      {(shown, highlight) => (
         <EntityList>
-          {rows.map((row, i) => (
-            <ReceivableEntityRow key={row.id} row={row} today={today} dateBy="due" showClient={false} showStatus first={i === 0} />
+          {shown.map((row, i) => (
+            <ReceivableEntityRow
+              key={row.id}
+              row={row}
+              today={today}
+              dateBy="due"
+              showClient={false}
+              showStatus
+              first={i === 0}
+              highlight={highlight}
+            />
           ))}
         </EntityList>
       )}
-    </Section>
+    </FilteredSection>
   )
 }
 

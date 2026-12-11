@@ -4,6 +4,7 @@ import {
   CutSummary,
   EmptyLine,
   EntityList,
+  FilteredSection,
   FooterButton,
   MetaItem,
   WindowBody,
@@ -12,6 +13,7 @@ import {
   WindowHeader,
   WindowQuery,
   useDetailWindow,
+  useListFilter,
   type DetailLabel,
 } from '@/components/shared/detail-window'
 import ContractEntityRow from '@/features/contracts/components/fichas/ContractEntityRow'
@@ -32,6 +34,9 @@ import {
   Visão Geral (prototypes/janelas.html, `vRecorte`): o valor fechado e a
   quantidade no resumo, as linhas de contrato (cada uma abre a ficha do
   contrato) e "Ver na tela de Contratos" com Aprovados e o mesmo período.
+
+  FILTRO DA LISTA (prototypes/janelas-filtro.html): com mais de 5 linhas, a
+  faixa só com a busca (número, cliente), e o rodapé leva a busca.
 */
 export function useContratosRecorteLabel(id: string): DetailLabel | null {
   const def = parseContratosRecorte(id)
@@ -43,6 +48,10 @@ function Conteudo({ def, rows }: { def: ContratosRecorte; rows: ContractRow[] })
   const today = todayLocal()
   const screen = contratosRecorteScreen(def, today)
   const total = rows.reduce((sum, row) => sum + (row.total_value ?? 0), 0)
+  const filter = useListFilter('lista', rows, {
+    text: (row) => [row.contract_number, row.client?.name],
+    money: (row) => row.total_value ?? 0,
+  })
   return (
     <>
       <WindowHeader
@@ -57,15 +66,25 @@ function Conteudo({ def, rows }: { def: ContratosRecorte; rows: ContractRow[] })
         {rows.length === 0 ? (
           <EmptyLine icon={Inbox}>Nenhum contrato fechado neste período.</EmptyLine>
         ) : (
-          <EntityList>
-            {rows.map((contract, i) => (
-              <ContractEntityRow key={contract.id} contract={contract} card={false} first={i === 0} />
-            ))}
-          </EntityList>
+          <FilteredSection filter={filter} label="Contratos" searchIn="número, cliente" noun={['contrato', 'contratos']}>
+            {(shown, highlight) => (
+              <EntityList>
+                {shown.map((contract, i) => (
+                  <ContractEntityRow
+                    key={contract.id}
+                    contract={contract}
+                    card={false}
+                    first={i === 0}
+                    highlight={highlight}
+                  />
+                ))}
+              </EntityList>
+            )}
+          </FilteredSection>
         )}
       </WindowBody>
       <WindowFooter>
-        <FooterButton onClick={() => goTo(screen.href)}>
+        <FooterButton onClick={() => goTo(filter.screenHref(screen.href))}>
           {screen.label}
           <ArrowUpRight aria-hidden="true" />
         </FooterButton>

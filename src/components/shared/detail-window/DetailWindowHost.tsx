@@ -1,8 +1,10 @@
-import { Fragment, useEffect, useLayoutEffect, useRef } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { ArrowLeft, ChevronRight, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { FICHA_ATTR, InsideDetailWindow, useDetailWindowInternal } from './context'
+import { ListFilterScope } from './ListFilter'
+import type { ListFilterState } from './list-filter-core'
 import { LevelMeta, TITLE_ID } from './parts'
 import { directionOf, refKey, type DetailRef } from './refs'
 import type { DetailRenderer } from './types'
@@ -24,7 +26,21 @@ import type { DetailRenderer } from './types'
   - empilhar: foco no título novo;
   - voltar: foco no link que tinha aberto o nível de cima, se ainda existe;
   - fechar: foco no elemento de fora que abriu a janela.
+
+  FILTRO DAS LISTAS (prototypes/janelas-filtro.html): o host guarda o filtro de
+  cada lista POR NÍVEL (`ListFilterScope`), fora da URL. Voltar a um nível
+  devolve a lista como estava; nível que sai da pilha (ou a janela fechada)
+  perde o seu. Esc com texto na busca de uma lista limpa a busca e NÃO fecha;
+  com a busca vazia fecha como sempre. "/" leva o foco à busca da primeira
+  lista — atalho que só existe com a janela aberta.
 */
+
+function isEditable(el: Element | null): boolean {
+  return (
+    el instanceof HTMLElement &&
+    (el.isContentEditable || el.matches('input, textarea, select, [contenteditable]'))
+  )
+}
 
 const SIZE_CLASS: Record<DetailRenderer['size'], string> = {
   recorte: 'max-w-[40rem]',
@@ -129,6 +145,35 @@ export default function DetailWindowHost() {
     if (stack.length === 0) fromRef.current.clear()
   }, [stack.length, fromRef])
 
+  /* O filtro de cada lista, por nível: `índice:ficha|lista`. */
+  const filterStore = useRef(new Map<string, ListFilterState>())
+  const levelPrefixes = windowStack.map((item, index) => `${index}:${refKey(item)}`)
+  useEffect(() => {
+    const alive = new Set(levelPrefixes)
+    for (const key of filterStore.current.keys()) {
+      if (!alive.has(key.slice(0, key.indexOf('|')))) filterStore.current.delete(key)
+    }
+    // Só quando a pilha muda.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [levelKey])
+  const topLevel = levelPrefixes[levelPrefixes.length - 1] ?? ''
+  const filterScope = useMemo(() => ({ level: topLevel, store: filterStore.current }), [topLevel])
+
+  /* "/" foca a busca da lista — só com a janela aberta e fora de um campo. */
+  useEffect(() => {
+    if (!open) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return
+      if (isEditable(document.activeElement)) return
+      const input = document.querySelector<HTMLInputElement>('[data-detail-window] [data-list-search]')
+      if (!input) return
+      event.preventDefault()
+      input.focus()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [open])
+
   const z = 50000
 
   return (
@@ -167,6 +212,11 @@ export default function DetailWindowHost() {
                 onEscapeKeyDown={(event) => {
                   const target = event.target as HTMLElement | null
                   if (target?.closest('[data-inline-edit]')) event.preventDefault()
+                  /* Busca de lista com texto: o Esc limpa a busca (no próprio
+                     campo) e a janela fica. */
+                  if (target instanceof HTMLInputElement && target.matches('[data-list-search]') && target.value) {
+                    event.preventDefault()
+                  }
                 }}
                 onCloseAutoFocus={(event) => {
                   event.preventDefault()
@@ -230,7 +280,9 @@ export default function DetailWindowHost() {
                   ) : null}
                   <InsideDetailWindow.Provider value={true}>
                     <LevelMeta.Provider value={renderer}>
-                      <View id={level.id} />
+                      <ListFilterScope.Provider value={filterScope}>
+                        <View id={level.id} />
+                      </ListFilterScope.Provider>
                     </LevelMeta.Provider>
                   </InsideDetailWindow.Provider>
                 </div>

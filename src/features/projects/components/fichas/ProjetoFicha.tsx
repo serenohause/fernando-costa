@@ -10,6 +10,7 @@ import {
   Fields,
   FinDoor,
   FinDoors,
+  FilteredSection,
   FooterButton,
   IconLead,
   MetaItem,
@@ -24,9 +25,13 @@ import {
   WindowHeader,
   WindowQuery,
   initialsOf,
+  joinHighlighted,
+  useListFilter,
   useOpenDetail,
   type DetailLabel,
+  type ListFilterConfig,
 } from '@/components/shared/detail-window'
+import { Highlight } from '@/components/shared/filter-bar/Highlight'
 import { useMenuPermissions } from '@/features/auth/hooks'
 import ContractEntityRow from '@/features/contracts/components/fichas/ContractEntityRow'
 import { useReceivablesOf } from '@/features/financial/hooks'
@@ -55,6 +60,10 @@ import EditarProjeto from '../EditarProjeto'
   "PRAZOS POR ETAPA" usa os rótulos do protótipo; o quinto prazo do schema
   (`engineering_docs_days`), que o protótipo não mostra, entra como
   "Complementares" para o dado não sumir da ficha.
+
+  TAREFAS DO FLUXO com mais de 5 ganham a faixa de filtro
+  (prototypes/janelas-filtro.html): busca (tarefa, fase, responsável) e os chips
+  Todas · Não iniciadas · Em andamento · Concluídas.
 */
 export function useProjetoLabel(id: string): DetailLabel | null {
   const { data } = useProjectDetail(id)
@@ -87,27 +96,35 @@ function endereco(project: ProjectDetail) {
 
 const TASK_ICON = { completed: CircleCheck, in_progress: CircleDot } as const
 
-function TaskRow({ task, first }: { task: ProjectTaskRow; first: boolean }) {
+function TaskRow({ task, first, highlight }: { task: ProjectTaskRow; first: boolean; highlight: string }) {
   const phaseLabel = usePhaseLabel()
   const icon = TASK_ICON[task.status as keyof typeof TASK_ICON] ?? Circle
-  const meta = [
-    phaseLabel(task.phase),
-    task.responsible?.name ?? null,
-    task.due_date ? `prazo ${formatDateBR(task.due_date)}` : null,
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  const meta = joinHighlighted(
+    [
+      phaseLabel(task.phase),
+      task.responsible?.name ?? null,
+      task.due_date ? { plain: `prazo ${formatDateBR(task.due_date)}` } : null,
+    ],
+    highlight,
+  )
   return (
     <EntityRow
       to={{ kind: 'tarefa', id: task.id }}
       label={`Abrir tarefa ${task.title}`}
       first={first}
       hasBadge
-      lead={<IconLead icon={icon} title={task.title} meta={meta} />}
+      lead={<IconLead icon={icon} title={<Highlight text={task.title} query={highlight} />} meta={meta} />}
       side={<StatusBadge status={labelOf(WORK_STATUS, task.status as WorkStatus)} />}
     />
   )
 }
+
+const TASK_CHIPS: ListFilterConfig<ProjectTaskRow>['chips'] = [
+  { key: 'todas', label: 'Todas', test: () => true },
+  { key: 'nao-iniciadas', label: 'Não iniciadas', tone: 'neutral', test: (task) => task.status === 'not_started' },
+  { key: 'em-andamento', label: 'Em andamento', tone: 'blue', test: (task) => task.status === 'in_progress' },
+  { key: 'concluidas', label: 'Concluídas', tone: 'emerald', test: (task) => task.status === 'completed' },
+]
 
 function Financeiro({ project }: { project: ProjectDetail }) {
   const today = todayLocal()
@@ -169,6 +186,10 @@ function Conteudo({ project }: { project: ProjectDetail }) {
   const done = tasks.filter((task) => task.status === 'completed').length
   const phase = phaseLabel(project.current_phase)
   const percent = project.progress?.progress_percent ?? 0
+  const taskFilter = useListFilter('tarefas', tasks, {
+    text: (task) => [task.title, phaseLabel(task.phase), task.responsible?.name],
+    chips: TASK_CHIPS,
+  })
 
   return (
     <>
@@ -243,21 +264,30 @@ function Conteudo({ project }: { project: ProjectDetail }) {
             <EmptyLine>Sem contrato vinculado.</EmptyLine>
           )}
         </Section>
-        <Section title="Tarefas do fluxo" aside={tasks.length ? `${done}/${tasks.length}` : undefined}>
-          {tasksQuery.isLoading ? (
-            <EmptyLine>Carregando tarefas…</EmptyLine>
-          ) : tasksQuery.isError ? (
-            <EmptyLine>Não foi possível carregar as tarefas.</EmptyLine>
-          ) : tasks.length ? (
+        <FilteredSection
+          filter={taskFilter}
+          label="Tarefas do fluxo"
+          searchIn="tarefa, fase, responsável"
+          noun={['tarefa', 'tarefas']}
+          aside={tasks.length ? `${done}/${tasks.length}` : undefined}
+          fallback={
+            tasksQuery.isLoading ? (
+              <EmptyLine>Carregando tarefas…</EmptyLine>
+            ) : tasksQuery.isError ? (
+              <EmptyLine>Não foi possível carregar as tarefas.</EmptyLine>
+            ) : tasks.length ? null : (
+              <EmptyLine icon={ListChecks}>Nenhuma tarefa no fluxo ainda.</EmptyLine>
+            )
+          }
+        >
+          {(shown, highlight) => (
             <EntityList>
-              {tasks.map((task, i) => (
-                <TaskRow key={task.id} task={task} first={i === 0} />
+              {shown.map((task, i) => (
+                <TaskRow key={task.id} task={task} first={i === 0} highlight={highlight} />
               ))}
             </EntityList>
-          ) : (
-            <EmptyLine icon={ListChecks}>Nenhuma tarefa no fluxo ainda.</EmptyLine>
           )}
-        </Section>
+        </FilteredSection>
         <Financeiro project={project} />
       </WindowBody>
       <WindowFooter>

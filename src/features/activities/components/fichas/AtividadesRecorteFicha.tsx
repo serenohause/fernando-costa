@@ -6,6 +6,7 @@ import {
   CutSummary,
   EmptyLine,
   EntityList,
+  FilteredSection,
   FooterButton,
   MetaItem,
   WindowBody,
@@ -14,13 +15,16 @@ import {
   WindowHeader,
   WindowQuery,
   useDetailWindow,
+  useListFilter,
   type DetailLabel,
+  type ListFilterConfig,
 } from '@/components/shared/detail-window'
 import { plural } from '@/features/financial/components/fichas/rows'
 import { useProjectSummary } from '@/features/projects/hooks'
 import { useCollaborators } from '@/features/team/hooks'
 import { todayLocal } from '@/lib/period'
 import { useActivityRecorteRows } from '../../hooks'
+import { isOverdue } from '../../list'
 import {
   atvRecorteScreen,
   atvRecorteSubtitle,
@@ -39,7 +43,27 @@ import ActivityEntityRow from './ActivityEntityRow'
 
   O resumo mostra a quantidade e, nas concluídas, o tempo somado (a métrica que
   o Relatório mostra ao lado). Cada linha abre a ficha da atividade.
+
+  FILTRO DA LISTA (prototypes/janelas-filtro.html): com mais de 5 linhas, a
+  faixa com a busca (descrição, responsável, projeto); em "abertas", também os
+  chips Abertas · Não iniciadas · Em andamento · Atrasadas, com as chaves do
+  `status` de Atividades — o rodapé leva busca e chip para a tela.
 */
+
+function filterConfig(def: AtvRecorteDef): ListFilterConfig<ActivityRow> {
+  return {
+    text: (row) => [row.description, row.collaborator?.name, row.project?.name],
+    chips:
+      def.kind === 'abertas'
+        ? [
+            { key: 'abertas', label: 'Abertas', test: () => true },
+            { key: 'nao-iniciadas', label: 'Não iniciadas', tone: 'neutral', test: (row) => row.status === 'not_started' },
+            { key: 'em-andamento', label: 'Em andamento', tone: 'blue', test: (row) => row.status === 'in_progress' },
+            { key: 'atrasadas', label: 'Atrasadas', tone: 'rose', test: (row) => isOverdue(row) },
+          ]
+        : undefined,
+  }
+}
 function useScopeName(def: AtvRecorteDef | null): string | null {
   const { data: collaborators } = useCollaborators()
   const projectQuery = useProjectSummary(def?.projectId ?? null)
@@ -72,6 +96,7 @@ function Conteudo({ def, rows, today }: { def: AtvRecorteDef; rows: ActivityRow[
   const ordered = byCompletion
     ? [...rows].sort((a, b) => ((b.completed_at ?? '') > (a.completed_at ?? '') ? 1 : -1))
     : rows
+  const filter = useListFilter('lista', ordered, filterConfig(def))
 
   return (
     <>
@@ -87,21 +112,33 @@ function Conteudo({ def, rows, today }: { def: AtvRecorteDef; rows: ActivityRow[
         {rows.length === 0 ? (
           <EmptyLine icon={Inbox}>Nenhuma atividade neste recorte.</EmptyLine>
         ) : (
-          <EntityList>
-            {ordered.map((row, i) => (
-              <ActivityEntityRow
-                key={row.id}
-                activity={row}
-                first={i === 0}
-                byCompletion={byCompletion}
-                showPerson={!def.collaboratorId}
-              />
-            ))}
-          </EntityList>
+          <FilteredSection
+            filter={filter}
+            label="Atividades"
+            searchIn="descrição, responsável, projeto"
+            noun={['atividade', 'atividades']}
+          >
+            {(shown, highlight) => (
+              <EntityList>
+                {shown.map((row, i) => (
+                  <ActivityEntityRow
+                    key={row.id}
+                    activity={row}
+                    first={i === 0}
+                    byCompletion={byCompletion}
+                    showPerson={!def.collaboratorId}
+                    highlight={highlight}
+                  />
+                ))}
+              </EntityList>
+            )}
+          </FilteredSection>
         )}
       </WindowBody>
       <WindowFooter>
-        <FooterButton onClick={() => goTo(screen.href)}>
+        <FooterButton
+          onClick={() => goTo(filter.screenHref(screen.href, { withStatus: screen.href.startsWith('/Atividades') }))}
+        >
           {screen.label}
           <ArrowUpRight aria-hidden="true" />
         </FooterButton>

@@ -12,6 +12,11 @@
   Hash para link direto: #geral&w=recorte:recebido.2026-12,parcela:r-0664-5
   (opcional &st=loading|error).
 
+  FILTRO DENTRO DA JANELA (aprovado em janelas-filtro.html): o CSS da faixa
+  de filtro da lista (.lf, .hl, .empty--win) fica no fim do <style> deste
+  arquivo; regra, inventário e comportamento estão no comentário de
+  janelas-filtro.html.
+
   ----------------------------------------------------------------------------
   OS DOIS TIPOS (sempre janela central, o Dialog do app)
   ----------------------------------------------------------------------------
@@ -3669,6 +3674,143 @@
         }
         .cut-sum__n strong {
           font-size: 1.5rem;
+        }
+      }
+
+      /* ===================================================================
+         NOVO: FAIXA DE FILTRO DA LISTA (aprovado; comportamento em janelas-filtro.html)
+         Cabeçalho de Section + busca à direita + chips numa linha.
+         Busca (.search), chips (.chip) e vazio (.empty) são os de
+         filtros.html, sem alteração; aqui só o encaixe na janela.
+         =================================================================== */
+      .lf {
+        position: sticky;
+        top: -1.25rem; /* o padding-top do .wb: gruda na borda de cima */
+        z-index: 2;
+        margin: -0.5rem -1.5rem 0.5rem;
+        padding: 0.5rem 1.5rem 0.625rem;
+        background: hsl(var(--card));
+        border-bottom: 1px solid transparent;
+        transition: border-color 0.15s;
+      }
+      .lf.is-stuck {
+        border-bottom-color: hsl(var(--border));
+      }
+      .lf__head {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        min-height: 2.25rem;
+      }
+      .lf__label {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        align-items: baseline;
+        gap: 0.5rem;
+        margin: 0;
+      }
+      .lf__label h3 {
+        margin: 0;
+        font-size: 0.75rem;
+        font-weight: 500;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+        white-space: nowrap;
+      }
+      .lf__count {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .lf__count.is-filtered {
+        color: hsl(var(--foreground));
+        font-weight: 500;
+      }
+      .lf .search {
+        flex-shrink: 0;
+      }
+      .lf .chips {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+        margin: 0.625rem -1.5rem 0;
+        padding: 2px 1.5rem;
+        scroll-padding: 0 1.5rem;
+      }
+      /* Chip em escala de janela: mesma peça, um degrau menor (h-8,
+         text-[13px]); a faixa não pesa mais que a lista. */
+      .lf .chips {
+        gap: 0.375rem;
+      }
+      .lf .chip {
+        gap: 0.375rem;
+        padding: 0.3125rem 0.6875rem;
+        font-size: 0.8125rem;
+      }
+      .lf .chip__n {
+        min-width: 1.25rem;
+        line-height: 1.125rem;
+      }
+      .lf .chips::-webkit-scrollbar {
+        display: none;
+      }
+      .lf .chips.is-overflow {
+        -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+        mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+      }
+      .lf .chips.is-overflow.is-scrolled {
+        -webkit-mask-image: linear-gradient(to right, transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent);
+        mask-image: linear-gradient(to right, transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent);
+      }
+      .lf .chips.is-overflow.is-scrolled.is-end {
+        -webkit-mask-image: linear-gradient(to right, transparent, #000 2.5rem);
+        mask-image: linear-gradient(to right, transparent, #000 2.5rem);
+      }
+      /* <mark> do Highlight.tsx (amber-50 + ring amber-200). */
+      .hl {
+        background: var(--amber-bg);
+        color: inherit;
+        border-radius: 2px;
+        box-shadow: 0 0 0 1px var(--amber-bd);
+      }
+      /* FilterEmptyState em escala de janela: sem cartão (já está num). */
+      .empty--win {
+        padding: 2rem 1rem 1.5rem;
+      }
+      .empty--win p {
+        margin-bottom: 1rem;
+      }
+
+      @media (max-width: 39.99rem) {
+        .lf {
+          top: -1rem;
+          margin: -0.5rem -1rem 0.5rem;
+          padding: 0.5rem 1rem 0.625rem;
+        }
+        .lf__head {
+          flex-wrap: wrap;
+          row-gap: 0.5rem;
+        }
+        .lf__label {
+          flex: 1 1 100%;
+        }
+        .lf .search {
+          flex: 1 1 100%;
+          width: 100%;
+        }
+        .lf .search input {
+          height: 2.5rem;
+          font-size: 1rem;
+        }
+        .lf .chips {
+          margin: 0.5rem -1rem 0;
+          padding: 2px 1rem;
+          scroll-padding: 0 1rem;
         }
       }
     </style>

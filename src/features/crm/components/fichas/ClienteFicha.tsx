@@ -6,6 +6,7 @@ import {
   EntityList,
   Field,
   Fields,
+  FilteredSection,
   FooterButton,
   MetaItem,
   MutedText,
@@ -19,15 +20,17 @@ import {
   WindowQuery,
   initialsOf,
   useDetailWindow,
+  useListFilter,
   type DetailLabel,
 } from '@/components/shared/detail-window'
 import { Badge } from '@/components/ui/badge'
 import { useMenuPermissions } from '@/features/auth/hooks'
 import { useClientContracts } from '@/features/contracts/hooks'
 import ContractEntityRow from '@/features/contracts/components/fichas/ContractEntityRow'
+import { usePhaseLabel } from '@/features/kanban/hooks'
 import { useClientProjectSummaries } from '@/features/projects/hooks'
 import ProjectEntityRow from '@/features/projects/components/fichas/ProjectEntityRow'
-import { LEAD_SOURCE, labelOf } from '@/lib/enums'
+import { CONTRACT_TYPE, LEAD_SOURCE, labelOf, type ContractType } from '@/lib/enums'
 import { formatDateBR } from '@/lib/format'
 import { createPageUrl } from '@/lib/page-url'
 import { useClient, useClientPeople } from '../../hooks'
@@ -99,47 +102,76 @@ function Pessoas({ clientId }: { clientId: string }) {
   )
 }
 
+/*
+  PROJETOS E CONTRATOS com mais de 5 ganham, cada seção, a sua busca
+  (prototypes/janelas-filtro.html). Cliente de um projeto só não ganha nada.
+*/
 function Projetos({ clientId }: { clientId: string }) {
   const query = useClientProjectSummaries(clientId)
+  const phaseLabel = usePhaseLabel()
   const rows = query.data ?? []
+  const filter = useListFilter('projetos', rows, {
+    text: (project) => [project.name, phaseLabel(project.current_phase), project.operational_responsible?.name],
+  })
   return (
-    <Section title="Projetos" aside={rows.length || undefined}>
-      {query.isLoading ? (
-        <EmptyLine>Carregando projetos…</EmptyLine>
-      ) : query.isError ? (
-        <EmptyLine>Não foi possível carregar os projetos.</EmptyLine>
-      ) : rows.length ? (
+    <FilteredSection
+      filter={filter}
+      label="Projetos"
+      searchIn="projeto, fase, responsável"
+      noun={['projeto', 'projetos']}
+      aside={rows.length || undefined}
+      fallback={
+        query.isLoading ? (
+          <EmptyLine>Carregando projetos…</EmptyLine>
+        ) : query.isError ? (
+          <EmptyLine>Não foi possível carregar os projetos.</EmptyLine>
+        ) : rows.length ? null : (
+          <EmptyLine>Nenhum projeto.</EmptyLine>
+        )
+      }
+    >
+      {(shown, highlight) => (
         <EntityList>
-          {rows.map((project, i) => (
-            <ProjectEntityRow key={project.id} project={project} card={false} first={i === 0} />
+          {shown.map((project, i) => (
+            <ProjectEntityRow key={project.id} project={project} card={false} first={i === 0} highlight={highlight} />
           ))}
         </EntityList>
-      ) : (
-        <EmptyLine>Nenhum projeto.</EmptyLine>
       )}
-    </Section>
+    </FilteredSection>
   )
 }
 
 function Contratos({ clientId }: { clientId: string }) {
   const query = useClientContracts(clientId)
   const rows = query.data ?? []
+  const filter = useListFilter('contratos', rows, {
+    text: (contract) => [contract.contract_number, labelOf(CONTRACT_TYPE, contract.contract_type as ContractType)],
+  })
   return (
-    <Section title="Contratos" aside={rows.length || undefined}>
-      {query.isLoading ? (
-        <EmptyLine>Carregando contratos…</EmptyLine>
-      ) : query.isError ? (
-        <EmptyLine>Não foi possível carregar os contratos.</EmptyLine>
-      ) : rows.length ? (
+    <FilteredSection
+      filter={filter}
+      label="Contratos"
+      searchIn="número, tipo"
+      noun={['contrato', 'contratos']}
+      aside={rows.length || undefined}
+      fallback={
+        query.isLoading ? (
+          <EmptyLine>Carregando contratos…</EmptyLine>
+        ) : query.isError ? (
+          <EmptyLine>Não foi possível carregar os contratos.</EmptyLine>
+        ) : rows.length ? null : (
+          <EmptyLine>Nenhum contrato.</EmptyLine>
+        )
+      }
+    >
+      {(shown, highlight) => (
         <EntityList>
-          {rows.map((contract, i) => (
-            <ContractEntityRow key={contract.id} contract={contract} card={false} first={i === 0} />
+          {shown.map((contract, i) => (
+            <ContractEntityRow key={contract.id} contract={contract} card={false} first={i === 0} highlight={highlight} />
           ))}
         </EntityList>
-      ) : (
-        <EmptyLine>Nenhum contrato.</EmptyLine>
       )}
-    </Section>
+    </FilteredSection>
   )
 }
 
