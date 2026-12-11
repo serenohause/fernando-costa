@@ -53,7 +53,7 @@ import { useCollaborators } from '@/features/team/hooks'
 import { FUNNEL_STAGE, LEAD_ORIGIN, LOSS_REASON, labelOf, optionsOf, type LeadOrigin } from '@/lib/enums'
 import { formatCurrencyBRL, formatDateBR } from '@/lib/format'
 import { describeActiveFilters, periodBit, searchBit } from '@/lib/filter-text'
-import { periodLabel, rangeOf, type Period } from '@/lib/period'
+import { periodLabel, rangeOf, todayLocal, type Period } from '@/lib/period'
 import { VALUE_RANGES, type ValueRangeKey } from '../filters'
 import {
   describeDatabaseError,
@@ -344,7 +344,7 @@ export default function Negociacoes() {
     setFormOverride({
       ...toFormValues(negotiation),
       status: 'lost',
-      closed_at: new Date().toISOString().split('T')[0],
+      closed_at: todayLocal(),
     })
     setShowForm(true)
   }

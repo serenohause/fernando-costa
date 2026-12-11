@@ -8,7 +8,7 @@ import {
 import { useMemo } from "react";
 import { supabase } from "@/lib/supabase";
 import { fetchAllPages, mergeById } from "@/lib/fetch-all";
-import { instantRangeOf, type DateRange } from "@/lib/period";
+import { instantRangeOf, todayLocal, type DateRange } from "@/lib/period";
 import { accentInsensitivePattern } from "@/lib/search-pattern";
 import { VALUE_RANGES, type ValueRangeKey } from "./filters";
 import { invokeEdgeFunction } from "@/lib/edge-functions";
@@ -885,7 +885,7 @@ export function useMarkNegotiationWon() {
         throw new WriteError("Vincule um cliente antes de marcar como ganha");
       }
 
-      const today = new Date().toISOString().slice(0, 10);
+      const today = todayLocal();
 
       const { data, error } = await supabase
         .from("negotiations")
@@ -955,7 +955,7 @@ export function useMarkNegotiationWon() {
             ? {
                 ...row,
                 status: "won",
-                closed_at: new Date().toISOString().slice(0, 10),
+                closed_at: todayLocal(),
                 funnel_stage: variables.funnelStage ?? row.funnel_stage,
               }
             : row,

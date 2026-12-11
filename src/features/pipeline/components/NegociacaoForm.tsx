@@ -32,6 +32,7 @@ import { useServiceTypes } from '@/features/settings/hooks'
 import type { Collaborator } from '@/features/team/types'
 import type { ClientListRow } from '@/features/crm/types'
 import type { NegotiationInput, NegotiationRow } from '../types'
+import { todayLocal } from '@/lib/period'
 
 /*
   Porta de projeto-original/src/components/forms/NegociacaoForm.jsx.
@@ -99,7 +100,7 @@ export type NegotiationFormValues = {
   generates_contract: boolean
 }
 
-const today = () => new Date().toISOString().split('T')[0]
+const today = () => todayLocal()
 
 /* Exportado para quem abre este formulário de fora do Pipeline (o botão
    "Adicionar ao Pipeline" do detalhe do cliente) poder partir do MESMO estado
