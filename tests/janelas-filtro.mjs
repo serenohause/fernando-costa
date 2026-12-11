@@ -1,35 +1,51 @@
 /*
-  O FILTRO DAS LISTAS DENTRO DA JANELA DE DETALHE
-  — src/components/shared/detail-window/list-filter-core.ts
+  O FILTRO DE UMA LISTA JÁ CARREGADA (v2) — src/lib/list-filter.ts
 
   COMO RODAR
     npm run test:janelas-filtro
 
   POR QUE ESTE ARQUIVO EXISTE
-    A faixa de filtro (prototypes/janelas-filtro.html) filtra em memória a lista
-    que a janela já tem. Quatro regras quebram em silêncio, sem erro na tela:
-    - o limiar é sobre o TOTAL (> 5), não sobre o que sobrou — senão a faixa
-      some no meio da digitação;
+    A barra de filtro (prototypes/janelas-filtro-v2.html, PROPOSTA A) filtra em
+    memória a lista que a janela já tem. As regras que quebram em silêncio, sem
+    erro na tela:
+    - o limiar é sobre o TOTAL (> 5), não sobre o que sobrou;
     - a busca é sem acento e sem caixa ("joao" acha "João");
-    - a contagem de cada chip respeita a busca e NÃO o próprio chip ("Todas 2"
-      depois de clicar "Em atraso" seria mentira);
-    - "Ver na tela de …" leva a busca (e o chip, quando a tela o entende) sem
-      perder os parâmetros que o recorte já levava.
+    - multi-seleção: OU dentro da dimensão, E entre dimensões;
+    - a contagem de cada opção respeita a busca e as OUTRAS dimensões, não a
+      própria ("Etapa: Fechamento 0" depois de marcar Proposta seria mentira);
+    - opção que não existe na lista inteira não aparece; dimensão com menos de
+      duas opções não vira menu;
+    - ordenar não esconde linha, e a nota da linha só existe quando a ordem é
+      por algo que a linha não mostra;
+    - "Limpar filtros" da linha limpa só os menus; o do vazio, menus e busca;
+    - "Ver na tela de …" leva a busca e o que a tela entende, só com UM valor
+      marcado, sem sobrescrever o que o recorte já levava.
 */
 
 import {
   MIN_FILTER_ITEMS,
+  activeCount,
   applyListFilter,
-  chipCounts,
+  chipsOf,
+  clearDims,
+  clearMenus,
   defaultFilterState,
   describeListFilter,
+  facetsOf,
   filterEnabled,
-  filteredCountText,
-  hrefWithListFilter,
-  isDefaultFilter,
+  hrefWithFilter,
+  isCleanFilter,
   matchesSearch,
+  optionsOf,
+  readLineOf,
+  resetFilter,
+  singleMapped,
+  sortNote,
+  splitFacets,
   sumOf,
-} from '../src/components/shared/detail-window/list-filter-core.ts'
+  toggleSwitch,
+  toggleValue,
+} from '../src/lib/list-filter.ts'
 
 let ok = 0
 let falhas = 0
@@ -45,104 +61,257 @@ const caso = (nome, esperado, obtido) => {
   }
 }
 
-const PARCELAS = [
-  { client: 'Construtora Pedra Alta', description: 'Parcela 3/8', value: 4500, st: 'paid' },
-  { client: 'João Okamoto', description: 'Parcela 1/4', value: 12000, st: 'overdue' },
-  { client: 'Pedra Alta Ltda', description: 'Sinal', value: 17500, st: 'pending' },
-  { client: 'Mariana Rezende', description: 'Parcela 2/6', value: 3000, st: 'paid' },
-  { client: 'Grupo Sabor da Vila', description: 'Parcela 5/5', value: 8000, st: 'pending' },
-  { client: 'Patrícia Sena', description: 'Parcela 1/2', value: 9000, st: 'overdue' },
+/* As negociações do protótipo (janelas-filtro-v2.html, NEGOCIACOES). */
+const STAGE = [
+  { value: 'lead_received', label: 'Lead recebido' },
+  { value: 'qualified', label: 'Qualificado' },
+  { value: 'proposal_sent', label: 'Proposta enviada' },
+  { value: 'negotiating', label: 'Em negociação' },
+  { value: 'closing', label: 'Fechamento' },
+  { value: 'lost_cause', label: 'Nunca usada' },
 ]
+const TEAM = { hv: 'Helena Vasconcelos', lf: 'Larissa Fontes' }
+const NEG = [
+  ['Residência Jardim Europa', 'Gustavo Lemos', 'lead_received', 'hv', null, 'instagram', 3, null, ['architecture']],
+  ['Apartamento Moema', 'Carolina Duarte', 'lead_received', 'lf', 85000, 'website', 9, '2027-03-01', ['architecture', 'interiors']],
+  ['Lead do Instagram — Vila Madalena', null, 'lead_received', 'lf', null, 'instagram', 1, null, ['interiors']],
+  ['Casa de praia Juquehy', 'Família Albuquerque', 'qualified', 'hv', 140000, 'referral', 12, '2027-02-10', ['architecture']],
+  ['Consultório Itaim', 'Patrícia Sena', 'qualified', 'lf', 48000, 'referral', 6, '2027-01-20', ['interiors']],
+  ['Loft Barra Funda', 'Eduardo Vilhena', 'qualified', 'hv', 54000, 'event', 34, '2026-12-05', ['architecture']],
+  ['Galpão Jundiaí', 'Construtora Pedra Alta', 'proposal_sent', 'hv', 96000, 'referral', 18, '2027-01-15', ['architecture']],
+  ['Restaurante Pinheiros', 'Grupo Sabor da Vila', 'proposal_sent', 'lf', 72000, 'instagram', 4, '2026-12-22', ['interiors']],
+  ['Casa térrea Alphaville 4', 'Marcos e Lívia Prado', 'proposal_sent', 'hv', 118000, 'website', 41, '2026-11-30', ['architecture']],
+  ['Escritório Paulista', 'Teixeira Advogados', 'negotiating', 'hv', 64000, 'referral', 2, '2026-12-18', ['interiors']],
+  ['Pousada em Cunha', 'Roberto Saldanha', 'negotiating', 'lf', 210000, 'event', 7, '2027-01-08', ['architecture']],
+  ['Residência Tamboré', 'Beatriz Salgado', 'closing', 'hv', 132000, 'referral', 1, '2026-12-15', ['architecture']],
+].map(([name, client, stage, owner, value, origin, stalled, close, services]) => ({
+  name,
+  client,
+  stage,
+  owner,
+  value,
+  origin,
+  stalled,
+  close,
+  services,
+}))
 
 const CONFIG = {
-  text: (r) => [r.client, r.description],
-  money: (r) => r.value,
-  chips: [
-    { key: 'all', label: 'Todas', test: () => true },
-    { key: 'atraso', label: 'Em atraso', tone: 'rose', test: (r) => r.st === 'overdue' },
-    { key: 'previsto', label: 'Previstas', tone: 'blue', test: (r) => r.st === 'pending' },
-    { key: 'recebido', label: 'Pagas', tone: 'emerald', test: (r) => r.st === 'paid' },
+  noun: ['negociação', 'negociações'],
+  text: (n) => [n.name, n.client, TEAM[n.owner]],
+  money: (n) => n.value ?? 0,
+  dims: [
+    { key: 'etapa', label: 'Etapa', many: 'etapas', get: (n) => n.stage, options: STAGE },
+    { key: 'resp', label: 'Responsável', many: 'pessoas', get: (n) => ({ value: n.owner, label: TEAM[n.owner] }) },
+    { key: 'origem', label: 'Origem', many: 'origens', get: (n) => n.origin },
+    { key: 'servico', label: 'Tipo de serviço', many: 'tipos', get: (n) => n.services },
+  ],
+  sorts: [
+    { key: 'valor', label: 'Valor', dir: 'maior primeiro', cmp: (a, b) => (b.value ?? 0) - (a.value ?? 0) },
+    {
+      key: 'parado',
+      label: 'Parado há',
+      dir: 'mais tempo primeiro',
+      cmp: (a, b) => b.stalled - a.stalled,
+      note: (n) => `parada há ${n.stalled} ${n.stalled === 1 ? 'dia' : 'dias'}`,
+    },
+    { key: 'nome', label: 'Nome', dir: 'A a Z', cmp: (a, b) => a.name.localeCompare(b.name, 'pt-BR') },
   ],
 }
 
-const nomes = (rows) => rows.map((r) => r.client)
+const nomes = (rows) => rows.map((r) => r.name)
+const D = defaultFilterState(CONFIG)
+const com = (patch) => ({ ...D, ...patch })
 
-console.log('\nLimiar\n')
+console.log('\nLimiar e estado inicial\n')
 caso('L1  limiar é 5', 5, MIN_FILTER_ITEMS)
-caso('L2  5 itens: sem faixa; 6: com faixa', [false, true], [filterEnabled(5), filterEnabled(6)])
-caso('L3  lista vazia: sem faixa', false, filterEnabled(0))
+caso('L2  5 itens: sem barra; 6: com barra', [false, true], [filterEnabled(5), filterEnabled(6)])
+caso('L3  padrão: sem busca, nada marcado, primeira ordem', { q: '', sel: {}, tog: {}, sort: 'valor' }, D)
+caso('L4  lista sem ordenar: sort nulo', null, defaultFilterState({}).sort)
 
 console.log('\nBusca\n')
 caso('B1  sem acento e sem caixa', true, matchesSearch(['João Okamoto'], 'JOAO'))
 caso('B2  acento no termo também', true, matchesSearch(['Patricia Sena'], 'patrícia'))
 caso('B3  em qualquer um dos textos', true, matchesSearch(['Cobertura', null, 'Helena Vasconcelos'], 'helena'))
-caso('B4  espaços nas pontas e repetidos', true, matchesSearch(['Pedra Alta Ltda'], '  pedra   alta '))
-caso('B5  vazio bate com tudo', true, matchesSearch(['x'], '   '))
-caso('B6  texto nulo não quebra', false, matchesSearch([null, undefined, ''], 'a'))
+caso('B4  texto nulo não quebra', false, matchesSearch([null, undefined, ''], 'a'))
+caso('B5  busca pelo responsável', 5, applyListFilter(NEG, com({ q: 'larissa' }), CONFIG).length)
+
+console.log('\nMulti-seleção (OU dentro, E entre)\n')
+const etapa2 = com({ sel: { etapa: ['proposal_sent', 'negotiating'] } })
+caso('M1  OU dentro da dimensão', 5, applyListFilter(NEG, etapa2, CONFIG).length)
+const etapa2hv = com({ sel: { etapa: ['proposal_sent', 'negotiating'], resp: ['hv'] } })
 caso(
-  'B7  filtra a lista',
-  ['Construtora Pedra Alta', 'Pedra Alta Ltda'],
-  nomes(applyListFilter(PARCELAS, { q: 'pedra', chip: 'all' }, CONFIG)),
+  'M2  E entre dimensões, na ordem escolhida (valor)',
+  ['Casa térrea Alphaville 4', 'Galpão Jundiaí', 'Escritório Paulista'],
+  nomes(applyListFilter(NEG, etapa2hv, CONFIG)),
+)
+caso(
+  'M3  dimensão de vários valores (serviços): basta um bater',
+  ['Apartamento Moema', 'Lead do Instagram — Vila Madalena', 'Consultório Itaim', 'Restaurante Pinheiros', 'Escritório Paulista'],
+  applyListFilter(NEG, com({ sel: { servico: ['interiors'] }, sort: 'nome' }), CONFIG)
+    .map((n) => n.name)
+    .sort((a, b) => NEG.findIndex((x) => x.name === a) - NEG.findIndex((x) => x.name === b)),
+)
+caso('M4  marcar e desmarcar', { etapa: ['qualified'] }, toggleValue(toggleValue(toggleValue(D, 'etapa', 'qualified'), 'etapa', 'closing'), 'etapa', 'closing').sel)
+caso('M5  desmarcar o último tira a chave', {}, toggleValue(toggleValue(D, 'etapa', 'qualified'), 'etapa', 'qualified').sel)
+
+console.log('\nOpções e contagens\n')
+caso(
+  'O1  opção que não existe na lista não aparece (ordem fixa mantida)',
+  ['lead_received', 'qualified', 'proposal_sent', 'negotiating', 'closing'],
+  optionsOf(NEG, CONFIG.dims[0]).map((o) => o.value),
+)
+caso(
+  'O2  sem opções fixas: alfabética pelo rótulo',
+  ['Helena Vasconcelos', 'Larissa Fontes'],
+  optionsOf(NEG, CONFIG.dims[1]).map((o) => o.label),
+)
+const facetas = facetsOf(NEG, etapa2hv, CONFIG)
+const contagem = (key) => Object.fromEntries(facetas.find((f) => f.dim.key === key).options.map((o) => [o.value, o.count]))
+caso(
+  'O3  contagem da etapa respeita o responsável e NÃO a própria etapa',
+  { lead_received: 1, qualified: 2, proposal_sent: 2, negotiating: 1, closing: 1 },
+  contagem('etapa'),
+)
+caso('O4  contagem do responsável respeita a etapa', { hv: 3, lf: 2 }, contagem('resp'))
+caso('O5  crachá: quantos marcados por dimensão', [2, 1, 0, 0], facetas.map((f) => f.active))
+caso('O6  total marcado (botão Filtros do celular)', 3, activeCount(etapa2hv, CONFIG))
+const uma = facetsOf(NEG.filter((n) => n.owner === 'hv'), D, CONFIG)
+caso('O7  dimensão com uma opção só não vira menu', ['etapa', 'origem', 'servico'], uma.map((f) => f.dim.key))
+caso('O8  até 3 à vista, o resto em "Mais"', [['etapa', 'resp', 'origem'], ['servico']], (() => {
+  const { visible, more } = splitFacets(facetsOf(NEG, D, CONFIG))
+  return [visible.map((f) => f.dim.key), more.map((f) => f.dim.key)]
+})())
+
+console.log('\nInterruptor (Só com prazo vencido)\n')
+const ATV = [
+  { d: 'a', st: 'not_started', late: true },
+  { d: 'b', st: 'in_progress', late: true },
+  { d: 'c', st: 'in_progress', late: false },
+  { d: 'e', st: 'not_started', late: false },
+  { d: 'f', st: 'in_progress', late: false },
+  { d: 'g', st: 'in_progress', late: true },
+]
+const ATV_CONFIG = {
+  noun: ['atividade', 'atividades'],
+  text: (a) => [a.d],
+  dims: [
+    {
+      key: 'status',
+      label: 'Status',
+      many: 'status',
+      get: (a) => a.st,
+      options: [
+        { value: 'not_started', label: 'Não iniciada', tone: 'neutral' },
+        { value: 'in_progress', label: 'Em andamento', tone: 'blue' },
+      ],
+      toggle: { key: 'late', label: 'Só com prazo vencido', chip: 'Prazo vencido', test: (a) => a.late },
+    },
+  ],
+}
+const late = toggleSwitch(defaultFilterState(ATV_CONFIG), 'status')
+caso('I1  interruptor filtra (E)', ['a', 'b', 'g'], applyListFilter(ATV, late, ATV_CONFIG).map((a) => a.d))
+const lateAnd = toggleValue(late, 'status', 'in_progress')
+caso('I2  interruptor E opção', ['b', 'g'], applyListFilter(ATV, lateAnd, ATV_CONFIG).map((a) => a.d))
+const f1 = facetsOf(ATV, lateAnd, ATV_CONFIG)[0]
+caso('I3  contagem do interruptor ignora o próprio interruptor', 2, f1.toggle.count)
+caso('I4  contagem das opções respeita o interruptor', { not_started: 1, in_progress: 2 }, Object.fromEntries(f1.options.map((o) => [o.value, o.count])))
+caso('I5  crachá conta opção + interruptor', 2, f1.active)
+caso(
+  'I6  interruptor que não separa nada não aparece',
+  null,
+  facetsOf(ATV.filter((a) => a.late), defaultFilterState(ATV_CONFIG), ATV_CONFIG)[0].toggle,
 )
 
-console.log('\nChips\n')
-caso('C1  padrão: primeiro chip, busca vazia', { q: '', chip: 'all' }, defaultFilterState(CONFIG))
-caso('C2  lista sem chips: chip nulo', { q: '', chip: null }, defaultFilterState({ text: CONFIG.text }))
+console.log('\nOrdenar e nota da linha\n')
+const porParado = com({ sort: 'parado' })
+caso('S1  ordenar não esconde linha', 12, applyListFilter(NEG, porParado, CONFIG).length)
+caso('S2  mais tempo parada primeiro', 'Casa térrea Alphaville 4', applyListFilter(NEG, porParado, CONFIG)[0].name)
+caso('S3  nota quando a linha não mostra', 'parada há 41 dias', sortNote(NEG[8], porParado, CONFIG))
+caso('S4  sem nota quando a linha já mostra (valor)', null, sortNote(NEG[8], D, CONFIG))
+caso('S5  chave desconhecida cai na primeira', 'Pousada em Cunha', applyListFilter(NEG, com({ sort: 'xyz' }), CONFIG)[0].name)
+
+console.log('\nLinha de leitura, chips e vazio\n')
+caso('R1  limpa: total e ordem', { clean: true, text: '12 negociações · por valor, maior primeiro' }, readLineOf(NEG, NEG, D, CONFIG))
+const shownM2 = applyListFilter(NEG, etapa2hv, CONFIG)
+caso('R2  filtrada: "3 de 12" e a soma', { clean: false, text: '3 de 12', sum: 278000 }, readLineOf(NEG, shownM2, etapa2hv, CONFIG))
 caso(
-  'C3  busca + chip',
-  ['Pedra Alta Ltda'],
-  nomes(applyListFilter(PARCELAS, { q: 'pedra', chip: 'previsto' }, CONFIG)),
+  'R3  lista sem dinheiro nem ordem: só o total',
+  { clean: true, text: '6 atividades' },
+  readLineOf(ATV, ATV, defaultFilterState(ATV_CONFIG), ATV_CONFIG),
+)
+caso('R4  ordenar sozinho não suja a linha', true, isCleanFilter(porParado, CONFIG))
+caso('R5  soma ignora nulo', 5, sumOf([{ v: 5 }, { v: null }, {}], (r) => r.v))
+caso(
+  'R6  chips: até dois nomes, depois a contagem',
+  [
+    { key: 'etapa', dim: 'etapa', kind: 'sel', label: 'Etapa', value: 'Proposta enviada, Em negociação' },
+    { key: 'resp', dim: 'resp', kind: 'sel', label: 'Responsável', value: 'Helena Vasconcelos' },
+  ],
+  chipsOf(NEG, etapa2hv, CONFIG),
 )
 caso(
-  'C4  contagem respeita a busca e não o próprio chip',
-  { all: 2, atraso: 0, previsto: 1, recebido: 1 },
-  chipCounts(PARCELAS, { q: 'pedra', chip: 'previsto' }, CONFIG),
+  'R7  três marcados viram "3 etapas"',
+  '3 etapas',
+  chipsOf(NEG, com({ sel: { etapa: ['qualified', 'closing', 'negotiating'] } }), CONFIG)[0].value,
+)
+caso('R8  chip do interruptor', [{ key: 'status~tog', dim: 'status', kind: 'tog', label: 'Prazo vencido' }], chipsOf(ATV, late, ATV_CONFIG))
+caso(
+  'R9  frase do vazio',
+  'etapa Fechamento e responsável Larissa Fontes',
+  describeListFilter(NEG, com({ sel: { etapa: ['closing'], resp: ['lf'] } }), CONFIG),
 )
 caso(
-  'C5  sem busca, contagem é a da lista inteira',
-  { all: 6, atraso: 2, previsto: 2, recebido: 2 },
-  chipCounts(PARCELAS, { q: '', chip: 'atraso' }, CONFIG),
+  'R10 frase com busca, OU e interruptor',
+  'a busca “marmoraria”, status Não iniciada ou Em andamento e prazo vencido',
+  describeListFilter(ATV, { ...toggleValue(toggleValue(late, 'status', 'not_started'), 'status', 'in_progress'), q: ' marmoraria ' }, ATV_CONFIG),
 )
 
-console.log('\nPadrão, contagem e soma\n')
-caso('P1  padrão', true, isDefaultFilter({ q: '  ', chip: 'all' }, CONFIG))
-caso('P2  com busca não é padrão', false, isDefaultFilter({ q: 'x', chip: 'all' }, CONFIG))
-caso('P3  com chip não é padrão', false, isDefaultFilter({ q: '', chip: 'atraso' }, CONFIG))
-caso('P4  sem chips, só a busca conta', true, isDefaultFilter({ q: '', chip: null }, { text: CONFIG.text }))
-const shown = applyListFilter(PARCELAS, { q: 'pedra', chip: 'all' }, CONFIG)
-caso('P5  soma do que sobrou', 22000, sumOf(shown, CONFIG.money))
-caso('P6  soma ignora valor nulo', 5, sumOf([{ v: 5 }, { v: null }, {}], (r) => r.v))
-caso('P7  "2 de 6 · R$ 22.000"', '2 de 6 · R$ 22.000', filteredCountText(2, 6, 'R$ 22.000'))
-caso('P8  sem dinheiro: "3 de 14"', '3 de 14', filteredCountText(3, 14, null))
-
-console.log('\nVazio\n')
-caso(
-  'V1  busca e status',
-  'a busca “cobertura” e o status Em atraso',
-  describeListFilter({ q: ' cobertura ', chip: 'atraso' }, CONFIG),
-)
-caso('V2  só a busca', 'a busca “okamoto”', describeListFilter({ q: 'okamoto', chip: 'all' }, CONFIG))
-caso('V3  só o status', 'o status Pagas', describeListFilter({ q: '', chip: 'recebido' }, CONFIG))
+console.log('\nLimpar\n')
+const sujo = { q: 'casa', sel: { etapa: ['qualified'] }, tog: { status: true }, sort: 'nome' }
+caso('C1  "Limpar filtros" da linha: só os menus', { q: 'casa', sel: {}, tog: {}, sort: 'nome' }, clearMenus(sujo))
+caso('C2  "Limpar filtros" do vazio: menus e busca, ordem fica', { q: '', sel: {}, tog: {}, sort: 'nome' }, resetFilter(sujo))
+caso('C3  × do chip: só a seleção', { sel: {}, tog: { status: true } }, (() => {
+  const s = clearDims({ ...sujo, sel: { status: ['in_progress'] } }, ['status'], 'sel')
+  return { sel: s.sel, tog: s.tog }
+})())
+caso('C4  "Limpar status" no menu: seleção e interruptor', { sel: {}, tog: {} }, (() => {
+  const s = clearDims({ ...sujo, sel: { status: ['in_progress'] } }, ['status'])
+  return { sel: s.sel, tog: s.tog }
+})())
 
 console.log('\n"Ver na tela de …"\n')
 caso(
   'T1  leva a busca e mantém o que havia',
   '/AccountsReceivable?status=recebido&mes=2026-11&q=pedra+alta',
-  hrefWithListFilter('/AccountsReceivable?status=recebido&mes=2026-11', { q: ' pedra  alta ' }),
+  hrefWithFilter('/AccountsReceivable?status=recebido&mes=2026-11', com({ q: ' pedra  alta ' })),
 )
-caso('T2  sem query antes', '/Contracts?q=0664', hrefWithListFilter('/Contracts', { q: '0664' }))
-caso('T3  busca vazia: endereço igual', '/Negociacoes?status=ativas', hrefWithListFilter('/Negociacoes?status=ativas', { q: '  ' }))
+caso('T2  busca vazia: endereço igual', '/Negociacoes?status=ativas', hrefWithFilter('/Negociacoes?status=ativas', com({ q: '  ' })))
+caso('T3  busca substitui a do recorte', '/AccountsPayable?q=aluguel', hrefWithFilter('/AccountsPayable?q=energia', com({ q: 'aluguel' })))
+const MAP = { params: { resp: 'responsavel', origem: 'origem' } }
 caso(
-  'T4  chip vira status (substitui o do recorte)',
-  '/Atividades?status=em-andamento&todos=1&q=cobertura',
-  hrefWithListFilter('/Atividades?status=atrasadas&todos=1', { q: 'cobertura', status: 'em-andamento' }),
+  'T4  um valor marcado vai; o que a tela não entende, não',
+  '/Negociacoes?status=ativas&responsavel=hv',
+  hrefWithFilter('/Negociacoes?status=ativas', com({ sel: { resp: ['hv'], etapa: ['closing'] } }), MAP),
 )
-caso('T5  nada: caminho puro', '/Projects', hrefWithListFilter('/Projects', {}))
 caso(
-  'T6  busca substitui a busca do recorte',
-  '/AccountsPayable?q=aluguel',
-  hrefWithListFilter('/AccountsPayable?q=energia', { q: 'aluguel' }),
+  'T5  dois marcados não cabem na URL da tela',
+  '/Negociacoes?status=ativas',
+  hrefWithFilter('/Negociacoes?status=ativas', com({ sel: { resp: ['hv', 'lf'] } }), MAP),
 )
+caso(
+  'T6  não sobrescreve o que o recorte já levava',
+  '/Negociacoes?responsavel=lf',
+  hrefWithFilter('/Negociacoes?responsavel=lf', com({ sel: { resp: ['hv'] } }), MAP),
+)
+const STATUS = { params: { status: singleMapped('status', { not_started: 'nao-iniciadas', in_progress: 'em-andamento' }) } }
+caso(
+  'T7  status traduzido para o da tela',
+  '/Atividades?status=em-andamento',
+  hrefWithFilter('/Atividades', toggleValue(defaultFilterState(ATV_CONFIG), 'status', 'in_progress'), STATUS),
+)
+caso('T8  com o interruptor junto, não cabe', '/Atividades', hrefWithFilter('/Atividades', lateAnd, STATUS))
+caso('T9  q desligado', '/DashboardExecutivo', hrefWithFilter('/DashboardExecutivo', com({ q: 'x' }), { q: false }))
 
 console.log(`\n${ok}/${ok + falhas} casos passaram.`)
 if (falhas > 0) process.exit(1)

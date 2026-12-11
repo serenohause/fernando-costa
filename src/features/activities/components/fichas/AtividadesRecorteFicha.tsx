@@ -6,10 +6,9 @@ import {
   CutSummary,
   EmptyLine,
   EntityList,
-  FilteredSection,
+  FilteredCut,
   FooterButton,
   MetaItem,
-  WindowBody,
   WindowError,
   WindowFooter,
   WindowHeader,
@@ -17,11 +16,16 @@ import {
   useDetailWindow,
   useListFilter,
   type DetailLabel,
+  type FilterSort,
   type ListFilterConfig,
+  type ScreenMap,
 } from '@/components/shared/detail-window'
 import { plural } from '@/features/financial/components/fichas/rows'
 import { useProjectSummary } from '@/features/projects/hooks'
 import { useCollaborators } from '@/features/team/hooks'
+import { PRIORITY_LEVEL, labelOf, type PriorityLevel } from '@/lib/enums'
+import { formatDayMonth } from '@/lib/format'
+import { cmpDate, cmpText } from '@/lib/list-filter'
 import { todayLocal } from '@/lib/period'
 import { useActivityRecorteRows } from '../../hooks'
 import { isOverdue } from '../../list'
@@ -44,26 +48,112 @@ import ActivityEntityRow from './ActivityEntityRow'
   O resumo mostra a quantidade e, nas concluídas, o tempo somado (a métrica que
   o Relatório mostra ao lado). Cada linha abre a ficha da atividade.
 
-  FILTRO DA LISTA (prototypes/janelas-filtro.html): com mais de 5 linhas, a
-  faixa com a busca (descrição, responsável, projeto); em "abertas", também os
-  chips Abertas · Não iniciadas · Em andamento · Atrasadas, com as chaves do
-  `status` de Atividades — o rodapé leva busca e chip para a tela.
+  FILTRO DA LISTA (prototypes/janelas-filtro-v2.html): com mais de 5 linhas, a
+  barra com a busca (descrição, responsável, projeto) e os menus Status (com o
+  interruptor "Só com prazo vencido") · Responsável · Projeto. Ordena por prazo
+  (o mais próximo primeiro, padrão), prazo distante, prioridade e descrição;
+  nas concluídas o padrão é a data da conclusão, a mais recente primeiro. O
+  rodapé leva busca, status, responsável e projeto — o que Atividades (ou o
+  Relatório de Produtividade) entende.
 */
 
-function filterConfig(def: AtvRecorteDef): ListFilterConfig<ActivityRow> {
+const PRIORITY_RANK: Record<string, number> = { urgent: 0, high: 1, medium: 2, low: 3 }
+
+const STATUS_PARAM: Record<string, string> = {
+  not_started: 'nao-iniciadas',
+  in_progress: 'em-andamento',
+  completed: 'concluidas',
+}
+
+function filterConfig(byCompletion: boolean): ListFilterConfig<ActivityRow> {
+  const prazo = (row: ActivityRow) => `prazo ${formatDayMonth(row.end_date)}`
+  const sorts: FilterSort<ActivityRow>[] = [
+    {
+      key: 'prazo',
+      label: 'Prazo',
+      dir: 'mais próximo primeiro',
+      cmp: (a, b) => cmpDate(a.end_date, b.end_date),
+      note: byCompletion ? prazo : undefined,
+    },
+    {
+      key: 'prazo-desc',
+      label: 'Prazo',
+      dir: 'mais distante primeiro',
+      cmp: (a, b) => cmpDate(b.end_date, a.end_date),
+      note: byCompletion ? prazo : undefined,
+    },
+    {
+      key: 'prioridade',
+      label: 'Prioridade',
+      dir: 'urgente primeiro',
+      cmp: (a, b) =>
+        (PRIORITY_RANK[a.priority] ?? 9) - (PRIORITY_RANK[b.priority] ?? 9) || cmpDate(a.end_date, b.end_date),
+      note: (row) => `prioridade ${labelOf(PRIORITY_LEVEL, row.priority as PriorityLevel).toLowerCase()}`,
+    },
+    { key: 'descricao', label: 'Descrição', dir: 'A a Z', cmp: (a, b) => cmpText(a.description, b.description) },
+  ]
+  if (byCompletion) {
+    sorts.unshift({
+      key: 'concluida',
+      label: 'Concluída em',
+      dir: 'mais recente primeiro',
+      cmp: (a, b) => cmpText(b.completed_at, a.completed_at),
+    })
+  }
   return {
+    noun: ['atividade', 'atividades'],
     text: (row) => [row.description, row.collaborator?.name, row.project?.name],
-    chips:
-      def.kind === 'abertas'
-        ? [
-            { key: 'abertas', label: 'Abertas', test: () => true },
-            { key: 'nao-iniciadas', label: 'Não iniciadas', tone: 'neutral', test: (row) => row.status === 'not_started' },
-            { key: 'em-andamento', label: 'Em andamento', tone: 'blue', test: (row) => row.status === 'in_progress' },
-            { key: 'atrasadas', label: 'Atrasadas', tone: 'rose', test: (row) => isOverdue(row) },
-          ]
-        : undefined,
+    dims: [
+      {
+        key: 'status',
+        label: 'Status',
+        many: 'status',
+        get: (row) => row.status,
+        options: [
+          { value: 'not_started', label: 'Não iniciada', tone: 'neutral' },
+          { value: 'in_progress', label: 'Em andamento', tone: 'blue' },
+          { value: 'completed', label: 'Concluída', tone: 'emerald' },
+        ],
+        toggle: { key: 'late', label: 'Só com prazo vencido', chip: 'Prazo vencido', test: (row) => isOverdue(row) },
+      },
+      {
+        key: 'resp',
+        label: 'Responsável',
+        many: 'pessoas',
+        get: (row) => (row.collaborator ? { value: row.collaborator.id, label: row.collaborator.name } : null),
+      },
+      {
+        key: 'projeto',
+        label: 'Projeto',
+        many: 'projetos',
+        none: 'projeto',
+        get: (row) => (row.project ? { value: row.project.id, label: row.project.name } : null),
+      },
+    ],
+    sorts,
   }
 }
+
+/*
+  O que cada tela de destino entende. Atividades: `status` (um só, ou
+  "Atrasadas" com o interruptor sozinho), `responsavel` (com `todos=1`, senão a
+  tela mostra só as de quem olha) e `projeto`. O Relatório: `colaborador` e
+  `projeto`.
+*/
+function screenMap(href: string): ScreenMap {
+  if (href.startsWith('/RelatorioProdutividade')) return { params: { resp: 'colaborador', projeto: 'projeto' } }
+  return {
+    params: {
+      status: (values, toggle) => {
+        if (toggle) return values.length ? null : { status: 'atrasadas' }
+        return values.length === 1 && STATUS_PARAM[values[0]] ? { status: STATUS_PARAM[values[0]] } : null
+      },
+      resp: (values) => (values.length === 1 ? { responsavel: values[0], todos: '1' } : null),
+      projeto: 'projeto',
+    },
+  }
+}
+
 function useScopeName(def: AtvRecorteDef | null): string | null {
   const { data: collaborators } = useCollaborators()
   const projectQuery = useProjectSummary(def?.projectId ?? null)
@@ -96,49 +186,45 @@ function Conteudo({ def, rows, today }: { def: AtvRecorteDef; rows: ActivityRow[
   const ordered = byCompletion
     ? [...rows].sort((a, b) => ((b.completed_at ?? '') > (a.completed_at ?? '') ? 1 : -1))
     : rows
-  const filter = useListFilter('lista', ordered, filterConfig(def))
+  const filter = useListFilter('lista', ordered, filterConfig(byCompletion))
 
   return (
     <>
       <WindowHeader title={title.title} meta={<MetaItem icon={Calendar}>{atvRecorteSubtitle(def, today)}</MetaItem>} />
-      <WindowBody>
-        <CutSummary>
-          <CutNumber
-            label={def.kind === 'atrasadas' ? <CritInline>Em atraso</CritInline> : 'Quantidade'}
-            value={plural(rows.length, 'atividade', 'atividades')}
-          />
-          {byCompletion ? <CutNumber small label="Tempo total" value={hours(totalMinutes)} /> : null}
-        </CutSummary>
-        {rows.length === 0 ? (
-          <EmptyLine icon={Inbox}>Nenhuma atividade neste recorte.</EmptyLine>
-        ) : (
-          <FilteredSection
-            filter={filter}
-            label="Atividades"
-            searchIn="descrição, responsável, projeto"
-            noun={['atividade', 'atividades']}
-          >
-            {(shown, highlight) => (
-              <EntityList>
-                {shown.map((row, i) => (
-                  <ActivityEntityRow
-                    key={row.id}
-                    activity={row}
-                    first={i === 0}
-                    byCompletion={byCompletion}
-                    showPerson={!def.collaboratorId}
-                    highlight={highlight}
-                  />
-                ))}
-              </EntityList>
-            )}
-          </FilteredSection>
+      <FilteredCut
+        filter={filter}
+        label="Atividades"
+        searchIn="descrição, responsável, projeto"
+        subtitle={title.title}
+        summary={
+          <CutSummary>
+            <CutNumber
+              label={def.kind === 'atrasadas' ? <CritInline>Em atraso</CritInline> : 'Quantidade'}
+              value={plural(rows.length, 'atividade', 'atividades')}
+            />
+            {byCompletion ? <CutNumber small label="Tempo total" value={hours(totalMinutes)} /> : null}
+          </CutSummary>
+        }
+        empty={<EmptyLine icon={Inbox}>Nenhuma atividade neste recorte.</EmptyLine>}
+      >
+        {(shown, highlight, noteOf) => (
+          <EntityList>
+            {shown.map((row, i) => (
+              <ActivityEntityRow
+                key={row.id}
+                activity={row}
+                first={i === 0}
+                byCompletion={byCompletion}
+                showPerson={!def.collaboratorId}
+                highlight={highlight}
+                note={noteOf(row)}
+              />
+            ))}
+          </EntityList>
         )}
-      </WindowBody>
+      </FilteredCut>
       <WindowFooter>
-        <FooterButton
-          onClick={() => goTo(filter.screenHref(screen.href, { withStatus: screen.href.startsWith('/Atividades') }))}
-        >
+        <FooterButton onClick={() => goTo(filter.screenHref(screen.href, screenMap(screen.href)))}>
           {screen.label}
           <ArrowUpRight aria-hidden="true" />
         </FooterButton>

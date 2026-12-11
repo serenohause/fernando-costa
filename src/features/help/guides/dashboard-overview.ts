@@ -26,7 +26,9 @@ export const dashboardOverviewGuide: Guide = {
         'Contas em atraso conta todas as parcelas a receber vencidas e não pagas, com o valor somado.',
         'Projetos em risco são os projetos ativos com alguma tarefa atrasada no Fluxo do Projeto.',
         'Clicar num item abre, numa janela, a lista por trás do número.',
-        'Na janela, lista com mais de 5 itens tem busca e, quando há status, botões para filtrar. A tecla / leva à busca; Esc limpa a busca antes de fechar a janela.',
+        'Na janela, lista com mais de 5 itens tem busca, menus para filtrar (status, responsável, projeto e outros, com a contagem de cada opção) e Ordenar. No celular, tudo fica no botão Filtros.',
+        'A tecla / leva à busca; seta para baixo num menu abre o menu. Esc fecha o menu, depois limpa a busca, depois fecha a janela. Voltar devolve a lista como estava.',
+        '"Ver na tela de…", no rodapé, leva a busca e os filtros que a tela de destino entende.',
       ],
     },
     {

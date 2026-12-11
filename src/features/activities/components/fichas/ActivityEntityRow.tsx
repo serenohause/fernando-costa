@@ -1,5 +1,5 @@
 import StatusBadge from '@/components/shared/StatusBadge'
-import { DateLead, EntityRow, LateText, joinHighlighted } from '@/components/shared/detail-window'
+import { DateLead, EntityRow, LateText, SortNote, joinHighlighted } from '@/components/shared/detail-window'
 import { Highlight } from '@/components/shared/filter-bar/Highlight'
 import { WORK_STATUS, labelOf } from '@/lib/enums'
 import { formatDayMonth, weekdayShortBR } from '@/lib/format'
@@ -27,12 +27,15 @@ export default function ActivityEntityRow({
   byCompletion = false,
   showPerson = true,
   highlight = '',
+  note = null,
 }: {
   activity: ActivityRow
   first?: boolean
   byCompletion?: boolean
   showPerson?: boolean
   highlight?: string
+  /* A nota da ordenação da lista ("prioridade alta"). */
+  note?: string | null
 }) {
   const date = byCompletion && activity.completed_at ? (localDay(activity.completed_at) ?? activity.end_date) : activity.end_date
   const late = isOverdue(activity)
@@ -64,6 +67,7 @@ export default function ActivityEntityRow({
                   <LateText>em atraso</LateText>
                 </>
               ) : null}
+              <SortNote note={note} />
             </>
           }
         />

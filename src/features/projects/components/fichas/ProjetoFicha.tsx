@@ -20,6 +20,7 @@ import {
   Pill,
   ProgressLine,
   Section,
+  SortNote,
   WindowBody,
   WindowFooter,
   WindowHeader,
@@ -38,8 +39,18 @@ import { useReceivablesOf } from '@/features/financial/hooks'
 import { parseRecorte, rowInRecorte } from '@/features/financial/recortes'
 import { plural } from '@/features/financial/components/fichas/rows'
 import { usePhaseLabel } from '@/features/kanban/hooks'
-import { PROJECT_STATUS, PROJECT_TYPE, WORK_STATUS, labelOf, type ProjectStatus, type WorkStatus } from '@/lib/enums'
+import {
+  PROJECT_STATUS,
+  PROJECT_TYPE,
+  TASK_PRIORITY,
+  WORK_STATUS,
+  labelOf,
+  type ProjectStatus,
+  type TaskPriority,
+  type WorkStatus,
+} from '@/lib/enums'
 import { formatCurrencyWhole, formatDateBR } from '@/lib/format'
+import { cmpDate, cmpText } from '@/lib/list-filter'
 import { todayLocal } from '@/lib/period'
 import { useProjectDetail, useProjectTasks, type ProjectDetail, type ProjectTaskRow } from '../../hooks'
 import EditarProjeto from '../EditarProjeto'
@@ -61,9 +72,10 @@ import EditarProjeto from '../EditarProjeto'
   (`engineering_docs_days`), que o protótipo não mostra, entra como
   "Complementares" para o dado não sumir da ficha.
 
-  TAREFAS DO FLUXO com mais de 5 ganham a faixa de filtro
-  (prototypes/janelas-filtro.html): busca (tarefa, fase, responsável) e os chips
-  Todas · Não iniciadas · Em andamento · Concluídas.
+  TAREFAS DO FLUXO com mais de 5 ganham a barra de filtro
+  (prototypes/janelas-filtro-v2.html): busca (tarefa, fase, responsável), os
+  menus Status · Fase · Responsável e Prioridade em "Mais"; ordena pela ordem
+  do fluxo (padrão, a do quadro), prazo, nome e prioridade.
 */
 export function useProjetoLabel(id: string): DetailLabel | null {
   const { data } = useProjectDetail(id)
@@ -96,7 +108,17 @@ function endereco(project: ProjectDetail) {
 
 const TASK_ICON = { completed: CircleCheck, in_progress: CircleDot } as const
 
-function TaskRow({ task, first, highlight }: { task: ProjectTaskRow; first: boolean; highlight: string }) {
+function TaskRow({
+  task,
+  first,
+  highlight,
+  note,
+}: {
+  task: ProjectTaskRow
+  first: boolean
+  highlight: string
+  note: string | null
+}) {
   const phaseLabel = usePhaseLabel()
   const icon = TASK_ICON[task.status as keyof typeof TASK_ICON] ?? Circle
   const meta = joinHighlighted(
@@ -113,18 +135,77 @@ function TaskRow({ task, first, highlight }: { task: ProjectTaskRow; first: bool
       label={`Abrir tarefa ${task.title}`}
       first={first}
       hasBadge
-      lead={<IconLead icon={icon} title={<Highlight text={task.title} query={highlight} />} meta={meta} />}
+      lead={
+        <IconLead
+          icon={icon}
+          title={<Highlight text={task.title} query={highlight} />}
+          meta={
+            <>
+              {meta}
+              <SortNote note={note} />
+            </>
+          }
+        />
+      }
       side={<StatusBadge status={labelOf(WORK_STATUS, task.status as WorkStatus)} />}
     />
   )
 }
 
-const TASK_CHIPS: ListFilterConfig<ProjectTaskRow>['chips'] = [
-  { key: 'todas', label: 'Todas', test: () => true },
-  { key: 'nao-iniciadas', label: 'Não iniciadas', tone: 'neutral', test: (task) => task.status === 'not_started' },
-  { key: 'em-andamento', label: 'Em andamento', tone: 'blue', test: (task) => task.status === 'in_progress' },
-  { key: 'concluidas', label: 'Concluídas', tone: 'emerald', test: (task) => task.status === 'completed' },
-]
+const TASK_PRIORITY_RANK: Record<string, number> = { high: 0, medium: 1, low: 2 }
+
+function taskFilterConfig(phaseLabel: (phase: string | null | undefined) => string): ListFilterConfig<ProjectTaskRow> {
+  return {
+    noun: ['tarefa', 'tarefas'],
+    text: (task) => [task.title, phaseLabel(task.phase), task.responsible?.name],
+    dims: [
+      {
+        key: 'status',
+        label: 'Status',
+        many: 'status',
+        get: (task) => task.status,
+        options: [
+          { value: 'not_started', label: 'Não iniciada', tone: 'neutral' },
+          { value: 'in_progress', label: 'Em andamento', tone: 'blue' },
+          { value: 'completed', label: 'Concluída', tone: 'emerald' },
+        ],
+      },
+      {
+        key: 'fase',
+        label: 'Fase',
+        many: 'fases',
+        order: 'seen',
+        get: (task) => (task.phase ? { value: task.phase, label: phaseLabel(task.phase) } : null),
+      },
+      {
+        key: 'resp',
+        label: 'Responsável',
+        many: 'pessoas',
+        get: (task) => (task.responsible ? { value: task.responsible.id, label: task.responsible.name } : null),
+      },
+      {
+        key: 'prioridade',
+        label: 'Prioridade',
+        many: 'prioridades',
+        get: (task) => task.priority,
+        options: Object.entries(TASK_PRIORITY).map(([value, label]) => ({ value, label })),
+      },
+    ],
+    sorts: [
+      { key: 'fluxo', label: 'Ordem do fluxo', dir: 'como no quadro', cmp: () => 0 },
+      { key: 'prazo', label: 'Prazo', dir: 'mais próximo primeiro', cmp: (a, b) => cmpDate(a.due_date, b.due_date) },
+      { key: 'nome', label: 'Nome', dir: 'A a Z', cmp: (a, b) => cmpText(a.title, b.title) },
+      {
+        key: 'prioridade',
+        label: 'Prioridade',
+        dir: 'alta primeiro',
+        cmp: (a, b) => (TASK_PRIORITY_RANK[a.priority ?? ''] ?? 9) - (TASK_PRIORITY_RANK[b.priority ?? ''] ?? 9),
+        note: (task) =>
+          task.priority ? `prioridade ${labelOf(TASK_PRIORITY, task.priority as TaskPriority).toLowerCase()}` : null,
+      },
+    ],
+  }
+}
 
 function Financeiro({ project }: { project: ProjectDetail }) {
   const today = todayLocal()
@@ -186,10 +267,7 @@ function Conteudo({ project }: { project: ProjectDetail }) {
   const done = tasks.filter((task) => task.status === 'completed').length
   const phase = phaseLabel(project.current_phase)
   const percent = project.progress?.progress_percent ?? 0
-  const taskFilter = useListFilter('tarefas', tasks, {
-    text: (task) => [task.title, phaseLabel(task.phase), task.responsible?.name],
-    chips: TASK_CHIPS,
-  })
+  const taskFilter = useListFilter('tarefas', tasks, taskFilterConfig(phaseLabel))
 
   return (
     <>
@@ -268,7 +346,7 @@ function Conteudo({ project }: { project: ProjectDetail }) {
           filter={taskFilter}
           label="Tarefas do fluxo"
           searchIn="tarefa, fase, responsável"
-          noun={['tarefa', 'tarefas']}
+          subtitle={project.name}
           aside={tasks.length ? `${done}/${tasks.length}` : undefined}
           fallback={
             tasksQuery.isLoading ? (
@@ -280,10 +358,10 @@ function Conteudo({ project }: { project: ProjectDetail }) {
             )
           }
         >
-          {(shown, highlight) => (
+          {(shown, highlight, noteOf) => (
             <EntityList>
               {shown.map((task, i) => (
-                <TaskRow key={task.id} task={task} first={i === 0} highlight={highlight} />
+                <TaskRow key={task.id} task={task} first={i === 0} highlight={highlight} note={noteOf(task)} />
               ))}
             </EntityList>
           )}

@@ -37,6 +37,7 @@ import {
   labelOf,
 } from '@/lib/enums'
 import { formatCurrencyWhole, formatDateBR } from '@/lib/format'
+import { cmpDate } from '@/lib/list-filter'
 import { todayLocal } from '@/lib/period'
 import { useContractDetail } from '../../hooks'
 import type { ReceivableRow } from '@/features/financial/types'
@@ -79,10 +80,11 @@ function parcelamento(contract: ContractRow) {
 }
 
 /*
-  PARCELAS GERADAS com mais de 5 ganham a faixa de filtro
-  (prototypes/janelas-filtro.html): busca e os chips de Recebíveis, Todas ·
-  Em atraso · Previstas · Pagas. A barra de recebido fica embaixo da faixa,
-  onde estava embaixo do cabeçalho, e não muda com o filtro.
+  PARCELAS GERADAS com mais de 5 ganham a barra de filtro
+  (prototypes/janelas-filtro-v2.html): busca e o menu Status (Em atraso ·
+  Previstas · Pagas); ordena por vencimento (padrão) e valor. A barra de
+  recebido fica embaixo da barra de filtro, onde estava embaixo do cabeçalho, e
+  não muda com o filtro.
 */
 function installmentText(row: ReceivableRow): string {
   return row.installment_number && row.installment_total
@@ -94,22 +96,34 @@ function Parcelas({ contract }: { contract: ContractRow }) {
   const today = todayLocal()
   const rowsQuery = useReceivablesOf({ contractId: contract.id })
   const filter = useListFilter('parcelas', rowsQuery.data ?? [], {
+    noun: ['parcela', 'parcelas'],
     text: (row) => [
       installmentText(row),
       row.description,
       row.payment_method ? labelOf(PAYMENT_METHOD, row.payment_method) : null,
     ],
     money: (row) => Number(row.value),
-    chips: [
-      { key: 'all', label: 'Todas', test: () => true },
-      { key: 'atraso', label: 'Em atraso', tone: 'rose', test: (row) => row.is_overdue === true },
+    dims: [
       {
-        key: 'previsto',
-        label: 'Previstas',
-        tone: 'blue',
-        test: (row) => row.status !== 'paid' && row.is_overdue !== true,
+        key: 'status',
+        label: 'Status',
+        many: 'status',
+        get: (row) => (row.is_overdue ? 'atraso' : row.status === 'paid' ? 'recebido' : 'previsto'),
+        options: [
+          { value: 'atraso', label: 'Em atraso', tone: 'rose' },
+          { value: 'previsto', label: 'Previstas', tone: 'blue' },
+          { value: 'recebido', label: 'Pagas', tone: 'emerald' },
+        ],
       },
-      { key: 'recebido', label: 'Pagas', tone: 'emerald', test: (row) => row.status === 'paid' },
+    ],
+    sorts: [
+      {
+        key: 'vencimento',
+        label: 'Vencimento',
+        dir: 'mais antigo primeiro',
+        cmp: (a, b) => cmpDate(a.due_date, b.due_date),
+      },
+      { key: 'valor', label: 'Valor', dir: 'maior primeiro', cmp: (a, b) => Number(b.value) - Number(a.value) },
     ],
   })
 
@@ -138,7 +152,7 @@ function Parcelas({ contract }: { contract: ContractRow }) {
       filter={filter}
       label="Parcelas geradas"
       searchIn="parcela, descrição, forma de pagamento"
-      noun={['parcela', 'parcelas']}
+      subtitle={`Contrato ${contract.contract_number}`}
       aside={
         <>
           <StatusBadge tone="emerald" status="Geradas" />
@@ -160,10 +174,11 @@ function Parcelas({ contract }: { contract: ContractRow }) {
         ) : null
       }
     >
-      {(shown, highlight) => (
+      {(shown, highlight, noteOf) => (
         <EntityList>
           {shown.map((row, i) => (
             <ReceivableEntityRow
+              note={noteOf(row)}
               key={row.id}
               row={row}
               today={today}

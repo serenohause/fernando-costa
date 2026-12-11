@@ -61,6 +61,8 @@ export type FilterPanelProps = {
   initialFocus?: RefObject<HTMLElement | null>
   /* Esc com uma lista aberta lá dentro (o select com busca) fecha só a lista. */
   onEscapeKeyDown?: (event: KeyboardEvent) => void
+  /* Camada da sheet. Dentro da janela de detalhe (50000) precisa ir acima dela. */
+  sheetZ?: number
   children: (mobile: boolean) => ReactNode
 }
 
@@ -76,6 +78,7 @@ export function FilterPanel({
   className,
   initialFocus,
   onEscapeKeyDown,
+  sheetZ = 45000,
   children,
 }: FilterPanelProps) {
   const mobile = useIsMobileFilter()
@@ -97,7 +100,7 @@ export function FilterPanel({
     return (
       <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
         <DialogPrimitive.Portal>
-          <DialogPrimitive.Overlay className="fixed inset-0 bg-black/35" style={{ zIndex: 44999 }} />
+          <DialogPrimitive.Overlay className="fixed inset-0 bg-black/35" style={{ zIndex: sheetZ - 1 }} />
           <DialogPrimitive.Content
             id={id}
             aria-label={ariaLabel}
@@ -109,7 +112,7 @@ export function FilterPanel({
               'animate-in slide-in-from-bottom duration-200 ease-out',
               className,
             )}
-            style={{ zIndex: 45000 }}
+            style={{ zIndex: sheetZ }}
           >
             <span aria-hidden="true" className="mx-auto mt-2 block h-1 w-10 rounded-full bg-border" />
             <div className="flex items-center justify-between gap-3 px-4 pt-2 pb-1">

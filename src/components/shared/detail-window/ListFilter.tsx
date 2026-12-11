@@ -1,127 +1,234 @@
-import {
-  Fragment,
-  createContext,
-  useCallback,
-  useContext,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { FilterEmptyState } from '@/components/shared/filter-bar/FilterEmptyState'
+import { useIsMobileFilter } from '@/components/shared/filter-bar/FilterPanel'
 import { Highlight } from '@/components/shared/filter-bar/Highlight'
-import { SearchInput } from '@/components/shared/filter-bar/SearchInput'
-import { StatusChips } from '@/components/shared/filter-bar/StatusChips'
-import { formatCurrencyWhole } from '@/lib/format'
+import { ListFilterBar, type ListFilter } from '@/components/shared/list-filter'
 import { cn } from '@/lib/utils'
-import {
-  applyListFilter,
-  chipCounts,
-  defaultFilterState,
-  describeListFilter,
-  filterEnabled,
-  filteredCountText,
-  hrefWithListFilter,
-  isDefaultFilter,
-  sumOf,
-  type ListFilterConfig,
-  type ListFilterState,
-} from './list-filter-core'
-import { Section } from './parts'
+import { CutCompact, Section, WindowBody } from './parts'
 
 /*
-  A FAIXA DE FILTRO DA LISTA (prototypes/janelas-filtro.html, `.lf`).
+  O FILTRO DAS LISTAS DENTRO DA JANELA — prototypes/janelas-filtro-v2.html,
+  PROPOSTA A. A barra é a peça de components/shared/list-filter; aqui moram os
+  dois lugares onde ela entra na janela.
 
-  Cabeçalho de Section da janela com a busca à direita e, se a lista tem
-  status, os chips numa linha embaixo:
+  RECORTE (`FilteredCut`: a janela inteira é a lista). Cabeçalho, resumo, barra
+  e rodapé ficam PARADOS; só a lista rola, na própria área
+  (overscroll-behavior: contain), e a barra ganha a borda de baixo quando a
+  lista rolou. O RESUMO ENCOLHE para uma linha ao rolar (> 8px, e só se há o que
+  rolar) e volta a crescer com a lista no topo; no celular já nasce compacto. A
+  ALTURA DA JANELA FICA TRAVADA enquanto se filtra — medida com a lista inteira
+  —, para a barra não pular debaixo do cursor.
 
-    RÓTULO  contagem ....................... [ Buscar…  ]
-    [Todas 14] [• Não iniciadas 6] [• Em andamento 8]
+  FICHA COM LISTA (`FilteredSection`: Projeto › Tarefas do fluxo etc.). A ficha
+  tem outras seções, então o corpo continua rolando inteiro (lista com rolagem
+  própria dentro de um corpo que rola prende a roda do mouse). O cabeçalho da
+  seção rola; a barra GRUDA no topo do corpo enquanto a seção está à vista —
+  também no celular — e ganha a borda quando gruda.
 
-  Busca, chips e vazio são as peças de components/shared/filter-bar, na escala
-  da janela. Só aparece com MAIS DE 5 itens no total; abaixo disso a lista é a
-  Section de sempre, com a contagem ao lado do rótulo.
-
-  O ESTADO É LOCAL, POR NÍVEL DA PILHA, e não vai para `?ficha=`: o host guarda
-  um mapa por nível (`ListFilterScope`). Abrir uma linha e voltar devolve a
-  lista filtrada como estava; fechar a janela descarta. O que sai da janela é
-  o `screenHref`: o rodapé "Ver na tela de …" leva a busca (e o chip, quando a
-  tela o entende) na URL da tela.
-
-  FIXA AO ROLAR só no desktop (lg+): gruda no topo do corpo da janela e ganha a
-  borda de baixo quando gruda. No celular rola junto com a lista.
+  Só com MAIS DE 5 itens no total; abaixo disso a lista é a Section de sempre.
+  O estado é local, por nível da pilha (o host guarda): Voltar devolve filtro,
+  ordem e rolagem.
 */
 
-type Store = Map<string, ListFilterState>
+export type RenderList<T> = (shown: T[], highlight: string, noteOf: (item: T) => string | null) => ReactNode
 
-export const ListFilterScope = createContext<{ level: string; store: Store } | null>(null)
+const noNote = () => null
 
-export type ListFilter<T> = {
-  enabled: boolean
-  state: ListFilterState
-  setQ: (q: string) => void
-  setChip: (chip: string) => void
-  reset: () => void
-  isDefault: boolean
-  items: T[]
-  shown: T[]
-  total: number
-  counts: Record<string, number>
-  config: ListFilterConfig<T>
-  /* "Ver na tela de …" com a busca (e o chip, se `withStatus`). */
-  screenHref: (href: string, opts?: { withStatus?: boolean }) => string
+function useLatest<V>(value: V) {
+  const ref = useRef(value)
+  useLayoutEffect(() => {
+    ref.current = value
+  })
+  return ref
 }
 
-export function useListFilter<T>(id: string, items: T[], config: ListFilterConfig<T>): ListFilter<T> {
-  const scope = useContext(ListFilterScope)
-  const storeKey = scope ? `${scope.level}|${id}` : null
-  const [state, setLocal] = useState<ListFilterState>(
-    () => (storeKey ? scope?.store.get(storeKey) : undefined) ?? defaultFilterState(config),
-  )
+function focusSearchIn(root: RefObject<HTMLElement | null>) {
+  requestAnimationFrame(() => root.current?.querySelector<HTMLInputElement>('[data-list-search]')?.focus())
+}
 
-  const write = useCallback(
-    (next: (prev: ListFilterState) => ListFilterState) => {
-      setLocal((prev) => {
-        const value = next(prev)
-        if (storeKey) scope?.store.set(storeKey, value)
-        return value
-      })
-    },
-    [scope, storeKey],
-  )
+/* ── Recorte ───────────────────────────────────────────────────────────── */
 
-  const setQ = useCallback((q: string) => write((prev) => ({ ...prev, q })), [write])
-  const setChip = useCallback((chip: string) => write((prev) => ({ ...prev, chip })), [write])
-  const firstChip = config.chips?.[0]?.key ?? null
-  const reset = useCallback(() => write(() => ({ q: '', chip: firstChip })), [write, firstChip])
-
-  const enabled = filterEnabled(items.length)
-  const active = enabled ? state : defaultFilterState(config)
-  const shown = enabled ? applyListFilter(items, active, config) : items
-  const counts = enabled ? chipCounts(items, active, config) : {}
-  const isDefault = isDefaultFilter(active, config)
-
-  const screenHref = (href: string, opts?: { withStatus?: boolean }) =>
-    hrefWithListFilter(href, {
-      q: active.q,
-      status: opts?.withStatus && active.chip !== firstChip ? active.chip : null,
-    })
-
-  return {
-    enabled,
-    state: active,
-    setQ,
-    setChip,
-    reset,
-    isDefault,
-    items,
-    shown,
-    total: items.length,
-    counts,
-    config,
-    screenHref,
+export function FilteredCut<T>({
+  filter,
+  label,
+  searchIn,
+  subtitle,
+  summary,
+  empty,
+  aside,
+  children,
+}: {
+  filter: ListFilter<T>
+  /* "Negociações" — o rótulo da lista (e da Section, sem filtro) */
+  label: string
+  searchIn: string
+  /* O título da janela (subtítulo da sheet no celular). */
+  subtitle: string
+  /* O CutSummary do topo. */
+  summary: ReactNode
+  /* O recorte sem nenhuma linha. */
+  empty: ReactNode
+  /* A contagem da Section quando a lista não tem barra (padrão: o total). */
+  aside?: ReactNode
+  children: RenderList<T>
+}) {
+  if (!filter.items.length) {
+    return (
+      <WindowBody>
+        {summary}
+        {empty}
+      </WindowBody>
+    )
   }
+  if (!filter.enabled) {
+    return (
+      <WindowBody>
+        {summary}
+        <Section title={label} aside={aside ?? filter.total}>
+          {children(filter.items, '', noNote)}
+        </Section>
+      </WindowBody>
+    )
+  }
+  return (
+    <CutWithBar filter={filter} label={label} searchIn={searchIn} subtitle={subtitle} summary={summary}>
+      {children}
+    </CutWithBar>
+  )
 }
+
+function CutWithBar<T>({
+  filter,
+  label,
+  searchIn,
+  subtitle,
+  summary,
+  children,
+}: {
+  filter: ListFilter<T>
+  label: string
+  searchIn: string
+  subtitle: string
+  summary: ReactNode
+  children: RenderList<T>
+}) {
+  const mobile = useIsMobileFilter()
+  const rootRef = useRef<HTMLDivElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  const [scrolled, setScrolled] = useState(false)
+  const [compactDesk, setCompactDesk] = useState(false)
+  const [measuredFor, setMeasuredFor] = useState<number | null>(null)
+  const total = filter.items.length
+  /* A primeira passada (e a de quando a lista muda de tamanho) desenha a
+     lista INTEIRA para medir a janela; antes de pintar, trava e filtra. */
+  const measuring = !mobile && measuredFor !== total
+  const compact = mobile || compactDesk
+  const latest = useLatest(filter)
+
+  const dialogOf = () => rootRef.current?.closest<HTMLElement>('[data-detail-window]') ?? null
+
+  useLayoutEffect(() => {
+    if (!measuring) return
+    const dialog = dialogOf()
+    if (dialog) {
+      dialog.style.height = ''
+      dialog.style.height = `${dialog.offsetHeight}px`
+    }
+    setMeasuredFor(total)
+  }, [measuring, total])
+
+  useLayoutEffect(() => {
+    if (!mobile) return
+    const dialog = dialogOf()
+    if (dialog) dialog.style.height = ''
+    setMeasuredFor(null)
+  }, [mobile])
+
+  const restored = useRef(false)
+  const onScroll = () => {
+    const el = listRef.current
+    if (!el) return
+    if (restored.current) latest.current.saveScroll(el.scrollTop)
+    setScrolled(el.scrollTop > 0)
+    if (mobile) return
+    const room = el.scrollHeight - el.clientHeight
+    if (el.scrollTop > 8 && room > 48) setCompactDesk(true)
+    else if (el.scrollTop <= 0) setCompactDesk(false)
+  }
+
+  /* Voltar: a rolagem do nível volta junto com o filtro. */
+  const [initialScroll] = useState(() => filter.savedScroll)
+  useLayoutEffect(() => {
+    if (measuring || restored.current) return
+    restored.current = true
+    const el = listRef.current
+    if (el && initialScroll) el.scrollTop = initialScroll
+    onScroll()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [measuring])
+
+  useEffect(() => {
+    const dialog = dialogOf()
+    return () => {
+      if (dialog) dialog.style.height = ''
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  /* Filtrar encurta a lista: a borda e o resumo acompanham. */
+  useLayoutEffect(() => {
+    if (!measuring) onScroll()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filter.shown.length, measuring])
+
+  const list = measuring ? filter.items : filter.shown
+
+  return (
+    <div ref={rootRef} className="flex min-h-0 flex-1 flex-col">
+      <CutCompact.Provider value={compact}>
+        <div
+          className={cn(
+            'shrink-0 px-6 transition-[padding] duration-150 ease-out max-sm:px-4',
+            compact ? 'pt-2.5 pb-1.5' : 'pt-5 pb-3',
+          )}
+        >
+          {summary}
+        </div>
+      </CutCompact.Provider>
+      <ListFilterBar
+        filter={filter}
+        label={label}
+        searchIn={searchIn}
+        subtitle={subtitle}
+        stuck={scrolled}
+        className="shrink-0 border-b border-transparent bg-card px-6 pt-1 pb-2 transition-[border-color] duration-150 data-[stuck]:border-border max-sm:px-4 max-sm:pb-1.5"
+      />
+      <div
+        ref={listRef}
+        tabIndex={-1}
+        aria-label={`Lista de ${label.toLowerCase()}`}
+        onScroll={onScroll}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pt-1.5 pb-5 outline-none max-sm:px-4 max-sm:pt-1 max-sm:pb-4"
+      >
+        {list.length ? (
+          children(list, measuring ? '' : filter.state.q, measuring ? noNote : filter.noteOf)
+        ) : (
+          <FilterEmptyState
+            variant="window"
+            withPeriod={false}
+            description={filter.description}
+            onReset={() => {
+              filter.reset()
+              focusSearchIn(rootRef)
+            }}
+          />
+        )}
+      </div>
+    </div>
+  )
+}
+
+/* ── Ficha com lista ───────────────────────────────────────────────────── */
 
 /* O ancestral que rola (o corpo da janela). */
 function scrollParentOf(el: HTMLElement | null): HTMLElement | null {
@@ -134,17 +241,87 @@ function scrollParentOf(el: HTMLElement | null): HTMLElement | null {
   return null
 }
 
-/* Borda de baixo só quando a faixa está grudada no topo. */
-function useStuck(sectionRef: React.RefObject<HTMLElement | null>, active: boolean) {
+export function FilteredSection<T>({
+  filter,
+  label,
+  searchIn,
+  subtitle,
+  aside,
+  lead,
+  fallback,
+  children,
+}: {
+  filter: ListFilter<T>
+  /* "Parcelas geradas", "Tarefas do fluxo" */
+  label: string
+  /* "tarefa, fase, responsável" */
+  searchIn: string
+  /* O título da ficha (subtítulo da sheet no celular). */
+  subtitle: string
+  /* A contagem ao lado do rótulo (padrão: o total). Não muda com o filtro: o
+     recorte filtrado é dito na linha de leitura. */
+  aside?: ReactNode
+  /* O que fica entre a barra e a lista (a barra de recebido do contrato). */
+  lead?: ReactNode
+  /* Carregando / erro / vazio da própria lista: a Section de sempre. */
+  fallback?: ReactNode
+  children: RenderList<T>
+}) {
+  const hasFallback = fallback !== undefined && fallback !== null && fallback !== false
+  if (!filter.enabled || hasFallback) {
+    return (
+      <Section title={label} aside={hasFallback ? aside : (aside ?? filter.total)}>
+        {lead}
+        {hasFallback ? fallback : children(filter.items, '', noNote)}
+      </Section>
+    )
+  }
+  return (
+    <SectionWithBar filter={filter} label={label} searchIn={searchIn} subtitle={subtitle} aside={aside} lead={lead}>
+      {children}
+    </SectionWithBar>
+  )
+}
+
+function SectionWithBar<T>({
+  filter,
+  label,
+  searchIn,
+  subtitle,
+  aside,
+  lead,
+  children,
+}: {
+  filter: ListFilter<T>
+  label: string
+  searchIn: string
+  subtitle: string
+  aside?: ReactNode
+  lead?: ReactNode
+  children: RenderList<T>
+}) {
+  const sectionRef = useRef<HTMLElement>(null)
+  const barRef = useRef<HTMLDivElement>(null)
   const [stuck, setStuck] = useState(false)
+  const latest = useLatest(filter)
+  const [initialScroll] = useState(() => filter.savedScroll)
+
+  /* Grudada = o corpo rolou, a seção começou acima do topo e a barra está no
+     topo. Voltar devolve a rolagem do corpo. */
   useLayoutEffect(() => {
-    if (!active) return
     const section = sectionRef.current
     const scroller = scrollParentOf(section)
     if (!section || !scroller) return
+    if (initialScroll) scroller.scrollTop = initialScroll
     const check = () => {
+      latest.current.saveScroll(scroller.scrollTop)
       const top = scroller.getBoundingClientRect().top
-      setStuck(scroller.scrollTop > 0 && section.getBoundingClientRect().top < top - 1)
+      const bar = barRef.current?.firstElementChild as HTMLElement | null
+      setStuck(
+        scroller.scrollTop > 0 &&
+          section.getBoundingClientRect().top < top - 1 &&
+          (bar?.getBoundingClientRect().top ?? Infinity) <= top + 1,
+      )
     }
     check()
     scroller.addEventListener('scroll', check, { passive: true })
@@ -153,124 +330,38 @@ function useStuck(sectionRef: React.RefObject<HTMLElement | null>, active: boole
       scroller.removeEventListener('scroll', check)
       window.removeEventListener('resize', check)
     }
-  }, [sectionRef, active])
-  return stuck
-}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
-export function FilteredSection<T>({
-  filter,
-  label,
-  searchIn,
-  noun,
-  aside,
-  lead,
-  fallback,
-  children,
-}: {
-  filter: ListFilter<T>
-  /* "Parcelas", "Tarefas do fluxo" */
-  label: string
-  /* "cliente, descrição, contrato" */
-  searchIn: string
-  noun: [string, string]
-  /* A contagem sem filtro (padrão: o total). */
-  aside?: ReactNode
-  /* O que fica entre o cabeçalho e a lista (a barra de recebido do contrato). */
-  lead?: ReactNode
-  /* Carregando / erro / vazio da própria lista: a Section de sempre. */
-  fallback?: ReactNode
-  children: (shown: T[], highlight: string) => ReactNode
-}) {
-  const sectionRef = useRef<HTMLElement>(null)
-  const faixa = filter.enabled && (fallback === undefined || fallback === null || fallback === false)
-  const stuck = useStuck(sectionRef, faixa)
-
-  if (!faixa) {
-    const hasFallback = fallback !== undefined && fallback !== null && fallback !== false
-    return (
-      <Section title={label} aside={hasFallback ? aside : (aside ?? filter.total)}>
-        {lead}
-        {hasFallback ? fallback : children(filter.items, '')}
-      </Section>
-    )
-  }
-
-  const { state, config, shown, total } = filter
-  const money = config.money
-  const countText = filter.isDefault
-    ? (aside ?? total)
-    : filteredCountText(shown.length, total, money ? formatCurrencyWhole(sumOf(shown, money)) : null)
-  const plainCount = typeof countText === 'string' || typeof countText === 'number'
-
-  const focusSearch = () =>
-    requestAnimationFrame(() => sectionRef.current?.querySelector<HTMLInputElement>('[data-list-search]')?.focus())
+  const { shown, total } = filter
 
   return (
     <section ref={sectionRef}>
-      <div
-        role="search"
-        aria-label={`Filtrar ${label.toLowerCase()}`}
-        data-stuck={stuck || undefined}
-        className={cn(
-          'z-[2] -mx-6 -mt-2 mb-2 border-b border-transparent bg-card px-6 pt-2 pb-2.5 transition-[border-color] duration-150',
-          'lg:sticky lg:top-[-1.25rem] lg:data-[stuck]:border-b-border',
-          'max-sm:-mx-4 max-sm:px-4',
-        )}
-      >
-        <div className="flex min-h-9 items-center gap-3 max-sm:flex-wrap max-sm:gap-y-2">
-          <div className="m-0 flex min-w-0 flex-1 items-baseline gap-2 max-sm:basis-full">
-            <h3 className="m-0 text-xs font-medium whitespace-nowrap uppercase tracking-wider text-muted-foreground">
-              {label}
-            </h3>
-            <span
-              aria-live="polite"
-              className={cn(
-                'min-w-0 text-xs tabular-nums',
-                /* O `aside` da seção (crachá + texto, na ficha do contrato)
-                   quebra linha como na Section; a contagem simples, não. */
-                plainCount ? 'truncate whitespace-nowrap' : 'flex flex-wrap items-center gap-x-2 gap-y-1',
-                filter.isDefault ? 'text-muted-foreground' : 'font-medium text-foreground',
-              )}
-            >
-              {countText}
-            </span>
-          </div>
-          <SearchInput
-            value={state.q}
-            onChange={filter.setQ}
-            searchIn={searchIn}
-            ariaLabel={`Buscar em ${label.toLowerCase()}`}
-            immediate
-            clearOnEscape
-            className="shrink-0 max-sm:basis-full"
-          />
-        </div>
-        {config.chips?.length ? (
-          <StatusChips
-            size="window"
-            chips={config.chips.map((chip) => ({
-              key: chip.key,
-              label: chip.label,
-              tone: chip.tone,
-              count: filter.counts[chip.key] ?? 0,
-            }))}
-            value={state.chip ?? config.chips[0].key}
-            onChange={filter.setChip}
-            noun={noun}
-          />
-        ) : null}
+      <div className="mb-3 flex items-center gap-3">
+        <h3 className="m-0 flex-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">{label}</h3>
+        <span className="flex items-center gap-2 text-xs tabular-nums text-muted-foreground">{aside ?? total}</span>
+      </div>
+      <div ref={barRef} className="contents">
+        <ListFilterBar
+          filter={filter}
+          label={label}
+          searchIn={searchIn}
+          subtitle={subtitle}
+          stuck={stuck}
+          className="sticky top-[-1.25rem] z-[2] -mx-6 mb-1 border-b border-transparent bg-card px-6 py-2 transition-[border-color] duration-150 data-[stuck]:border-border max-sm:top-[-1rem] max-sm:-mx-4 max-sm:px-4 max-sm:pb-1.5"
+        />
       </div>
       {lead}
       {shown.length ? (
-        children(shown, state.q)
+        children(shown, filter.state.q, filter.noteOf)
       ) : (
         <FilterEmptyState
           variant="window"
           withPeriod={false}
-          description={describeListFilter(state, config)}
+          description={filter.description}
           onReset={() => {
             filter.reset()
-            focusSearch()
+            focusSearchIn(sectionRef)
           }}
         />
       )}

@@ -27,9 +27,10 @@ import ActivityEntityRow from '@/features/activities/components/fichas/ActivityE
 import { useCurrentCollaborator } from '@/features/auth/hooks'
 import { useExecutiveProjectsRecorte } from '@/features/dashboards/hooks'
 import { plural } from '@/features/financial/components/fichas/rows'
-import { usePhaseLabel } from '@/features/kanban/hooks'
+import { usePhaseLabel, usePhaseOptions } from '@/features/kanban/hooks'
 import { useCollaboratorProjectSummaries } from '@/features/projects/hooks'
 import ProjectEntityRow from '@/features/projects/components/fichas/ProjectEntityRow'
+import { projectDims, projectText } from '@/features/projects/list-filter'
 import { COLLABORATOR_AREA, COLLABORATOR_ROLE, COLLABORATOR_STATUS, labelOf } from '@/lib/enums'
 import { todayLocal } from '@/lib/period'
 import { useCollaboratorDetail } from '../../hooks'
@@ -129,16 +130,21 @@ function Atividades({ collaborator }: { collaborator: Collaborator }) {
 }
 
 /*
-  PROJETOS EM QUE É RESPONSÁVEL com mais de 5 ganham a busca
-  (prototypes/janelas-filtro.html). A porta "Ativos no Fluxo" fica embaixo da
-  faixa, onde estava embaixo do cabeçalho.
+  PROJETOS EM QUE É RESPONSÁVEL com mais de 5 ganham a barra de filtro
+  (prototypes/janelas-filtro-v2.html): Fase · Status · Cliente, sem ordenar. A
+  porta "Ativos no Fluxo" fica embaixo da barra, onde estava embaixo do
+  cabeçalho.
 */
-function Projetos({ collaboratorId }: { collaboratorId: string }) {
+function Projetos({ collaboratorId, collaboratorName }: { collaboratorId: string; collaboratorName: string }) {
   const projectsQuery = useCollaboratorProjectSummaries(collaboratorId)
   const phaseLabel = usePhaseLabel()
+  const phaseOptions = usePhaseOptions()
   const projects = projectsQuery.data ?? []
+  const dims = projectDims(phaseLabel, phaseOptions)
   const filter = useListFilter('projetos', projects, {
-    text: (project) => [project.name, phaseLabel(project.current_phase), project.operational_responsible?.name],
+    noun: ['projeto', 'projetos'],
+    text: projectText(phaseLabel),
+    dims: [dims.fase, dims.status, dims.cliente],
   })
   const fluxoId = `projetos.fluxo.c-${collaboratorId}`
   const fluxo = useExecutiveProjectsRecorte({ k: 'fluxo', scopeProjectId: null, collaboratorId })
@@ -148,7 +154,7 @@ function Projetos({ collaboratorId }: { collaboratorId: string }) {
       filter={filter}
       label="Projetos em que é responsável"
       searchIn="projeto, fase, responsável"
-      noun={['projeto', 'projetos']}
+      subtitle={collaboratorName}
       aside={projects.length || undefined}
       lead={
         fluxo.isError ? null : (
@@ -217,7 +223,7 @@ function Conteudo({ collaborator }: { collaborator: Collaborator }) {
           </Fields>
         </Section>
         <Atividades collaborator={collaborator} />
-        <Projetos collaboratorId={collaborator.id} />
+        <Projetos collaboratorId={collaborator.id} collaboratorName={collaborator.name} />
       </WindowBody>
       {isDirector ? (
         <WindowFooter>

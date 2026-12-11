@@ -5,10 +5,9 @@ import {
   CutSummary,
   EmptyLine,
   EntityList,
-  FilteredSection,
+  FilteredCut,
   FooterButton,
   MetaItem,
-  WindowBody,
   WindowError,
   WindowFooter,
   WindowHeader,
@@ -17,8 +16,9 @@ import {
   useListFilter,
   type DetailLabel,
 } from '@/components/shared/detail-window'
-import { usePhaseLabel } from '@/features/kanban/hooks'
+import { usePhaseLabel, usePhaseOptions } from '@/features/kanban/hooks'
 import ProjectEntityRow from '@/features/projects/components/fichas/ProjectEntityRow'
+import { PROJECT_SORTS, PROJECTS_SCREEN_MAP, projectDims, projectText } from '@/features/projects/list-filter'
 import { todayLocal } from '@/lib/period'
 import { useExecutiveProjectsRecorte, useStageProjectsRecorte, type ProjetosRecorteData } from '../../hooks'
 import {
@@ -43,9 +43,11 @@ import {
 
   O id é lido por src/features/dashboards/recortes.ts.
 
-  FILTRO DA LISTA (prototypes/janelas-filtro.html): com mais de 5 linhas, a
-  faixa só com a busca (projeto, fase, responsável). O rodapé leva a busca
-  quando vai para Projetos; o Painel Executivo não tem busca, e vai sem.
+  FILTRO DA LISTA (prototypes/janelas-filtro-v2.html): com mais de 5 linhas, a
+  barra com a busca (projeto, fase, responsável) e os menus Fase · Responsável
+  · Status, e Cliente em "Mais"; ordena por progresso e nome. O rodapé leva a
+  busca, a fase e o status quando vai para Projetos; o Painel Executivo não
+  entende nenhum deles, e vai sem.
 */
 export function useProjetosRecorteLabel(id: string): DetailLabel | null {
   const phaseLabel = usePhaseLabel()
@@ -68,8 +70,13 @@ function Conteudo({ def, data }: { def: ProjetosRecorte; data: ProjetosRecorteDa
     data.rows.length > 0
       ? Math.round(data.rows.reduce((sum, row) => sum + row.progress_percent, 0) / data.rows.length)
       : 0
+  const phaseOptions = usePhaseOptions()
+  const dims = projectDims(phaseLabel, phaseOptions)
   const filter = useListFilter('lista', data.rows, {
-    text: (row) => [row.name, phaseLabel(row.current_phase), row.operational_responsible?.name],
+    noun: ['projeto', 'projetos'],
+    text: projectText(phaseLabel),
+    dims: [dims.fase, dims.resp, dims.status, dims.cliente],
+    sorts: PROJECT_SORTS,
   })
 
   return (
@@ -85,43 +92,43 @@ function Conteudo({ def, data }: { def: ProjetosRecorte; data: ProjetosRecorteDa
           </MetaItem>
         }
       />
-      <WindowBody>
-        <CutSummary>
-          <CutNumber
-            label={projetosRecorteLabel(def, phaseLabel)}
-            value={plural(data.rows.length, 'projeto', 'projetos')}
-          />
-          {data.rows.length > 0 ? <CutNumber small label="Progresso médio" value={`${average}%`} /> : null}
-        </CutSummary>
-        {data.rows.length === 0 ? (
-          <EmptyLine icon={Inbox}>Nenhum projeto neste recorte.</EmptyLine>
-        ) : (
-          <FilteredSection
-            filter={filter}
-            label="Projetos"
-            searchIn="projeto, fase, responsável"
-            noun={['projeto', 'projetos']}
-          >
-            {(shown, highlight) => (
-              <EntityList>
-                {shown.map((project, i) => (
-                  <ProjectEntityRow
-                    key={project.id}
-                    project={project}
-                    card={false}
-                    first={i === 0}
-                    highlight={highlight}
-                  />
-                ))}
-              </EntityList>
-            )}
-          </FilteredSection>
+      <FilteredCut
+        filter={filter}
+        label="Projetos"
+        searchIn="projeto, fase, responsável"
+        subtitle={title.title}
+        summary={
+          <CutSummary>
+            <CutNumber
+              label={projetosRecorteLabel(def, phaseLabel)}
+              value={plural(data.rows.length, 'projeto', 'projetos')}
+            />
+            {data.rows.length > 0 ? <CutNumber small label="Progresso médio" value={`${average}%`} /> : null}
+          </CutSummary>
+        }
+        empty={<EmptyLine icon={Inbox}>Nenhum projeto neste recorte.</EmptyLine>}
+      >
+        {(shown, highlight, noteOf) => (
+          <EntityList>
+            {shown.map((project, i) => (
+              <ProjectEntityRow
+                key={project.id}
+                project={project}
+                card={false}
+                first={i === 0}
+                highlight={highlight}
+                note={noteOf(project)}
+              />
+            ))}
+          </EntityList>
         )}
-      </WindowBody>
+      </FilteredCut>
       {pathname === screen.path ? null : (
         <WindowFooter>
           <FooterButton
-            onClick={() => goTo(screen.path === '/Projects' ? filter.screenHref(screen.href) : screen.href)}
+            onClick={() =>
+              goTo(screen.path === '/Projects' ? filter.screenHref(screen.href, PROJECTS_SCREEN_MAP) : screen.href)
+            }
           >
             {screen.label}
             <ArrowUpRight aria-hidden="true" />

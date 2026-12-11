@@ -1838,7 +1838,8 @@ export function useProjectDetail(id: string | null | undefined) {
 /*
   Os projetos com o que a LINHA de projeto de uma ficha mostra (fase,
   progresso, responsável operacional, status) — por id ou por cliente. A ficha
-  da parcela pede um; a do cliente, todos os dele.
+  da parcela pede um; a do cliente, todos os dele. O nome do cliente é o filtro
+  Cliente das listas de projeto nas janelas (prototypes/janelas-filtro-v2.html).
 */
 export type ProjectRowSummary = {
   id: string
@@ -1846,6 +1847,7 @@ export type ProjectRowSummary = {
   status: string
   current_phase: string
   client_id: string | null
+  client: PersonRef | null
   operational_responsible: PersonRef | null
   progress_percent: number
 }
@@ -1859,7 +1861,7 @@ async function readProjectSummaries(filter: {
   let query = supabase
     .from('projects')
     .select(
-      'id, name, status, current_phase, client_id, operational_responsible:collaborators!projects_operational_responsible_id_fkey(id, name)',
+      'id, name, status, current_phase, client_id, client:clients!projects_client_id_fkey(id, name), operational_responsible:collaborators!projects_operational_responsible_id_fkey(id, name)',
     )
   if (filter.ids) query = query.in('id', filter.ids)
   if (filter.clientId) query = query.eq('client_id', filter.clientId)
@@ -1925,14 +1927,16 @@ export function useCollaboratorProjectSummaries(collaboratorId: string | null | 
 }
 
 /*
-  As tarefas do Fluxo de UM projeto, por início e prazo, com o responsável. A
-  ficha do projeto só lista; abrir a tarefa é outro nível.
+  As tarefas do Fluxo de UM projeto, por início e prazo, com o responsável e a
+  prioridade (o filtro e a ordem por prioridade da lista na ficha). A ficha do
+  projeto só lista; abrir a tarefa é outro nível.
 */
 export type ProjectTaskRow = {
   id: string
   title: string
   phase: string
   status: string
+  priority: string | null
   due_date: string | null
   start_date: string | null
   responsible: PersonRef | null
@@ -1945,7 +1949,9 @@ export function useProjectTasks(projectId: string | null | undefined) {
     queryFn: async (): Promise<ProjectTaskRow[]> => {
       const { data, error } = await supabase
         .from('tasks')
-        .select('id, title, phase, status, due_date, start_date, responsible:collaborators!tasks_responsible_id_fkey(id, name)')
+        .select(
+          'id, title, phase, status, priority, due_date, start_date, responsible:collaborators!tasks_responsible_id_fkey(id, name)',
+        )
         .eq('project_id', projectId!)
         .order('start_date', { ascending: true, nullsFirst: false })
         .order('due_date', { ascending: true, nullsFirst: false })
