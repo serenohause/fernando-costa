@@ -10,7 +10,6 @@ import { useProjectProgress, useProjects, useTasks } from '@/features/projects/h
 import { payableListQueryOptions, receivableListQueryOptions } from '@/features/financial/hooks'
 import { useKanbanBoard } from '@/features/kanban/hooks'
 import { FUNNEL_STAGE, PROJECT_PHASE, type FunnelStage, type PhaseKey } from '@/lib/enums'
-import type { MonthYear } from '@/features/financial/types'
 import type { Period } from '@/lib/period'
 import {
   activeFlowProjects,
@@ -595,7 +594,7 @@ export function useOverdueReceivablesTotal() {
   esqueleto cubra só o que ainda não chegou — o fluxo de caixa depende de duas
   listas de seis meses e não precisa segurar a faixa de atenção.
 */
-export function useOverviewDashboard(period: MonthYear | Period) {
+export function useOverviewDashboard(period: Period) {
   const comparison = comparisonWindow(period, new Date())
   const { from: previousFrom, to: previousTo } = comparison.previous
   const previousRange = useMemo(
@@ -1078,7 +1077,7 @@ export function useFunnelHistory(today: string) {
 */
 const FUNNEL_STAGES = Object.keys(FUNNEL_STAGE) as FunnelStage[]
 
-export function useCommercialDashboard(period: MonthYear | Period) {
+export function useCommercialDashboard(period: Period) {
   const comparison = comparisonWindow(period, new Date())
   const negotiationsQuery = useNegotiations()
   const funnelCountsQuery = useFunnelCounts()

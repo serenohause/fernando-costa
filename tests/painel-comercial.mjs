@@ -31,7 +31,7 @@ import {
   stageConversion,
   wonLostSeries,
 } from '../src/features/dashboards/commercial.ts'
-import { computeDelta } from '../src/features/dashboards/overview.ts'
+import { comparisonWindow, computeDelta } from '../src/features/dashboards/overview.ts'
 
 let ok = 0
 let falhas = 0
@@ -201,6 +201,19 @@ caso('S1  seis meses, de jul a dez*', ['jul', 'ago', 'set', 'out', 'nov', 'dez*'
 caso('S2  valores de nov e dez', [{ won: 70001, lost: 95000 }, { won: 85000, lost: 48000 }],
   serie.slice(4).map((p) => ({ won: p.won, lost: p.lost })))
 caso('S3  rótulo do mês em andamento', 'Dezembro 2026 (até 10/12)', serie[5].full)
+
+
+/* ── Resultado de um recorte do PeriodPicker ─────────────────────────── */
+
+const d7 = comparisonWindow({ k: 'd7' }, hoje)
+caso('R5  Últimos 7 dias: 04/12–10/12 contra 27/11–03/12',
+  [{ won: { count: 1, value: 85000 }, lost: { count: 1, value: 48000 } }, { won: { count: 1, value: 1 }, lost: { count: 0, value: 0 } }],
+  [d7.current, d7.previous].map((range) => { const r = resultBetween(negs, range); return { won: r.won, lost: r.lost } }))
+caso('R6  título e referência do bloco B', ['últimos 7 dias', 'vs. os 7 dias anteriores', 'dezembro/2026', 'vs nov'],
+  [d7.periodName, d7.reference, comparisonWindow({ k: 'month', y: 2026, m: 12 }, hoje).periodName, comparisonWindow({ k: 'month', y: 2026, m: 12 }, hoje).reference])
+const nov = comparisonWindow({ k: 'custom', from: '2026-11-01', to: '2026-11-15' }, hoje)
+caso('R7  Personalizado: o gráfico termina no mês do fim do recorte', ['jun', 'nov'],
+  (() => { const s = wonLostSeries(negs, nov.period, hoje); return [s[0].short, s[5].short] })())
 
 console.log(`\n${ok}/${ok + falhas} casos passaram.`)
 if (falhas) process.exit(1)
