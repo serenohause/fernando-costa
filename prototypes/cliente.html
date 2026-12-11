@@ -1,0 +1,2442 @@
+<!doctype html>
+<!--
+  ============================================================================
+  PROTÓTIPO: DETALHE DO CLIENTE · PAGAMENTOS, A RECEBER E DIÁRIO
+  (proposta para aprovação)
+  ============================================================================
+
+  Pedido: "também preciso do histórico de pagamentos do cliente e contas a
+  vencer" e "acesso ao diário de projeto também dentro de detalhes de
+  cliente".
+
+  A página de cima até "Projetos do Cliente" é a de hoje
+  (src/features/crm/components/ClientDetail.tsx + ClientPeople,
+  ClientSiteAddresses, ClientHistory), copiada sem redesenho. O que tornar
+  clicável o que já existe (nome do projeto, endereço de obra, "Valor Total
+  Faturado", mailto/tel) é OUTRA frente e não está desenhado aqui.
+  Ligue "Marcar o que é novo" na moldura para ver só o acréscimo.
+
+  O QUE É NOVO (só isto):
+  1. Coluna "Diário" na tabela "Projetos do Cliente".
+  2. Seção "Pagamentos" no fim da página.
+
+  ----------------------------------------------------------------------------
+  PLANO
+  ----------------------------------------------------------------------------
+  COR: nenhuma nova. Tokens de src/index.css (via janelas.html).
+    - Recebido  → emerald (--kpi-emerald: #059669 / #34d399 escuro)
+    - A vencer  → blue    (--kpi-blue:    #2563eb / #60a5fa)
+    - Em atraso → crit    (--status-crit-*: rose-50/200/600; escuro 950/800/400)
+    - --primary só no chip ativo. --amber só no <mark> da busca.
+  TIPOGRAFIA: a do app (ui-sans-serif do sistema; o app não carrega webfont,
+    e protótipo de tela existente segue o app, não a regra geral de Google
+    Fonts). Título de seção text-lg 600 (igual "Histórico do Cliente");
+    valor de cartão text-xl 700 (FinancialStatCard); rótulo de faixa 12px
+    uppercase (.lf); números tabular-nums.
+  LAYOUT DA SEÇÃO PAGAMENTOS:
+      Pagamentos                                   Abrir em Contas a Receber ›
+      [Recebido R$ 151.200 ›] [A vencer R$ 39.780 ›] [Em atraso R$ 38.400 ›]
+      ┌───────────────────────────────────────────────────────────────────┐
+      │ PARCELAS  5 · R$ 78.180,00                         [ Buscar…    ] │
+      │ [A receber 5] [• Em atraso 2] [• Recebidas 13]                    │
+      │ ▲ EM ATRASO · 2 · R$ 38.400,00                                    │
+      │ [10 nov] Parcela 2/5 - 0688          ▲ Em atraso há 31 dias  19.200 ›
+      │          Galpão Jundiaí · Contrato 0688                           │
+      │ A VENCER · 3 · R$ 39.780,00                                       │
+      │ [18 dez] Reembolso de taxas…          vence em 7 dias    1.380 ›  │
+      └───────────────────────────────────────────────────────────────────┘
+  ASSINATURA: a coluna de ladrilhos de data. A lista é uma linha do tempo:
+    em "A receber" o ladrilho é o VENCIMENTO, em "Recebidas" é o PAGAMENTO,
+    e a parcela atrasada é o único ladrilho em crit. Em "Recebidas", cada
+    linha diz se o cliente pagou em dia ou quantos dias depois: o histórico
+    de pagamentos vira histórico de pontualidade, que é o que o escritório
+    quer saber de um cliente antes de dar prazo.
+
+  ----------------------------------------------------------------------------
+  DECISÕES
+  ----------------------------------------------------------------------------
+  CHIPS, NÃO ABAS. Os chips de filtros.html (aprovado), na faixa .lf de
+    janelas-filtro.html (aprovada), adaptada à página: dentro do cartão da
+    lista, sem sticky (a lista da página mostra no máximo 8 linhas).
+    Precedente direto: Atividades, cujo primeiro chip é "Abertas" e não
+    "Todas", e "Atrasadas" é um subconjunto de "Abertas". Aqui:
+      [A receber]  = a vencer + em atraso, por VENCIMENTO, mais antigo antes
+                     (as atrasadas sobem sozinhas e ficam num grupo próprio)
+      [• Em atraso] = só as vencidas (ponto rose, família do crachá)
+      [• Recebidas] = pagas, por PAGAMENTO, mais recente antes (ponto emerald)
+    Sem "Todas": passado e futuro numa ordem só não respondem pergunta
+    nenhuma. O chip-padrão é "A receber" (é o que pede ação).
+    Abas (cut-tabs) foram consideradas: seriam o único lugar da página com
+    abas, e "Em atraso" teria de ser aba também ou sumir. Chips mantêm o
+    mesmo gesto de Recebíveis, Atividades e das janelas.
+  LIMIAR DA FAIXA: os chips aparecem SEMPRE (aqui eles trocam a visão, não
+    só filtram); a BUSCA só quando o cliente tem mais de 5 parcelas no total
+    (regra de janelas-filtro.html). Busca em descrição, projeto e contrato,
+    sem acento e sem caixa, com o <mark> âmbar.
+  CONTAGEM: "5 · R$ 78.180,00"; filtrada pela busca, "2 de 5 · R$ 38.400,00".
+    Os cartões de cima NÃO mudam com a busca (regra TOTAIS de
+    janelas-filtro.html): eles são as portas dos recortes.
+  NO MÁXIMO 8 LINHAS na página. Passou disso, "Ver as 13 recebidas" abre o
+    recorte inteiro na janela (que tem o filtro dela). A página do cliente
+    não vira a tela de Recebíveis.
+  RESUMO: três FinancialStatCard (o cartão de Recebíveis, já clicável), não
+    o Indicator do Histórico: o chevron do ClickableStat mora no canto onde
+    o Indicator tem o ladrilho de ícone. Sem "Total": somar recebido com a
+    receber não é um número que alguém use olhando um cliente.
+    Valor zero = cartão parado (sem chevron), como no Recebíveis.
+    Portas (ids NOVOS de recorte, ver dúvidas): cli.recebido.<cliente>,
+    cli.previsto.<cliente>, cli.atraso.<cliente>.
+  LINHA: alvo esticado (RowHit) abre a ficha da parcela; projeto e contrato
+    são EntityLink por cima dele. Em atraso = ladrilho crit + ícone
+    triângulo + palavra "Em atraso" + "há N dias" (nunca só cor).
+  ORDEM NA PÁGINA: depois do "Histórico do Cliente", última seção. O
+    "Valor Total Faturado" logo acima é o resumo; Pagamentos é o detalhe
+    dele, e as parcelas citam projetos que a tabela de cima acabou de
+    listar. O cadastro continua sendo o assunto do topo (é a tela do CRM).
+  DIÁRIO: coluna própria, a última da tabela "Projetos do Cliente", com
+    botão ghost "Diário" (ícone BookOpen + palavra). A linha continua
+    abrindo a ficha do projeto; o botão fica por cima (z-1, stopPropagation,
+    igual ao EntityLink) e abre `diario:<projeto>` direto, janela larga.
+    No celular a tabela rola de lado; a coluna Diário fica GRUDADA à
+    direita (sticky) para não sumir atrás da rolagem. Não entra nos
+    Endereços de obra: dois lugares para o mesmo gesto, e o endereço é
+    da outra frente.
+  PERMISSÃO: seção Pagamentos só com canView de 'receivables' (o mesmo
+    gate do link de "Valor Faturado" hoje). Sem ela, a seção some inteira.
+
+  AUTOCRÍTICA (o que mudou no caminho)
+  - Primeira versão: tabela igual à de Recebíveis (Descrição · Projeto ·
+    Vencimento · Valor · Status), com 4 cartões Total/Recebido/Previsto/
+    Atraso. Era a tela de Recebíveis colada dentro do cliente: genérico, e
+    a coluna "Status" repetiria em toda linha o que o chip já diz.
+    Virou lista com ladrilho de data, status só onde ele muda a leitura
+    (atraso), e 3 cartões.
+  - Crachá "Previsto" em cada linha a vencer: tirado; o cabeçalho do grupo
+    já diz, e a linha ganha "vence em 7 dias", que é mais útil.
+  - Ícone só (sem palavra) no botão Diário: tirado; um livro sozinho numa
+    tabela não se anuncia, e "Diário" cabe até no celular.
+  - Sticky na faixa da página: tirado (lista limitada a 8).
+-->
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Protótipo · Cliente: pagamentos, a receber e diário · HausOne</title>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+      /* ===================================================================
+         TOKENS — src/index.css (via janelas.html), sem alteração.
+         =================================================================== */
+      :root {
+        --background: 210 40% 98%;
+        --foreground: 222.2 84% 4.9%;
+        --card: 0 0% 100%;
+        --primary: 222.2 47.4% 11.2%;
+        --primary-foreground: 210 40% 98%;
+        --muted: 210 40% 96.1%;
+        --muted-foreground: 215.4 16.3% 46.9%;
+        --accent: 210 40% 96.1%;
+        --border: 214.3 31.8% 91.4%;
+        --input: 214.3 31.8% 91.4%;
+        --ring: 222.2 84% 4.9%;
+        --elevated: 210 40% 98%;
+        --text-soft: 215.3 19.3% 34.5%;
+        --text-faint: 215 20.2% 65.1%;
+        --radius: 0.5rem;
+
+        --sidebar-background: 0 0% 100%;
+        --sidebar-foreground: 215.4 16.3% 36%;
+        --sidebar-primary: 222.2 47.4% 11.2%;
+        --sidebar-primary-foreground: 210 40% 98%;
+        --sidebar-accent: 210 40% 94%;
+        --sidebar-accent-foreground: 222.2 47.4% 11.2%;
+        --sidebar-border: 214.3 31.8% 91.4%;
+
+        --status-crit-surface: 355.7 100% 97.3%;
+        --status-crit-border: 352.7 96.1% 90%;
+        --status-crit-ink: 346.8 77.2% 49.8%;
+
+        --blue-bg: #eff6ff;
+        --blue-bd: #bfdbfe;
+        --blue-ink: #1d4ed8;
+        --blue-dot: #2563eb;
+        --emerald-bg: #ecfdf5;
+        --emerald-bd: #a7f3d0;
+        --emerald-ink: #047857;
+        --emerald-dot: #059669;
+        --rose-dot: #e11d48;
+        --amber-bg: #fffbeb;
+        --amber-bd: #fde68a;
+        --kpi-emerald: #059669;
+        --kpi-blue: #2563eb;
+        --kpi-rose: #e11d48;
+        --tile-blue-bg: #dbeafe;
+        --tile-blue-ink: #2563eb;
+        --tile-emerald-bg: #d1fae5;
+        --tile-emerald-ink: #059669;
+        --tile-violet-bg: #ede9fe;
+        --tile-violet-ink: #7c3aed;
+        --rel-recurring-bg: #d1fae5;
+        --rel-recurring-bd: #6ee7b7;
+        --rel-recurring-ink: #047857;
+        --err-tile-bg: #ffe4e6;
+        --err-tile-ink: #e11d48;
+      }
+      .dark {
+        --background: 222 8% 4.5%;
+        --foreground: 210 14% 96%;
+        --card: 222 8% 8%;
+        --primary: 210 14% 96%;
+        --primary-foreground: 222 10% 10%;
+        --muted: 222 7% 13%;
+        --muted-foreground: 215 9% 67%;
+        --accent: 222 7% 16%;
+        --border: 222 8% 20%;
+        --input: 222 8% 22%;
+        --ring: 213 12% 70%;
+        --elevated: 222 8% 12%;
+        --text-soft: 215 11% 81%;
+        --text-faint: 215 8% 55%;
+
+        --sidebar-background: 222 8% 6%;
+        --sidebar-foreground: 215 10% 78%;
+        --sidebar-primary: 210 14% 96%;
+        --sidebar-primary-foreground: 222 10% 10%;
+        --sidebar-accent: 222 7% 14%;
+        --sidebar-accent-foreground: 210 14% 96%;
+        --sidebar-border: 222 8% 17%;
+
+        --status-crit-surface: 343.1 87.7% 15.9%;
+        --status-crit-border: 341.5 74.6% 30.4%;
+        --status-crit-ink: 351 95% 71%;
+
+        --blue-bg: rgb(23 37 84 / 0.4);
+        --blue-bd: #1e3a8a;
+        --blue-ink: #60a5fa;
+        --blue-dot: #60a5fa;
+        --emerald-bg: rgb(2 44 34 / 0.4);
+        --emerald-bd: #064e3b;
+        --emerald-ink: #34d399;
+        --emerald-dot: #34d399;
+        --rose-dot: #fb7185;
+        --amber-bg: rgb(69 26 3 / 0.4);
+        --amber-bd: #78350f;
+        --kpi-emerald: #34d399;
+        --kpi-blue: #60a5fa;
+        --kpi-rose: #fb7185;
+        --tile-blue-bg: rgb(23 37 84 / 0.4);
+        --tile-blue-ink: #60a5fa;
+        --tile-emerald-bg: rgb(2 44 34 / 0.4);
+        --tile-emerald-ink: #34d399;
+        --tile-violet-bg: rgb(46 16 101 / 0.4);
+        --tile-violet-ink: #a78bfa;
+        --rel-recurring-bg: rgb(2 44 34 / 0.4);
+        --rel-recurring-bd: #064e3b;
+        --rel-recurring-ink: #6ee7b7;
+        --err-tile-bg: rgb(76 5 25 / 0.4);
+        --err-tile-ink: #fb7185;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        border-color: hsl(var(--border));
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+        font-size: 16px;
+        line-height: 1.5;
+        background: hsl(var(--background));
+        color: hsl(var(--foreground));
+      }
+      button,
+      input {
+        font-family: inherit;
+      }
+      p {
+        margin: 0;
+      }
+      :focus-visible {
+        outline: none;
+        box-shadow:
+          0 0 0 2px hsl(var(--background)),
+          0 0 0 4px hsl(var(--ring));
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          transition-duration: 0.01ms !important;
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+          scroll-behavior: auto !important;
+        }
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+      svg.lucide {
+        flex-shrink: 0;
+      }
+      .num {
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* ===================================================================
+         MOLDURA DO PROTÓTIPO — não é produto. Tracejada de propósito.
+         =================================================================== */
+      .proto-bar {
+        position: relative;
+        z-index: 60;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem 1.25rem;
+        padding: 0.5rem 1rem;
+        border-bottom: 1px dashed hsl(var(--text-faint));
+        background: hsl(var(--background));
+        font-size: 0.75rem;
+        color: hsl(var(--text-soft));
+      }
+      .proto-bar__tag {
+        font-size: 0.6875rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+      }
+      .proto-group {
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        flex-wrap: wrap;
+      }
+      .proto-seg {
+        display: inline-flex;
+        flex-wrap: wrap;
+        border: 1px dashed hsl(var(--text-faint));
+        border-radius: calc(var(--radius) - 2px);
+        padding: 2px;
+        gap: 2px;
+      }
+      .proto-seg button {
+        border: 0;
+        background: transparent;
+        color: hsl(var(--text-soft));
+        font-size: 0.75rem;
+        font-weight: 500;
+        padding: 0.1875rem 0.5rem;
+        border-radius: calc(var(--radius) - 4px);
+        cursor: pointer;
+      }
+      .proto-seg button[aria-pressed='true'] {
+        background: hsl(var(--muted));
+        color: hsl(var(--foreground));
+      }
+      .proto-new {
+        display: none;
+      }
+      body.show-new .proto-new {
+        display: inline-flex;
+        align-items: center;
+        margin-left: 0.5rem;
+        padding: 0 0.375rem;
+        border: 1px dashed hsl(var(--text-faint));
+        border-radius: 4px;
+        font-size: 0.625rem;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: hsl(var(--muted-foreground));
+        vertical-align: middle;
+      }
+      body.show-new .is-new {
+        outline: 1px dashed hsl(var(--text-faint));
+        outline-offset: 4px;
+      }
+
+      /* ===================================================================
+         CASCA — AppLayout.tsx (de janelas.html/paineis.html)
+         =================================================================== */
+      .sb {
+        position: fixed;
+        top: var(--proto-h, 0px);
+        left: 0;
+        bottom: 0;
+        width: 18rem;
+        max-width: 100%;
+        background: hsl(var(--sidebar-background));
+        border-right: 1px solid hsl(var(--sidebar-border));
+        transform: translateX(-100%);
+        transition: transform 0.3s ease-out;
+        z-index: 70;
+        display: flex;
+        flex-direction: column;
+      }
+      .sb.is-open {
+        transform: none;
+      }
+      .sb__logo {
+        height: 4rem;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        padding: 0 1.5rem;
+        border-bottom: 1px solid hsl(var(--sidebar-border));
+      }
+      .sb__brand {
+        text-align: center;
+        width: 100%;
+      }
+      .sb__tenant {
+        font-weight: 300;
+        font-size: 1.125rem;
+        letter-spacing: 0.15em;
+        line-height: 1.25;
+        text-transform: uppercase;
+        white-space: nowrap;
+      }
+      .sb__product {
+        font-size: 10px;
+        letter-spacing: 0.3em;
+        color: hsl(var(--muted-foreground));
+        margin-top: 0.25rem;
+      }
+      .sb__close {
+        border: 0;
+        background: transparent;
+        padding: 0.375rem;
+        border-radius: var(--radius);
+        color: hsl(var(--muted-foreground));
+        cursor: pointer;
+        display: inline-flex;
+      }
+      .sb__nav {
+        flex: 1;
+        overflow-y: auto;
+        padding: 1.5rem 1rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+      }
+      .nav-item {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.75rem 1rem;
+        border: 0;
+        background: transparent;
+        border-radius: calc(var(--radius) + 4px);
+        font-size: 0.875rem;
+        font-weight: 500;
+        color: hsl(var(--sidebar-foreground));
+        cursor: pointer;
+        text-align: left;
+      }
+      .nav-item svg {
+        width: 1.25rem;
+        height: 1.25rem;
+        color: hsl(var(--text-faint));
+      }
+      .nav-item:hover {
+        background: hsl(var(--sidebar-accent));
+        color: hsl(var(--sidebar-accent-foreground));
+      }
+      .nav-item.is-active {
+        background: hsl(var(--sidebar-primary));
+        color: hsl(var(--sidebar-primary-foreground));
+        box-shadow:
+          0 10px 15px -3px rgb(15 23 42 / 0.2),
+          0 4px 6px -4px rgb(15 23 42 / 0.2);
+      }
+      .nav-item.is-active svg {
+        color: hsl(var(--sidebar-primary-foreground));
+      }
+      .nav-item__chev {
+        margin-left: auto;
+        display: inline-flex;
+      }
+      .nav-item__chev svg {
+        width: 1rem;
+        height: 1rem;
+      }
+      .sb__user {
+        padding: 1rem;
+        border-top: 1px solid hsl(var(--sidebar-border));
+      }
+      .user-card {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.5rem 1rem;
+      }
+      .avatar {
+        width: 36px;
+        height: 36px;
+        border-radius: 9999px;
+        background: hsl(var(--muted));
+        color: hsl(var(--text-soft));
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.75rem;
+        font-weight: 600;
+      }
+      .user-card__name {
+        display: block;
+        font-size: 0.875rem;
+        font-weight: 500;
+      }
+      .user-card__area {
+        display: block;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .scrim {
+        position: fixed;
+        inset: 0;
+        background: rgb(0 0 0 / 0.2);
+        backdrop-filter: blur(4px);
+        z-index: 65;
+      }
+      .scrim[hidden] {
+        display: none;
+      }
+      .hdr {
+        position: sticky;
+        top: 0;
+        height: 4rem;
+        background: hsl(var(--card));
+        border-bottom: 1px solid hsl(var(--border));
+        display: flex;
+        align-items: center;
+        padding: 0 1rem;
+        z-index: 20;
+      }
+      .hdr__burger,
+      .icon-button {
+        height: 2.25rem;
+        width: 2.25rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        background: transparent;
+        color: hsl(var(--foreground));
+        border-radius: calc(var(--radius) - 2px);
+        cursor: pointer;
+      }
+      .hdr__burger {
+        color: hsl(var(--text-soft));
+      }
+      .hdr__burger:hover,
+      .icon-button:hover {
+        background: hsl(var(--accent));
+      }
+      .hdr__burger svg,
+      .icon-button svg {
+        width: 1.25rem;
+        height: 1.25rem;
+      }
+      .hdr__spacer {
+        flex: 1;
+      }
+      .hdr__actions {
+        display: flex;
+        gap: 0.5rem;
+      }
+      .content {
+        padding: 0.75rem 0.75rem 6rem;
+      }
+      .bnav {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 4rem;
+        background: hsl(var(--card));
+        border-top: 1px solid hsl(var(--border));
+        display: flex;
+        z-index: 20;
+      }
+      .bnav button {
+        flex: 1;
+        border: 0;
+        background: transparent;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        color: hsl(var(--text-faint));
+        font-size: 0.75rem;
+        cursor: pointer;
+      }
+      .bnav button.is-active {
+        color: hsl(var(--foreground));
+      }
+      .bnav svg {
+        width: 1.5rem;
+        height: 1.5rem;
+        margin-bottom: 0.25rem;
+      }
+      @media (min-width: 40rem) {
+        .content {
+          padding: 1rem 1rem 6rem;
+        }
+      }
+      @media (min-width: 48rem) {
+        .bnav {
+          display: none;
+        }
+        .content {
+          padding-bottom: 2rem;
+        }
+      }
+      @media (min-width: 64rem) {
+        .sb {
+          transform: none;
+          z-index: 30;
+        }
+        .sb__close,
+        .hdr__burger,
+        .scrim {
+          display: none;
+        }
+        .main {
+          padding-left: 18rem;
+        }
+        .hdr {
+          padding: 0 2rem;
+        }
+        .content {
+          padding: 2rem;
+        }
+      }
+
+      /* ===================================================================
+         PEÇAS DO APP (shadcn Card/Button/Badge, StatusBadge, Skeleton)
+         =================================================================== */
+      .page {
+        display: flex;
+        flex-direction: column;
+        gap: 1.5rem;
+      }
+      .card {
+        background: hsl(var(--card));
+        border: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) + 4px);
+        box-shadow:
+          0 1px 3px 0 rgb(0 0 0 / 0.1),
+          0 1px 2px -1px rgb(0 0 0 / 0.1);
+        min-width: 0;
+      }
+      .p-6 {
+        padding: 1.5rem;
+      }
+      .p-4 {
+        padding: 1rem;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        height: 2.25rem;
+        padding: 0 1rem;
+        border-radius: calc(var(--radius) - 2px);
+        border: 1px solid transparent;
+        font-size: 0.875rem;
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+        background: transparent;
+        color: hsl(var(--foreground));
+        transition:
+          background-color 0.15s,
+          color 0.15s;
+      }
+      .btn svg {
+        width: 1rem;
+        height: 1rem;
+      }
+      .btn--primary {
+        background: hsl(var(--primary));
+        color: hsl(var(--primary-foreground));
+      }
+      .btn--primary:hover {
+        background: hsl(var(--primary) / 0.9);
+      }
+      .btn--outline {
+        background: hsl(var(--card));
+        border-color: hsl(var(--input));
+      }
+      .btn--outline:hover,
+      .btn--ghost:hover {
+        background: hsl(var(--accent));
+      }
+      .btn--sm {
+        height: 2rem;
+        padding: 0 0.75rem;
+        font-size: 0.8125rem;
+      }
+      .btn--icon {
+        width: 2.25rem;
+        padding: 0;
+      }
+      .btn--icon svg {
+        width: 1.25rem;
+        height: 1.25rem;
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        border: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) - 2px);
+        padding: 0.125rem 0.625rem;
+        font-size: 0.75rem;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .b-neutral {
+        background: hsl(var(--elevated));
+        color: hsl(var(--text-soft));
+      }
+      .b-blue {
+        background: var(--blue-bg);
+        border-color: var(--blue-bd);
+        color: var(--blue-ink);
+      }
+      .b-emerald {
+        background: var(--emerald-bg);
+        border-color: var(--emerald-bd);
+        color: var(--emerald-ink);
+      }
+      .b-outline-muted {
+        color: hsl(var(--muted-foreground));
+      }
+      .skel {
+        border-radius: calc(var(--radius) - 2px);
+        background: hsl(var(--primary) / 0.1);
+        animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+      }
+      @keyframes pulse {
+        50% {
+          opacity: 0.5;
+        }
+      }
+      .t-muted {
+        color: hsl(var(--muted-foreground));
+      }
+      .t-soft {
+        color: hsl(var(--text-soft));
+      }
+      .t-faint {
+        color: hsl(var(--text-faint));
+      }
+
+      /* Cabeçalho do ClientDetail */
+      .cd-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        flex-wrap: wrap;
+      }
+      .cd-head__id {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        min-width: 0;
+      }
+      .cd-head h1 {
+        font-size: 1.5rem;
+        line-height: 2rem;
+        font-weight: 700;
+        margin: 0;
+      }
+      .cd-head__sub {
+        font-size: 0.875rem;
+        color: hsl(var(--text-soft));
+      }
+      .cd-head__actions {
+        display: flex;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+      }
+
+      /* Dados principais */
+      .fields {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 1.5rem;
+      }
+      @media (min-width: 48rem) {
+        .fields {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      @media (min-width: 64rem) {
+        .fields {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+      }
+      .field__label {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        margin-bottom: 0.25rem;
+      }
+      .field__val {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.5rem;
+        font-size: 0.875rem;
+      }
+      .field__val svg {
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+        margin-top: 0.125rem;
+      }
+      .col-full {
+        grid-column: 1 / -1;
+      }
+
+      /* Cartão de seção (ClientPeople / ClientSiteAddresses) */
+      .sec-title {
+        font-size: 1.125rem;
+        line-height: 1.75rem;
+        font-weight: 600;
+        margin: 0;
+      }
+      .sec-sub {
+        font-size: 0.875rem;
+        color: hsl(var(--muted-foreground));
+        margin-top: 0.25rem;
+      }
+      .dlist {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .dlist > li {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.75rem;
+        padding: 0.75rem 0;
+      }
+      .dlist > li + li {
+        border-top: 1px solid hsl(var(--border));
+      }
+      .dlist > li:first-child {
+        padding-top: 0;
+      }
+      .dlist > li:last-child {
+        padding-bottom: 0;
+      }
+      .dlist__ico {
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+        margin-top: 0.125rem;
+      }
+      .dlist__name {
+        font-size: 0.875rem;
+        font-weight: 500;
+      }
+      .dlist__line {
+        font-size: 0.875rem;
+        color: hsl(var(--text-soft));
+      }
+      .dlist__meta {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        margin-top: 0.125rem;
+        display: flex;
+        align-items: center;
+        gap: 0.25rem;
+      }
+      .dlist__meta svg {
+        width: 0.75rem;
+        height: 0.75rem;
+      }
+
+      /* Histórico do Cliente (ClientHistory.tsx) */
+      .h3 {
+        font-size: 1.125rem;
+        line-height: 1.75rem;
+        font-weight: 600;
+        margin: 0 0 1rem;
+      }
+      .h4 {
+        font-size: 1rem;
+        font-weight: 600;
+        margin: 0 0 0.75rem;
+      }
+      .ind-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 1rem;
+        margin-bottom: 1.5rem;
+      }
+      @media (min-width: 48rem) {
+        .ind-grid {
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
+      }
+      .ind {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 0.75rem;
+      }
+      .ind__label {
+        font-size: 0.875rem;
+        color: hsl(var(--muted-foreground));
+        margin-bottom: 0.25rem;
+      }
+      .ind__val {
+        font-size: 1.5rem;
+        line-height: 2rem;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+      .ind__hint {
+        font-size: 0.75rem;
+        color: hsl(var(--text-faint));
+        margin-top: 0.25rem;
+      }
+      .ind__tile {
+        width: 2.5rem;
+        height: 2.5rem;
+        border-radius: var(--radius);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .ind__tile svg {
+        width: 1.25rem;
+        height: 1.25rem;
+      }
+      .rel-badge {
+        display: inline-flex;
+        margin-top: 0.5rem;
+        padding: 0.25rem 0.75rem;
+        border-radius: calc(var(--radius) - 2px);
+        border: 1px solid var(--rel-recurring-bd);
+        background: var(--rel-recurring-bg);
+        color: var(--rel-recurring-ink);
+        font-size: 0.875rem;
+        font-weight: 500;
+      }
+      .tbl-wrap {
+        overflow-x: auto;
+        border-radius: inherit;
+      }
+      table.tbl {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      .tbl thead {
+        background: hsl(var(--elevated));
+        border-bottom: 1px solid hsl(var(--border));
+      }
+      .tbl th {
+        text-align: left;
+        font-size: 0.75rem;
+        font-weight: 500;
+        color: hsl(var(--muted-foreground));
+        padding: 0.75rem 1rem;
+        white-space: nowrap;
+      }
+      .tbl td {
+        padding: 0.75rem 1rem;
+        font-size: 0.875rem;
+        white-space: nowrap;
+      }
+      .tbl tbody tr + tr td {
+        border-top: 1px solid hsl(var(--border));
+      }
+      .tbl tbody tr {
+        cursor: pointer;
+        transition: background-color 0.15s;
+      }
+      .tbl tbody tr:hover,
+      .tbl tbody tr:focus-visible {
+        background: hsl(var(--elevated));
+      }
+      .tbl tbody tr:focus-visible {
+        box-shadow: inset 0 0 0 2px hsl(var(--ring));
+      }
+      .tbl .r {
+        text-align: right;
+      }
+      .tbl .strong {
+        font-weight: 500;
+      }
+      .tbl .money {
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* ===== NOVO: coluna Diário ===== */
+      .tbl .col-diario {
+        width: 1%;
+        padding: 0.375rem 0.75rem 0.375rem 0.25rem;
+        text-align: right;
+      }
+      .tbl th.col-diario {
+        padding: 0.75rem 0.75rem 0.75rem 0.25rem;
+      }
+      .diario-btn {
+        position: relative;
+        z-index: 1;
+        height: 2rem;
+        padding: 0 0.625rem;
+        gap: 0.375rem;
+        color: hsl(var(--text-soft));
+        font-size: 0.8125rem;
+      }
+      .diario-btn:hover {
+        color: hsl(var(--foreground));
+        background: hsl(var(--accent));
+      }
+      @media (max-width: 47.99rem) {
+        /* A coluna gruda à direita: a tabela rola de lado e o Diário não some. */
+        .tbl .col-diario {
+          position: sticky;
+          right: 0;
+          background: hsl(var(--card));
+          box-shadow: inset 1px 0 0 hsl(var(--border));
+        }
+        .tbl thead .col-diario {
+          background: hsl(var(--elevated));
+        }
+        .tbl tbody tr:hover .col-diario {
+          background: hsl(var(--elevated));
+        }
+        .diario-btn {
+          height: 2.5rem;
+        }
+      }
+
+      /* EntityLink: sublinhado pontilhado em repouso, sólido no hover. */
+      .ent {
+        position: relative;
+        z-index: 1;
+        display: inline;
+        padding: 0;
+        margin: 0;
+        border: 0;
+        background: transparent;
+        font: inherit;
+        color: inherit;
+        text-align: left;
+        cursor: pointer;
+        text-decoration: underline dotted hsl(var(--text-faint));
+        text-decoration-thickness: 1px;
+        text-underline-offset: 3px;
+        border-radius: 2px;
+      }
+      .ent:hover {
+        color: hsl(var(--foreground));
+        text-decoration: underline solid hsl(var(--foreground));
+      }
+
+      /* ErrorState */
+      .err {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 4rem 1rem;
+        text-align: center;
+      }
+      .err__tile {
+        width: 4rem;
+        height: 4rem;
+        border-radius: 1rem;
+        background: var(--err-tile-bg);
+        color: var(--err-tile-ink);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 1.5rem;
+      }
+      .err__tile svg {
+        width: 2rem;
+        height: 2rem;
+      }
+      .err h3 {
+        margin: 0 0 0.5rem;
+        font-size: 1.125rem;
+        font-weight: 600;
+      }
+      .err p {
+        max-width: 28rem;
+        color: hsl(var(--muted-foreground));
+        margin-bottom: 1.5rem;
+      }
+      .err details {
+        max-width: 28rem;
+        width: 100%;
+        text-align: left;
+        margin-bottom: 1.5rem;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+
+      /* ===================================================================
+         NOVO: SEÇÃO PAGAMENTOS
+         =================================================================== */
+      .pay-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 0.25rem 1rem;
+        flex-wrap: wrap;
+        margin-bottom: 1rem;
+      }
+      .pay-head .h3 {
+        margin: 0;
+      }
+      .pay-head__sub {
+        font-size: 0.875rem;
+        color: hsl(var(--muted-foreground));
+        margin-top: 0.125rem;
+      }
+      .link {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        border: 0;
+        background: transparent;
+        padding: 0.125rem 0.25rem;
+        border-radius: calc(var(--radius) - 4px);
+        font-size: 0.8125rem;
+        font-weight: 500;
+        color: hsl(var(--text-soft));
+        cursor: pointer;
+      }
+      .link:hover {
+        color: hsl(var(--foreground));
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      .link svg {
+        width: 0.875rem;
+        height: 0.875rem;
+      }
+
+      /* FinancialStatCard (Recebíveis): Card p-4 border-0 shadow-xs. */
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.75rem;
+        margin-bottom: 1rem;
+      }
+      .stats > :first-child {
+        grid-column: 1 / -1;
+      }
+      @media (min-width: 40rem) {
+        .stats {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 1rem;
+        }
+        .stats > :first-child {
+          grid-column: auto;
+        }
+      }
+      .stat {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-start;
+        width: 100%;
+        text-align: left;
+        font: inherit;
+        color: inherit;
+        padding: 1rem;
+        border: 0;
+        border-radius: calc(var(--radius) + 4px);
+        background: hsl(var(--card));
+        box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+        min-width: 0;
+      }
+      button.stat {
+        cursor: pointer;
+        transition: background-color 0.15s;
+      }
+      button.stat:hover {
+        background: hsl(var(--elevated));
+        box-shadow:
+          0 0 0 1px hsl(var(--text-faint)),
+          0 1px 2px 0 rgb(0 0 0 / 0.05);
+      }
+      .stat__chev {
+        position: absolute;
+        top: 1rem;
+        right: 1rem;
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+      }
+      button.stat:hover .stat__chev {
+        color: hsl(var(--foreground));
+      }
+      .stat__label {
+        display: block;
+        font-size: 0.875rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .stat__val {
+        display: block;
+        font-size: 1.25rem;
+        line-height: 1.75rem;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .stat__sub {
+        display: block;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        font-variant-numeric: tabular-nums;
+      }
+      .v-emerald {
+        color: var(--kpi-emerald);
+      }
+      .v-blue {
+        color: var(--kpi-blue);
+      }
+      .v-rose {
+        color: var(--kpi-rose);
+      }
+
+      /* Faixa da lista (.lf de janelas-filtro.html), escala de página. */
+      .lf {
+        padding: 1rem 1.25rem 0.75rem;
+        border-bottom: 1px solid hsl(var(--border));
+      }
+      .lf__head {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        min-height: 2.25rem;
+      }
+      .lf__label {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        align-items: baseline;
+        gap: 0.5rem;
+      }
+      .lf__label h4 {
+        margin: 0;
+        font-size: 0.75rem;
+        font-weight: 500;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+        white-space: nowrap;
+      }
+      .lf__count {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .lf__count.is-filtered {
+        color: hsl(var(--foreground));
+        font-weight: 500;
+      }
+      .search {
+        position: relative;
+        width: 13rem;
+        flex-shrink: 0;
+      }
+      .search > svg {
+        position: absolute;
+        left: 0.75rem;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+        pointer-events: none;
+      }
+      .search input {
+        width: 100%;
+        height: 2.25rem;
+        padding: 0 2.25rem;
+        border: 1px solid hsl(var(--input));
+        border-radius: calc(var(--radius) - 2px);
+        background: hsl(var(--card));
+        color: hsl(var(--foreground));
+        font-size: 0.875rem;
+      }
+      .search input::-webkit-search-cancel-button {
+        display: none;
+      }
+      .search input::placeholder {
+        color: hsl(var(--muted-foreground));
+      }
+      .search input:focus-visible {
+        border-color: hsl(var(--ring));
+        box-shadow: 0 0 0 1px hsl(var(--ring));
+      }
+      .search__clear {
+        position: absolute;
+        right: 0.25rem;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 1.75rem;
+        height: 1.75rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        border-radius: calc(var(--radius) - 4px);
+        background: transparent;
+        color: hsl(var(--muted-foreground));
+        cursor: pointer;
+      }
+      .search__clear:hover {
+        background: hsl(var(--accent));
+        color: hsl(var(--foreground));
+      }
+      .search__clear svg {
+        width: 0.875rem;
+        height: 0.875rem;
+      }
+      .search__clear[hidden] {
+        display: none;
+      }
+      .search__hint {
+        position: absolute;
+        top: calc(100% + 0.375rem);
+        right: 0;
+        z-index: 40;
+        white-space: nowrap;
+        padding: 0.25rem 0.5rem;
+        border-radius: calc(var(--radius) - 4px);
+        background: hsl(var(--primary));
+        color: hsl(var(--primary-foreground));
+        font-size: 0.75rem;
+        opacity: 0;
+        transform: translateY(-2px);
+        pointer-events: none;
+        transition:
+          opacity 0.12s,
+          transform 0.12s;
+      }
+      .search:has(input:placeholder-shown):focus-within .search__hint {
+        opacity: 1;
+        transform: none;
+      }
+      .chips {
+        display: flex;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+        gap: 0.375rem;
+        margin: 0.625rem -1.25rem 0;
+        padding: 2px 1.25rem;
+      }
+      .chips::-webkit-scrollbar {
+        display: none;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        padding: 0.3125rem 0.6875rem;
+        border-radius: var(--radius);
+        border: 1px solid hsl(var(--border));
+        background: hsl(var(--card));
+        color: hsl(var(--text-soft));
+        font-size: 0.8125rem;
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+        transition:
+          background-color 0.15s,
+          color 0.15s;
+      }
+      .chip:hover {
+        background: hsl(var(--elevated));
+        color: hsl(var(--foreground));
+      }
+      .chip[aria-pressed='true'] {
+        background: hsl(var(--primary));
+        border-color: hsl(var(--primary));
+        color: hsl(var(--primary-foreground));
+      }
+      .chip__dot {
+        width: 0.5rem;
+        height: 0.5rem;
+        border-radius: 9999px;
+        background: var(--dot);
+        box-shadow: 0 0 0 2px hsl(var(--card));
+      }
+      .chip[aria-pressed='true'] .chip__dot {
+        box-shadow: 0 0 0 2px hsl(var(--primary));
+      }
+      .chip__n {
+        min-width: 1.25rem;
+        padding: 0 0.375rem;
+        border-radius: 9999px;
+        background: hsl(var(--muted));
+        color: hsl(var(--text-soft));
+        font-size: 0.75rem;
+        font-weight: 600;
+        line-height: 1.125rem;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+      }
+      .chip[aria-pressed='true'] .chip__n {
+        background: hsl(var(--primary-foreground) / 0.16);
+        color: hsl(var(--primary-foreground));
+      }
+      .chip.is-zero:not([aria-pressed='true']) {
+        color: hsl(var(--muted-foreground));
+      }
+      mark.hl {
+        background: var(--amber-bg);
+        color: inherit;
+        border-radius: 2px;
+        box-shadow: 0 0 0 1px var(--amber-bd);
+      }
+
+      /* Lista de parcelas */
+      .plist-wrap {
+        padding: 0.5rem 0.75rem 0.75rem;
+      }
+      .grp {
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        padding: 0.75rem 0.5rem 0.375rem;
+        font-size: 0.6875rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+        font-variant-numeric: tabular-nums;
+      }
+      .grp svg {
+        width: 0.8125rem;
+        height: 0.8125rem;
+      }
+      .grp--crit {
+        color: hsl(var(--status-crit-ink));
+      }
+      .grp:first-child {
+        padding-top: 0.25rem;
+      }
+      .plist {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .prow {
+        position: relative;
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) 12rem 8.5rem auto;
+        align-items: center;
+        gap: 0.875rem;
+        padding: 0.625rem 0.5rem;
+        border-radius: calc(var(--radius) - 2px);
+        border: 1px solid transparent;
+        transition:
+          background-color 0.15s,
+          border-color 0.15s;
+      }
+      .plist > li + li .prow {
+        border-top-color: hsl(var(--border));
+        border-top-left-radius: 0;
+        border-top-right-radius: 0;
+      }
+      .prow:hover,
+      .plist > li + li .prow:hover {
+        background: hsl(var(--elevated));
+        border-color: hsl(var(--text-faint));
+        border-radius: calc(var(--radius) - 2px);
+      }
+      .hit {
+        all: unset;
+        position: absolute;
+        inset: 0;
+        cursor: pointer;
+        border-radius: inherit;
+      }
+      .prow:has(.hit:focus-visible) {
+        box-shadow:
+          0 0 0 2px hsl(var(--background)),
+          0 0 0 4px hsl(var(--ring));
+      }
+      /* Ladrilho de data — elemento de assinatura. */
+      .dtile {
+        width: 3rem;
+        padding: 0.25rem 0;
+        border: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) - 2px);
+        background: hsl(var(--elevated));
+        text-align: center;
+        line-height: 1.1;
+        font-variant-numeric: tabular-nums;
+      }
+      .dtile b {
+        display: block;
+        font-size: 1rem;
+        font-weight: 700;
+      }
+      .dtile span {
+        display: block;
+        font-size: 0.6875rem;
+        color: hsl(var(--muted-foreground));
+        text-transform: lowercase;
+      }
+      .dtile--crit {
+        background: hsl(var(--status-crit-surface));
+        border-color: hsl(var(--status-crit-border));
+        color: hsl(var(--status-crit-ink));
+      }
+      .dtile--crit span {
+        color: hsl(var(--status-crit-ink));
+      }
+      .prow__txt {
+        min-width: 0;
+      }
+      .prow__title {
+        display: block;
+        font-size: 0.875rem;
+        font-weight: 500;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .prow__meta {
+        display: flex;
+        gap: 0.3125rem;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        white-space: nowrap;
+        min-width: 0;
+      }
+      .prow__meta .pm {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        padding-bottom: 2px;
+      }
+      .prow__meta .pc {
+        flex-shrink: 0;
+      }
+      .prow__state {
+        font-size: 0.8125rem;
+        color: hsl(var(--muted-foreground));
+        display: flex;
+        flex-direction: column;
+        gap: 0.0625rem;
+        min-width: 0;
+      }
+      .prow__state small {
+        font-size: 0.75rem;
+      }
+      .st-crit {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        align-self: flex-start;
+        padding: 0.0625rem 0.5rem;
+        border-radius: 9999px;
+        border: 1px solid hsl(var(--status-crit-border));
+        background: hsl(var(--status-crit-surface));
+        color: hsl(var(--status-crit-ink));
+        font-size: 0.75rem;
+        font-weight: 500;
+        white-space: nowrap;
+      }
+      .st-crit svg {
+        width: 0.8125rem;
+        height: 0.8125rem;
+      }
+      .prow__val {
+        text-align: right;
+        font-size: 0.875rem;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .prow__chev {
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+      }
+      .prow:hover .prow__chev {
+        color: hsl(var(--foreground));
+      }
+      .plist-foot {
+        display: flex;
+        justify-content: center;
+        padding: 0.75rem 1rem 0.25rem;
+      }
+      .plist-foot .btn {
+        width: 100%;
+        max-width: 22rem;
+      }
+
+      /* Vazio (FilterEmptyState em escala de janela) */
+      .empty {
+        padding: 2rem 1rem 1.5rem;
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+      .empty__icon {
+        width: 3rem;
+        height: 3rem;
+        border-radius: 9999px;
+        background: hsl(var(--muted));
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: hsl(var(--text-soft));
+        margin-bottom: 1rem;
+      }
+      .empty__icon svg {
+        width: 1.375rem;
+        height: 1.375rem;
+      }
+      .empty h5 {
+        font-size: 1rem;
+        font-weight: 600;
+        margin: 0;
+      }
+      .empty p {
+        margin: 0.375rem 0 1rem;
+        max-width: 28rem;
+        font-size: 0.875rem;
+        color: hsl(var(--muted-foreground));
+      }
+
+      /* Aviso (sonner) — só o protótipo mostra o que abriria. */
+      .toast {
+        position: fixed;
+        right: 1rem;
+        bottom: 1rem;
+        z-index: 90;
+        max-width: min(26rem, calc(100vw - 2rem));
+        padding: 0.75rem 1rem;
+        border: 1px solid hsl(var(--border));
+        border-radius: var(--radius);
+        background: hsl(var(--card));
+        box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1);
+        font-size: 0.8125rem;
+        display: flex;
+        gap: 0.5rem;
+        align-items: flex-start;
+      }
+      .toast[hidden] {
+        display: none;
+      }
+      .toast svg {
+        width: 1rem;
+        height: 1rem;
+        margin-top: 0.125rem;
+        color: hsl(var(--text-soft));
+      }
+      .toast code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+      @media (max-width: 47.99rem) {
+        .toast {
+          bottom: 5rem;
+        }
+      }
+
+      /* CELULAR */
+      @media (max-width: 47.99rem) {
+        .prow {
+          grid-template-columns: auto minmax(0, 1fr) auto;
+          grid-template-areas:
+            'date title val'
+            'date meta meta'
+            'date state state';
+          row-gap: 0.25rem;
+          column-gap: 0.75rem;
+          align-items: start;
+        }
+        .prow .dtile {
+          grid-area: date;
+        }
+        .prow__txt {
+          display: contents;
+        }
+        .prow__title {
+          grid-area: title;
+        }
+        .prow__meta {
+          grid-area: meta;
+        }
+        .prow__state {
+          grid-area: state;
+        }
+        .prow__state.is-open {
+          flex-direction: row;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 0.25rem 0.375rem;
+        }
+        .prow__state.is-open > span:not(.st-crit) + small::before {
+          content: '· ';
+        }
+        .prow__state .st-crit {
+          margin-right: 0.125rem;
+        }
+        .prow__meta {
+          flex-wrap: wrap;
+          white-space: normal;
+          column-gap: 0.3125rem;
+        }
+        .prow__meta .pm {
+          overflow: visible;
+        }
+        .prow__meta .pc {
+          white-space: nowrap;
+        }
+        .prow__val {
+          grid-area: val;
+        }
+        .prow__chev {
+          display: none;
+        }
+        .prow__title {
+          white-space: normal;
+        }
+        .prow__state,
+        .prow__state small {
+          font-size: 0.75rem;
+        }
+      }
+      @media (max-width: 39.99rem) {
+        .cd-head__actions {
+          width: 100%;
+        }
+        .cd-head__actions .btn {
+          flex: 1;
+        }
+        .lf {
+          padding: 0.875rem 1rem 0.75rem;
+        }
+        .lf__head {
+          flex-wrap: wrap;
+          row-gap: 0.5rem;
+        }
+        .lf__label {
+          flex: 1 1 100%;
+        }
+        .search {
+          flex: 1 1 100%;
+          width: 100%;
+        }
+        .search input {
+          height: 2.5rem;
+          font-size: 1rem;
+        }
+        .chips {
+          margin: 0.5rem -1rem 0;
+          padding: 2px 1rem;
+          -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+          mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+        }
+        .plist-wrap {
+          padding: 0.375rem 0.5rem 0.75rem;
+        }
+        .p-6 {
+          padding: 1.25rem;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="proto-bar" id="protoBar" aria-label="Controles do protótipo">
+      <span class="proto-bar__tag">Protótipo · Cliente</span>
+      <div class="proto-group">
+        <span>Pagamentos:</span>
+        <div class="proto-seg" id="stateSeg">
+          <button type="button" data-state="dados">Com dados</button>
+          <button type="button" data-state="quitado">Nada a receber</button>
+          <button type="button" data-state="vazio">Sem parcelas</button>
+          <button type="button" data-state="carregando">Carregando</button>
+          <button type="button" data-state="erro">Erro</button>
+        </div>
+      </div>
+      <div class="proto-group">
+        <span>Acesso ao financeiro:</span>
+        <div class="proto-seg" id="permSeg">
+          <button type="button" data-perm="1">Sim</button>
+          <button type="button" data-perm="0">Não</button>
+        </div>
+      </div>
+      <div class="proto-group">
+        <span>Tema:</span>
+        <div class="proto-seg" id="themeSeg">
+          <button type="button" data-theme="light">Claro</button>
+          <button type="button" data-theme="dark">Escuro</button>
+        </div>
+      </div>
+      <div class="proto-group">
+        <div class="proto-seg" id="newSeg">
+          <button type="button" data-new="1">Marcar o que é novo</button>
+        </div>
+      </div>
+    </div>
+
+    <aside class="sb" id="sidebar" aria-label="Barra lateral">
+      <div class="sb__logo">
+        <div class="sb__brand">
+          <p class="sb__tenant">Fernando Costa</p>
+          <p class="sb__product">HAUSONE</p>
+        </div>
+        <button class="sb__close" type="button" id="sbClose" aria-label="Fechar menu"><i data-lucide="x"></i></button>
+      </div>
+      <nav class="sb__nav" id="nav"></nav>
+      <div class="sb__user">
+        <div class="user-card">
+          <span class="avatar">HV</span>
+          <span>
+            <span class="user-card__name">Helena Vasconcelos</span>
+            <span class="user-card__area">Diretoria</span>
+          </span>
+        </div>
+      </div>
+    </aside>
+    <div class="scrim" id="scrim" hidden></div>
+
+    <div class="main">
+      <header class="hdr">
+        <button class="hdr__burger" type="button" id="burger" aria-label="Abrir menu"><i data-lucide="menu"></i></button>
+        <div class="hdr__spacer"></div>
+        <div class="hdr__actions">
+          <button class="icon-button" type="button" aria-label="Notificações"><i data-lucide="bell"></i></button>
+          <button class="icon-button" type="button" aria-label="Ajuda"><i data-lucide="circle-help"></i></button>
+          <button class="icon-button" type="button" id="themeBtn" aria-label="Alternar tema claro e escuro"><i data-lucide="moon"></i></button>
+          <button class="icon-button" type="button" aria-label="Buscar"><i data-lucide="search"></i></button>
+        </div>
+      </header>
+
+      <main class="content" id="content" tabindex="-1">
+        <div class="page">
+          <!-- Cabeçalho (ClientDetail.tsx) -->
+          <div class="cd-head">
+            <div class="cd-head__id">
+              <button class="btn btn--ghost btn--icon" type="button" aria-label="Voltar para CRM"><i data-lucide="arrow-left"></i></button>
+              <div>
+                <h1>Construtora Pedra Alta Ltda</h1>
+                <p class="cd-head__sub">Detalhes do Cliente</p>
+              </div>
+            </div>
+            <div class="cd-head__actions">
+              <button class="btn btn--outline" type="button"><i data-lucide="trending-up"></i>Adicionar ao Pipeline</button>
+              <button class="btn btn--primary" type="button"><i data-lucide="pencil"></i>Editar Cliente</button>
+            </div>
+          </div>
+
+          <!-- Dados principais -->
+          <div class="card p-6">
+            <div class="fields">
+              <div>
+                <p class="field__label">Tipo</p>
+                <span class="badge b-neutral">Pessoa Jurídica</span>
+              </div>
+              <div>
+                <p class="field__label">E-mail</p>
+                <div class="field__val"><i data-lucide="mail"></i><span>financeiro@pedraalta.com.br</span></div>
+              </div>
+              <div>
+                <p class="field__label">Telefone</p>
+                <div class="field__val"><i data-lucide="phone"></i><span>(11) 3061-4480</span></div>
+              </div>
+              <div>
+                <p class="field__label">CPF/CNPJ</p>
+                <div class="field__val"><i data-lucide="file-text"></i><span>21.448.903/0001-57</span></div>
+              </div>
+              <div>
+                <p class="field__label">Origem do Lead</p>
+                <span class="badge b-blue">Indicação</span>
+                <p class="t-muted" style="font-size: 0.75rem; margin-top: 0.375rem">Indicado por <span style="font-weight: 500; color: hsl(var(--foreground))">Ateliê Lume Ltda</span></p>
+              </div>
+              <div class="col-full">
+                <p class="field__label">Localização</p>
+                <div class="field__val"><i data-lucide="map-pin"></i><span>Rua Gomes de Carvalho, 1306, conj. 82, Vila Olímpia, São Paulo, SP, 04547-005, Brasil</span></div>
+              </div>
+              <div class="col-full">
+                <p class="field__label">Observações</p>
+                <p class="t-soft" style="font-size: 0.875rem">Contato financeiro é a Renata (ramal 214). Notas fiscais sempre em nome da matriz.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Titulares e contatos (ClientPeople.tsx) -->
+          <div class="card p-6">
+            <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 1rem">
+              <div>
+                <h2 class="sec-title">Titulares e contatos</h2>
+                <p class="sec-sub">Cônjuge, segundo titular, sócio ou representante. A busca do CRM encontra este cliente por estes nomes e CPFs.</p>
+              </div>
+              <button class="btn btn--outline btn--sm" type="button" style="flex-shrink: 0"><i data-lucide="plus"></i>Adicionar</button>
+            </div>
+            <ul class="dlist">
+              <li>
+                <div style="flex: 1; min-width: 0">
+                  <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap">
+                    <p class="dlist__name">Marcos Vieira Albuquerque</p>
+                    <span class="badge b-outline-muted">Sócio</span>
+                    <span class="badge b-outline-muted">Assina o contrato</span>
+                  </div>
+                  <p class="dlist__line">312.554.708-41 · (11) 98112-3040 · marcos@pedraalta.com.br</p>
+                </div>
+                <span style="display: flex; gap: 0.25rem">
+                  <button class="btn btn--ghost btn--icon" type="button" aria-label="Editar Marcos Vieira Albuquerque"><i data-lucide="pencil" style="width: 1rem; height: 1rem"></i></button>
+                  <button class="btn btn--ghost btn--icon t-muted" type="button" aria-label="Remover Marcos Vieira Albuquerque"><i data-lucide="trash-2" style="width: 1rem; height: 1rem"></i></button>
+                </span>
+              </li>
+            </ul>
+          </div>
+
+          <!-- Endereços de obra (ClientSiteAddresses.tsx) -->
+          <div class="card p-6">
+            <h2 class="sec-title">Endereços de obra</h2>
+            <p class="sec-sub" style="margin-bottom: 1rem">Uma obra por projeto: do contrato, ou do briefing enquanto não há contrato.</p>
+            <ul class="dlist">
+              <li>
+                <i data-lucide="map-pin" class="dlist__ico"></i>
+                <div>
+                  <p class="dlist__name">Galpão de distribuição Jundiaí</p>
+                  <p class="dlist__line">Rodovia Anhanguera, km 58, Distrito Industrial, Jundiaí, SP, 13213-000</p>
+                  <p class="dlist__meta"><i data-lucide="file-text"></i>Contrato 0688 · 02/10/2026</p>
+                </div>
+              </li>
+              <li>
+                <i data-lucide="map-pin" class="dlist__ico"></i>
+                <div>
+                  <p class="dlist__name">Escritório Faria Lima</p>
+                  <p class="dlist__line">Av. Brigadeiro Faria Lima, 3477, 14º andar, Itaim Bibi, São Paulo, SP, 04538-133</p>
+                  <p class="dlist__meta"><i data-lucide="file-text"></i>Contrato 0612 · 03/06/2026</p>
+                </div>
+              </li>
+              <li>
+                <i data-lucide="map-pin" class="dlist__ico"></i>
+                <div>
+                  <p class="dlist__name">Showroom Pedra Alta — Vila Leopoldina</p>
+                  <p class="dlist__line">Rua Carlos Weber, 950, Vila Leopoldina, São Paulo, SP, 05303-000</p>
+                  <p class="dlist__meta"><i data-lucide="file-text"></i>Contrato 0590 · 20/05/2026</p>
+                </div>
+              </li>
+            </ul>
+          </div>
+
+          <!-- Histórico do Cliente (ClientHistory.tsx) -->
+          <div>
+            <h3 class="h3">Histórico do Cliente</h3>
+            <div class="ind-grid">
+              <div class="card p-4"><div class="ind"><div><p class="ind__label">Projetos</p><p class="ind__val">3</p></div><span class="ind__tile" style="background: var(--tile-blue-bg); color: var(--tile-blue-ink)"><i data-lucide="folder-kanban"></i></span></div></div>
+              <div class="card p-4"><div class="ind"><div><p class="ind__label">Valor Total Faturado</p><p class="ind__val">R$&nbsp;151.200,00</p></div><span class="ind__tile" style="background: var(--tile-emerald-bg); color: var(--tile-emerald-ink)"><i data-lucide="dollar-sign"></i></span></div></div>
+              <div class="card p-4"><div class="ind"><div><p class="ind__label">Ticket Médio</p><p class="ind__val">R$&nbsp;50.400,00</p><p class="ind__hint">por projeto</p></div><span class="ind__tile" style="background: var(--tile-violet-bg); color: var(--tile-violet-ink)"><i data-lucide="trending-up"></i></span></div></div>
+              <div class="card p-4"><div class="ind"><div><p class="ind__label">Status do Relacionamento</p><span class="rel-badge">Recorrente</span></div><span class="ind__tile" style="background: hsl(var(--muted)); color: hsl(var(--text-soft))"><i data-lucide="activity"></i></span></div></div>
+            </div>
+
+            <h4 class="h4">Projetos do Cliente</h4>
+            <div class="card" style="overflow: hidden">
+              <div class="tbl-wrap">
+                <table class="tbl">
+                  <thead>
+                    <tr>
+                      <th>Projeto</th>
+                      <th>Status</th>
+                      <th>Cidade / UF</th>
+                      <th class="r">Valor Faturado</th>
+                      <th>Última Atividade</th>
+                      <th class="col-diario"><span class="sr-only">Diário do Projeto</span></th>
+                    </tr>
+                  </thead>
+                  <tbody id="projBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- NOVO: Pagamentos -->
+          <section id="pagamentos" aria-labelledby="payTitle"></section>
+        </div>
+      </main>
+
+      <nav class="bnav" aria-label="Navegação inferior">
+        <button type="button"><i data-lucide="layout-dashboard"></i>Início</button>
+        <button type="button" class="is-active"><i data-lucide="users"></i>CRM</button>
+        <button type="button"><i data-lucide="square-check-big"></i>Tarefas</button>
+        <button type="button"><i data-lucide="folder-kanban"></i>Projetos</button>
+      </nav>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+    <script>
+      /* =====================================================================
+         DADOS — hoje: sexta, 11/12/2026. Cliente: Construtora Pedra Alta Ltda.
+         ===================================================================== */
+      const TODAY = '2026-12-11'
+      const CLIENT = { id: 'c-pedra-alta', name: 'Construtora Pedra Alta Ltda' }
+      const PROJECTS = {
+        jun: { id: 'p-jundiai', name: 'Galpão de distribuição Jundiaí', status: 'Em contrato', badge: 'b-neutral', city: 'Jundiaí / SP', revenue: 19200, last: '09/12/2026' },
+        fl: { id: 'p-faria-lima', name: 'Escritório Faria Lima', status: 'Em desenvolvimento', badge: 'b-blue', city: 'São Paulo / SP', revenue: 108000, last: '04/12/2026' },
+        sr: { id: 'p-showroom', name: 'Showroom Pedra Alta — Vila Leopoldina', status: 'Concluído', badge: 'b-emerald', city: 'São Paulo / SP', revenue: 24000, last: '25/11/2026' },
+      }
+      // [descrição, projeto, contrato, valor, vencimento, pagamento|null, forma]
+      const RAW = [
+        ['Parcela 2/5 - 0688', 'jun', '0688', 19200, '2026-11-10', null, 'Boleto'],
+        ['Parcela 3/5 - 0688', 'jun', '0688', 19200, '2026-12-10', null, 'Boleto'],
+        ['Reembolso de taxas da prefeitura', 'fl', null, 1380, '2026-12-18', null, 'PIX'],
+        ['Parcela 4/5 - 0688', 'jun', '0688', 19200, '2027-01-10', null, 'Boleto'],
+        ['Parcela 5/5 - 0688', 'jun', '0688', 19200, '2027-02-10', null, 'Boleto'],
+        ['Parcela 6/6 - 0590', 'sr', '0590', 4000, '2026-11-25', '2026-11-25', 'Boleto'],
+        ['Parcela 6/6 - 0612', 'fl', '0612', 18000, '2026-11-10', '2026-11-17', 'TED'],
+        ['Parcela 1/5 - 0688', 'jun', '0688', 19200, '2026-10-10', '2026-10-13', 'TED'],
+        ['Parcela 5/6 - 0612', 'fl', '0612', 18000, '2026-10-10', '2026-10-09', 'TED'],
+        ['Parcela 5/6 - 0590', 'sr', '0590', 4000, '2026-10-25', '2026-10-24', 'Boleto'],
+        ['Parcela 4/6 - 0590', 'sr', '0590', 4000, '2026-09-25', '2026-09-25', 'Boleto'],
+        ['Parcela 4/6 - 0612', 'fl', '0612', 18000, '2026-09-10', '2026-09-10', 'TED'],
+        ['Parcela 3/6 - 0590', 'sr', '0590', 4000, '2026-08-25', '2026-08-28', 'Boleto'],
+        ['Parcela 3/6 - 0612', 'fl', '0612', 18000, '2026-08-10', '2026-08-08', 'PIX'],
+        ['Parcela 2/6 - 0590', 'sr', '0590', 4000, '2026-07-25', '2026-07-25', 'Boleto'],
+        ['Parcela 2/6 - 0612', 'fl', '0612', 18000, '2026-07-10', '2026-07-10', 'TED'],
+        ['Parcela 1/6 - 0590', 'sr', '0590', 4000, '2026-06-25', '2026-06-25', 'PIX'],
+        ['Parcela 1/6 - 0612', 'fl', '0612', 18000, '2026-06-10', '2026-06-10', 'TED'],
+      ]
+      const ALL_ROWS = RAW.map(([description, proj, contract, value, due, paid, method], i) => ({
+        id: 'r-' + (i + 1),
+        description, project: PROJECTS[proj], contract, value, due, paid, method,
+        overdue: !paid && due < TODAY,
+      }))
+
+      /* =====================================================================
+         FORMATAÇÃO
+         ===================================================================== */
+      const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
+      const brl = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+      const dayDiff = (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / 86400000)
+      const br = (iso) => iso.split('-').reverse().join('/')
+      const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+      const fold = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+      function hl(text, q) {
+        if (!q) return esc(text)
+        const at = fold(text).indexOf(fold(q))
+        if (at < 0) return esc(text)
+        return esc(text.slice(0, at)) + '<mark class="hl">' + esc(text.slice(at, at + q.length)) + '</mark>' + esc(text.slice(at + q.length))
+      }
+      const plural = (n, one, many) => (n === 1 ? one : many)
+
+      /* =====================================================================
+         ESTADO
+         ===================================================================== */
+      const S = { state: 'dados', perm: true, theme: 'light', showNew: false, chip: 'receber', q: '' }
+      const LIMIT = 8
+      const SEARCH_MIN = 5
+
+      function rowsForState() {
+        if (S.state === 'vazio') return []
+        if (S.state === 'quitado') return ALL_ROWS.filter((r) => r.paid)
+        return ALL_ROWS
+      }
+
+      /* =====================================================================
+         PROJETOS DO CLIENTE (ClientHistory) + coluna Diário
+         ===================================================================== */
+      function renderProjects() {
+        document.getElementById('projBody').innerHTML = Object.values(PROJECTS)
+          .map((p) => `
+            <tr tabindex="0" data-open="projeto:${p.id}" data-what="Ficha do projeto · ${esc(p.name)}" aria-label="Abrir projeto ${esc(p.name)}">
+              <td class="strong">${esc(p.name)}</td>
+              <td><span class="badge ${p.badge}">${p.status}</span></td>
+              <td class="t-muted">${p.city}</td>
+              <td class="r money"><button type="button" class="ent" data-open="recorte:proj.recebido.${p.id}" data-what="Recorte · Recebido de ${esc(p.name)}">${brl(p.revenue)}</button></td>
+              <td class="t-muted">${p.last}</td>
+              <td class="col-diario">
+                <button type="button" class="btn btn--ghost diario-btn is-new" data-open="diario:${p.id}" data-what="Diário do Projeto · ${esc(p.name)} (janela larga)" aria-label="Abrir Diário do Projeto ${esc(p.name)}"><i data-lucide="book-open"></i>Diário</button>
+              </td>
+            </tr>`)
+          .join('')
+      }
+
+      /* =====================================================================
+         PAGAMENTOS
+         ===================================================================== */
+      function head() {
+        return `
+          <div class="pay-head">
+            <div>
+              <h3 class="h3" id="payTitle">Pagamentos<span class="proto-new">novo</span></h3>
+              <p class="pay-head__sub">O que este cliente já pagou e o que ainda vai pagar.</p>
+            </div>
+            ${S.state === 'dados' || S.state === 'quitado' ? `<button type="button" class="link" data-open="tela:AccountsReceivable?q=Pedra%20Alta" data-what="Tela Contas a Receber, buscando “Pedra Alta”">Abrir em Contas a Receber<i data-lucide="chevron-right"></i></button>` : ''}
+          </div>`
+      }
+
+      function statCard(label, value, cls, sub, ref, n) {
+        if (!value) {
+          return `<div class="stat"><span class="stat__label">${label}</span><span class="stat__val ${cls}">${brl(0)}</span><span class="stat__sub">nenhuma parcela</span></div>`
+        }
+        return `<button type="button" class="stat" data-open="recorte:${ref}" data-what="Recorte · ${label} de ${CLIENT.name}" aria-label="${label} ${brl(value)}: ver as ${n} ${plural(n, 'parcela', 'parcelas')}">
+            <i data-lucide="chevron-right" class="stat__chev"></i>
+            <span class="stat__label">${label}</span>
+            <span class="stat__val ${cls}">${brl(value)}</span>
+            <span class="stat__sub">${sub}</span>
+          </button>`
+      }
+
+      function renderPagamentos() {
+        const sec = document.getElementById('pagamentos')
+        sec.hidden = !S.perm
+        sec.classList.toggle('is-new', true)
+        if (!S.perm) return
+
+        if (S.state === 'carregando') {
+          sec.innerHTML = head() + `
+            <div class="stats">${[1, 2, 3].map(() => '<div class="skel" style="height: 5.25rem"></div>').join('')}</div>
+            <div class="card p-6" aria-busy="true"><div style="display: grid; gap: 0.75rem">${[1, 2, 3].map(() => '<div class="skel" style="height: 3rem"></div>').join('')}</div></div>`
+          return lucide.createIcons()
+        }
+        if (S.state === 'erro') {
+          sec.innerHTML = head() + `
+            <div class="err">
+              <div class="err__tile"><i data-lucide="circle-alert"></i></div>
+              <h3>Não foi possível carregar os pagamentos</h3>
+              <p>As parcelas deste cliente não foram lidas. Os totais e a lista estariam errados, então não são mostrados.</p>
+              <details><summary>Detalhes técnicos</summary><pre style="margin-top: 0.5rem; padding: 0.75rem; background: hsl(var(--muted)); border-radius: 0.25rem">Tipo: TypeError
+
+Se o problema continuar, informe este código a quem mantém o sistema.</pre></details>
+              <button type="button" class="btn btn--outline" data-retry><i data-lucide="refresh-cw"></i>Tentar novamente</button>
+            </div>`
+          return lucide.createIcons()
+        }
+        const rows = rowsForState()
+        if (!rows.length) {
+          sec.innerHTML = head() + `
+            <div class="card">
+              <div class="empty" style="padding: 2.5rem 1rem">
+                <div class="empty__icon"><i data-lucide="wallet"></i></div>
+                <h5>Nenhuma parcela deste cliente</h5>
+                <p>Parcelas nascem quando um contrato dele é aprovado, ou são lançadas à mão em Contas a Receber.</p>
+              </div>
+            </div>`
+          return lucide.createIcons()
+        }
+
+        const paid = rows.filter((r) => r.paid)
+        const late = rows.filter((r) => r.overdue)
+        const upcoming = rows.filter((r) => !r.paid && !r.overdue)
+        const sum = (list) => list.reduce((a, r) => a + r.value, 0)
+        const next = upcoming.slice().sort((a, b) => a.due.localeCompare(b.due))[0]
+
+        sec.innerHTML = head() + `
+          <div class="stats">
+            ${statCard('Recebido', sum(paid), 'v-emerald', `${paid.length} ${plural(paid.length, 'parcela', 'parcelas')}`, `cli.recebido.${CLIENT.id}`, paid.length)}
+            ${statCard('A vencer', sum(upcoming), 'v-blue', next ? `próxima em ${br(next.due)}` : '', `cli.previsto.${CLIENT.id}`, upcoming.length)}
+            ${statCard('Em atraso', sum(late), 'v-rose', late.length ? `${late.length} ${plural(late.length, 'parcela', 'parcelas')} · desde ${br(late.map((r) => r.due).sort()[0]).slice(0, 5)}` : '', `cli.atraso.${CLIENT.id}`, late.length)}
+          </div>
+          <div class="card" id="payList">
+            <div class="lf">
+              <div class="lf__head">
+                <div class="lf__label"><h4>Parcelas</h4><span class="lf__count" id="lfCount"></span></div>
+                ${rows.length > SEARCH_MIN ? `
+                <div class="search" role="search">
+                  <i data-lucide="search"></i>
+                  <input type="search" id="q" placeholder="Buscar…" aria-label="Buscar nas parcelas deste cliente" autocomplete="off" value="${esc(S.q)}" />
+                  <button type="button" class="search__clear" id="qClear" aria-label="Limpar busca" ${S.q ? '' : 'hidden'}><i data-lucide="x"></i></button>
+                  <span class="search__hint" aria-hidden="true">Busca em: descrição, projeto, contrato</span>
+                </div>` : ''}
+              </div>
+              <div class="chips" role="group" aria-label="Quais parcelas" id="chips"></div>
+            </div>
+            <div class="plist-wrap" id="plist"></div>
+          </div>`
+        lucide.createIcons()
+        renderList()
+        bindSearch()
+      }
+
+      function matches(r) {
+        if (!S.q) return true
+        const hay = fold([r.description, r.project ? r.project.name : '', r.contract ? 'Contrato ' + r.contract : ''].join(' '))
+        return hay.includes(fold(S.q))
+      }
+
+      function renderList() {
+        const rows = rowsForState()
+        const found = rows.filter(matches)
+        const lists = {
+          receber: found.filter((r) => !r.paid).sort((a, b) => a.due.localeCompare(b.due)),
+          atraso: found.filter((r) => r.overdue).sort((a, b) => a.due.localeCompare(b.due)),
+          recebidas: found.filter((r) => r.paid).sort((a, b) => b.paid.localeCompare(a.paid)),
+        }
+        const totals = {
+          receber: rows.filter((r) => !r.paid),
+          atraso: rows.filter((r) => r.overdue),
+          recebidas: rows.filter((r) => r.paid),
+        }
+        const CHIPS = [
+          ['receber', 'A receber', null],
+          ['atraso', 'Em atraso', 'var(--rose-dot)'],
+          ['recebidas', 'Recebidas', 'var(--emerald-dot)'],
+        ]
+        document.getElementById('chips').innerHTML = CHIPS.map(([k, label, dot]) => {
+          const n = lists[k].length
+          return `<button type="button" class="chip ${n ? '' : 'is-zero'}" data-chip="${k}" aria-pressed="${S.chip === k}">${dot ? `<span class="chip__dot" style="--dot:${dot}"></span>` : ''}${label}<span class="chip__n">${n}</span></button>`
+        }).join('')
+
+        const list = lists[S.chip]
+        const total = totals[S.chip]
+        const sum = (l) => l.reduce((a, r) => a + r.value, 0)
+        const order = S.chip === 'recebidas' ? 'por pagamento' : 'por vencimento'
+        const countEl = document.getElementById('lfCount')
+        countEl.classList.toggle('is-filtered', !!S.q)
+        countEl.textContent = S.q
+          ? `${list.length} de ${total.length} · ${brl(sum(list))}`
+          : `${total.length} · ${brl(sum(total))} · ${order}`
+
+        const box = document.getElementById('plist')
+        if (!list.length) {
+          box.innerHTML = emptyFor(totals)
+          return lucide.createIcons()
+        }
+
+        let html = ''
+        const shown = list.slice(0, LIMIT)
+        if (S.chip === 'receber') {
+          const late = shown.filter((r) => r.overdue)
+          const up = shown.filter((r) => !r.overdue)
+          const lateAll = list.filter((r) => r.overdue)
+          const upAll = list.filter((r) => !r.overdue)
+          if (late.length) html += `<div class="grp grp--crit"><i data-lucide="triangle-alert"></i>Em atraso · ${lateAll.length} · ${brl(sum(lateAll))}</div><ul class="plist">${late.map(rowHtml).join('')}</ul>`
+          if (up.length) html += `<div class="grp">A vencer · ${upAll.length} · ${brl(sum(upAll))}</div><ul class="plist">${up.map(rowHtml).join('')}</ul>`
+        } else {
+          html = `<ul class="plist">${shown.map(rowHtml).join('')}</ul>`
+        }
+        if (list.length > LIMIT) {
+          const ref = { receber: 'cli.todas', atraso: 'cli.atraso', recebidas: 'cli.recebido' }[S.chip]
+          const noun = { receber: 'a receber', atraso: 'em atraso', recebidas: 'recebidas' }[S.chip]
+          html += `<div class="plist-foot"><button type="button" class="btn btn--outline btn--sm" data-open="recorte:${ref}.${CLIENT.id}" data-what="Recorte · todas as ${list.length} ${noun} de ${CLIENT.name}">Ver as ${list.length} ${noun}<i data-lucide="chevron-right"></i></button></div>`
+        }
+        box.innerHTML = html
+        lucide.createIcons()
+      }
+
+      function emptyFor(totals) {
+        if (S.q) {
+          const label = { receber: 'A receber', atraso: 'Em atraso', recebidas: 'Recebidas' }[S.chip]
+          return `<div class="empty"><div class="empty__icon"><i data-lucide="search-x"></i></div><h5>Nenhuma parcela encontrada</h5><p>Nada bate com a busca “${esc(S.q)}” em ${label}. Tente outra busca ou limpe o filtro.</p><button type="button" class="btn btn--outline btn--sm" data-clear>Limpar filtros</button></div>`
+        }
+        if (S.chip === 'recebidas') {
+          return `<div class="empty"><div class="empty__icon"><i data-lucide="circle-arrow-down"></i></div><h5>Nada recebido deste cliente ainda</h5><p>A primeira parcela paga aparece aqui, com a data do pagamento.</p></div>`
+        }
+        const n = totals.recebidas.length
+        const msg = S.chip === 'atraso' ? 'Nenhuma parcela em atraso' : 'Nada a receber deste cliente'
+        const why = S.chip === 'atraso'
+          ? 'Tudo o que venceu foi pago.'
+          : `${n === 1 ? 'A única parcela' : `As ${n} parcelas`} deste cliente já ${n === 1 ? 'foi recebida' : 'foram recebidas'}.`
+        return `<div class="empty"><div class="empty__icon"><i data-lucide="circle-check"></i></div><h5>${msg}</h5><p>${why}</p>${n ? `<button type="button" class="btn btn--outline btn--sm" data-chip="recebidas">Ver as recebidas</button>` : ''}</div>`
+      }
+
+      function rowHtml(r) {
+        const q = S.q
+        const date = r.paid || r.due
+        const [y, m, d] = date.split('-')
+        const tile = `<div class="dtile ${r.overdue ? 'dtile--crit' : ''}" aria-hidden="true"><b>${d}</b><span>${MONTHS[+m - 1]}${y !== TODAY.slice(0, 4) ? ' ' + y.slice(2) : ''}</span></div>`
+        const proj = r.project ? `<button type="button" class="ent" data-open="projeto:${r.project.id}" data-what="Ficha do projeto · ${esc(r.project.name)}">${hl(r.project.name, q)}</button>` : 'Sem projeto'
+        const contract = r.contract ? `<button type="button" class="ent" data-open="contrato:${r.contract}" data-what="Ficha do contrato ${r.contract}">${hl('Contrato ' + r.contract, q)}</button>` : 'sem contrato'
+        let state
+        if (r.paid) {
+          const late = dayDiff(r.paid, r.due)
+          state = `<span>${late > 0 ? `<span class="t-soft">${late} ${plural(late, 'dia', 'dias')} após o vencimento</span>` : 'em dia'}</span><small>${r.method} · venceu ${br(r.due)}</small>`
+        } else if (r.overdue) {
+          const n = dayDiff(TODAY, r.due)
+          state = `<span class="st-crit"><i data-lucide="triangle-alert"></i>Em atraso</span><small>há ${n} ${plural(n, 'dia', 'dias')} · ${r.method}</small>`
+        } else {
+          const n = dayDiff(r.due, TODAY)
+          state = `<span>${n === 0 ? 'vence hoje' : n === 1 ? 'vence amanhã' : `vence em ${n} dias`}</span><small>${r.method}</small>`
+        }
+        const when = r.paid ? `paga em ${br(r.paid)}` : `vence em ${br(r.due)}`
+        return `<li><div class="prow">
+            <button type="button" class="hit" data-open="parcela:${r.id}" data-what="Ficha da parcela · ${esc(r.description)}" aria-label="Abrir parcela ${esc(r.description)}, ${brl(r.value)}, ${when}${r.overdue ? ', em atraso' : ''}"></button>
+            ${tile}
+            <div class="prow__txt"><span class="prow__title">${hl(r.description, q)}</span><span class="prow__meta"><span class="pm">${proj}</span><span class="pc"><span aria-hidden="true">· </span>${contract}</span></span></div>
+            <div class="prow__state ${r.paid ? 'is-paid' : 'is-open'}">${state}</div>
+            <div class="prow__val">${brl(r.value)}</div>
+            <i data-lucide="chevron-right" class="prow__chev"></i>
+          </div></li>`
+      }
+
+      function bindSearch() {
+        const input = document.getElementById('q')
+        if (!input) return
+        input.addEventListener('input', () => {
+          S.q = input.value
+          document.getElementById('qClear').hidden = !S.q
+          renderList()
+        })
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && input.value) {
+            e.preventDefault()
+            clearSearch()
+          }
+        })
+        document.getElementById('qClear').addEventListener('click', clearSearch)
+      }
+      function clearSearch() {
+        S.q = ''
+        const input = document.getElementById('q')
+        if (input) {
+          input.value = ''
+          document.getElementById('qClear').hidden = true
+          input.focus()
+        }
+        renderList()
+      }
+
+      /* =====================================================================
+         CLIQUES (o que abriria) e moldura
+         ===================================================================== */
+      let toastTimer
+      function toast(what, ref) {
+        const el = document.getElementById('toast')
+        el.innerHTML = `<i data-lucide="${ref.startsWith('diario') ? 'book-open' : 'panel-right-open'}"></i><span>Abriria: <strong>${esc(what)}</strong><br /><code>${ref.startsWith('tela:') ? ref.slice(5) : '?ficha=' + ref}</code></span>`
+        el.hidden = false
+        lucide.createIcons()
+        clearTimeout(toastTimer)
+        toastTimer = setTimeout(() => (el.hidden = true), 3200)
+      }
+      document.addEventListener('click', (e) => {
+        const open = e.target.closest('[data-open]')
+        if (open) {
+          e.stopPropagation()
+          return toast(open.dataset.what, open.dataset.open)
+        }
+        const chip = e.target.closest('[data-chip]')
+        if (chip) {
+          S.chip = chip.dataset.chip
+          renderList()
+          const again = document.querySelector(`.chip[data-chip="${S.chip}"]`)
+          if (again && chip.classList.contains('chip')) again.focus()
+          return
+        }
+        if (e.target.closest('[data-clear]')) return clearSearch()
+        if (e.target.closest('[data-retry]')) {
+          S.state = 'carregando'
+          sync()
+          setTimeout(() => {
+            S.state = 'dados'
+            sync()
+          }, 900)
+        }
+      })
+      document.addEventListener('keydown', (e) => {
+        const row = e.target.closest && e.target.closest('tr[data-open]')
+        if (row && e.key === 'Enter' && e.target === row) toast(row.dataset.what, row.dataset.open)
+      })
+
+      const NAV = [
+        ['Visão Geral', 'layout-dashboard'], ['Painel Executivo', 'trending-up'], ['Painel Comercial', 'briefcase'],
+        ['CRM', 'users', true], ['Pipeline', 'handshake'], ['Contratos & Propostas', 'file-text'], ['Projetos', 'folder-kanban'],
+        ['Mapa de Projetos', 'map-pin'], ['Fluxo do Projeto', 'square-check-big'], ['Atividades', 'activity'], ['Fornecedores', 'store'],
+        ['Orçamento por Cliente', 'clipboard-list'], ['Financeiro', 'wallet'], ['Equipe', 'circle-user'], ['Configurações', 'sliders-horizontal'],
+      ]
+      document.getElementById('nav').innerHTML = NAV.map(([label, icon, active]) =>
+        `<button type="button" class="nav-item ${active ? 'is-active' : ''}" ${active ? 'aria-current="page"' : ''}><i data-lucide="${icon}"></i>${label}${active ? '<span class="nav-item__chev"><i data-lucide="chevron-right"></i></span>' : ''}</button>`).join('')
+
+      const sb = document.getElementById('sidebar')
+      const scrim = document.getElementById('scrim')
+      const setSb = (open) => {
+        sb.classList.toggle('is-open', open)
+        scrim.hidden = !open
+      }
+      document.getElementById('burger').onclick = () => setSb(true)
+      document.getElementById('sbClose').onclick = () => setSb(false)
+      scrim.onclick = () => setSb(false)
+      document.getElementById('themeBtn').onclick = () => {
+        S.theme = S.theme === 'dark' ? 'light' : 'dark'
+        sync()
+      }
+
+      function seg(id, key, attr, map = (v) => v) {
+        document.getElementById(id).addEventListener('click', (e) => {
+          const b = e.target.closest('button')
+          if (!b) return
+          S[key] = map(b.dataset[attr])
+          if (key === 'state') {
+            S.q = ''
+            S.chip = 'receber'
+          }
+          sync()
+        })
+      }
+      seg('stateSeg', 'state', 'state')
+      seg('permSeg', 'perm', 'perm', (v) => v === '1')
+      seg('themeSeg', 'theme', 'theme')
+      document.getElementById('newSeg').addEventListener('click', () => {
+        S.showNew = !S.showNew
+        sync()
+      })
+
+      function pressed(id, attr, value) {
+        document.querySelectorAll(`#${id} button`).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset[attr] === value)))
+      }
+      function sync() {
+        document.documentElement.classList.toggle('dark', S.theme === 'dark')
+        document.body.classList.toggle('show-new', S.showNew)
+        pressed('stateSeg', 'state', S.state)
+        pressed('permSeg', 'perm', S.perm ? '1' : '0')
+        pressed('themeSeg', 'theme', S.theme)
+        pressed('newSeg', 'new', S.showNew ? '1' : '')
+        document.documentElement.style.setProperty('--proto-h', document.getElementById('protoBar').offsetHeight + 'px')
+        renderPagamentos()
+        lucide.createIcons()
+        const h = new URLSearchParams({ s: S.state, th: S.theme, perm: S.perm ? '1' : '0', chip: S.chip, novo: S.showNew ? '1' : '0' })
+        history.replaceState(null, '', '#' + h.toString())
+      }
+
+      /* Link direto: #s=dados&th=dark&chip=recebidas&q=faria&perm=1&novo=1 */
+      const H = new URLSearchParams(location.hash.slice(1))
+      if (H.get('s')) S.state = H.get('s')
+      if (H.get('th')) S.theme = H.get('th')
+      if (H.get('perm')) S.perm = H.get('perm') === '1'
+      if (H.get('chip')) S.chip = H.get('chip')
+      if (H.get('q')) S.q = H.get('q')
+      if (H.get('novo')) S.showNew = H.get('novo') === '1'
+      renderProjects()
+      sync()
+    </script>
+  </body>
+</html>
