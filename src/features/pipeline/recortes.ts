@@ -16,16 +16,20 @@ import { inRange, isPeriodToken, parsePeriodToken, periodPhrase, periodSubtitle,
     negociacoes.etapa.proposal_sent     ativas paradas numa etapa do funil
     negociacoes.paradas                 ativas sem movimento há mais de 5 dias
     negociacoes.paradas.30              … há mais de 30 dias
+    negociacoes.risco                   ativas com a previsão de fechamento vencida
     ….resp.<colaborador>                qualquer um dos acima, de um responsável
 
   GANHAS, PERDIDAS E FECHADAS contam pela DATA DE FECHAMENTO (`closed_at`): é a
   data em que o número do cartão muda. "Paradas" é a conta do aviso âmbar do
   Pipeline — `updated_at` (ou a criação) mais antigo que N dias inteiros.
+  "Em risco" é a régua do KPI do Painel Comercial (`useFunnelCounts`) e do
+  crachá do quadro (`isExpectedCloseOverdue`): a previsão (coluna `date`, lida
+  como meia-noite UTC) antes de agora.
 
   Arquivo puro: o teste Node (tests/janelas-recortes-listas.mjs) importa daqui.
 */
 
-export type NegRecorteKind = 'ativas' | 'ganhas' | 'perdidas' | 'fechadas' | 'etapa' | 'paradas'
+export type NegRecorteKind = 'ativas' | 'ganhas' | 'perdidas' | 'fechadas' | 'etapa' | 'paradas' | 'risco'
 
 export type NegRecorteDef = {
   kind: NegRecorteKind
@@ -62,6 +66,7 @@ export function parseNegRecorte(id: string): NegRecorteDef | null {
   const base = { period: ALL, stage: null, stalledDays: STALLED_DEFAULT, ownerId }
   switch (kind) {
     case 'ativas':
+    case 'risco':
       return arg === undefined ? { ...base, kind } : null
     case 'ganhas':
     case 'perdidas':
@@ -99,9 +104,17 @@ export type NegRowLike = {
   updated_at: string | null
   created_at: string
   commercial_owner_id: string | null
+  expected_close_date?: string | null
 }
 
 const DAY_MS = 86_400_000
+
+/* A previsão de fechamento venceu: `new Date('AAAA-MM-DD')` é meia-noite UTC,
+   como em `isExpectedCloseOverdue` (pipeline/filters.ts) e no `lte` de
+   `overdueUtcDateBound` (dashboards/overview.ts). */
+export function isCloseOverdue(row: Pick<NegRowLike, 'expected_close_date'>, now: Date): boolean {
+  return Boolean(row.expected_close_date && new Date(row.expected_close_date).getTime() < now.getTime())
+}
 
 /* Dias INTEIROS desde o último movimento — o `differenceInDays` do aviso âmbar. */
 export function daysStalled(row: Pick<NegRowLike, 'updated_at' | 'created_at'>, now: Date): number {
@@ -118,6 +131,8 @@ export function rowInNegRecorte(row: NegRowLike, def: NegRecorteDef, today: stri
       return row.status === 'active' && row.funnel_stage === def.stage
     case 'paradas':
       return row.status === 'active' && daysStalled(row, now) > def.stalledDays
+    case 'risco':
+      return row.status === 'active' && isCloseOverdue(row, now)
     case 'ganhas':
       return row.status === 'won' && inRange(row.closed_at, def.period, today)
     case 'perdidas':
@@ -160,6 +175,10 @@ export function negRecorteTitle(def: NegRecorteDef, today: string, ownerName?: s
       title = `Paradas há mais de ${def.stalledDays} dias`
       crumb = 'Paradas'
       break
+    case 'risco':
+      title = 'Negociações em risco'
+      crumb = 'Em risco'
+      break
     default:
       title = periodTitle(WORD[def.kind], def.period, today)
       crumb = def.period.k === 'all' ? WORD[def.kind] : title
@@ -175,6 +194,8 @@ export function negRecorteSubtitle(def: NegRecorteDef, today: string): string {
       return 'Negociações ativas nesta etapa do funil'
     case 'paradas':
       return 'Ativas sem movimento · pela última atualização'
+    case 'risco':
+      return 'Ativas com a previsão de fechamento vencida'
     default:
       return `${periodSubtitle(def.period, today)} · por data de fechamento`
   }
@@ -199,7 +220,7 @@ export function negRecorteScreen(def: NegRecorteDef): { label: string; href: str
   const params = new URLSearchParams()
   if (def.kind === 'ganhas') params.set('status', 'ganhas')
   else if (def.kind === 'perdidas') params.set('status', 'perdidas')
-  else if (def.kind === 'ativas' || def.kind === 'paradas') params.set('status', 'ativas')
+  else if (def.kind === 'ativas' || def.kind === 'paradas' || def.kind === 'risco') params.set('status', 'ativas')
   if (def.ownerId) params.set('responsavel', def.ownerId)
   const query = params.toString()
   return { label: 'Ver no Pipeline', href: `/Negociacoes${query ? `?${query}` : ''}` }

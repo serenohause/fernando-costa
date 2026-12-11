@@ -1110,8 +1110,8 @@ export function useFunnelHistory(today: string) {
   - RESULTADO DO MÊS (segue o seletor) → `resultBetween` sobre as janelas de
     `comparisonWindow`; "Ganho x perdido" → `wonLostSeries`.
 
-  `closing` continua saindo: as gavetas de ganhas e perdidas abrem o conjunto
-  que `commercialDrilldown` recorta dele.
+  Os números abrem os recortes de negociações (pipeline/recortes.ts), que
+  releem a mesma `useNegotiations` com a mesma régua de cada conta.
 */
 const FUNNEL_STAGES = Object.keys(FUNNEL_STAGE) as FunnelStage[]
 
@@ -1153,10 +1153,6 @@ export function useCommercialDashboard(period: Period) {
     [negotiations, fullFrom, fullTo],
   )
 
-  const closing = useMemo(
-    () => closingMetrics(negotiations, { from: fullFrom, to: fullTo }),
-    [negotiations, fullFrom, fullTo],
-  )
   const { from: currentFrom, to: currentTo } = comparison.current
   const { from: previousFrom, to: previousTo } = comparison.previous
   const result = useMemo(
@@ -1175,14 +1171,11 @@ export function useCommercialDashboard(period: Period) {
 
   return {
     comparison,
-    /* Cru, porque os drill-downs recortam sobre ele — ver `commercialDrilldown`. */
-    negotiations,
     funnel,
     previousFunnel,
     stages,
     conversion,
     stalled,
-    closing,
     result,
     previousResult,
     wonLost,

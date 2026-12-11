@@ -12,7 +12,6 @@ import { redirectTargetFor } from '@/features/auth/access'
 import { isOverdue as isActivityOverdue } from '@/features/activities/list'
 import { monthRange, summarizeFinancial } from '@/features/financial/hooks'
 import type { MonthYear, PayableRow, ReceivableRow } from '@/features/financial/types'
-import { isExpectedCloseOverdue } from '@/features/pipeline/filters'
 import { closedContractsBetween, closedNegotiationsBetween, type DateRange } from './overview'
 import { isProjectBlocked, productivityPercent } from './executive'
 import { projectStageOf } from './recortes'
@@ -26,7 +25,6 @@ import type {
   ClosedContracts,
   ClosingMetrics,
   CollaboratorLoad,
-  CommercialDrilldown,
   DashboardActivity,
   ExecutiveFilters,
   FunnelCounts,
@@ -851,7 +849,7 @@ export function funnelStageTotals(negotiations: NegotiationRow[]): FunnelStageTo
   `updated_at` é NOT NULL no schema; o `?? created_at` da tela de Negociações é
   defesa de dado importado, não caso deste caminho.
 */
-const STALLED_DAYS = 30
+export const STALLED_DAYS = 30
 
 export function velocityMetrics(
   negotiations: NegotiationRow[],
@@ -900,50 +898,5 @@ export function velocityMetrics(
   return {
     averageDaysToClose: won.length > 0 ? totalDays / won.length : 0,
     stalled,
-  }
-}
-
-/*
-  Os sete cartões clicáveis (DashboardComercial.jsx:160-218).
-
-  BUG DO ORIGINAL CORRIGIDO, e era o mais visível desta tela: o drill-down de
-  "Negociações Ganhas" filtrava a lista de PERDIDAS procurando status "Ganha"
-  (linha 185) — dois conjuntos disjuntos, então a interseção é vazia por
-  construção. O cartão mostrava 1 e a gaveta dizia "Nenhuma negociação
-  encontrada". Agora o caso 'ganhas' devolve `closing.won`, que é exatamente o
-  conjunto que o cartão conta: gaveta e cartão saem do mesmo lugar.
-
-  DIFERENÇA SEM EFEITO NA TELA: onde o original ordena a lista de perdidas com
-  `.sort()` direto sobre o array do memo — mutando o resultado memoizado e
-  reordenando também o cartão "Quantidade Perdida" — aqui a ordenação é sobre uma
-  cópia.
-*/
-export function commercialDrilldown(
-  kind: CommercialDrilldown,
-  negotiations: NegotiationRow[],
-  closing: ClosingMetrics,
-  now: Date = new Date(),
-): NegotiationRow[] {
-  const active = negotiations.filter((negotiation) => negotiation.status === 'active')
-  const byValueDesc = (rows: NegotiationRow[]) =>
-    [...rows].sort((a, b) => estimated(b) - estimated(a))
-
-  switch (kind) {
-    case 'ativas':
-      return active
-    case 'valor_em_negociacao':
-      return byValueDesc(active)
-    case 'em_risco':
-      return active.filter((negotiation) => isExpectedCloseOverdue(negotiation, now))
-    case 'ganhas':
-      /* Era `closing.lost.filter(status === 'won')` — o bug do original. Ver o
-         cabeçalho: é o mesmo conjunto que o cartão "Negociações Ganhas" conta. */
-      return closing.won
-    case 'valor_ganho':
-      return byValueDesc(closing.won)
-    case 'perdidas':
-      return closing.lost
-    case 'valor_perdido':
-      return byValueDesc(closing.lost)
   }
 }

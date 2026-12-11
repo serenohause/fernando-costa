@@ -27,11 +27,14 @@ import {
   historyCovers,
   movedSince,
   resultBetween,
+  resultRecortePeriod,
   sortStalled,
   stageConversion,
   wonLostSeries,
 } from '../src/features/dashboards/commercial.ts'
-import { comparisonWindow, computeDelta } from '../src/features/dashboards/overview.ts'
+import { comparisonRecortePeriod, comparisonWindow, computeDelta, monthKeyPeriod } from '../src/features/dashboards/overview.ts'
+import { STALLED_DEFAULT, daysStalled, rowInNegRecorte, serializeNegRecorte, parseNegRecorte } from '../src/features/pipeline/recortes.ts'
+import { differenceInDays, parseISO } from 'date-fns'
 
 let ok = 0
 let falhas = 0
@@ -214,6 +217,75 @@ caso('R6  título e referência do bloco B', ['últimos 7 dias', 'vs. os 7 dias 
 const nov = comparisonWindow({ k: 'custom', from: '2026-11-01', to: '2026-11-15' }, hoje)
 caso('R7  Personalizado: o gráfico termina no mês do fim do recorte', ['jun', 'nov'],
   (() => { const s = wonLostSeries(negs, nov.period, hoje); return [s[0].short, s[5].short] })())
+
+
+/* ── O número clicado = o total da janela ──────────────────────────────
+   Cada número do painel abre um recorte de negociações (pipeline/recortes.ts).
+   Aqui a conta do painel e a regra do recorte rodam sobre o MESMO funil, e o
+   que a janela soma tem que ser o que o cartão mostra. */
+
+const HOJE_ISO = '2026-12-10'
+const comp = (o) => ({ funnel_stage: 'qualified', updated_at: '2026-12-09T12:00:00Z', created_at: '2026-09-01T12:00:00Z', commercial_owner_id: null, expected_close_date: null, ...o })
+const funilT = [
+  ...negs.map((n) => comp(n)),
+  /* Ganha com fechamento FUTURO no mês corrente: fica fora do número (que vai
+     até hoje) e tem que ficar fora da janela também. */
+  comp({ status: 'won', closed_at: '2026-12-20', estimated_value: 9000, funnel_entry_date: '2026-11-01' }),
+  comp({ status: 'active', funnel_stage: 'proposal_sent', estimated_value: 30000, expected_close_date: '2026-12-10', updated_at: '2026-10-01T12:00:00Z' }),
+  comp({ status: 'active', funnel_stage: 'proposal_sent', estimated_value: 20000, expected_close_date: '2026-12-11', updated_at: '2026-11-09T14:00:00Z' }),
+  comp({ status: 'active', funnel_stage: 'closing', estimated_value: null, expected_close_date: '2026-11-30', updated_at: '2026-11-10T16:00:00Z' }),
+]
+const cut = (kind, extra = {}) => parseNegRecorte(serializeNegRecorte({ kind, period: { k: 'all' }, stage: null, stalledDays: STALLED_DEFAULT, ownerId: null, ...extra }))
+const janela = (def) => funilT.filter((row) => rowInNegRecorte(row, def, HOJE_ISO, hoje))
+const soma = (rows) => rows.reduce((t, r) => t + (r.estimated_value ?? 0), 0)
+
+const ativasT = funilT.filter((n) => n.status === 'active')
+const estado = funnelStateOf(ativasT.map((n) => ({ id: String(n.estimated_value), estimated_value: n.estimated_value, expected_close_date: n.expected_close_date })), hoje)
+caso('T1  Negociações ativas = quantidade da janela ativas', estado.active, janela(cut('ativas')).length)
+caso('T2  Valor em negociação = total da janela ativas', estado.value, soma(janela(cut('ativas'))))
+caso('T3  Ticket médio = total ÷ quantidade da janela ativas', estado.ticket, soma(janela(cut('ativas'))) / janela(cut('ativas')).length)
+caso('T4  Em risco (régua UTC) = quantidade da janela risco', [estado.atRisk, 2], [janela(cut('risco')).length, estado.atRisk])
+const etapas = ['proposal_sent', 'closing', 'qualified']
+caso('T5  cada etapa do funil = a janela da etapa',
+  etapas.map((st) => ativasT.filter((n) => n.funnel_stage === st).length),
+  etapas.map((st) => janela(cut('etapa', { stage: st })).length))
+/* A conta de `velocityMetrics` (list.ts), repetida aqui de propósito: é ela
+   que o painel e a Visão Geral contam. */
+const paradasPainel = ativasT.filter((n) => differenceInDays(hoje, parseISO(n.updated_at)) > 30)
+caso('T6  paradas +30 dias = a janela paradas.30', paradasPainel.length, janela(cut('paradas', { stalledDays: 30 })).length)
+const limites = ['2026-11-10T17:59:59Z', '2026-11-10T18:00:00Z', '2026-11-09T18:00:01Z', '2026-11-09T17:59:59Z', '2026-11-09T18:00:00Z']
+caso('T7  limite de dias: a régua do recorte = differenceInDays do painel',
+  limites.map((u) => differenceInDays(hoje, parseISO(u))),
+  limites.map((u) => daysStalled({ updated_at: u, created_at: u }, hoje)))
+
+for (const [nome, periodo] of [['mês em andamento', { k: 'month', y: 2026, m: 12 }], ['mês fechado', { k: 'month', y: 2026, m: 11 }], ['últimos 7 dias', { k: 'd7' }]]) {
+  const w = comparisonWindow(periodo, hoje)
+  const r = resultBetween(funilT, w.current)
+  const p = resultRecortePeriod(w)
+  const ganhas = janela(cut('ganhas', { period: p }))
+  const perdidas = janela(cut('perdidas', { period: p }))
+  const fechadas = janela(cut('fechadas', { period: p }))
+  caso(`T8  ${nome}: Ganhas = janela (quantidade e valor)`, [r.won.count, r.won.value], [ganhas.length, soma(ganhas)])
+  caso(`T9  ${nome}: Perdidas = janela`, [r.lost.count, r.lost.value], [perdidas.length, soma(perdidas)])
+  caso(`T10 ${nome}: Conversão = ganhas ÷ janela fechadas`, r.conversion, fechadas.length ? Math.round((fechadas.filter((n) => n.status === 'won').length / fechadas.length) * 100) : null)
+}
+caso('T11 mês em andamento abre até hoje (a ganha do dia 20 fica fora)', { k: 'custom', from: '2026-12-01', to: '2026-12-10' }, resultRecortePeriod(comparisonWindow({ k: 'month', y: 2026, m: 12 }, hoje)))
+caso('T12 mês fechado abre o token do mês', 'negociacoes.ganhas.2026-11', serializeNegRecorte({ kind: 'ganhas', period: resultRecortePeriod(comparisonWindow({ k: 'month', y: 2026, m: 11 }, hoje)), stage: null, stalledDays: STALLED_DEFAULT, ownerId: null }))
+
+const serieT = wonLostSeries(funilT, { year: 2026, month: 11 }, hoje)
+caso('T13 cada barra de Ganho x perdido = a janela do mês',
+  serieT.map((pt) => [pt.won, pt.lost]),
+  serieT.map((pt) => [soma(janela(cut('ganhas', { period: monthKeyPeriod(pt.key) }))), soma(janela(cut('perdidas', { period: monthKeyPeriod(pt.key) })))]))
+
+/* Visão Geral: a Conversão do mês é `closingMetrics` sobre `currentFull`, e
+   abre `fechadas.<comparisonRecortePeriod>`. */
+const wGeral = comparisonWindow({ k: 'month', y: 2026, m: 12 }, hoje)
+const pGeral = comparisonRecortePeriod(wGeral)
+const fechadasGeral = janela(cut('fechadas', { period: pGeral }))
+const rGeral = resultBetween(funilT, wGeral.currentFull)
+caso('T14 Visão Geral: Conversão = ganhas ÷ janela fechadas do mês inteiro',
+  [rGeral.won.count + rGeral.lost.count, rGeral.conversion],
+  [fechadasGeral.length, Math.round((fechadasGeral.filter((n) => n.status === 'won').length / fechadasGeral.length) * 100)])
 
 console.log(`\n${ok}/${ok + falhas} casos passaram.`)
 if (falhas) process.exit(1)

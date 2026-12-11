@@ -1,6 +1,5 @@
-import { Fragment, useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useMemo, type ReactNode } from 'react'
 import { z } from 'zod'
-import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   ArrowDown,
@@ -14,23 +13,38 @@ import {
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import ErrorState from '@/components/shared/ErrorState'
+import {
+  ClickableStat,
+  EntityLink,
+  FICHA_ATTR,
+  refKey,
+  useOpenDetail,
+  type DetailRef,
+} from '@/components/shared/detail-window'
 import { FilterBar, PeriodPicker, useFilterParams } from '@/components/shared/filter-bar'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useMenuPermissions } from '@/features/auth/hooks'
 import ClientLink from '@/features/crm/components/ClientLink'
+import {
+  STALLED_DEFAULT,
+  serializeNegRecorte,
+  type NegRecorteDef,
+} from '@/features/pipeline/recortes'
 import { FUNNEL_STAGE, labelOf } from '@/lib/enums'
-import { createPageUrl } from '@/lib/page-url'
-import { presetToPeriod, todayLocal } from '@/lib/period'
+import { presetToPeriod, todayLocal, type Period } from '@/lib/period'
 import { cn } from '@/lib/utils'
-import type { NegotiationRow } from '@/features/pipeline/types'
 import { useCommercialDashboard } from '../hooks'
-import { commercialDrilldown } from '../list'
-import { deltaOrNoBase, NO_BASE, type WonLostPoint } from '../commercial'
-import { formatBRL, formatBRLShort, resultTitle, sixMonthsCaption, type Delta } from '../overview'
-import type { CommercialDrilldown } from '../types'
+import { STALLED_DAYS } from '../list'
+import { deltaOrNoBase, NO_BASE, resultRecortePeriod, type WonLostPoint } from '../commercial'
+import {
+  formatBRL,
+  formatBRLShort,
+  monthKeyPeriod,
+  resultTitle,
+  sixMonthsCaption,
+  type Delta,
+} from '../overview'
 import DeltaText from './DeltaText'
 import GroupedBarChart, { type BarSeries } from './GroupedBarChart'
-import NegociacoesDrillDown from './NegociacoesDrillDown'
 import { TipRow, TipTitle, usePanelTip } from './PanelTip'
 
 /*
@@ -55,17 +69,34 @@ import { TipRow, TipTitle, usePanelTip } from './PanelTip'
   NENHUMA CONTA MORA AQUI: tudo sai de `useCommercialDashboard`, e as contas
   novas de commercial.ts, cada uma com a decisão escrita ao lado.
 
-  AS GAVETAS DO ORIGINAL CONTINUAM nos KPIs que são conjunto de negociações
-  (ativas, valor em negociação, em risco, ganhas, perdidas) e em cada barra do
-  funil (as ativas daquela etapa). Ticket médio, conversão e tempo são médias —
-  não têm lista para abrir.
+  OS NÚMEROS ABREM A JANELA DE DETALHE (prototypes/janelas.html), no lugar da
+  antiga gaveta NegociacoesDrillDown. Cada número abre o RECORTE de negociações
+  (pipeline/recortes.ts) na mesma régua que o contou:
+
+  - Funil agora: Ativas, Valor em negociação e Ticket médio → `ativas` (o
+    ticket é a média dessa lista: valor ÷ quantidade, os dois no resumo da
+    janela); Em risco → `risco` (previsão vencida, a régua de
+    `useFunnelCounts`); cada etapa do funil → `etapa.<etapa>`; o contador das
+    paradas → `paradas.30`, e cada linha delas, a ficha da negociação.
+  - Resultado do período: Ganhas, Perdidas e Tempo médio → `ganhas`/`perdidas`
+    do período; Taxa de conversão → `fechadas` (a base: ganhas + perdidas). O
+    período é `resultRecortePeriod`, a mesma janela de `resultBetween`.
+  - Ganho x perdido: cada barra → `ganhas`/`perdidas` daquele mês.
+
+  O QUE NÃO CLICA: o "N% avançam" entre as etapas. A conta é a coorte do
+  histórico de etapa dos últimos 12 meses (`stageConversion`), e a negociação
+  que alcançou uma etapa não é uma lista que a tabela de negociações saiba
+  recortar — uma janela feita da tabela desmentiria o percentual.
+
+  OS TETOS: Ativas e Em risco são contagem exata do banco; a lista da janela é
+  a de `useNegotiations` (teto de 500, o mesmo que já soma o Valor). Até 500
+  ativas, número e lista são o mesmo conjunto.
 
   PERMISSÃO: esta tela não escreve nada. A RLS de `negotiations` e de
   `negotiation_stage_history` é leitura larga para colaborador ativo
   (migrations 0024 e 0142); quem tira Arquiteto e Estagiário desta página é o
-  roteamento. A linha da lista de paradas só vira porta para a tela de
-  Negociações quando a pessoa tem o menu do pipeline — mesmo critério de
-  ClientLink.tsx.
+  roteamento. A janela sempre tem destino, e o que a pessoa lê nela a RLS
+  decide.
 */
 
 /* O recorte dos painéis: sem busca, sem "Todo o período" e sem "Próximos";
@@ -76,26 +107,17 @@ const NO_DEFAULTS = {}
 
 const REF_30 = 'vs 30 dias atrás'
 
-/* Os títulos da gaveta, um por KPI clicável. */
-const DRILLDOWN_TITLES: Partial<Record<CommercialDrilldown, string>> = {
-  ativas: 'Negociações Ativas',
-  valor_em_negociacao: 'Valor Total em Negociação',
-  em_risco: 'Negociações em Risco',
-  ganhas: 'Negociações Ganhas',
-  perdidas: 'Negociações Perdidas',
+/* O recorte de negociações por trás de um número (pipeline/recortes.ts). */
+function negCut(def: Pick<NegRecorteDef, 'kind'> & Partial<NegRecorteDef>): DetailRef {
+  const full: NegRecorteDef = {
+    period: { k: 'all' },
+    stage: null,
+    stalledDays: STALLED_DEFAULT,
+    ownerId: null,
+    ...def,
+  }
+  return { kind: 'recorte', id: serializeNegRecorte(full) }
 }
-
-const MONTH_SCOPED = new Set<CommercialDrilldown>(['ganhas', 'perdidas'])
-const FUNNEL_NOW_SUBTITLE = 'Exibindo o funil atual — independe do período selecionado'
-
-type DrillDownState = {
-  isOpen: boolean
-  negotiations: NegotiationRow[]
-  title: string
-  subtitle: string
-}
-
-const CLOSED_DRILLDOWN: DrillDownState = { isOpen: false, negotiations: [], title: '', subtitle: '' }
 
 const WON_LOST_SERIES: BarSeries<WonLostPoint>[] = [
   { key: 'won', label: 'Ganho', fill: 'var(--color-chart-sky)', swatch: 'bg-chart-sky', value: (d) => d.won },
@@ -103,7 +125,6 @@ const WON_LOST_SERIES: BarSeries<WonLostPoint>[] = [
 ]
 
 export default function DashboardComercial() {
-  const navigate = useNavigate()
   const queryClient = useQueryClient()
   const today = todayLocal()
   const periodDefault = useMemo(() => presetToPeriod('este-mes', today), [today])
@@ -116,17 +137,14 @@ export default function DashboardComercial() {
   /* "Personalizado" ainda sem data não recorta: segue o padrão até o primeiro
      dia ser escolhido. */
   const period = picked.k === 'custom' && !picked.from ? periodDefault : picked
-  const [drillDown, setDrillDown] = useState<DrillDownState>(CLOSED_DRILLDOWN)
 
   const {
     comparison,
-    negotiations,
     funnel,
     previousFunnel,
     stages,
     conversion,
     stalled,
-    closing,
     result,
     previousResult,
     wonLost,
@@ -135,7 +153,7 @@ export default function DashboardComercial() {
     error,
   } = useCommercialDashboard(period)
 
-  const canPipeline = useMenuPermissions('pipeline').canView
+  const openDetail = useOpenDetail()
   const { bind: bindFunnelTip, node: funnelTipNode } = usePanelTip()
 
   /* "dezembro/2026", "últimos 7 dias" — o título do bloco B e o subtítulo das
@@ -156,25 +174,16 @@ export default function DashboardComercial() {
   const refPrev = comparison.reference
   const inProgressMonth = wonLost.find((point) => point.inProgress)
 
-  const openDrillDown = (kind: CommercialDrilldown) => {
-    setDrillDown({
-      isOpen: true,
-      negotiations: commercialDrilldown(kind, negotiations, closing),
-      title: DRILLDOWN_TITLES[kind] ?? '',
-      subtitle: MONTH_SCOPED.has(kind) ? `Exibindo negociações de ${periodShort}` : FUNNEL_NOW_SUBTITLE,
-    })
-  }
-
-  const openStage = (stage: NegotiationRow['funnel_stage'], label: string) => {
-    setDrillDown({
-      isOpen: true,
-      negotiations: negotiations.filter(
-        (negotiation) => negotiation.status === 'active' && negotiation.funnel_stage === stage,
-      ),
-      title: `Negociações Ativas · ${label}`,
-      subtitle: FUNNEL_NOW_SUBTITLE,
-    })
-  }
+  /* Os recortes, cada um na régua do número que o abre (ver o cabeçalho). */
+  const resultPeriod: Period = resultRecortePeriod(comparison)
+  const activeRef = negCut({ kind: 'ativas' })
+  const riskRef = negCut({ kind: 'risco' })
+  const stalledRef = negCut({ kind: 'paradas', stalledDays: STALLED_DAYS })
+  const wonRef = negCut({ kind: 'ganhas', period: resultPeriod })
+  const lostRef = negCut({ kind: 'perdidas', period: resultPeriod })
+  const closedRef = negCut({ kind: 'fechadas', period: resultPeriod })
+  const barRef = (point: WonLostPoint, series: string) =>
+    negCut({ kind: series === 'won' ? 'ganhas' : 'perdidas', period: monthKeyPeriod(point.key) })
 
   const maxStage = Math.max(0, ...stages.map((s) => s.count))
   const atRisk = funnel.atRiskCount > 0
@@ -244,7 +253,8 @@ export default function DashboardComercial() {
                   value={funnel.activeCount}
                   delta={deltaOrNoBase(funnel.activeCount, previousFunnel?.active ?? null, { kind: 'abs' })}
                   reference={REF_30}
-                  onClick={() => openDrillDown('ativas')}
+                  to={activeRef}
+                  hint={`Negociações ativas ${funnel.activeCount}: ver as negociações ativas`}
                 />
                 <Kpi
                   loading={loading.funnel}
@@ -253,7 +263,8 @@ export default function DashboardComercial() {
                   value={formatBRL(funnel.totalValue)}
                   delta={deltaOrNoBase(funnel.totalValue, previousFunnel?.value ?? null)}
                   reference={REF_30}
-                  onClick={() => openDrillDown('valor_em_negociacao')}
+                  to={activeRef}
+                  hint={`Valor em negociação ${formatBRL(funnel.totalValue)}: ver as negociações ativas`}
                 />
                 <Kpi
                   loading={loading.funnel}
@@ -261,6 +272,8 @@ export default function DashboardComercial() {
                   value={formatBRL(funnel.averageTicket)}
                   delta={deltaOrNoBase(funnel.averageTicket, previousFunnel?.ticket ?? null)}
                   reference={REF_30}
+                  to={activeRef}
+                  hint={`Ticket médio ${formatBRL(funnel.averageTicket)}: ver as negociações ativas que formam a média`}
                 />
                 <Kpi
                   loading={loading.funnel}
@@ -294,7 +307,8 @@ export default function DashboardComercial() {
                     goodWhen: 'down',
                   })}
                   reference={REF_30}
-                  onClick={() => openDrillDown('em_risco')}
+                  to={riskRef}
+                  hint={`Em risco ${funnel.atRiskCount}: ver as negociações com a previsão de fechamento vencida`}
                 />
               </div>
 
@@ -328,13 +342,17 @@ export default function DashboardComercial() {
                       {stages.map((s, i) => {
                         const conv = conversion[i]
                         const next = stages[i + 1]
-                        const open = () => openStage(s.stage, s.label)
+                        const to = negCut({ kind: 'etapa', stage: s.stage })
+                        const open = () => openDetail(to)
                         return (
                           <Fragment key={s.stage}>
                             <li
                               tabIndex={0}
+                              {...{ [FICHA_ATTR]: refKey(to) }}
+                              aria-label={`${s.label}: ${s.count} ${s.count === 1 ? 'negociação' : 'negociações'}, ${formatBRL(s.value)}. Ver as negociações da etapa`}
                               onClick={open}
                               onKeyDown={(event) => {
+                                if (event.target !== event.currentTarget) return
                                 if (event.key === 'Enter' || event.key === ' ') {
                                   event.preventDefault()
                                   open()
@@ -417,7 +435,18 @@ export default function DashboardComercial() {
                       <Hourglass className={CARD_TITLE_ICON} aria-hidden="true" />
                       Negociações paradas +30 dias{' '}
                       <span className="font-normal text-muted-foreground tabular-nums">
-                        · {stalled.length}
+                        ·{' '}
+                        {loading.negotiations ? (
+                          stalled.length
+                        ) : (
+                          <EntityLink to={stalledRef}>
+                            {stalled.length}
+                            <span className="sr-only">
+                              {' '}
+                              {stalled.length === 1 ? 'negociação parada' : 'negociações paradas'}: ver a lista
+                            </span>
+                          </EntityLink>
+                        )}
                       </span>
                     </h2>
                     <p className={CARD_SUB}>Sem movimentação há mais de 30 dias</p>
@@ -452,28 +481,25 @@ export default function DashboardComercial() {
                           const stage = labelOf(FUNNEL_STAGE, negotiation.funnel_stage)
                           const owner = negotiation.owner?.name ?? 'Sem responsável'
                           const client = negotiation.client?.name ?? null
-                          const open = canPipeline
-                            ? () => navigate(createPageUrl('Negociacoes'))
-                            : undefined
+                          const to: DetailRef = { kind: 'negociacao', id: negotiation.id }
+                          const open = () => openDetail(to)
                           return (
                             <tr
                               key={negotiation.id}
-                              tabIndex={open ? 0 : undefined}
+                              tabIndex={0}
+                              {...{ [FICHA_ATTR]: refKey(to) }}
+                              aria-label={`Abrir negociação ${negotiation.name}`}
                               onClick={open}
-                              onKeyDown={
-                                open
-                                  ? (event) => {
-                                      if (event.key === 'Enter' || event.key === ' ') {
-                                        event.preventDefault()
-                                        open()
-                                      }
-                                    }
-                                  : undefined
-                              }
-                              className={cn(
-                                'group max-md:grid max-md:grid-cols-[1fr_auto] max-md:gap-x-3 max-md:gap-y-0.5 max-md:border-b max-md:py-2.5 max-md:last:border-b-0',
-                                open && 'cursor-pointer',
-                              )}
+                              onKeyDown={(event) => {
+                                /* Só o Enter nascido NA linha: o do nome do
+                                   cliente, dentro dela, é do link. */
+                                if (event.target !== event.currentTarget) return
+                                if (event.key === 'Enter' || event.key === ' ') {
+                                  event.preventDefault()
+                                  open()
+                                }
+                              }}
+                              className="group cursor-pointer max-md:grid max-md:grid-cols-[1fr_auto] max-md:gap-x-3 max-md:gap-y-0.5 max-md:border-b max-md:py-2.5 max-md:last:border-b-0"
                             >
                               <td className={cn(TD, 'whitespace-normal max-md:col-start-1 max-md:font-medium')}>
                                 {negotiation.name}
@@ -545,7 +571,8 @@ export default function DashboardComercial() {
                   }
                   delta={deltaOrNoBase(result.won.value, previousResult.won.value)}
                   reference={`em valor ${refPrev}`}
-                  onClick={() => openDrillDown('ganhas')}
+                  to={wonRef}
+                  hint={`Ganhas ${result.won.count}, ${formatBRL(result.won.value)}: ver as negociações ganhas em ${periodShort}`}
                 />
                 <Kpi
                   loading={loading.negotiations}
@@ -558,7 +585,8 @@ export default function DashboardComercial() {
                   }
                   delta={deltaOrNoBase(result.lost.value, previousResult.lost.value, { goodWhen: 'down' })}
                   reference={`em valor ${refPrev}`}
-                  onClick={() => openDrillDown('perdidas')}
+                  to={lostRef}
+                  hint={`Perdidas ${result.lost.count}, ${formatBRL(result.lost.value)}: ver as negociações perdidas em ${periodShort}`}
                 />
                 <Kpi
                   loading={loading.negotiations}
@@ -566,6 +594,8 @@ export default function DashboardComercial() {
                   value={result.conversion == null ? '—' : `${result.conversion}%`}
                   delta={conversionDelta}
                   reference={refPrev}
+                  to={closedRef}
+                  hint={`Taxa de conversão ${result.conversion == null ? 'sem fechamento' : `${result.conversion}%`}: ver as ganhas e perdidas em ${periodShort}`}
                 />
                 <Kpi
                   loading={loading.negotiations}
@@ -582,6 +612,8 @@ export default function DashboardComercial() {
                   }
                   delta={closeDaysDelta}
                   reference={refPrev}
+                  to={wonRef}
+                  hint={`Tempo médio de fechamento ${result.closeDays == null ? 'sem ganha' : `${result.closeDays} dias`}: ver as negociações ganhas em ${periodShort}`}
                 />
               </div>
 
@@ -607,7 +639,12 @@ export default function DashboardComercial() {
                   {loading.negotiations ? (
                     <Skeleton className="h-[240px] w-full max-[500px]:h-[200px]" />
                   ) : (
-                    <GroupedBarChart data={wonLost} series={WON_LOST_SERIES} />
+                    <GroupedBarChart
+                      data={wonLost}
+                      series={WON_LOST_SERIES}
+                      open={barRef}
+                      openHint="ver as negociações"
+                    />
                   )}
                   {inProgressMonth ? (
                     <p className="mt-2 text-[0.75rem] text-muted-foreground">
@@ -622,13 +659,6 @@ export default function DashboardComercial() {
       )}
 
       {funnelTipNode}
-      <NegociacoesDrillDown
-        isOpen={drillDown.isOpen}
-        onClose={() => setDrillDown({ ...drillDown, isOpen: false })}
-        negotiations={drillDown.negotiations}
-        title={drillDown.title}
-        subtitle={drillDown.subtitle}
-      />
     </div>
   )
 }
@@ -677,9 +707,9 @@ function Small({ children }: { children: ReactNode }) {
 }
 
 /*
-  O `.kpi` do protótipo. Com `onClick` vira botão (a gaveta do original), com o
-  mesmo desenho e só a borda reagindo ao mouse — o protótipo não desenha estado
-  de hover para o KPI, e a borda é a mesma reação do ladrilho de atenção.
+  O `.kpi` do protótipo. Com `to` vira o `button.kpi` de prototypes/janelas.html
+  (ClickableStat: chevron no canto, fundo e borda no hover), o mesmo da Visão
+  Geral; carregando, é cartão parado.
 */
 function Kpi({
   label,
@@ -689,7 +719,8 @@ function Kpi({
   hero = false,
   loading,
   className,
-  onClick,
+  to,
+  hint,
 }: {
   label: ReactNode
   value: ReactNode
@@ -698,14 +729,13 @@ function Kpi({
   hero?: boolean
   loading: boolean
   className?: string
-  onClick?: () => void
+  to?: DetailRef
+  hint?: string
 }) {
   const classes = cn(
     CARD,
     'flex flex-col gap-1 px-[1.125rem] py-4 text-left lg:px-6 lg:py-5',
     hero && 'bg-elevated max-lg:order-first max-lg:col-span-2',
-    onClick &&
-      'cursor-pointer transition-[border-color] duration-150 hover:border-faint focus-visible:shadow-[0_0_0_1px_var(--color-ring)] focus-visible:outline-none',
     className,
   )
   const content = (
@@ -736,10 +766,14 @@ function Kpi({
     </>
   )
 
-  if (!onClick) return <div className={classes}>{content}</div>
+  if (!to || loading) return <div className={classes}>{content}</div>
   return (
-    <button type="button" onClick={onClick} className={classes}>
+    <ClickableStat
+      to={to}
+      label={hint ?? ''}
+      className={cn(classes, 'focus-visible:shadow-[0_0_0_1px_var(--color-ring)] focus-visible:outline-none')}
+    >
       {content}
-    </button>
+    </ClickableStat>
   )
 }

@@ -2,6 +2,7 @@ import { differenceInDays, parseISO, subDays } from 'date-fns'
 import type { MonthYear } from '@/features/financial/types'
 import type { NegotiationRow } from '@/features/pipeline/types'
 import type { Database } from '@/lib/database.types'
+import type { Period } from '@/lib/period'
 import {
   cashFlowMonths,
   closedNegotiationsBetween,
@@ -9,6 +10,7 @@ import {
   monthBounds,
   monthPoint,
   overdueUtcDateBound,
+  type ComparisonWindow,
   type DateRange,
   type Delta,
   type DeltaKind,
@@ -317,6 +319,21 @@ export function resultBetween(negotiations: NegotiationRow[], range: DateRange):
     conversion: finished > 0 ? Math.round((won.length / finished) * 100) : null,
     closeDays: timed.length > 0 ? Math.round(totalDays / timed.length) : null,
   }
+}
+
+/*
+  O PERÍODO QUE OS NÚMEROS DO BLOCO B ABREM NA JANELA DE DETALHE — o recorte
+  `negociacoes.ganhas|perdidas|fechadas.<período>`. É a MESMA janela que
+  `resultBetween` somou (`comparison.current`), e não o mês inteiro: no mês em
+  andamento o número vai até hoje, e uma negociação com data de fechamento
+  futura no mesmo mês entraria na lista sem estar no número. Mês fechado vira
+  o token do mês ("Ganhas em novembro"); o resto, o intervalo exato.
+*/
+export function resultRecortePeriod(window: ComparisonWindow): Period {
+  if (window.kind === 'month' && !window.inProgress) {
+    return { k: 'month', y: window.period.year, m: window.period.month + 1 }
+  }
+  return { k: 'custom', from: window.current.from, to: window.current.to }
 }
 
 export type WonLostPoint = MonthPoint & { won: number; lost: number }

@@ -89,6 +89,18 @@ caso('N18 responsável no título', 'Negociações ativas · Ana', negRecorteTit
 caso('N19 subtítulo por fechamento', 'Dezembro 2026 · por data de fechamento', negRecorteSubtitle(parseNegRecorte('negociacoes.ganhas.2026-12'), TODAY))
 caso('N20 Ver no Pipeline', ['/Negociacoes?status=ativas', '/Negociacoes?status=ganhas&responsavel=c1', '/Negociacoes'], ['negociacoes.paradas', 'negociacoes.ganhas.d30.resp.c1', 'negociacoes.etapa.closing'].map((id) => negRecorteScreen(parseNegRecorte(id)).href))
 
+console.log('\nNegociações: em risco (Painel Comercial)\n')
+caso('N21 risco: id, ida e volta e inválido', ['risco', 'negociacoes.risco', 'negociacoes.risco.resp.c1', null],
+  [parseNegRecorte('negociacoes.risco').kind, serializeNegRecorte(parseNegRecorte('negociacoes.risco')), serializeNegRecorte(parseNegRecorte('negociacoes.risco.resp.c1')), parseNegRecorte('negociacoes.risco.2026-12')])
+caso('N22 risco: previsão de ontem conta; a de amanhã não; sem previsão não', [true, false, false],
+  ['2026-12-10', '2026-12-12', null].map((expected_close_date) => rowInNegRecorte(neg({ expected_close_date }), parseNegRecorte('negociacoes.risco'), TODAY, NOW)))
+caso('N23 risco: leitura UTC — a previsão de HOJE já conta ao meio-dia', true,
+  rowInNegRecorte(neg({ expected_close_date: '2026-12-11' }), parseNegRecorte('negociacoes.risco'), TODAY, NOW))
+caso('N24 risco: só ativa', false, rowInNegRecorte(neg({ status: 'won', expected_close_date: '2026-12-01' }), parseNegRecorte('negociacoes.risco'), TODAY, NOW))
+caso('N25 risco: textos e saída', ['Negociações em risco', 'Em risco', 'Ativas com a previsão de fechamento vencida', '/Negociacoes?status=ativas'],
+  (() => { const d = parseNegRecorte('negociacoes.risco'); const t = negRecorteTitle(d, TODAY); return [t.title, t.crumb, negRecorteSubtitle(d, TODAY), negRecorteScreen(d).href] })())
+caso('N26 paradas.30: título', 'Paradas há mais de 30 dias', negRecorteTitle(parseNegRecorte('negociacoes.paradas.30'), TODAY).title)
+
 console.log('\nAtividades: id\n')
 caso('A1  abertas', { kind: 'abertas', period: { k: 'all' }, collaboratorId: null, projectId: null, priority: null }, parseAtvRecorte('atividades.abertas'))
 caso('A2  prazo hoje de alguém', [{ k: 'hoje' }, 'c1'], (({ period, collaboratorId }) => [period, collaboratorId])(parseAtvRecorte('atividades.prazo.hoje.de.c1')))

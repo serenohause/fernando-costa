@@ -261,13 +261,3 @@ export type VelocityMetrics = {
   averageDaysToClose: number
   stalled: StalledNegotiation[]
 }
-
-/* Os sete cartões clicáveis do painel comercial. */
-export type CommercialDrilldown =
-  | 'ativas'
-  | 'valor_em_negociacao'
-  | 'em_risco'
-  | 'ganhas'
-  | 'valor_ganho'
-  | 'perdidas'
-  | 'valor_perdido'
