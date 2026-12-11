@@ -120,5 +120,23 @@ caso('A17 Ver em Atividades leva o chip e a pessoa', '/Atividades?status=atrasad
 caso('A18 concluídas não levam período (Atividades filtra por prazo)', '/Atividades?status=concluidas', atvRecorteScreen(parseAtvRecorte('atividades.concluidas.d7'), TODAY).href)
 caso('A19 prazo leva o período', '/Atividades?periodo=hoje', atvRecorteScreen(parseAtvRecorte('atividades.prazo.hoje'), TODAY).href)
 
+console.log('\nPipeline: os cinco cartões do topo abrem o recorte do próprio número\n')
+/* As contas de PipelineHeader.tsx, repetidas aqui de propósito: se a regra do
+   cartão e a do recorte divergirem, este teste é quem avisa. */
+const funil = [
+  neg({}),
+  neg({ funnel_stage: 'proposal' }),
+  neg({ status: 'won', closed_at: '2026-12-01' }),
+  neg({ status: 'won', closed_at: '2026-10-01' }),
+  neg({ status: 'lost', closed_at: '2026-12-05' }),
+]
+const conta = (id) => funil.filter((row) => rowInNegRecorte(row, parseNegRecorte(id), TODAY, NOW)).length
+const PH = ['negociacoes.ativas', 'negociacoes.ganhas.d30', 'negociacoes.fechadas.todo', 'negociacoes.ganhas.todo']
+caso('P1  ids dos cartões voltam iguais', PH, PH.map((id) => serializeNegRecorte(parseNegRecorte(id))))
+caso('P2  Ativas e Valor em negociação = status ativo', funil.filter((n) => n.status === 'active').length, conta('negociacoes.ativas'))
+caso('P3  Ganho (30 dias) = ganhas fechadas nos 30 dias', 1, conta('negociacoes.ganhas.d30'))
+caso('P4  Conversão = ganhas + perdidas', funil.filter((n) => n.status !== 'active').length, conta('negociacoes.fechadas.todo'))
+caso('P5  Ticket médio = todas as ganhas', funil.filter((n) => n.status === 'won').length, conta('negociacoes.ganhas.todo'))
+
 console.log(`\n${ok}/${ok + falhas} casos passaram.`)
 if (falhas > 0) process.exit(1)

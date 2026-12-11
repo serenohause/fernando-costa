@@ -113,8 +113,22 @@ export default function DataTable<T extends { id?: string }>({
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     transition={{ delay: rowIndex * 0.05, duration: 0.2 }}
-                    className={`border-b border-border transition-colors hover:bg-elevated ${onRowClick ? 'cursor-pointer' : ''} ${rowClassName?.(row) ?? ''}`}
+                    className={`border-b border-border transition-colors hover:bg-elevated ${onRowClick ? 'cursor-pointer focus-visible:outline-hidden focus-visible:bg-elevated focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring' : ''} ${rowClassName?.(row) ?? ''}`}
                     onClick={() => onRowClick && onRowClick(row)}
+                    /* Linha que abre algo é alcançável pelo teclado: Tab chega
+                       nela e Enter abre (a ficha, desde o padrão de janelas).
+                       Só o Enter nascido NA linha — o de um botão dentro dela é
+                       do botão. */
+                    tabIndex={onRowClick ? 0 : undefined}
+                    onKeyDown={
+                      onRowClick
+                        ? (event) => {
+                            if (event.key !== 'Enter' || event.target !== event.currentTarget) return
+                            event.preventDefault()
+                            onRowClick(row)
+                          }
+                        : undefined
+                    }
                   >
                     {columns.map((column, colIndex) => (
                       <TableCell

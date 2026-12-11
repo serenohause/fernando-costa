@@ -74,6 +74,8 @@ import IntakeLinkButton from './IntakeLinkButton'
 import NegociacaoForm, { toFormValues, type NegotiationFormValues } from './NegociacaoForm'
 import NegociacaoKanban from './NegociacaoKanban'
 import PipelineHeader from './PipelineHeader'
+import { useOpenDetail } from '@/components/shared/detail-window'
+import ClientLink from '@/features/crm/components/ClientLink'
 import type { NegotiationInput, NegotiationRow } from '../types'
 
 /*
@@ -251,6 +253,12 @@ export default function Negociacoes() {
       onError: (error) => toast.error('Erro ao criar: ' + describeDatabaseError(error)),
     })
   }
+
+  /* A linha e o cartão abrem a FICHA da negociação (janela de detalhe); o
+     formulário fica no "Editar" do menu e no rodapé da ficha. */
+  const openDetail = useOpenDetail()
+  const openNegotiation = (negotiation: NegotiationRow) =>
+    openDetail({ kind: 'negociacao', id: negotiation.id })
 
   const handleEdit = (negotiation: NegotiationRow) => {
     setFormOverride(null)
@@ -538,7 +546,7 @@ export default function Negociacoes() {
 
   const clientCell = (row: NegotiationRow) =>
     row.client?.name ? (
-      <Highlight text={row.client.name} query={search} />
+      <ClientLink clientId={row.client.id} name={row.client.name} highlight={search} />
     ) : (
       <span className="text-faint">-</span>
     )
@@ -807,7 +815,7 @@ export default function Negociacoes() {
     isLoading: isListLoading,
     rowRef: registerFocusRef,
     rowClassName: (row: NegotiationRow) => focusClassName(row.id),
-    onRowClick: handleEdit,
+    onRowClick: openNegotiation,
   }
 
   return (
@@ -983,6 +991,7 @@ export default function Negociacoes() {
           negotiations={activeNegotiations}
           onStageChange={handleStageChange}
           onEdit={handleEdit}
+          onOpen={openNegotiation}
           onDelete={setDeleting}
           canEdit={canEdit}
           highlight={search}

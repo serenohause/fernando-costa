@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react'
 import { DollarSign, Percent, Target, TrendingDown, TrendingUp } from 'lucide-react'
 import { motion } from 'motion/react'
-import { Card } from '@/components/ui/card'
+import { ClickableStat } from '@/components/shared/detail-window'
 import { formatCurrencyBRL } from '@/lib/format'
 import type { NegotiationRow } from '../types'
 
@@ -28,6 +28,10 @@ type Stat = {
   color: string
   bgColor: string
   borderColor: string
+  /* O recorte que o número conta (pipeline/recortes.ts): o clique abre a lista
+     de que o número é feito, com a mesma regra. */
+  recorte: string
+  label: string
 }
 
 export default function PipelineHeader({ negotiations }: { negotiations: NegotiationRow[] }) {
@@ -58,6 +62,8 @@ export default function PipelineHeader({ negotiations }: { negotiations: Negotia
       color: 'text-blue-600 dark:text-blue-400',
       bgColor: 'bg-blue-50 dark:bg-blue-950/40',
       borderColor: 'border-blue-100 dark:border-blue-900',
+      recorte: 'negociacoes.ativas',
+      label: `Negociações ativas: ${active.length}. Ver as negociações`,
     },
     {
       title: 'Valor em Negociação',
@@ -66,6 +72,8 @@ export default function PipelineHeader({ negotiations }: { negotiations: Negotia
       color: 'text-emerald-600 dark:text-emerald-400',
       bgColor: 'bg-emerald-50 dark:bg-emerald-950/40',
       borderColor: 'border-emerald-100 dark:border-emerald-900',
+      recorte: 'negociacoes.ativas',
+      label: `Valor em negociação ${formatCurrencyBRL(totalInNegotiation, { withCents: false })}. Ver as negociações ativas`,
     },
     {
       title: 'Ganho (30 dias)',
@@ -75,6 +83,8 @@ export default function PipelineHeader({ negotiations }: { negotiations: Negotia
       color: 'text-violet-600 dark:text-violet-400',
       bgColor: 'bg-violet-50 dark:bg-violet-950/40',
       borderColor: 'border-violet-100 dark:border-violet-900',
+      recorte: 'negociacoes.ganhas.d30',
+      label: `Ganho nos últimos 30 dias ${formatCurrencyBRL(recentlyWonValue, { withCents: false })}. Ver as negociações ganhas`,
     },
     {
       title: 'Taxa de Conversão',
@@ -84,6 +94,8 @@ export default function PipelineHeader({ negotiations }: { negotiations: Negotia
       color: 'text-amber-600 dark:text-amber-400',
       bgColor: 'bg-amber-50 dark:bg-amber-950/40',
       borderColor: 'border-amber-100 dark:border-amber-900',
+      recorte: 'negociacoes.fechadas.todo',
+      label: `Taxa de conversão ${conversionRate}%. Ver as negociações fechadas`,
     },
     {
       title: 'Ticket Médio',
@@ -92,6 +104,8 @@ export default function PipelineHeader({ negotiations }: { negotiations: Negotia
       color: 'text-rose-600 dark:text-rose-400',
       bgColor: 'bg-rose-50 dark:bg-rose-950/40',
       borderColor: 'border-rose-100 dark:border-rose-900',
+      recorte: 'negociacoes.ganhas.todo',
+      label: `Ticket médio ${formatCurrencyBRL(averageTicket, { withCents: false })}. Ver as negociações ganhas`,
     },
   ]
 
@@ -105,18 +119,26 @@ export default function PipelineHeader({ negotiations }: { negotiations: Negotia
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: index * 0.05 }}
           >
-            <Card className={`border ${stat.borderColor} hover:shadow-md transition-shadow`}>
-              <div className="p-4">
-                <div className="flex items-start justify-between mb-2">
-                  <div className={`${stat.bgColor} p-2 rounded-lg`}>
+            {/* O cartão inteiro é o botão do número (ClickableStat, `button.kpi`
+                do protótipo): chevron no canto, fundo no hover, Enter abre. */}
+            <ClickableStat
+              to={{ kind: 'recorte', id: stat.recorte }}
+              label={stat.label}
+              className={`block rounded-xl border ${stat.borderColor} bg-card text-card-foreground shadow-sm hover:shadow-md transition-shadow`}
+            >
+              <span className="block p-4">
+                <span className="flex items-start justify-between mb-2">
+                  <span className={`${stat.bgColor} p-2 rounded-lg`}>
                     <stat.icon className={`w-4 h-4 ${stat.color}`} />
-                  </div>
-                </div>
-                <p className="text-xs text-soft mb-1">{stat.title}</p>
-                <p className="text-xl font-bold text-foreground mb-0.5">{stat.value}</p>
-                {stat.subtitle && <p className="text-xs text-muted-foreground">{stat.subtitle}</p>}
-              </div>
-            </Card>
+                  </span>
+                </span>
+                <span className="block text-xs text-soft mb-1">{stat.title}</span>
+                <span className="block text-xl font-bold text-foreground mb-0.5">{stat.value}</span>
+                {stat.subtitle && (
+                  <span className="block text-xs text-muted-foreground">{stat.subtitle}</span>
+                )}
+              </span>
+            </ClickableStat>
           </motion.div>
         ))}
       </div>
