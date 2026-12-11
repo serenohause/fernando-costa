@@ -19,7 +19,6 @@ import {
 import { usePhaseLabel, usePhaseOptions } from '@/features/kanban/hooks'
 import ProjectEntityRow from '@/features/projects/components/fichas/ProjectEntityRow'
 import { PROJECT_SORTS, PROJECTS_SCREEN_MAP, projectDims, projectText } from '@/features/projects/list-filter'
-import { todayLocal } from '@/lib/period'
 import { useExecutiveProjectsRecorte, useStageProjectsRecorte, type ProjetosRecorteData } from '../../hooks'
 import {
   parseProjetosRecorte,
@@ -63,9 +62,8 @@ function Conteudo({ def, data }: { def: ProjetosRecorte; data: ProjetosRecorteDa
   const { goTo } = useDetailWindow()
   const { pathname } = useLocation()
   const phaseLabel = usePhaseLabel()
-  const today = todayLocal()
   const title = projetosRecorteTitle(def, phaseLabel)
-  const screen = projetosRecorteScreen(def, today)
+  const screen = projetosRecorteScreen(def)
   const average =
     data.rows.length > 0
       ? Math.round(data.rows.reduce((sum, row) => sum + row.progress_percent, 0) / data.rows.length)
@@ -85,7 +83,7 @@ function Conteudo({ def, data }: { def: ProjetosRecorte; data: ProjetosRecorteDa
         title={title.title}
         meta={
           <MetaItem icon={ListFilter}>
-            {projetosRecorteSubtitle(def, today, {
+            {projetosRecorteSubtitle(def, {
               project: data.projectName,
               collaborator: data.collaboratorName,
             })}

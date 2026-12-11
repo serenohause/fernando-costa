@@ -1,5 +1,5 @@
 import { PRIORITY_LEVEL, type PriorityLevel } from '../../lib/enums.ts'
-import { periodToParams, type Period } from '../../lib/period.ts'
+import { formatBr, periodToParams, rangeOf, type Period } from '../../lib/period.ts'
 import {
   inRange,
   isPeriodToken,
@@ -18,6 +18,9 @@ import {
     atividades.nao-iniciadas
     atividades.andamento                  "Em Execução"
     atividades.atrasadas                  abertas com prazo antes de hoje
+    atividades.atrasadas.2026-09          atrasadas NO FIM do período (o ladrilho
+                                          "Atividades atrasadas" do Painel
+                                          Executivo — ver `lateCutDay`)
     atividades.prazo.hoje                 prazo no período, qualquer status
     atividades.concluidas.d7              concluídas no período (Minhas Atividades)
     atividades.executadas.2026-12         concluídas COM execução registrada, como
@@ -68,7 +71,7 @@ const KINDS: AtvRecorteKind[] = [
   'executadas',
   'executadas-atrasadas',
 ]
-const WITH_PERIOD = new Set<AtvRecorteKind>(['prazo', 'concluidas', 'executadas', 'executadas-atrasadas'])
+const WITH_PERIOD = new Set<AtvRecorteKind>(['prazo', 'concluidas', 'executadas', 'executadas-atrasadas', 'atrasadas'])
 const ID = /^[0-9a-zA-Z-]{1,64}$/
 const PRIORITIES = Object.keys(PRIORITY_LEVEL) as PriorityLevel[]
 
@@ -103,7 +106,10 @@ export function parseAtvRecorte(id: string): AtvRecorteDef | null {
 
 export function serializeAtvRecorte(def: AtvRecorteDef): string {
   const parts: string[] = [ATV_PREFIX, def.kind]
-  if (WITH_PERIOD.has(def.kind)) parts.push(periodToken(def.period))
+  /* "atrasadas" sem período é a de hoje, e o id fica como sempre foi. */
+  if (WITH_PERIOD.has(def.kind) && !(def.kind === 'atrasadas' && def.period.k === 'all')) {
+    parts.push(periodToken(def.period))
+  }
   if (def.collaboratorId) parts.push('de', def.collaboratorId)
   if (def.projectId) parts.push('proj', def.projectId)
   if (def.priority) parts.push('prio', def.priority)
@@ -125,6 +131,37 @@ export type AtvRowLike = {
 
 export function isLateOpen(row: Pick<AtvRowLike, 'status' | 'end_date'>, today: string): boolean {
   return row.status !== 'completed' && row.end_date < today
+}
+
+/*
+  ATRASADA NO FIM DO PERÍODO — a régua do ladrilho "Atividades atrasadas" do
+  Painel Executivo (`lateAt`, dashboards/executive.ts, e o WHERE de
+  `useActivityCounts`): prazo ANTES do dia de corte e não concluída até o FIM
+  dele. A concluída sem data (importada, migration 0062) conta como concluída.
+
+  O DIA DE CORTE é o da janela do painel (`comparisonWindow`): hoje, quando o
+  período chega a hoje; senão, o último dia do período. Com o corte em hoje,
+  isto é exatamente `isLateOpen`.
+*/
+export function lateCutDay(period: Period, today: string): string {
+  const range = rangeOf(period, today)
+  if (!range) return today
+  return range.from <= today && range.to > today ? today : range.to
+}
+
+/* O fim do dia local de corte, em ISO — o que vai para o WHERE. */
+export function lateCutEndIso(cut: string): string {
+  return new Date(`${cut}T23:59:59.999`).toISOString()
+}
+
+export function isLateAtCut(
+  row: Pick<AtvRowLike, 'status' | 'end_date' | 'completed_at'>,
+  cut: string,
+): boolean {
+  const done =
+    row.status === 'completed' &&
+    (!row.completed_at || new Date(row.completed_at).getTime() <= new Date(lateCutEndIso(cut)).getTime())
+  return !done && row.end_date < cut
 }
 
 export function wasDeliveredLate(row: Pick<AtvRowLike, 'completed_at' | 'end_date'>): boolean {
@@ -151,7 +188,7 @@ export function rowInAtvRecorte(row: AtvRowLike, def: AtvRecorteDef, today: stri
     case 'andamento':
       return row.status === 'in_progress'
     case 'atrasadas':
-      return isLateOpen(row, today)
+      return def.period.k === 'all' ? isLateOpen(row, today) : isLateAtCut(row, lateCutDay(def.period, today))
     case 'prazo':
       return inRange(row.end_date, def.period, today)
     case 'concluidas':
@@ -195,8 +232,8 @@ export function atvRecorteTitle(
       crumb = 'Em execução'
       break
     case 'atrasadas':
-      title = 'Atividades em atraso'
-      crumb = 'Em atraso'
+      title = def.period.k === 'all' ? 'Atividades em atraso' : 'Atividades atrasadas'
+      crumb = def.period.k === 'all' ? 'Em atraso' : 'Atividades atrasadas'
       break
     case 'prazo':
       title = def.period.k === 'hoje' ? 'Atividades de hoje' : withPeriod('Prazo', def.period, today)
@@ -221,8 +258,13 @@ export function atvRecorteSubtitle(def: AtvRecorteDef, today: string): string {
     case 'nao-iniciadas':
     case 'andamento':
       return 'Todo o período · pelo andamento'
-    case 'atrasadas':
-      return 'Prazo antes de hoje · ainda não concluídas'
+    case 'atrasadas': {
+      if (def.period.k === 'all') return 'Prazo antes de hoje · ainda não concluídas'
+      const cut = lateCutDay(def.period, today)
+      return cut === today
+        ? `Prazo vencido em ${formatBr(cut)} · ainda não concluídas`
+        : `Prazo vencido em ${formatBr(cut)} · não concluídas até esse dia`
+    }
     case 'prazo':
       return `${periodSubtitle(def.period, today)} · por prazo`
     case 'concluidas':
@@ -257,6 +299,14 @@ export function atvRecorteScreen(def: AtvRecorteDef, today: string): { label: st
     if (def.projectId) params.set('projeto', def.projectId)
     if (def.priority) params.set('prioridade', def.priority)
     return { label: 'Ver no Relatório de Produtividade', href: `/RelatorioProdutividade?${params.toString()}` }
+  }
+  /* Atrasadas num dia que já passou: Atividades só sabe o atraso de hoje, e
+     quem conta aquele dia é o Painel Executivo, com o mesmo período. */
+  if (def.kind === 'atrasadas' && def.period.k !== 'all' && lateCutDay(def.period, today) !== today) {
+    for (const [key, value] of Object.entries(periodToParams(def.period, today))) params.set(key, value)
+    if (def.projectId) params.set('projeto', def.projectId)
+    if (def.collaboratorId) params.set('colaborador', def.collaboratorId)
+    return { label: 'Ver no Painel Executivo', href: `/DashboardExecutivo?${params.toString()}` }
   }
   const status = ATIVIDADES_STATUS[def.kind]
   if (status && status !== 'abertas') params.set('status', status)

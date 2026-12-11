@@ -12,7 +12,14 @@ import {
 } from '@/lib/db-errors'
 import { useCurrentCollaborator, useMenuPermissions } from '@/features/auth/hooks'
 import { activityInputSchema } from './schemas'
-import { includesDeleted, rowInAtvRecorte, serializeAtvRecorte, type AtvRecorteDef } from './recortes'
+import {
+  includesDeleted,
+  lateCutDay,
+  lateCutEndIso,
+  rowInAtvRecorte,
+  serializeAtvRecorte,
+  type AtvRecorteDef,
+} from './recortes'
 import { applyStatus, completePatch, softDeletePatch, startPatch } from './execution'
 import type { Activity, ActivityInput, ActivityRow } from './types'
 
@@ -186,7 +193,16 @@ export function useActivityRecorteRows(def: AtvRecorteDef | null, today: string)
             query = query.eq('status', 'in_progress')
             break
           case 'atrasadas':
-            query = query.in('status', ['not_started', 'in_progress']).lt('end_date', today)
+            if (d.period.k === 'all') {
+              query = query.in('status', ['not_started', 'in_progress']).lt('end_date', today)
+            } else {
+              /* No fim do período: o mesmo WHERE do ladrilho do Painel
+                 Executivo (`useActivityCounts`). */
+              const cut = lateCutDay(d.period, today)
+              query = query
+                .or(`status.neq.completed,completed_at.gt."${lateCutEndIso(cut)}"`)
+                .lt('end_date', cut)
+            }
             break
           case 'prazo':
             if (range) query = query.gte('end_date', range.from).lte('end_date', range.to)

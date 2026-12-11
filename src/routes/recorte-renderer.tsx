@@ -5,7 +5,7 @@ import ContratosRecorteFicha, {
 import ProjetosRecorteFicha, {
   useProjetosRecorteLabel,
 } from '@/features/dashboards/components/fichas/ProjetosRecorteFicha'
-import { isContratosRecorteId, isProjetosRecorteId } from '@/features/dashboards/recortes'
+import { isContratosRecorteId, isProjetosRecorteId, legacyLateActivitiesId } from '@/features/dashboards/recortes'
 import RecorteFicha, { useRecorteLabel } from '@/features/financial/components/fichas/RecorteFicha'
 import AtividadesRecorteFicha, {
   useAtividadesRecorteLabel,
@@ -26,7 +26,8 @@ import { isNegRecorte } from '@/features/pipeline/recortes'
   A MIGALHA chama os três rótulos sempre, na mesma ordem (regra dos hooks), e
   fica com o que reconheceu o id; os que não reconhecem não leem nada.
 */
-export function useAnyRecorteLabel(id: string): DetailLabel | null {
+export function useAnyRecorteLabel(rawId: string): DetailLabel | null {
+  const id = legacyLateActivitiesId(rawId) ?? rawId
   const projetos = useProjetosRecorteLabel(id)
   const contratos = useContratosRecorteLabel(id)
   const negociacoes = useNegociacoesRecorteLabel(id)
@@ -39,7 +40,10 @@ export function useAnyRecorteLabel(id: string): DetailLabel | null {
   return projetos ?? contratos ?? financeiro
 }
 
-export default function AnyRecorteFicha({ id }: { id: string }) {
+export default function AnyRecorteFicha({ id: rawId }: { id: string }) {
+  /* O link antigo de "Atividades atrasadas" (recorte de projetos) abre o de
+     atividades: ver `legacyLateActivitiesId`. */
+  const id = legacyLateActivitiesId(rawId) ?? rawId
   if (isProjetosRecorteId(id)) return <ProjetosRecorteFicha id={id} />
   if (isContratosRecorteId(id)) return <ContratosRecorteFicha id={id} />
   if (isNegRecorte(id)) return <NegociacoesRecorteFicha id={id} />

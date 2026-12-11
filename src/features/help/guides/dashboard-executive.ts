@@ -25,7 +25,7 @@ export const dashboardExecutiveGuide: Guide = {
         'Em risco são projetos ativos com alguma tarefa atrasada no Fluxo do Projeto. Bloqueados têm item obrigatório pendente. Aguardando cliente têm tarefa aberta com esse status.',
         'Atividades atrasadas contam as atividades com prazo vencido e não concluídas.',
         'Cada item diz o estado em palavra: Crítico, Atenção ou Em dia.',
-        'Clique no item para ver a lista dos projetos.',
+        'Clique no item para ver a lista. Atividades atrasadas abre as atividades, com o projeto de cada uma; os outros abrem os projetos.',
         'Se você não vê as atividades de todos em Atividades, o item diz Minhas atividades atrasadas e conta só as suas.',
       ],
     },
@@ -82,7 +82,7 @@ export const dashboardExecutiveGuide: Guide = {
     {
       target: 'executive-projects',
       title: 'Alertas',
-      body: 'Em risco, Bloqueados, Aguardando cliente e Atividades atrasadas. Clique no item para ver a lista dos projetos.',
+      body: 'Em risco, Bloqueados, Aguardando cliente e Atividades atrasadas. Clique no item para ver a lista: as atividades, em Atividades atrasadas; os projetos, nos outros.',
     },
     {
       target: 'executive-attention',

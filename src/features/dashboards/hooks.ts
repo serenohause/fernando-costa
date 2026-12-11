@@ -62,7 +62,7 @@ import {
   monthKey,
   paidBetween,
 } from './overview'
-import { activityWindows, attentionRows, lateAt, phaseBars, teamCapacity, type ActivityWindow } from './executive'
+import { activityWindows, attentionRows, phaseBars, teamCapacity, type ActivityWindow } from './executive'
 import {
   atRiskProjects,
   awaitingClientProjects,
@@ -909,7 +909,7 @@ export function useExecutiveDashboard(filters: ExecutiveFilters) {
   )
 
   /* As atividades no recorte da barra — o mesmo WHERE de `scopedActivityCount`,
-     em memória, para a capacidade e a gaveta de "Atividades atrasadas". */
+     em memória, para a capacidade do time. */
   const scopedActivities = useMemo(
     () =>
       activities.filter(
@@ -934,17 +934,6 @@ export function useExecutiveDashboard(filters: ExecutiveFilters) {
     return teamCapacity(operationalPeople, team.byCollaborator, scopedActivities, windows.current)
   }, [collaborators, team.byCollaborator, scopedActivities, windows, scope.collaboratorId])
 
-  /* A gaveta do ladrilho "Atividades atrasadas": os projetos do recorte com
-     alguma atividade atrasada no fim do período. */
-  const lateActivityProjects = useMemo(() => {
-    const ids = new Set(
-      scopedActivities
-        .filter((activity) => activity.project_id && lateAt(activity, windows.current))
-        .map((activity) => activity.project_id as string),
-    )
-    return projects.filter((project) => ids.has(project.id))
-  }, [scopedActivities, windows, projects])
-
   const progress = useMemo(
     () => progressMetrics(projects, progressByProject, responsibleByProject, activities),
     [projects, progressByProject, responsibleByProject, activities],
@@ -965,7 +954,6 @@ export function useExecutiveDashboard(filters: ExecutiveFilters) {
     phases,
     attention,
     capacity,
-    lateActivityProjects,
     progress,
     loading: {
       filters: projectsQuery.isLoading || collaboratorsQuery.isLoading,
@@ -1267,8 +1255,9 @@ function summaryOf(
   filtros que vieram no id, e a MESMA função que o cartão usou para contar
   (executive-projects.ts). Vindo do painel, tudo já está no cache.
 
-  O período só pesa em "Atividades atrasadas" (a fotografia no fim dele); nos
-  outros, projeto é estado atual e o período fica no padrão do painel.
+  Projeto é estado atual: o período fica no padrão do painel. ("Atividades
+  atrasadas", o único que dependia do período, abre o recorte de ATIVIDADES —
+  ver `legacyLateActivitiesId` em recortes.ts.)
 
   Responsável é o do Fluxo do Projeto, o mesmo das tabelas do painel.
 */
@@ -1277,15 +1266,13 @@ export function useExecutiveProjectsRecorte(
 ): RecorteQuery<ProjetosRecorteData> {
   const queryClient = useQueryClient()
   const today = todayLocal()
-  const periodKey = def.k === 'atividades' ? JSON.stringify(def.period) : today
   const filters = useMemo(
     () => ({
-      period: def.k === 'atividades' ? (JSON.parse(periodKey) as Period) : presetToPeriod('este-mes', today),
+      period: presetToPeriod('este-mes', today),
       projectId: def.scopeProjectId,
       collaboratorId: def.collaboratorId,
     }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [periodKey, def.scopeProjectId, def.collaboratorId],
+    [today, def.scopeProjectId, def.collaboratorId],
   )
   const dash = useExecutiveDashboard(filters)
 
@@ -1303,8 +1290,6 @@ export function useExecutiveProjectsRecorte(
         return dash.projects.filter(
           (project) => dash.responsibleByProject.get(project.id)?.id === def.collaboratorId,
         )
-      case 'atividades':
-        return dash.lateActivityProjects
       case 'fase':
         return projectsInPhase(dash.projects, def.phase as never)
       case 'progresso':

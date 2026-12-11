@@ -40,6 +40,7 @@ import { useExecutiveDashboard } from "../hooks";
 import { OPERATIONAL_ROLES, unassignedProjects } from "../list";
 import { computeDelta, plural, type Delta } from "../overview";
 import { serializeProjetosRecorte, type ProjetosRecorte } from "../recortes";
+import { serializeAtvRecorte } from "@/features/activities/recortes";
 import type { ExecutiveFilters } from "../types";
 import AttentionTile, {
   AttentionStrip,
@@ -180,9 +181,20 @@ export default function DashboardExecutivo() {
         scopeProjectId: filters.projectId,
         collaboratorId: filters.collaboratorId,
       } as ProjetosRecorte,
-      today,
     ),
   });
+  /* "Atividades atrasadas" abre as ATIVIDADES que o ladrilho contou (o mesmo
+     WHERE de `useActivityCounts`, no fim do período), com os filtros da barra. */
+  const lateActivitiesCut: DetailRef = {
+    kind: "recorte",
+    id: serializeAtvRecorte({
+      kind: "atrasadas",
+      period,
+      collaboratorId: filters.collaboratorId,
+      projectId: filters.projectId,
+      priority: null,
+    }),
+  };
   const projectRef = (id: string): DetailRef => ({ kind: "projeto", id });
 
   /* Os colaboradores do terceiro filtro: ativos nas três funções que executam
@@ -363,7 +375,7 @@ export default function DashboardExecutivo() {
                 value={activity.overdue}
                 sub={`prazo vencido${asOf}`}
                 hint="Ver lista"
-                to={projectsCut({ k: "atividades", period })}
+                to={lateActivitiesCut}
               />
               <AttentionTile
                 status={levelOf(unassigned, "warn")}
