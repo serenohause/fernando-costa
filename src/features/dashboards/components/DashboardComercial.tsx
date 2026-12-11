@@ -740,7 +740,12 @@ function Kpi({
   )
   const content = (
     <>
-      <span className="m-0 flex flex-wrap items-center gap-1.5 text-[0.875rem] font-medium text-muted-foreground">
+      <span
+        className={cn(
+          'm-0 flex flex-wrap items-center gap-1.5 text-[0.875rem] font-medium text-muted-foreground',
+          to && !loading && 'pr-5',
+        )}
+      >
         {label}
       </span>
       {loading ? (
