@@ -20,6 +20,7 @@
 import {
   belongsToClient,
   cardRecorteStatus,
+  clientRecorteId,
   clientReceivablesOrFilter,
   daysBetween,
   parseRecorte,
@@ -31,6 +32,7 @@ import {
   rowInRecorte,
   serializeRecorte,
 } from '../src/features/financial/recortes.ts'
+import { applyClientRecorteScope, clientScopeOf, passesClientScope } from '../src/features/financial/client-payments.ts'
 import {
   contractClosedIn,
   contratosRecorteScreen,
@@ -307,6 +309,38 @@ caso('D6  cartão "A vencer" = janela', [300, 300], [somaCartao(isFinancialForec
 caso('D7  cartão "Em atraso" = janela', [4000, 4000], [somaCartao(isFinancialOverdue), somaJanelaCli(atr)])
 caso('D8  "A receber" = A vencer + Em atraso = janela', [4300, 4300], [somaCartao(isFinancialForecast) + somaCartao(isFinancialOverdue), somaJanelaCli(areceber)])
 caso('D9  os três recortes do cliente somam todas as parcelas dele', 4300 + 4200, somaJanelaCli(cli) + somaJanelaCli(areceber))
+
+console.log('\nPagamentos do cliente: a janela leva a busca e os menus da lista (`cli.*.q-/p-/k-/f-`)\n')
+const linhaCli = (id, extra) => ({
+  id, status: 'forecast', is_overdue: false, due_date: '2026-12-20', payment_date: null, value: 100,
+  description: 'Parcela', installment_number: null, installment_total: null,
+  payment_method: null, project: null, contract: null, client_id: 'c1', project_id: null, ...extra,
+})
+const linhasCli = [
+  linhaCli('a', { description: 'Parcela 1/3 - Casa Lago', project: { id: 'p1', name: 'Casa Lago' }, value: 1000 }),
+  linhaCli('b', { description: 'Parcela 2/3 - Casa Lago', project: { id: 'p1', name: 'Casa Lago' }, value: 1000, is_overdue: true }),
+  linhaCli('c', { description: 'Consultoria', project: { id: 'p2', name: 'Loja Centro' }, value: 500, payment_method: 'pix' }),
+]
+const estado = { q: 'casa lago', sel: { projeto: ['p1'] }, tog: {}, sort: null }
+const idVer = clientRecorteId('receber', 'c1', clientScopeOf(estado), TODAY)
+caso('E1  o id leva projeto e busca', 'cli.receber.c1.p-p1.q-casa%20lago', idVer)
+const defVer = parseRecorte(idVer)
+caso('E2  ida e volta', idVer, serializeRecorte(defVer, TODAY))
+caso('E3  sem filtro, o id de sempre', 'cli.previsto.c1', clientRecorteId('previsto', 'c1', clientScopeOf({ q: '', sel: {}, tog: {}, sort: null }), TODAY))
+caso('E4  vários valores e forma', { projects: ['p1', 'p2'], contracts: [], methods: ['pix'] }, parseRecorte('cli.receber.c1.p-p1,p2.f-pix').clientScope)
+caso('E5  modificador repetido ou estranho é inválido', [null, null], [parseRecorte('cli.receber.c1.p-p1.p-p2'), parseRecorte('cli.receber.c1.z-1')])
+/* A lista da página (passesClientScope) e a janela (applyClientRecorteScope) somam o mesmo. */
+const somaLista = linhasCli.filter((r) => passesClientScope(r, estado)).reduce((t, r) => t + r.value, 0)
+const somaJanelaVer = applyClientRecorteScope(linhasCli, defVer).reduce((t, r) => t + r.value, 0)
+caso('E6  "Ver as N" e cartões: página = janela', [2000, 2000], [somaLista, somaJanelaVer])
+caso('E7  subtítulo diz o filtro', 'Todo o período · parcelas deste cliente · 1 projeto', recorteSubtitle(parseRecorte('cli.atraso.c1.p-p1'), TODAY))
+
+console.log('\nRecebíveis filtrado por cliente (`.cl-<cliente>`, `?cliente=`)\n')
+const idCl = recorteId({ side: 'receber', status: 'all', period: { k: 'all' }, scopeClientId: 'c1' }, TODAY)
+caso('F1  o recorte leva o cliente', 'todas.todo.cl-c1', idCl)
+caso('F2  ida e volta', idCl, serializeRecorte(parseRecorte(idCl), TODAY))
+caso('F3  a saída leva ?cliente=', '/AccountsReceivable?cliente=c1&periodo=todo', recorteScreen(parseRecorte(idCl), TODAY)?.href)
+caso('F4  contas a pagar não têm cliente', null, parseRecorte('pagar-todas.todo.cl-c1'))
 
 console.log(`\n${ok}/${ok + falhas} casos passaram.`)
 if (falhas > 0) process.exit(1)

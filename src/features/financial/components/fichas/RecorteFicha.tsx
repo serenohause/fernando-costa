@@ -73,7 +73,13 @@ function useRecorteTitle(def: RecorteDef | null) {
 
 /* O nome do projeto do filtro (`.p-<id>`), para o subtítulo. */
 function useScopeProjectName(def: RecorteDef): string | null {
-  return useProjectSummary(def.scopeProjectId).data?.name ?? null
+  const projects = def.clientScope?.projects ?? []
+  return useProjectSummary(def.scopeProjectId ?? (projects.length === 1 ? projects[0] : null)).data?.name ?? null
+}
+
+/* O nome do cliente do filtro (`.cl-<id>`), para o subtítulo. */
+function useScopeClientName(def: RecorteDef): string | null {
+  return useClient(def.scopeClientId ?? null).data?.name ?? null
 }
 
 export function useRecorteLabel(id: string): DetailLabel | null {
@@ -212,12 +218,13 @@ function payableConfig(def: RecorteDef, noun: [string, string]): ListFilterConfi
 }
 
 /* Recebíveis e Contas a Pagar entendem `status` e `projeto`. */
-const SCREEN_MAP: ScreenMap = { params: { status: 'status', projeto: 'projeto' } }
+const SCREEN_MAP: ScreenMap = { params: { status: 'status', projeto: 'projeto', cliente: 'cliente' } }
 
 function Conteudo({ def, rows, today }: { def: RecorteDef; rows: ReceivableRow[] | PayableRow[]; today: string }) {
   const { goTo } = useDetailWindow()
   const title = useRecorteTitle(def)
   const scopeProjectName = useScopeProjectName(def)
+  const scopeClientName = useScopeClientName(def)
   const label = recorteLabel(def)
   const [one, many] = recorteNoun(def)
   const total = (rows as { value: number }[]).reduce((acc, row) => acc + Number(row.value), 0)
@@ -233,7 +240,7 @@ function Conteudo({ def, rows, today }: { def: RecorteDef; rows: ReceivableRow[]
     <>
       <WindowHeader
         title={heading}
-        meta={<MetaItem icon={Calendar}>{recorteSubtitle(def, today, scopeProjectName)}</MetaItem>}
+        meta={<MetaItem icon={Calendar}>{recorteSubtitle(def, today, scopeProjectName, scopeClientName)}</MetaItem>}
       />
       <FilteredCut
         filter={filter}

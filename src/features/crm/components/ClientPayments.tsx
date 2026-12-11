@@ -12,19 +12,26 @@ import ErrorState from '@/components/shared/ErrorState'
 import { EntityLink, RowHit, useOpenDetail, type DetailRef } from '@/components/shared/detail-window'
 import { FilterEmptyState } from '@/components/shared/filter-bar/FilterEmptyState'
 import { Highlight } from '@/components/shared/filter-bar/Highlight'
-import { ListFilterBar, useListFilter } from '@/components/shared/list-filter'
+import { ListFilterBar, useListFilter, type ListFilter } from '@/components/shared/list-filter'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useMenuPermissions } from '@/features/auth/hooks'
 import FinancialStatCard from '@/features/financial/components/FinancialStatCard'
 import { useClientReceivables } from '@/features/financial/hooks'
-import { daysBetween } from '@/features/financial/recortes'
+import {
+  CLIENT_PAYMENTS_FILTER,
+  clientScopeOf,
+  contractLabel,
+  methodLabel,
+  paidKey,
+  passesClientScope,
+  type ClientPaymentView,
+} from '@/features/financial/client-payments'
+import { clientRecorteId, daysBetween } from '@/features/financial/recortes'
 import { compareReceivables, isFinancialForecast, isFinancialOverdue, isFinancialPaid } from '@/features/financial/status'
 import type { ReceivableRow } from '@/features/financial/types'
-import { PAYMENT_METHOD, labelOf } from '@/lib/enums'
 import { formatCurrencyBRL, formatDateBR } from '@/lib/format'
-import { cmpDate, type ListFilterConfig } from '@/lib/list-filter'
 import { createPageUrl } from '@/lib/page-url'
 import { todayLocal } from '@/lib/period'
 import { cn } from '@/lib/utils'
@@ -52,14 +59,14 @@ import { cn } from '@/lib/utils'
   tests/janelas-recortes.mjs (casos D) garante que cartão e janela somam o mesmo.
 */
 
-type View = 'receber' | 'atraso' | 'previsto' | 'recebidas'
+type View = ClientPaymentView
 
 /* No máximo 8 linhas na página; passou disso, "Ver as N …" abre o recorte. */
 const LIMIT = 8
 
 const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
 
-const VIEW_RECORTE: Record<View, string> = {
+const VIEW_RECORTE: Record<View, 'receber' | 'atraso' | 'previsto' | 'recebido'> = {
   receber: 'receber',
   atraso: 'atraso',
   previsto: 'previsto',
@@ -75,77 +82,12 @@ const VIEW_NOUN: Record<View, string> = {
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many)
 const sum = (rows: ReceivableRow[]) => rows.reduce((total, row) => total + Number(row.value ?? 0), 0)
 const shortDate = (iso: string) => formatDateBR(iso).slice(0, 5)
-const paidKey = (row: ReceivableRow) => row.payment_date ?? row.due_date
-const contractLabel = (row: ReceivableRow) => (row.contract ? `Contrato ${row.contract.contract_number}` : null)
-const methodLabel = (row: ReceivableRow) => (row.payment_method ? labelOf(PAYMENT_METHOD, row.payment_method) : null)
-const installmentLabel = (row: ReceivableRow) =>
-  row.installment_number
-    ? row.installment_total
-      ? `${row.installment_number}/${row.installment_total}`
-      : String(row.installment_number)
-    : null
 
-const byDue = (a: ReceivableRow, b: ReceivableRow) => compareReceivables(a, b)
+/* O filtro da lista mora em financial/client-payments.ts: a lista, os cartões
+   e a janela que eles abrem usam a MESMA régua. */
+const FILTER = CLIENT_PAYMENTS_FILTER
 
-const FILTER: ListFilterConfig<ReceivableRow> = {
-  text: (row) => [row.description, installmentLabel(row), row.project?.name, contractLabel(row), methodLabel(row)],
-  dims: [
-    {
-      key: 'situacao',
-      label: 'Situação',
-      many: 'situações',
-      view: true,
-      get: (row) =>
-        isFinancialPaid(row) ? 'recebidas' : isFinancialOverdue(row) ? ['receber', 'atraso'] : ['receber', 'previsto'],
-      options: [
-        { value: 'receber', label: 'A receber', sorts: ['vencimento', 'valor'] },
-        { value: 'atraso', label: 'Em atraso', tone: 'rose', sorts: ['vencimento', 'valor'] },
-        { value: 'previsto', label: 'A vencer', tone: 'blue', sorts: ['vencimento', 'valor'] },
-        { value: 'recebidas', label: 'Recebidas', tone: 'emerald', sorts: ['pagamento', 'vencimento', 'valor'] },
-      ],
-    },
-    {
-      key: 'projeto',
-      label: 'Projeto',
-      many: 'projetos',
-      none: 'projeto',
-      get: (row) => (row.project ? { value: row.project.id, label: row.project.name } : null),
-    },
-    {
-      key: 'contrato',
-      label: 'Contrato',
-      many: 'contratos',
-      none: 'contrato',
-      get: (row) => (row.contract ? { value: row.contract.id, label: contractLabel(row)! } : null),
-    },
-    {
-      key: 'forma',
-      label: 'Forma de pagamento',
-      many: 'formas',
-      none: 'forma',
-      get: (row) => (row.payment_method ? { value: row.payment_method, label: methodLabel(row)! } : null),
-    },
-  ],
-  sorts: [
-    { key: 'vencimento', label: 'Vencimento', dir: 'mais antigo primeiro', cmp: byDue },
-    {
-      key: 'valor',
-      label: 'Valor',
-      dir: 'maior primeiro',
-      cmp: (a, b) => Number(b.value ?? 0) - Number(a.value ?? 0) || byDue(a, b),
-    },
-    {
-      key: 'pagamento',
-      label: 'Pagamento',
-      dir: 'mais recente primeiro',
-      cmp: (a, b) => cmpDate(paidKey(b), paidKey(a)) || b.id.localeCompare(a.id),
-    },
-  ],
-  money: (row) => Number(row.value ?? 0),
-  noun: ['parcela', 'parcelas'],
-}
-
-function Header({ clientName, showLink }: { clientName: string; showLink: boolean }) {
+function Header({ clientId, showLink }: { clientId: string; showLink: boolean }) {
   return (
     <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
       <div>
@@ -156,7 +98,7 @@ function Header({ clientName, showLink }: { clientName: string; showLink: boolea
       </div>
       {showLink ? (
         <Link
-          to={`${createPageUrl('AccountsReceivable')}?q=${encodeURIComponent(clientName)}&periodo=todo`}
+          to={`${createPageUrl('AccountsReceivable')}?cliente=${encodeURIComponent(clientId)}&periodo=todo`}
           className="inline-flex items-center gap-1 rounded-sm px-1 py-0.5 text-[0.8125rem] font-medium text-soft hover:text-foreground hover:underline hover:underline-offset-[3px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
         >
           Abrir em Contas a Receber
@@ -359,8 +301,17 @@ function RowList({ rows, today, highlight }: { rows: ReceivableRow[]; today: str
   )
 }
 
-function PaymentList({ clientId, rows, today }: { clientId: string; rows: ReceivableRow[]; today: string }) {
-  const filter = useListFilter('parcelas', rows, FILTER)
+function PaymentList({
+  clientId,
+  rows,
+  today,
+  filter,
+}: {
+  clientId: string
+  rows: ReceivableRow[]
+  today: string
+  filter: ListFilter<ReceivableRow>
+}) {
   const openDetail = useOpenDetail()
   const rootRef = useRef<HTMLDivElement>(null)
 
@@ -453,7 +404,12 @@ function PaymentList({ clientId, rows, today }: { clientId: string; rows: Receiv
     body = <RowList rows={shown} today={today} highlight={highlight} />
   }
 
-  const more: DetailRef = { kind: 'recorte', id: `cli.${VIEW_RECORTE[view]}.${clientId}` }
+  /* A janela leva a busca e os menus da lista: abre as MESMAS `list.length`
+     parcelas que o botão anuncia. */
+  const more: DetailRef = {
+    kind: 'recorte',
+    id: clientRecorteId(VIEW_RECORTE[view], clientId, clientScopeOf(filter.state), today),
+  }
 
   return (
     <Card>
@@ -478,7 +434,7 @@ function PaymentList({ clientId, rows, today }: { clientId: string; rows: Receiv
               className="w-full max-w-[22rem] bg-card text-[0.8125rem]"
               onClick={() => openDetail(more)}
             >
-              Ver as {scope.length} {VIEW_NOUN[view]}
+              Ver as {list.length} {VIEW_NOUN[view]}
               <ChevronRight aria-hidden="true" />
             </Button>
           </div>
@@ -500,7 +456,7 @@ export default function ClientPayments({ client }: { client: { id: string; name:
   if (query.isLoading) {
     return (
       <section aria-labelledby="cliente-pagamentos">
-        <Header clientName={client.name} showLink={false} />
+        <Header clientId={client.id} showLink={false} />
         <div className="mb-4 grid grid-cols-2 gap-3 sm:gap-4">
           {[0, 1].map((i) => (
             <Skeleton key={i} className="h-[5.25rem]" />
@@ -520,7 +476,7 @@ export default function ClientPayments({ client }: { client: { id: string; name:
   if (query.isError) {
     return (
       <section aria-labelledby="cliente-pagamentos">
-        <Header clientName={client.name} showLink={false} />
+        <Header clientId={client.id} showLink={false} />
         <ErrorState
           title="Não foi possível carregar os pagamentos"
           description="As parcelas deste cliente não foram lidas. Os totais e a lista estariam errados, então não são mostrados."
@@ -538,7 +494,7 @@ export default function ClientPayments({ client }: { client: { id: string; name:
   if (rows.length === 0) {
     return (
       <section aria-labelledby="cliente-pagamentos">
-        <Header clientName={client.name} showLink={false} />
+        <Header clientId={client.id} showLink={false} />
         <Card>
           <Empty icon={Wallet} title="Nenhuma parcela deste cliente" className="py-10">
             Parcelas nascem quando um contrato dele é aprovado, ou são lançadas à mão em Contas a Receber.
@@ -548,8 +504,26 @@ export default function ClientPayments({ client }: { client: { id: string; name:
     )
   }
 
-  const upcoming = rows.filter(isFinancialForecast)
-  const late = rows.filter(isFinancialOverdue)
+  return <Loaded client={client} rows={rows} today={today} />
+}
+
+function Loaded({
+  client,
+  rows,
+  today,
+}: {
+  client: { id: string; name: string }
+  rows: ReceivableRow[]
+  today: string
+}) {
+  const filter = useListFilter('parcelas', rows, FILTER)
+  /* OS CARTÕES SEGUEM A BUSCA E OS MENUS DA LISTA (não a Situação: cada cartão
+     é uma situação). Antes somavam o cliente inteiro, e o número de cima
+     discordava da lista filtrada embaixo. */
+  const filtered = rows.filter((row) => passesClientScope(row, filter.state))
+  const cardFilters = clientScopeOf(filter.state)
+  const upcoming = filtered.filter(isFinancialForecast)
+  const late = filtered.filter(isFinancialOverdue)
   const next = [...upcoming].sort(compareReceivables)[0]
   const firstLate = [...late].sort(compareReceivables)[0]
   const upcomingSum = sum(upcoming)
@@ -558,7 +532,7 @@ export default function ClientPayments({ client }: { client: { id: string; name:
 
   return (
     <section aria-labelledby="cliente-pagamentos">
-      <Header clientName={client.name} showLink />
+      <Header clientId={client.id} showLink />
       {/* Dois cartões (o "Recebido" do protótipo saiu: repete o "Valor Total
           Faturado"). Mesma grade do protótipo: dois lado a lado no celular,
           colunas de um terço a partir de 640px. */}
@@ -567,7 +541,7 @@ export default function ClientPayments({ client }: { client: { id: string; name:
           label="A vencer"
           value={formatCurrencyBRL(upcomingSum)}
           valueClassName={cn('text-blue-600 dark:text-blue-400', valueClass)}
-          to={upcomingSum ? { kind: 'recorte', id: `cli.previsto.${client.id}` } : null}
+          to={upcomingSum ? { kind: 'recorte', id: clientRecorteId('previsto', client.id, cardFilters, today) } : null}
           hint={`A vencer ${formatCurrencyBRL(upcomingSum)}: ver as ${upcoming.length} ${plural(upcoming.length, 'parcela', 'parcelas')}`}
           sub={upcomingSum ? (next ? `próxima em ${formatDateBR(next.due_date)}` : undefined) : 'nenhuma parcela'}
         />
@@ -575,7 +549,7 @@ export default function ClientPayments({ client }: { client: { id: string; name:
           label="Em atraso"
           value={formatCurrencyBRL(lateSum)}
           valueClassName={cn('text-rose-600 dark:text-rose-400', valueClass)}
-          to={lateSum ? { kind: 'recorte', id: `cli.atraso.${client.id}` } : null}
+          to={lateSum ? { kind: 'recorte', id: clientRecorteId('atraso', client.id, cardFilters, today) } : null}
           hint={`Em atraso ${formatCurrencyBRL(lateSum)}: ver as ${late.length} ${plural(late.length, 'parcela', 'parcelas')}`}
           sub={
             lateSum
@@ -584,7 +558,7 @@ export default function ClientPayments({ client }: { client: { id: string; name:
           }
         />
       </div>
-      <PaymentList clientId={client.id} rows={rows} today={today} />
+      <PaymentList clientId={client.id} rows={rows} today={today} filter={filter} />
     </section>
   )
 }

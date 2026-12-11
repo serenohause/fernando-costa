@@ -53,7 +53,7 @@ import { useMenuPermissions } from '@/features/auth/hooks'
 import { useCobrancasPorParcela } from '@/features/asaas/cobranca'
 import { LinhaDaCobranca } from '@/features/asaas/components/CobrancaSituacao'
 import PainelDaCobranca from '@/features/asaas/components/PainelDaCobranca'
-import { useClients } from '@/features/crm/hooks'
+import { useClient, useClients } from '@/features/crm/hooks'
 import { useContracts } from '@/features/contracts/hooks'
 import { useProjects } from '@/features/projects/hooks'
 import { FINANCIAL_STATUS, labelOf } from '@/lib/enums'
@@ -191,9 +191,14 @@ const FILTER_SCHEMA = z.object({
      tela" do recorte "Recebido" da janela de detalhe). Sem o parâmetro,
      vencimento. */
   por: z.enum(['pagamento']),
+  /* `?cliente=<id>`: o "Abrir em Contas a Receber" do detalhe do cliente. As
+     parcelas DELE pela régua de `belongsToClient`, e não a busca pelo nome —
+     "Ana Rocha" casava "Luana Rocha". Não tem campo em "Filtros": aparece como
+     chip, que é por onde se tira. */
+  cliente: z.guid(),
 })
 
-const FILTER_DEFAULTS = { q: '', projeto: '', status: 'all' as string, por: '' as string }
+const FILTER_DEFAULTS = { q: '', projeto: '', status: 'all' as string, por: '' as string, cliente: '' }
 
 const PERIOD_OPTIONS = { future: true, all: true }
 
@@ -243,6 +248,7 @@ export default function AccountsReceivable() {
           period,
           dateBy: porPagamento ? 'payment' : 'due',
           scopeProjectId: filter.values.projeto,
+          scopeClientId: filter.values.cliente,
           search: filter.values.q,
         },
         today,
@@ -255,8 +261,9 @@ export default function AccountsReceivable() {
       search: filter.values.q.trim(),
       projectId: filter.values.projeto,
       dateBy: porPagamento ? ('payment' as const) : ('due' as const),
+      clientId: filter.values.cliente || undefined,
     }),
-    [period, today, filter.values.q, filter.values.projeto, porPagamento],
+    [period, today, filter.values.q, filter.values.projeto, porPagamento, filter.values.cliente],
   )
   const receivablesQuery = useReceivableList(listFilters)
   const hasAnyQuery = useHasAnyReceivables()
@@ -307,6 +314,8 @@ export default function AccountsReceivable() {
     [projectsQuery.data],
   )
   const projectName = projectOptions.find((o) => o.value === filter.values.projeto)?.label ?? ''
+  const filterClientQuery = useClient(filter.values.cliente || null)
+  const clientName = filter.values.cliente ? (filterClientQuery.data?.name ?? '…') : ''
 
   const filterFields: FilterField[] = [
     {
@@ -693,6 +702,16 @@ export default function AccountsReceivable() {
 
       <ActiveFilterChips
         items={[
+          ...(filter.values.cliente
+            ? [
+                {
+                  key: 'cliente',
+                  label: 'Cliente',
+                  value: clientName,
+                  onRemove: () => filter.set({ cliente: '' }),
+                },
+              ]
+            : []),
           ...(filter.values.projeto
             ? [
                 {
@@ -707,7 +726,7 @@ export default function AccountsReceivable() {
             ? [{ key: 'por', label: 'Período', value: 'por pagamento', onRemove: () => filter.set({ por: '' }) }]
             : []),
         ]}
-        onClear={() => filter.set({ projeto: '', por: '' })}
+        onClear={() => filter.set({ projeto: '', por: '', cliente: '' })}
       />
 
       {/* Stats */}
@@ -776,6 +795,7 @@ export default function AccountsReceivable() {
             searchBit(filter.values.q),
             periodBit(period, today),
             porPagamento && period.k !== 'all' ? 'a data de pagamento' : null,
+            clientName ? `cliente ${clientName}` : null,
             projectName ? `projeto ${projectName}` : null,
             statusParam !== 'all' ? `o status ${statusLabel[statusParam]}` : null,
           ])}

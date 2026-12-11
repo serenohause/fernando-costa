@@ -33,6 +33,12 @@ import {
     cli.receber.<cliente>     a vencer + em atraso do cliente ("A receber",
                               o "Ver as N a receber" da mesma seção)
 
+  O recorte `cli.` aceita, depois do cliente, a busca e os menus da lista
+  "Parcelas" do detalhe do cliente (client-payments.ts), para o cartão e o
+  "Ver as N" abrirem a janela que soma o número que mostram:
+  `.q-<busca>`, `.p-<projeto>[,<projeto>…]`, `.k-<contrato>[,…]` e
+  `.f-<forma>[,…]`.
+
   O período é `AAAA-MM`, `AAAA-MM-DD_AAAA-MM-DD` ou `todo` (o padrão quando
   falta). "Recebido" e "Pago" contam pela DATA DE PAGAMENTO; os outros, pelo
   VENCIMENTO — é a regra do protótipo, e é a mesma que a tela de destino aplica
@@ -52,6 +58,8 @@ import {
     .q-<busca>        a busca da tela, com `encodeURIComponent` e o ponto
                       escrito `%2E` (o ponto separa os pedaços do id).
     .rec              "Recorrentes", só em contas a pagar.
+    .cl-<cliente>     o filtro Cliente de Recebíveis (`?cliente=`), na régua
+                      de `belongsToClient`.
 
   Um número tem de abrir a lista que soma ELE: um cartão que diz R$ 3.850 e
   abre uma janela que soma R$ 5.100 é pior que um cartão que não abre.
@@ -81,7 +89,15 @@ export type RecorteDef = {
   scopeProjectId: string | null
   search: string
   recurringOnly: boolean
+  /* O filtro Cliente de Recebíveis (`.cl-`). */
+  scopeClientId?: string | null
+  /* Os menus da lista do detalhe do cliente (só no `cli.`). */
+  clientScope?: ClientListScope
 }
+
+export type ClientListScope = { projects: string[]; contracts: string[]; methods: string[] }
+
+const LIST_TOKEN = /^[\w-]+(,[\w-]+)*$/
 
 type Kind = { side: RecorteSide; status: RecorteStatus }
 
@@ -178,7 +194,25 @@ export function parseRecorte(id: string): RecorteDef | null {
   if (parts[0] === 'cli') {
     const [, name, clientId] = parts
     const kind = Object.hasOwn(CLI_KINDS, name) ? CLI_KINDS[name] : undefined
-    if (!kind || !clientId || parts.length !== 3) return null
+    if (!kind || !clientId) return null
+    const scope: ClientListScope = { projects: [], contracts: [], methods: [] }
+    const lists: Record<string, keyof ClientListScope> = { p: 'projects', k: 'contracts', f: 'methods' }
+    let search: string | null = null
+    for (const token of parts.slice(3)) {
+      const [prefix] = token.split('-', 1)
+      const body = token.slice(prefix.length + 1)
+      if (prefix === 'q' && body) {
+        if (search !== null) return null
+        search = decodeSearch(body)
+        if (search === null) return null
+      } else if (Object.hasOwn(lists, prefix) && LIST_TOKEN.test(body)) {
+        const key = lists[prefix]
+        if (scope[key].length) return null
+        scope[key] = body.split(',')
+      } else {
+        return null
+      }
+    }
     return {
       ...kind,
       dateBy: defaultDateBy(kind.status),
@@ -186,8 +220,9 @@ export function parseRecorte(id: string): RecorteDef | null {
       projectId: null,
       clientId,
       scopeProjectId: null,
-      search: '',
+      search: search ?? '',
       recurringOnly: false,
+      ...(scope.projects.length || scope.contracts.length || scope.methods.length ? { clientScope: scope } : {}),
     }
   }
   const kind = KINDS[parts[0]]
@@ -197,6 +232,7 @@ export function parseRecorte(id: string): RecorteDef | null {
   let scopeProjectId: string | null = null
   let search: string | null = null
   let recurringOnly = false
+  let scopeClientId: string | null = null
   for (const token of parts.slice(1)) {
     if (PERIOD_TOKEN.test(token)) {
       if (period) return null
@@ -205,6 +241,9 @@ export function parseRecorte(id: string): RecorteDef | null {
     } else if (token === 'venc' || token === 'pag') {
       if (dateBy) return null
       dateBy = token === 'venc' ? 'due' : 'payment'
+    } else if (token.startsWith('cl-') && token.length > 3 && kind.side === 'receber') {
+      if (scopeClientId) return null
+      scopeClientId = token.slice(3)
     } else if (token.startsWith('p-') && token.length > 2) {
       if (scopeProjectId) return null
       scopeProjectId = token.slice(2)
@@ -227,11 +266,21 @@ export function parseRecorte(id: string): RecorteDef | null {
     scopeProjectId,
     search: search ?? '',
     recurringOnly,
+    ...(scopeClientId ? { scopeClientId } : {}),
   }
 }
 
 export function serializeRecorte(def: RecorteDef, today: string): string {
-  if (def.clientId) return `cli.${kindName(def, CLI_KINDS)}.${def.clientId}`
+  if (def.clientId) {
+    const scope = def.clientScope
+    const cliMods = [
+      scope?.projects.length ? `p-${scope.projects.join(',')}` : null,
+      scope?.contracts.length ? `k-${scope.contracts.join(',')}` : null,
+      scope?.methods.length ? `f-${scope.methods.join(',')}` : null,
+      def.search ? `q-${encodeSearch(def.search)}` : null,
+    ].filter(Boolean)
+    return [`cli.${kindName(def, CLI_KINDS)}.${def.clientId}`, ...cliMods].join('.')
+  }
   const name = kindName(def)
   if (def.projectId) return `proj.${name}.${def.projectId}`
   const parts = [name]
@@ -239,6 +288,7 @@ export function serializeRecorte(def: RecorteDef, today: string): string {
   const mods: string[] = []
   if (def.dateBy !== defaultDateBy(def.status)) mods.push(def.dateBy === 'due' ? 'venc' : 'pag')
   if (def.scopeProjectId) mods.push(`p-${def.scopeProjectId}`)
+  if (def.scopeClientId && def.side === 'receber') mods.push(`cl-${def.scopeClientId}`)
   if (def.search) mods.push(`q-${encodeSearch(def.search)}`)
   if (def.recurringOnly && def.side === 'pagar') mods.push('rec')
   if (token !== 'todo' || mods.length > 0) parts.push(token)
@@ -269,6 +319,7 @@ export function recorteId(
     period: Period
     dateBy?: RecorteDateBy
     scopeProjectId?: string | null
+    scopeClientId?: string | null
     search?: string
     recurringOnly?: boolean
   },
@@ -284,6 +335,30 @@ export function recorteId(
       scopeProjectId: spec.scopeProjectId || null,
       search: (spec.search ?? '').trim(),
       recurringOnly: Boolean(spec.recurringOnly),
+      scopeClientId: spec.scopeClientId || null,
+    },
+    today,
+  )
+}
+
+/* O recorte `cli.` com a busca e os menus da lista do detalhe do cliente. */
+export function clientRecorteId(
+  kind: 'recebido' | 'previsto' | 'atraso' | 'receber',
+  clientId: string,
+  filters: { search: string; scope: ClientListScope },
+  today: string,
+): string {
+  return serializeRecorte(
+    {
+      ...CLI_KINDS[kind],
+      dateBy: defaultDateBy(CLI_KINDS[kind].status),
+      period: ALL,
+      projectId: null,
+      clientId,
+      scopeProjectId: null,
+      search: filters.search.trim(),
+      recurringOnly: false,
+      clientScope: filters.scope,
     },
     today,
   )
@@ -345,21 +420,34 @@ export function recorteCriterion(def: RecorteDef): string {
 
 /* Os filtros da tela de origem que o recorte carrega, no fim do subtítulo:
    "· projeto Cobertura · busca “silva” · só recorrentes". */
-function filtersText(def: RecorteDef, projectName?: string | null): string {
+function filtersText(def: RecorteDef, projectName?: string | null, clientName?: string | null): string {
   const bits: string[] = []
+  if (def.scopeClientId) bits.push(clientName ? `cliente ${clientName}` : 'um cliente')
   if (def.scopeProjectId) bits.push(projectName ? `projeto ${projectName}` : 'um projeto')
+  const scope = def.clientScope
+  if (scope?.projects.length === 1 && projectName) bits.push(`projeto ${projectName}`)
+  else if (scope?.projects.length) bits.push(countBit(scope.projects.length, 'projeto', 'projetos'))
+  if (scope?.contracts.length) bits.push(countBit(scope.contracts.length, 'contrato', 'contratos'))
+  if (scope?.methods.length) bits.push(countBit(scope.methods.length, 'forma de pagamento', 'formas de pagamento'))
   if (def.search) bits.push(`busca “${def.search}”`)
   if (def.recurringOnly) bits.push('só recorrentes')
   return bits.map((bit) => ` · ${bit}`).join('')
 }
 
-export function recorteSubtitle(def: RecorteDef, today: string, projectName?: string | null): string {
-  if (def.clientId) return 'Todo o período · parcelas deste cliente'
+const countBit = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+
+export function recorteSubtitle(
+  def: RecorteDef,
+  today: string,
+  projectName?: string | null,
+  clientName?: string | null,
+): string {
+  if (def.clientId) return `Todo o período · parcelas deste cliente${filtersText(def, projectName)}`
   if (def.projectId) {
     return `Todo o período · ${def.side === 'receber' ? 'parcelas' : 'contas'} deste projeto`
   }
   const visible = recorteVisibleRange(def, today)
-  const filters = filtersText(def, projectName)
+  const filters = filtersText(def, projectName, clientName)
   if (!visible) return `Todo o período · ${recorteCriterion(def)}${filters}`
   const when =
     def.period.k === 'month' && isWholeMonth(def, today)
@@ -430,9 +518,11 @@ const STATUS_PARAM: Record<RecorteSide, Record<RecorteStatus, string | null>> = 
 }
 
 /*
-  O recorte por CLIENTE não tem saída: Recebíveis não filtra por cliente (a
-  busca casa nome de cliente E de projeto, por trecho), e um link para uma lista
-  que soma outro número é pior que link nenhum.
+  O recorte por CLIENTE (`cli.`) continua sem saída: a lista dele tem busca e
+  menus próprios (descrição, contrato, forma) que Recebíveis não entende, e um
+  link para uma lista que soma outro número é pior que link nenhum. O filtro
+  `?cliente=` de Recebíveis é a porta do "Abrir em Contas a Receber" do detalhe
+  do cliente, e volta como `.cl-` nos recortes dos cartões de lá.
 */
 export function recorteScreen(def: RecorteDef, today: string): { label: string; href: string } | null {
   if (def.clientId) return null
@@ -444,6 +534,7 @@ export function recorteScreen(def: RecorteDef, today: string): { label: string; 
   if (status) params.set('status', status)
   const project = def.projectId ?? def.scopeProjectId
   if (project) params.set('projeto', project)
+  if (def.scopeClientId && def.side === 'receber') params.set('cliente', def.scopeClientId)
   if (def.recurringOnly) params.set('recorrentes', '1')
   const screenDefault = presetToPeriod('este-mes', today)
   if (!samePeriod(def.period, screenDefault)) {
