@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { ChevronRight, CircleAlert, CircleCheck, TriangleAlert } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { FICHA_ATTR, refKey, useOpenDetail, type DetailRef } from '@/components/shared/detail-window'
+import { TipLabel, type InfoTipProps } from '@/components/shared/info-tip'
 import { cn } from '@/lib/utils'
 
 /*
@@ -87,6 +88,7 @@ export default function AttentionTile({
   onClick,
   to,
   dataTour,
+  dica,
 }: {
   status: AttentionStatus
   label: string
@@ -96,6 +98,8 @@ export default function AttentionTile({
   onClick?: () => void
   to?: DetailRef
   dataTour?: string
+  /* A dica "i" depois do rótulo (prototypes/dicas.html). */
+  dica?: InfoTipProps['dica']
 }) {
   const openDetail = useOpenDetail()
   const s = STATUS[status]
@@ -113,7 +117,7 @@ export default function AttentionTile({
             <s.Icon className="size-3 shrink-0" aria-hidden="true" />
             {s.word}
           </span>
-          {label}
+          {dica ? <TipLabel dica={dica}>{label}</TipLabel> : label}
         </span>
         <span className="mt-0.5 flex flex-wrap items-baseline gap-2">
           <strong className="text-[1.375rem] font-bold leading-[1.2] tracking-[-0.02em] tabular-nums">{value}</strong>
@@ -136,20 +140,32 @@ export default function AttentionTile({
     )
   }
 
+  /* O ladrilho é um container com o ALVO ESTICADO (o `.hit` de
+     prototypes/dicas.html): a dica "i" do rótulo fica por cima dele, fora do
+     <button> — botão dentro de botão é HTML inválido. O nome do alvo é o que o
+     <button> de antes lia do conteúdo; o `title` continua sendo o `hint`. */
+  const name = [s.word, label, value, sub]
+    .filter((part) => typeof part === 'string' || typeof part === 'number')
+    .join(' ')
   return (
-    <button
-      type="button"
-      title={hint}
-      onClick={open}
+    <div
       data-tour={dataTour}
-      {...(to ? { [FICHA_ATTR]: refKey(to) } : {})}
       className={cn(
         base,
-        'group cursor-pointer transition-colors duration-150 hover:bg-elevated focus-visible:bg-elevated focus-visible:shadow-[inset_0_0_0_1px_var(--color-ring)] focus-visible:outline-none',
+        'group transition-colors duration-150 stat-hover:bg-elevated hit-focus:bg-elevated hit-focus:shadow-[inset_0_0_0_1px_var(--color-ring)]',
       )}
     >
+      <button
+        type="button"
+        data-stat-hit=""
+        title={hint}
+        aria-label={name}
+        onClick={open}
+        {...(to ? { [FICHA_ATTR]: refKey(to) } : {})}
+        className="absolute inset-0 m-0 cursor-pointer border-0 bg-transparent p-0 outline-none"
+      />
       {content}
-      <ChevronRight className="size-4 shrink-0 text-faint group-hover:text-foreground" aria-hidden="true" />
-    </button>
+      <ChevronRight className="size-4 shrink-0 text-faint group-stat-hover:text-foreground" aria-hidden="true" />
+    </div>
   )
 }

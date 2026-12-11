@@ -3,6 +3,7 @@ import { motion } from 'motion/react'
 import { Card } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Skeleton } from '@/components/ui/skeleton'
+import { InfoTip, type InfoTipProps } from '@/components/shared/info-tip'
 
 /* Porta de projeto-original/src/components/shared/DataTable.jsx. */
 
@@ -24,6 +25,8 @@ const MOBILE_HIDDEN_HEADERS = [
 
 export type Column<T> = {
   header: string
+  /* A dica "i" do cabeçalho (prototypes/dicas.html): depois do texto, 13px. */
+  dica?: InfoTipProps['dica']
   cell?: (row: T) => ReactNode
   accessor?: keyof T
 }
@@ -85,7 +88,14 @@ export default function DataTable<T extends { id?: string }>({
                       MOBILE_HIDDEN_HEADERS.includes(column.header) ? 'hidden md:table-cell' : ''
                     }`}
                   >
-                    {column.header}
+                    {column.dica ? (
+                      <span className="inline-flex items-center gap-1">
+                        {column.header}
+                        <InfoTip dica={column.dica} label={column.header} size="sm" />
+                      </span>
+                    ) : (
+                      column.header
+                    )}
                   </TableHead>
                 ))}
               </TableRow>

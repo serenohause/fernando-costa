@@ -656,6 +656,7 @@ export default function Negociacoes() {
     { header: 'Tipo', cell: servicesCell },
     {
       header: 'Valor',
+      dica: 'pl-col-valor',
       cell: (row) => (
         <span className="text-lg font-bold text-foreground">{formatCurrencyBRL(row.estimated_value)}</span>
       ),
@@ -668,6 +669,7 @@ export default function Negociacoes() {
     */
     {
       header: 'Prob.',
+      dica: 'pl-col-prob',
       cell: (row) => <span>{row.close_probability == null ? '-' : `${row.close_probability}%`}</span>,
     },
     {
@@ -677,6 +679,7 @@ export default function Negociacoes() {
     { header: 'Responsável', cell: ownerCell },
     {
       header: 'Previsão',
+      dica: 'pl-col-prev',
       cell: (row) => (row.expected_close_date ? formatDateBR(row.expected_close_date) : '-'),
     },
     {

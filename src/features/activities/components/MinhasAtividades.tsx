@@ -33,6 +33,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Meter } from '@/components/ui/meter'
 import { ClickableStat, EntityLink, useOpenDetail } from '@/components/shared/detail-window'
+import { TipLabel } from '@/components/shared/info-tip'
 import CountLine, { countPhrase, joinCount } from '@/components/shared/CountLine'
 import { useCurrentCollaborator, useMenuPermissions } from '@/features/auth/hooks'
 import { useProjectProgress, useProjects, useTasks } from '@/features/projects/hooks'
@@ -390,7 +391,9 @@ export default function MinhasAtividades() {
               <Calendar className="w-5 h-5 text-blue-600 dark:text-blue-400" />
               <span className="text-2xl font-bold text-foreground">{counters.today}</span>
             </span>
-            <span className="block text-sm text-soft">Atividades de Hoje</span>
+            <span className="block text-sm text-soft">
+              <TipLabel dica="ma-hoje">Atividades de Hoje</TipLabel>
+            </span>
           </span>
         </ClickableStat>
 
@@ -404,7 +407,9 @@ export default function MinhasAtividades() {
               <PlayCircle className="w-5 h-5 text-violet-600 dark:text-violet-400" />
               <span className="text-2xl font-bold text-foreground">{counters.running}</span>
             </span>
-            <span className="block text-sm text-soft">Em Execução</span>
+            <span className="block text-sm text-soft">
+              <TipLabel dica="ma-exec">Em Execução</TipLabel>
+            </span>
           </span>
         </ClickableStat>
 
@@ -418,7 +423,9 @@ export default function MinhasAtividades() {
               <AlertCircle className="w-5 h-5 text-rose-600 dark:text-rose-400" />
               <span className="text-2xl font-bold text-foreground">{counters.late}</span>
             </span>
-            <span className="block text-sm text-soft">Em Atraso</span>
+            <span className="block text-sm text-soft">
+              <TipLabel dica="ma-atraso">Em Atraso</TipLabel>
+            </span>
           </span>
         </ClickableStat>
 
@@ -434,7 +441,9 @@ export default function MinhasAtividades() {
                 {counters.completedThisWeek}
               </span>
             </span>
-            <span className="block text-sm text-soft">Concluídas (Semana)</span>
+            <span className="block text-sm text-soft">
+              <TipLabel dica="ma-semana">Concluídas (Semana)</TipLabel>
+            </span>
           </span>
         </ClickableStat>
       </div>

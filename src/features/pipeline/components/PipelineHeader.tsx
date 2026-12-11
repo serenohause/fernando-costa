@@ -2,6 +2,7 @@ import type { LucideIcon } from 'lucide-react'
 import { DollarSign, Percent, Target, TrendingDown, TrendingUp } from 'lucide-react'
 import { motion } from 'motion/react'
 import { ClickableStat } from '@/components/shared/detail-window'
+import { TipLabel, type DicaId } from '@/components/shared/info-tip'
 import { formatCurrencyBRL } from '@/lib/format'
 import type { Period } from '@/lib/period'
 import { inRange } from '@/lib/recorte-period'
@@ -51,6 +52,8 @@ type Stat = {
      de que o número é feito, com a mesma regra. */
   recorte: string
   label: string
+  /* A dica "i" do rótulo (prototypes/dicas.html). */
+  dica: DicaId
 }
 
 export default function PipelineHeader({
@@ -88,6 +91,7 @@ export default function PipelineHeader({
   const stats: Stat[] = [
     {
       title: 'Negociações Ativas',
+      dica: 'pl-ativas',
       value: active.length,
       icon: TrendingUp,
       color: 'text-blue-600 dark:text-blue-400',
@@ -98,6 +102,7 @@ export default function PipelineHeader({
     },
     {
       title: 'Valor em Negociação',
+      dica: 'pl-valor',
       value: formatCurrencyBRL(totalInNegotiation, { withCents: false }),
       icon: DollarSign,
       color: 'text-emerald-600 dark:text-emerald-400',
@@ -108,6 +113,7 @@ export default function PipelineHeader({
     },
     {
       title: 'Ganho (30 dias)',
+      dica: 'pl-ganho30',
       value: formatCurrencyBRL(recentlyWonValue, { withCents: false }),
       subtitle: `${recentlyWon.length} negócios`,
       icon: Target,
@@ -119,6 +125,7 @@ export default function PipelineHeader({
     },
     {
       title: 'Taxa de Conversão',
+      dica: 'pl-conversao',
       value: `${conversionRate}%`,
       subtitle: `${wonCount} ganhos`,
       icon: Percent,
@@ -129,14 +136,15 @@ export default function PipelineHeader({
       label: `Taxa de conversão ${conversionRate}%. Ver as negociações fechadas`,
     },
     {
-      title: 'Ticket Médio',
+      title: 'Ticket médio das ganhas',
+      dica: 'pl-ticket',
       value: formatCurrencyBRL(averageTicket, { withCents: false }),
       icon: TrendingDown,
       color: 'text-rose-600 dark:text-rose-400',
       bgColor: 'bg-rose-50 dark:bg-rose-950/40',
       borderColor: 'border-rose-100 dark:border-rose-900',
       recorte: recorte('ganhas', period),
-      label: `Ticket médio ${formatCurrencyBRL(averageTicket, { withCents: false })}. Ver as negociações ganhas`,
+      label: `Ticket médio das ganhas ${formatCurrencyBRL(averageTicket, { withCents: false })}. Ver as negociações ganhas`,
     },
   ]
 
@@ -155,7 +163,7 @@ export default function PipelineHeader({
             <ClickableStat
               to={{ kind: 'recorte', id: stat.recorte }}
               label={stat.label}
-              className={`block rounded-xl border ${stat.borderColor} bg-card text-card-foreground shadow-sm hover:shadow-md transition-shadow`}
+              className={`block rounded-xl border ${stat.borderColor} bg-card text-card-foreground shadow-sm stat-hover:shadow-md transition-shadow`}
             >
               <span className="block p-4">
                 <span className="flex items-start justify-between mb-2">
@@ -163,7 +171,11 @@ export default function PipelineHeader({
                     <stat.icon className={`w-4 h-4 ${stat.color}`} />
                   </span>
                 </span>
-                <span className="block text-xs text-soft mb-1">{stat.title}</span>
+                <span className="block text-xs text-soft mb-1">
+                  <TipLabel dica={stat.dica} size="sm">
+                    {stat.title}
+                  </TipLabel>
+                </span>
                 <span className="block text-xl font-bold text-foreground mb-0.5">{stat.value}</span>
                 {stat.subtitle && (
                   <span className="block text-xs text-muted-foreground">{stat.subtitle}</span>

@@ -206,8 +206,10 @@ function Conteudo({ def, rows, today }: { def: AtvRecorteDef; rows: ActivityRow[
             <CutNumber
               label={def.kind === 'atrasadas' ? <CritInline>Em atraso</CritInline> : 'Quantidade'}
               value={plural(rows.length, 'atividade', 'atividades')}
+              dica={def.kind === 'atrasadas' ? 'jr-ativ-atraso' : undefined}
+              dicaLabel="Em atraso"
             />
-            {byCompletion ? <CutNumber small label="Tempo total" value={hours(totalMinutes)} /> : null}
+            {byCompletion ? <CutNumber small label="Tempo total" value={hours(totalMinutes)} dica="jr-ativ-tempo" /> : null}
           </CutSummary>
         }
         empty={<EmptyLine icon={Inbox}>Nenhuma atividade neste recorte.</EmptyLine>}

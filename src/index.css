@@ -30,6 +30,30 @@
 @custom-variant hover-none (@media (hover: none));
 
 /*
+  CARTÃO CLICÁVEL COM DICA "i" (prototypes/dicas.html). O cartão é um container
+  com o alvo esticado (`[data-stat-hit]`, o `.hit` do protótipo) e o "i"
+  (`[data-info-tip]`) por cima. `stat-hover` é o hover do cartão que NÃO acende
+  quando o mouse está no "i" (`.is-click:hover:not(:has(.dica:hover))`);
+  `group-stat-hover` é o mesmo para quem está dentro (o chevron); `hit-focus` é
+  o foco do teclado no alvo, desenhado no cartão.
+*/
+@custom-variant stat-hover {
+  @media (hover: hover) {
+    &:hover:not(:has([data-info-tip]:hover)) {
+      @slot;
+    }
+  }
+}
+@custom-variant group-stat-hover {
+  @media (hover: hover) {
+    &:is(:where(.group):hover:not(:has([data-info-tip]:hover)) *) {
+      @slot;
+    }
+  }
+}
+@custom-variant hit-focus (&:has(> [data-stat-hit]:focus-visible));
+
+/*
   PALETA — leia antes de mexer.
 
   O projeto-original tem DOIS conjuntos de tokens, e o que vale não é o que

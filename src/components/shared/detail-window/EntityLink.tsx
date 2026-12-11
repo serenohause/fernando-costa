@@ -97,9 +97,18 @@ export function PlainLink({
 
 /*
   A AFFORDANCE DE NÚMERO CLICÁVEL (KPI do protótipo, `button.kpi`): o cartão
-  inteiro vira botão, ganha chevron no canto, fundo e borda no hover, e abre o
-  recorte com Enter/Espaço (é um `<button>`). Quem usa passa as classes do
-  cartão de hoje em `className` — esta peça só acrescenta o comportamento.
+  inteiro abre o recorte, ganha chevron no canto, fundo e borda no hover, e
+  abre com Enter/Espaço. Quem usa passa as classes do cartão de hoje em
+  `className` — esta peça só acrescenta o comportamento.
+
+  O CARTÃO NÃO É MAIS UM <button> (prototypes/dicas.html, decisão 1): a dica
+  "i" mora dentro do rótulo, e botão dentro de botão é HTML inválido. O cartão
+  é um container com o ALVO ESTICADO (`[data-stat-hit]`, o mesmo do RowHit) e
+  o "i" fica por cima dele. O desenho é o de antes; os estados viram variantes
+  do container (index.css): `stat-hover:` (hover que não acende quando o mouse
+  está no "i"), `group-stat-hover:` (o chevron) e `hit-focus:` (o foco do
+  teclado no alvo). Quem não passa `hit-focus:` fica com o anel padrão do
+  navegador, como o <button> tinha.
 
   Sem `to`, com `onClick`: o mesmo cartão para um destino que não é ficha (ex.:
   rolar até a seção da própria página que o número conta).
@@ -108,12 +117,15 @@ export function ClickableStat({
   to,
   onClick,
   label,
+  title,
   className,
   children,
   cornerChevron = true,
 }: {
   /* O que o leitor de tela anuncia ("Recebido R$ 3.850: ver as parcelas…"). */
   label: string
+  /* O balão nativo do alvo (o `title` que o cartão-botão tinha). */
+  title?: string
   className?: string
   children: ReactNode
   /* Falso quando o canto já tem dono (ícone do cartão): quem usa põe o chevron
@@ -122,24 +134,30 @@ export function ClickableStat({
 } & ({ to: DetailRef; onClick?: never } | { to?: never; onClick: () => void })) {
   const openDetail = useOpenDetail()
   return (
-    <button
-      type="button"
-      {...(to ? { [FICHA_ATTR]: refKey(to) } : {})}
-      aria-label={label}
-      onClick={() => (to ? openDetail(to) : onClick?.())}
+    <div
       className={cn(
-        'group relative w-full cursor-pointer text-left [font:inherit] text-inherit transition-colors hover:border-faint hover:bg-elevated',
+        'group relative w-full text-left transition-colors stat-hover:border-faint stat-hover:bg-elevated',
+        !className?.includes('hit-focus:') && 'hit-focus:[outline-style:auto]',
         className,
       )}
     >
+      <button
+        type="button"
+        data-stat-hit=""
+        {...(to ? { [FICHA_ATTR]: refKey(to) } : {})}
+        aria-label={label}
+        title={title}
+        onClick={() => (to ? openDetail(to) : onClick?.())}
+        className="absolute inset-0 m-0 cursor-pointer rounded-[inherit] border-0 bg-transparent p-0 outline-none"
+      />
       {cornerChevron ? (
         <ChevronRight
-          className="absolute top-4 right-4 size-4 text-faint group-hover:text-foreground"
+          className="pointer-events-none absolute top-4 right-4 size-4 text-faint group-stat-hover:text-foreground"
           aria-hidden="true"
         />
       ) : null}
       {children}
-    </button>
+    </div>
   )
 }
 

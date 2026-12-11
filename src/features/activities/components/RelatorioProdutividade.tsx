@@ -5,6 +5,7 @@ import { format, parseISO } from 'date-fns'
 import PageHeader from '@/components/shared/PageHeader'
 import { countPhrase, joinCount } from '@/components/shared/CountLine'
 import DataTable, { type Column } from '@/components/shared/DataTable'
+import { TipLabel, type DicaId } from '@/components/shared/info-tip'
 import ErrorState from '@/components/shared/ErrorState'
 import {
   ActiveFilterChips,
@@ -341,6 +342,7 @@ export default function RelatorioProdutividade() {
     },
     {
       header: 'Tempo Execução',
+      dica: 'rp-col-exec',
       /* `total_minutes` é calculado pelo banco — a tela só divide por 60. */
       cell: (row) => (
         <div className="flex items-center gap-1 text-sm text-soft">
@@ -359,6 +361,7 @@ export default function RelatorioProdutividade() {
     },
     {
       header: 'Status Prazo',
+      dica: 'rp-col-prazo',
       cell: (row) => (
         <Badge
           variant="outline"
@@ -429,6 +432,7 @@ export default function RelatorioProdutividade() {
           recorte={`atividades.executadas${recorteSuffix}`}
           label={`Total de atividades: ${metrics.totalActivities}. Ver as atividades`}
           title="Total de Atividades"
+          dica="rp-total"
           icon={<Target className="w-5 h-5 text-blue-500" />}
           value={metrics.totalActivities}
         />
@@ -436,6 +440,7 @@ export default function RelatorioProdutividade() {
           recorte={`atividades.executadas${recorteSuffix}`}
           label={`Tempo total: ${metrics.totalHours}h. Ver as atividades`}
           title="Tempo Total"
+          dica="rp-tempo"
           icon={<Clock className="w-5 h-5 text-emerald-500" />}
           value={`${metrics.totalHours}h`}
         />
@@ -443,6 +448,7 @@ export default function RelatorioProdutividade() {
           recorte={`atividades.executadas${recorteSuffix}`}
           label={`Tempo médio: ${metrics.averageHours}h. Ver as atividades`}
           title="Tempo Médio"
+          dica="rp-medio"
           icon={<Clock className="w-5 h-5 text-violet-500" />}
           value={`${metrics.averageHours}h`}
         />
@@ -450,6 +456,7 @@ export default function RelatorioProdutividade() {
           recorte={`atividades.executadas-atrasadas${recorteSuffix}`}
           label={`Taxa de atraso: ${metrics.latePercent}%. Ver as atividades concluídas com atraso`}
           title="Taxa de Atraso"
+          dica="rp-atraso"
           icon={<Calendar className="w-5 h-5 text-rose-500" />}
           value={`${metrics.latePercent}%`}
         />
@@ -495,7 +502,9 @@ export default function RelatorioProdutividade() {
           <TabsContent value="ranking">
             <Card className="border-0 shadow-xs">
               <CardHeader>
-                <CardTitle className="text-base">Produtividade por Colaborador</CardTitle>
+                <CardTitle className="text-base">
+                  <TipLabel dica="rp-ranking">Produtividade por Colaborador</TipLabel>
+                </CardTitle>
               </CardHeader>
               <CardContent>
                 <DataTable
@@ -555,12 +564,15 @@ function KpiCard({
   recorte,
   label,
   title,
+  dica,
   icon,
   value,
 }: {
   recorte: string
   label: string
   title: string
+  /* A dica "i" depois do título (prototypes/dicas.html). */
+  dica: DicaId
   icon: ReactNode
   value: ReactNode
 }) {
@@ -572,7 +584,7 @@ function KpiCard({
     >
       <span className="flex flex-col space-y-1.5 p-6 pb-2 pr-10">
         <span className="text-sm leading-none tracking-tight text-muted-foreground font-normal">
-          {title}
+          <TipLabel dica={dica}>{title}</TipLabel>
         </span>
       </span>
       <span className="block p-6 pt-0">

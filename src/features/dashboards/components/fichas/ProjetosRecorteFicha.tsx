@@ -100,6 +100,7 @@ function Conteudo({ def, data }: { def: ProjetosRecorte; data: ProjetosRecorteDa
             <CutNumber
               label={projetosRecorteLabel(def, phaseLabel)}
               value={plural(data.rows.length, 'projeto', 'projetos')}
+              dica="jr-projetos"
             />
             {data.rows.length > 0 ? <CutNumber small label="Progresso médio" value={`${average}%`} /> : null}
           </CutSummary>

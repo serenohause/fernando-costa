@@ -13,6 +13,7 @@ import { useMenuPermissions } from '@/features/auth/hooks'
 import { Skeleton } from '@/components/ui/skeleton'
 import ErrorState from '@/components/shared/ErrorState'
 import StatusBadge from '@/components/shared/StatusBadge'
+import { InfoTip, TipLabel, type DicaId } from '@/components/shared/info-tip'
 import { PROJECT_STATUS, labelOf } from '@/lib/enums'
 import { formatCurrencyBRL, formatDateBR } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -82,6 +83,7 @@ function Indicator({
   to,
   onActivate,
   actionLabel,
+  dica,
 }: {
   label: string
   icon: LucideIcon
@@ -91,16 +93,18 @@ function Indicator({
   to?: DetailRef
   onActivate?: () => void
   actionLabel?: string
+  /* A dica "i" depois do rótulo (prototypes/dicas.html). */
+  dica: DicaId
 }) {
   const clickable = Boolean(to || onActivate)
   const body = (
     <span className="flex items-start justify-between gap-3">
       <span className="block min-w-0">
         <span className="flex items-center gap-1 text-sm text-muted-foreground mb-1">
-          {label}
+          <TipLabel dica={dica}>{label}</TipLabel>
           {clickable ? (
             <ChevronRight
-              className="size-3.5 shrink-0 text-faint group-hover:text-foreground"
+              className="size-3.5 shrink-0 text-faint group-stat-hover:text-foreground"
               aria-hidden="true"
             />
           ) : null}
@@ -115,7 +119,7 @@ function Indicator({
   )
   if (!clickable) return <Card className="p-4">{body}</Card>
   const classes =
-    'block rounded-xl border bg-card p-4 text-card-foreground shadow-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
+    'block rounded-xl border bg-card p-4 text-card-foreground shadow-sm hit-focus:ring-2 hit-focus:ring-ring'
   return to ? (
     <ClickableStat to={to} label={actionLabel ?? label} className={classes} cornerChevron={false}>
       {body}
@@ -219,6 +223,7 @@ export default function ClientHistory({ clientId }: { clientId: string }) {
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
           <Indicator
             label="Projetos"
+            dica="cl-projetos"
             icon={FolderKanban}
             iconClassName="bg-blue-100 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400"
             onActivate={history.projects.length > 0 ? goToProjects : undefined}
@@ -229,6 +234,7 @@ export default function ClientHistory({ clientId }: { clientId: string }) {
 
           <Indicator
             label="Valor Total Faturado"
+            dica="cl-faturado"
             icon={DollarSign}
             iconClassName="bg-emerald-100 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400"
             to={
@@ -245,6 +251,7 @@ export default function ClientHistory({ clientId }: { clientId: string }) {
 
           <Indicator
             label="Ticket Médio"
+            dica="cl-ticket"
             icon={TrendingUp}
             iconClassName="bg-violet-100 text-violet-600 dark:bg-violet-950/40 dark:text-violet-400"
             hint={history.totalProjects > 0 ? 'por projeto' : undefined}
@@ -256,6 +263,7 @@ export default function ClientHistory({ clientId }: { clientId: string }) {
 
           <Indicator
             label="Status do Relacionamento"
+            dica="cl-relacao"
             icon={Activity}
             iconClassName="bg-muted text-soft"
           >
@@ -292,10 +300,16 @@ export default function ClientHistory({ clientId }: { clientId: string }) {
                       Cidade / UF
                     </th>
                     <th className="text-right text-xs font-medium text-muted-foreground px-4 py-3">
-                      Valor Faturado
+                      <span className="inline-flex items-center gap-1">
+                        <InfoTip dica="cl-col-faturado" size="sm" />
+                        Valor Faturado
+                      </span>
                     </th>
                     <th className="text-left text-xs font-medium text-muted-foreground px-4 py-3">
-                      Última Atividade
+                      <span className="inline-flex items-center gap-1">
+                        Última Atividade
+                        <InfoTip dica="cl-col-ultima" size="sm" />
+                      </span>
                     </th>
                     <th className={cn(DIARIO_CELL, 'py-3 max-md:bg-elevated')}>
                       <span className="sr-only">Diário do Projeto</span>

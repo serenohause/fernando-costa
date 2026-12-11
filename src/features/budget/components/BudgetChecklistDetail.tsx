@@ -18,6 +18,7 @@ import { EntityLink } from '@/components/shared/detail-window'
 import { useMenuPermissions } from '@/features/auth/hooks'
 import { Button } from '@/components/ui/button'
 import { Meter } from '@/components/ui/meter'
+import { TipLabel } from '@/components/shared/info-tip'
 import {
   Select,
   SelectContent,
@@ -349,7 +350,9 @@ export default function BudgetChecklistDetail({
       <div className="bg-card border border-border rounded-xl p-4 mb-6">
         <div className="flex justify-between text-sm mb-2">
           <span className="text-soft">
-            {totals.completed_item_count} de {totals.item_count} itens finalizados
+            <TipLabel dica="or-progresso" label="Itens finalizados">
+              {`${totals.completed_item_count} de ${totals.item_count} itens finalizados`}
+            </TipLabel>
           </span>
           <span className="font-semibold text-foreground">{totals.progress_percent}%</span>
         </div>
@@ -503,23 +506,39 @@ export default function BudgetChecklistDetail({
               <p className="font-semibold text-foreground">{totals.completed_item_count}</p>
             </div>
             <div>
-              <p className="text-faint text-xs">Total Estimado</p>
+              <p className="text-faint text-xs">
+                <TipLabel dica="or-estimado" size="sm">
+                  Total Estimado
+                </TipLabel>
+              </p>
               <p className="font-semibold text-foreground">{money(totals.estimated_total)}</p>
             </div>
             <div>
-              <p className="text-faint text-xs">Total Aprovado</p>
+              <p className="text-faint text-xs">
+                <TipLabel dica="or-aprovado" size="sm">
+                  Total Aprovado
+                </TipLabel>
+              </p>
               <p className="font-semibold text-emerald-700 dark:text-emerald-400">
                 {money(totals.approved_total)}
               </p>
             </div>
             <div>
-              <p className="text-faint text-xs">Comissão Prevista</p>
+              <p className="text-faint text-xs">
+                <TipLabel dica="or-com-prev" size="sm">
+                  Comissão Prevista
+                </TipLabel>
+              </p>
               <p className="font-semibold text-amber-700 dark:text-amber-400">
                 {money(totals.commission_total)}
               </p>
             </div>
             <div>
-              <p className="text-faint text-xs">Comissão Recebida</p>
+              <p className="text-faint text-xs">
+                <TipLabel dica="or-com-rec" size="sm">
+                  Comissão Recebida
+                </TipLabel>
+              </p>
               <p className="font-semibold text-emerald-700 dark:text-emerald-400">
                 {money(totals.commission_received_total)}
               </p>
