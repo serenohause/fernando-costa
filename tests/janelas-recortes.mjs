@@ -53,6 +53,7 @@ import {
   monthKeyPeriod,
   paidBetween,
 } from '../src/features/dashboards/overview.ts'
+import { isFinancialForecast, isFinancialOverdue } from '../src/features/financial/status.ts'
 
 let ok = 0
 let falhas = 0
@@ -254,7 +255,7 @@ console.log('\nRecorte do faturado por cliente (`cli.recebido.<cliente>`)\n')
 const cli = parseRecorte('cli.recebido.c1')
 caso('C1  só pagas, todo o período, por cliente', ['receber', 'paid', { k: 'all' }, 'c1', null], [cli.side, cli.status, cli.period, cli.clientId, cli.projectId])
 caso('C2  ida e volta', 'cli.recebido.c1', serializeRecorte(cli, TODAY))
-caso('C3  inválidos (só `recebido`, id inteiro)', [null, null, null], [parseRecorte('cli.atraso.c1'), parseRecorte('cli.recebido'), parseRecorte('cli.recebido.c1.x')])
+caso('C3  inválidos (kind fora da lista, id inteiro)', [null, null, null, null, null], [parseRecorte('cli.todas.c1'), parseRecorte('cli.pago.c1'), parseRecorte('cli.recebido'), parseRecorte('cli.recebido.c1.x'), parseRecorte('cli.constructor.c1')])
 caso('C4  título e migalha', [{ title: 'Recebido de Maria Souza', crumb: 'Recebido' }, { title: 'Recebido', crumb: 'Recebido' }], [recorteTitle(cli, null, 'Maria Souza'), recorteTitle(cli)])
 caso('C5  subtítulo', 'Todo o período · parcelas deste cliente', recorteSubtitle(cli, TODAY))
 caso('C6  sem saída: Recebíveis não filtra por cliente', null, recorteScreen(cli, TODAY))
@@ -280,6 +281,32 @@ const janela = doCliente
   .reduce((t, r) => t + r.value, 0)
 caso('C8  cartão = janela (com sem projeto e paga sem data)', [4200, 4200], [cartao, janela])
 caso('C9  de outro cliente fica fora mesmo no projeto dele', false, belongsToClient(doCliente[3], 'c1', projetosDoCliente))
+
+console.log('\nPagamentos do cliente: "A vencer", "Em atraso" e "A receber" (`cli.previsto|atraso|receber`)\n')
+const prev = parseRecorte('cli.previsto.c1')
+const atr = parseRecorte('cli.atraso.c1')
+const areceber = parseRecorte('cli.receber.c1')
+caso('D1  status e critério', [['pending', 'due'], ['overdue', 'due'], ['open', 'due']], [prev, atr, areceber].map((d) => [d.status, d.dateBy]))
+caso('D2  ida e volta', ['cli.previsto.c1', 'cli.atraso.c1', 'cli.receber.c1'], [prev, atr, areceber].map((d) => serializeRecorte(d, TODAY)))
+caso('D3  títulos com os nomes aprovados', [
+  { title: 'A vencer de Maria Souza', crumb: 'A vencer' },
+  { title: 'Em atraso de Maria Souza', crumb: 'Em atraso' },
+  { title: 'A receber de Maria Souza', crumb: 'A receber' },
+], [prev, atr, areceber].map((d) => recorteTitle(d, null, 'Maria Souza')))
+caso('D4  subtítulo e sem saída', ['Todo o período · parcelas deste cliente', null], [recorteSubtitle(atr, TODAY), recorteScreen(areceber, TODAY)])
+caso('D5  "receber" só existe na porta do cliente', [null, null], [parseRecorte('receber'), parseRecorte('receber.2026-12')])
+/* O cartão soma pela regra de status.ts sobre as linhas do cliente; a janela,
+   pela regra do recorte. Têm de dar o mesmo. */
+const somaCartao = (teste) => doCliente
+  .filter((r) => belongsToClient(r, 'c1', projetosDoCliente) && teste(r))
+  .reduce((t, r) => t + r.value, 0)
+const somaJanelaCli = (def) => doCliente
+  .filter((r) => belongsToClient(r, 'c1', projetosDoCliente) && rowInRecorte(r, def, TODAY))
+  .reduce((t, r) => t + r.value, 0)
+caso('D6  cartão "A vencer" = janela', [300, 300], [somaCartao(isFinancialForecast), somaJanelaCli(prev)])
+caso('D7  cartão "Em atraso" = janela', [4000, 4000], [somaCartao(isFinancialOverdue), somaJanelaCli(atr)])
+caso('D8  "A receber" = A vencer + Em atraso = janela', [4300, 4300], [somaCartao(isFinancialForecast) + somaCartao(isFinancialOverdue), somaJanelaCli(areceber)])
+caso('D9  os três recortes do cliente somam todas as parcelas dele', 4300 + 4200, somaJanelaCli(cli) + somaJanelaCli(areceber))
 
 console.log(`\n${ok}/${ok + falhas} casos passaram.`)
 if (falhas > 0) process.exit(1)

@@ -13,6 +13,10 @@ import { cn } from '@/lib/utils'
   cartão do original não tem borda e uma borda nova mudaria a altura dele.
   Sem `to` (cartão sem lista por trás, como "Previsto" com o chip "Recebido"),
   fica o cartão parado de sempre.
+
+  `sub` é a linha de baixo da seção Pagamentos do detalhe do cliente
+  (prototypes/cliente.html, `.stat__sub`): "próxima em 18/12/2026". As telas do
+  financeiro não passam e o cartão fica como era.
 */
 export default function FinancialStatCard({
   label,
@@ -20,18 +24,22 @@ export default function FinancialStatCard({
   valueClassName,
   to,
   hint,
+  sub,
 }: {
   label: string
   value: string
   valueClassName: string
   to?: DetailRef | null
   hint?: string
+  sub?: string
 }) {
+  const subLine = sub ? <span className="block text-xs leading-normal text-muted-foreground tabular-nums">{sub}</span> : null
   if (!to) {
     return (
       <Card className="p-4 bg-card border-0 shadow-xs">
         <p className="text-sm text-muted-foreground">{label}</p>
         <p className={cn('text-xl font-bold', valueClassName)}>{value}</p>
+        {subLine}
       </Card>
     )
   }
@@ -43,6 +51,7 @@ export default function FinancialStatCard({
     >
       <span className="block text-sm text-muted-foreground">{label}</span>
       <span className={cn('block text-xl font-bold', valueClassName)}>{value}</span>
+      {subLine}
     </ClickableStat>
   )
 }

@@ -1,13 +1,21 @@
-import { Activity, ChevronRight, DollarSign, FolderKanban, TrendingUp, type LucideIcon } from 'lucide-react'
+import { Activity, BookOpen, ChevronRight, DollarSign, FolderKanban, TrendingUp, type LucideIcon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
-import { ClickableStat, EntityLink, useOpenDetail, type DetailRef } from '@/components/shared/detail-window'
+import {
+  ClickableStat,
+  EntityLink,
+  FICHA_ATTR,
+  refKey,
+  useOpenDetail,
+  type DetailRef,
+} from '@/components/shared/detail-window'
 import { useMenuPermissions } from '@/features/auth/hooks'
 import { Skeleton } from '@/components/ui/skeleton'
 import ErrorState from '@/components/shared/ErrorState'
 import StatusBadge from '@/components/shared/StatusBadge'
 import { PROJECT_STATUS, labelOf } from '@/lib/enums'
 import { formatCurrencyBRL, formatDateBR } from '@/lib/format'
+import { cn } from '@/lib/utils'
 import { useClientHistory, type ClientHistory as ClientHistoryData } from '../hooks'
 
 /*
@@ -114,6 +122,39 @@ function Indicator({
     <ClickableStat onClick={onActivate!} label={actionLabel ?? label} className={classes} cornerChevron={false}>
       {body}
     </ClickableStat>
+  )
+}
+
+/*
+  A COLUNA DIÁRIO (prototypes/cliente.html): a última da tabela, com o botão
+  que abre o Diário do Projeto direto (`diario:<projeto>`, janela larga). A
+  linha continua abrindo a ficha do projeto; o botão fica por cima dela (z-1 e
+  stopPropagation, como o EntityLink). No celular a tabela rola de lado e a
+  coluna gruda à direita, para o Diário não sumir atrás da rolagem. O `z-[2]`
+  põe a coluna grudada por cima do valor faturado que passa por baixo dela (o
+  EntityLink do valor tem `z-[1]` e, sem isto, apareceria por cima).
+*/
+const DIARIO_CELL =
+  'w-[1%] pr-3 pl-1 text-right max-md:sticky max-md:right-0 max-md:z-[2] max-md:shadow-[inset_1px_0_0_var(--color-border)]'
+
+function DiarioButton({ project }: { project: { id: string; name: string } }) {
+  const openDetail = useOpenDetail()
+  const to: DetailRef = { kind: 'diario', id: project.id }
+  return (
+    <button
+      type="button"
+      {...{ [FICHA_ATTR]: refKey(to) }}
+      aria-label={`Abrir Diário do Projeto ${project.name}`}
+      onMouseDown={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        event.stopPropagation()
+        openDetail(to)
+      }}
+      className="relative z-[1] inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2.5 text-[0.8125rem] font-medium whitespace-nowrap text-soft transition-colors select-none hover:bg-accent hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-hidden max-md:h-10"
+    >
+      <BookOpen className="size-4 shrink-0" aria-hidden="true" />
+      Diário
+    </button>
   )
 }
 
@@ -254,6 +295,9 @@ export default function ClientHistory({ clientId }: { clientId: string }) {
                     <th className="text-left text-xs font-medium text-muted-foreground px-4 py-3">
                       Última Atividade
                     </th>
+                    <th className={cn(DIARIO_CELL, 'py-3 max-md:bg-elevated')}>
+                      <span className="sr-only">Diário do Projeto</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -270,7 +314,7 @@ export default function ClientHistory({ clientId }: { clientId: string }) {
                         openDetail({ kind: 'projeto', id: project.id })
                       }}
                       aria-label={`Abrir projeto ${project.name}`}
-                      className="hover:bg-elevated transition-colors cursor-pointer focus-visible:outline-hidden focus-visible:bg-elevated focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                      className="group hover:bg-elevated transition-colors cursor-pointer focus-visible:outline-hidden focus-visible:bg-elevated focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                     >
                       <td className="px-4 py-3">
                         <p className="text-sm font-medium text-foreground">
@@ -301,6 +345,9 @@ export default function ClientHistory({ clientId }: { clientId: string }) {
                         <span className="text-sm text-muted-foreground">
                           {formatDateBR(project.lastActivity.slice(0, 10))}
                         </span>
+                      </td>
+                      <td className={cn(DIARIO_CELL, 'py-1.5 max-md:bg-card max-md:group-hover:bg-elevated')}>
+                        <DiarioButton project={project} />
                       </td>
                     </tr>
                   ))}

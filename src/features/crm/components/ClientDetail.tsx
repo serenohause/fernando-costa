@@ -21,6 +21,7 @@ import {
 } from '@/features/pipeline/hooks'
 import ClientForm, { toFormValues } from './ClientForm'
 import ClientHistory from './ClientHistory'
+import ClientPayments from './ClientPayments'
 import ClientPeople from './ClientPeople'
 import PhoneText from './PhoneText'
 import ClientSiteAddresses from './ClientSiteAddresses'
@@ -352,8 +353,12 @@ export default function ClientDetail() {
       {/* Uma obra por projeto (0101): o cadastro acima guarda uma só. */}
       <ClientSiteAddresses clientId={client.id} />
 
-      {/* Última coisa da página, como no original. */}
+      {/* Era a última coisa da página, como no original. */}
       <ClientHistory clientId={client.id} />
+
+      {/* Pagamentos (prototypes/cliente.html): o detalhe do "Valor Total
+          Faturado" logo acima. Some sem acesso a Recebíveis. */}
+      <ClientPayments client={client} />
 
       {/*
         O MESMO formulário do Pipeline, e não uma cópia reduzida: negociação tem
