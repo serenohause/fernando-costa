@@ -17,5 +17,5 @@ export type {
   DetailViewProps,
   DetailWindowApi,
 } from './types'
-export { FilteredSection, useListFilter, type ListFilter } from './ListFilter'
+export { FilteredSection, joinHighlighted, useListFilter, type ListFilter } from './ListFilter'
 export { MIN_FILTER_ITEMS, type ListFilterChip, type ListFilterConfig } from './list-filter-core'

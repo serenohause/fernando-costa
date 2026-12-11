@@ -1,13 +1,15 @@
 import { FileText } from 'lucide-react'
 import StatusBadge from '@/components/shared/StatusBadge'
 import { EntityRow, IconLead } from '@/components/shared/detail-window'
+import { Highlight } from '@/components/shared/filter-bar/Highlight'
 import { CONTRACT_STATUS, CONTRACT_TYPE, labelOf, type ContractStatus, type ContractType } from '@/lib/enums'
 import { formatCurrencyWhole } from '@/lib/format'
 
 /*
   O contrato como LINHA de outra ficha (protótipo, `contractRow`): "Contrato
   0664" · tipo · "8× R$ 4.500" (ou "parcelas não geradas"), valor e status à
-  direita. A linha inteira abre a ficha do contrato.
+  direita. A linha inteira abre a ficha do contrato. `highlight` marca o trecho
+  achado pela busca da lista (janelas-filtro.html).
 */
 export type ContractRowData = {
   id: string
@@ -30,10 +32,12 @@ export default function ContractEntityRow({
   contract,
   card = true,
   first = false,
+  highlight = '',
 }: {
   contract: ContractRowData
   card?: boolean
   first?: boolean
+  highlight?: string
 }) {
   return (
     <EntityRow
@@ -45,8 +49,17 @@ export default function ContractEntityRow({
       lead={
         <IconLead
           icon={FileText}
-          title={`Contrato ${contract.contract_number}`}
-          meta={`${labelOf(CONTRACT_TYPE, contract.contract_type as ContractType)} · ${contractPlanText(contract)}`}
+          title={
+            <>
+              Contrato <Highlight text={contract.contract_number} query={highlight} />
+            </>
+          }
+          meta={
+            <>
+              <Highlight text={labelOf(CONTRACT_TYPE, contract.contract_type as ContractType)} query={highlight} />
+              {` · ${contractPlanText(contract)}`}
+            </>
+          }
         />
       }
       side={

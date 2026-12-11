@@ -1,5 +1,6 @@
 import StatusBadge from '@/components/shared/StatusBadge'
-import { DateLead, EntityRow, LateText } from '@/components/shared/detail-window'
+import { DateLead, EntityRow, LateText, joinHighlighted } from '@/components/shared/detail-window'
+import { Highlight } from '@/components/shared/filter-bar/Highlight'
 import { WORK_STATUS, labelOf } from '@/lib/enums'
 import { formatDayMonth, weekdayShortBR } from '@/lib/format'
 import { localDay } from '@/lib/recorte-period'
@@ -11,7 +12,8 @@ import type { ActivityRow } from '../../types'
   protótipo): o prazo (dd/mm + dia da semana) · descrição · responsável e
   projeto, e o status à direita. A linha inteira abre a ficha da atividade.
   `byCompletion` troca a data do prazo pela da conclusão (os recortes de
-  concluídas contam por ela).
+  concluídas contam por ela). `highlight` marca o trecho achado pela busca da
+  lista (janelas-filtro.html).
 */
 function minutes(total: number): string {
   const hours = Math.floor(total / 60)
@@ -24,20 +26,22 @@ export default function ActivityEntityRow({
   first = false,
   byCompletion = false,
   showPerson = true,
+  highlight = '',
 }: {
   activity: ActivityRow
   first?: boolean
   byCompletion?: boolean
   showPerson?: boolean
+  highlight?: string
 }) {
   const date = byCompletion && activity.completed_at ? (localDay(activity.completed_at) ?? activity.end_date) : activity.end_date
   const late = isOverdue(activity)
   const parts = [
     showPerson ? (activity.collaborator?.name ?? 'Sem responsável') : null,
     activity.project?.name ?? null,
-    byCompletion && activity.total_minutes ? minutes(activity.total_minutes) : null,
-    activity.deleted_at ? 'excluída' : null,
-  ].filter(Boolean)
+    byCompletion && activity.total_minutes ? { plain: minutes(activity.total_minutes) } : null,
+    activity.deleted_at ? { plain: 'excluída' } : null,
+  ].filter((part) => part !== null)
 
   return (
     <EntityRow
@@ -50,10 +54,10 @@ export default function ActivityEntityRow({
         <DateLead
           day={formatDayMonth(date)}
           weekday={weekdayShortBR(date)}
-          title={activity.description}
+          title={<Highlight text={activity.description} query={highlight} />}
           meta={
             <>
-              {parts.join(' · ')}
+              {joinHighlighted(parts, highlight)}
               {late ? (
                 <>
                   {parts.length ? ' · ' : null}

@@ -1,4 +1,5 @@
 import {
+  Fragment,
   createContext,
   useCallback,
   useContext,
@@ -8,6 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import { FilterEmptyState } from '@/components/shared/filter-bar/FilterEmptyState'
+import { Highlight } from '@/components/shared/filter-bar/Highlight'
 import { SearchInput } from '@/components/shared/filter-bar/SearchInput'
 import { StatusChips } from '@/components/shared/filter-bar/StatusChips'
 import { formatCurrencyWhole } from '@/lib/format'
@@ -272,4 +274,24 @@ export function FilteredSection<T>({
       )}
     </section>
   )
+}
+
+/*
+  A linha de apoio da linha ("Anteprojeto · 46% · Rafael Antunes") com o
+  trecho achado marcado em CADA pedaço, como o `hl()` do protótipo. `{ plain }`
+  entra sem marca (números, datas).
+*/
+export function joinHighlighted(
+  parts: (string | null | undefined | false | { plain: ReactNode })[],
+  highlight: string,
+): ReactNode {
+  const kept = parts.filter(
+    (part): part is string | { plain: ReactNode } => part !== null && part !== undefined && part !== false && part !== '',
+  )
+  return kept.map((part, i) => (
+    <Fragment key={i}>
+      {i > 0 ? ' · ' : null}
+      {typeof part === 'string' ? <Highlight text={part} query={highlight} /> : part.plain}
+    </Fragment>
+  ))
 }

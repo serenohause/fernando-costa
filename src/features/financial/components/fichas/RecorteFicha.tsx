@@ -5,6 +5,7 @@ import {
   CutSummary,
   EmptyLine,
   EntityList,
+  FilteredSection,
   FooterButton,
   MetaItem,
   WindowBody,
@@ -13,9 +14,12 @@ import {
   WindowHeader,
   WindowQuery,
   useDetailWindow,
+  useListFilter,
   type DetailLabel,
+  type ListFilterConfig,
 } from '@/components/shared/detail-window'
 import { useProjectSummary } from '@/features/projects/hooks'
+import { EXPENSE_CATEGORY, labelOf } from '@/lib/enums'
 import { formatCurrencyWhole } from '@/lib/format'
 import { todayLocal } from '@/lib/period'
 import { useRecorteRows } from '../../hooks'
@@ -42,6 +46,12 @@ import { PayableEntityRow, ReceivableEntityRow, plural } from './rows'
   linha ganha o crachá de status. Corpo: o total e a quantidade, e as linhas — cada uma abre a
   ficha da parcela ou da conta na mesma janela.
 
+  FILTRO DA LISTA (prototypes/janelas-filtro.html): com mais de 5 linhas, a
+  lista ganha a faixa com a busca e, nas de status misturado (`todas`,
+  `pagar-todas`), os chips Todas · Em atraso · Previstas · Pagas — as chaves
+  são as do `status` das telas, e o rodapé leva busca e chip para a URL. O
+  resumo do topo não muda com o filtro.
+
   O "Fluxo de caixa" do protótipo (recorte com abas Recebido/Pago) não está
   aqui: não faz parte desta entrega.
 */
@@ -61,6 +71,39 @@ export function useRecorteLabel(id: string): DetailLabel | null {
   return useRecorteTitle(parseRecorte(id))
 }
 
+type Row = ReceivableRow | PayableRow
+
+function filterConfig(def: RecorteDef): ListFilterConfig<Row> {
+  const paid = def.side === 'receber' ? 'recebido' : 'pago'
+  return {
+    text:
+      def.side === 'receber'
+        ? (row) => {
+            const r = row as ReceivableRow
+            return [r.client?.name, r.description, r.contract?.contract_number]
+          }
+        : (row) => {
+            const r = row as PayableRow
+            return [r.supplier_name, r.description, labelOf(EXPENSE_CATEGORY, r.category)]
+          },
+    money: (row) => Number(row.value),
+    chips:
+      def.status === 'all'
+        ? [
+            { key: 'all', label: 'Todas', test: () => true },
+            { key: 'atraso', label: 'Em atraso', tone: 'rose', test: (row) => row.is_overdue === true },
+            {
+              key: 'previsto',
+              label: 'Previstas',
+              tone: 'blue',
+              test: (row) => row.status !== 'paid' && row.is_overdue !== true,
+            },
+            { key: paid, label: 'Pagas', tone: 'emerald', test: (row) => row.status === 'paid' },
+          ]
+        : undefined,
+  }
+}
+
 function Conteudo({ def, rows, today }: { def: RecorteDef; rows: ReceivableRow[] | PayableRow[]; today: string }) {
   const { goTo } = useDetailWindow()
   const title = useRecorteTitle(def)
@@ -69,6 +112,7 @@ function Conteudo({ def, rows, today }: { def: RecorteDef; rows: ReceivableRow[]
   const [one, many] = recorteNoun(def)
   const total = (rows as { value: number }[]).reduce((acc, row) => acc + Number(row.value), 0)
   const screen = recorteScreen(def, today)
+  const filter = useListFilter<Row>('lista', rows, filterConfig(def))
 
   return (
     <>
@@ -89,32 +133,43 @@ function Conteudo({ def, rows, today }: { def: RecorteDef; rows: ReceivableRow[]
             Nenhuma {one} neste recorte.
           </EmptyLine>
         ) : (
-          <EntityList>
-            {def.side === 'receber'
-              ? (rows as ReceivableRow[]).map((row, i) => (
-                  <ReceivableEntityRow
-                    key={row.id}
-                    row={row}
-                    today={today}
-                    dateBy={def.dateBy}
-                    showStatus={def.status === 'all'}
-                    first={i === 0}
-                  />
-                ))
-              : (rows as PayableRow[]).map((row, i) => (
-                  <PayableEntityRow
-                    key={row.id}
-                    row={row}
-                    dateBy={def.dateBy}
-                    showStatus={def.status === 'all'}
-                    first={i === 0}
-                  />
-                ))}
-          </EntityList>
+          <FilteredSection
+            filter={filter}
+            label={def.side === 'receber' ? 'Parcelas' : 'Contas'}
+            searchIn={def.side === 'receber' ? 'cliente, descrição, contrato' : 'fornecedor, descrição, categoria'}
+            noun={[one, many]}
+          >
+            {(shown, highlight) => (
+              <EntityList>
+                {def.side === 'receber'
+                  ? (shown as ReceivableRow[]).map((row, i) => (
+                      <ReceivableEntityRow
+                        key={row.id}
+                        row={row}
+                        today={today}
+                        dateBy={def.dateBy}
+                        showStatus={def.status === 'all'}
+                        first={i === 0}
+                        highlight={highlight}
+                      />
+                    ))
+                  : (shown as PayableRow[]).map((row, i) => (
+                      <PayableEntityRow
+                        key={row.id}
+                        row={row}
+                        dateBy={def.dateBy}
+                        showStatus={def.status === 'all'}
+                        first={i === 0}
+                        highlight={highlight}
+                      />
+                    ))}
+              </EntityList>
+            )}
+          </FilteredSection>
         )}
       </WindowBody>
       <WindowFooter>
-        <FooterButton onClick={() => goTo(screen.href)}>
+        <FooterButton onClick={() => goTo(filter.screenHref(screen.href, { withStatus: def.status === 'all' }))}>
           {screen.label}
           <ArrowUpRight aria-hidden="true" />
         </FooterButton>

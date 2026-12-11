@@ -5,6 +5,7 @@ import {
   CutSummary,
   EmptyLine,
   EntityList,
+  FilteredSection,
   FooterButton,
   MetaItem,
   WindowBody,
@@ -13,10 +14,14 @@ import {
   WindowHeader,
   WindowQuery,
   useDetailWindow,
+  useListFilter,
   type DetailLabel,
+  type ListFilterChip,
+  type ListFilterConfig,
 } from '@/components/shared/detail-window'
 import { plural } from '@/features/financial/components/fichas/rows'
 import { useCollaborators } from '@/features/team/hooks'
+import { FUNNEL_STAGE } from '@/lib/enums'
 import { formatCurrencyWhole } from '@/lib/format'
 import { todayLocal } from '@/lib/period'
 import { useNegotiationRecorteRows } from '../../hooks'
@@ -39,7 +44,40 @@ import NegotiationEntityRow from './NegotiationEntityRow'
 
   O id é lido por src/features/pipeline/recortes.ts. O Painel Comercial e os
   cartões do topo do Pipeline abrem daqui.
+
+  FILTRO DA LISTA (prototypes/janelas-filtro.html): com mais de 5 linhas, a
+  faixa com a busca (negociação, cliente, responsável); nas ativas, paradas e
+  em risco, chips por etapa do funil; nas fechadas, Todas · Ganhas · Perdidas.
+  O Pipeline não tem chip por etapa, então o rodapé leva só a busca.
 */
+function chipsFor(def: NegRecorteDef): ListFilterChip<NegotiationRow>[] | undefined {
+  if (def.kind === 'ativas' || def.kind === 'paradas' || def.kind === 'risco') {
+    return [
+      { key: 'todas', label: 'Todas', test: () => true },
+      ...(Object.entries(FUNNEL_STAGE) as [string, string][]).map(([stage, label]) => ({
+        key: stage,
+        label,
+        test: (row: NegotiationRow) => row.funnel_stage === stage,
+      })),
+    ]
+  }
+  if (def.kind === 'fechadas') {
+    return [
+      { key: 'todas', label: 'Todas', test: () => true },
+      { key: 'ganhas', label: 'Ganhas', tone: 'emerald', test: (row) => row.status === 'won' },
+      { key: 'perdidas', label: 'Perdidas', tone: 'rose', test: (row) => row.status === 'lost' },
+    ]
+  }
+  return undefined
+}
+
+function filterConfig(def: NegRecorteDef): ListFilterConfig<NegotiationRow> {
+  return {
+    text: (row) => [row.name, row.client?.name, row.owner?.name],
+    money: (row) => row.estimated_value ?? 0,
+    chips: chipsFor(def),
+  }
+}
 function useOwnerName(def: NegRecorteDef | null): string | null {
   const { data } = useCollaborators()
   if (!def?.ownerId) return null
@@ -60,6 +98,7 @@ function Conteudo({ def, rows, today }: { def: NegRecorteDef; rows: NegotiationR
   const total = rows.reduce((acc, row) => acc + (row.estimated_value ?? 0), 0)
   const screen = negRecorteScreen(def)
   const mixed = def.kind === 'fechadas'
+  const filter = useListFilter('lista', rows, filterConfig(def))
 
   return (
     <>
@@ -72,15 +111,30 @@ function Conteudo({ def, rows, today }: { def: NegRecorteDef; rows: NegotiationR
         {rows.length === 0 ? (
           <EmptyLine icon={Inbox}>Nenhuma negociação neste recorte.</EmptyLine>
         ) : (
-          <EntityList>
-            {rows.map((row, i) => (
-              <NegotiationEntityRow key={row.id} negotiation={row} first={i === 0} showStatus={mixed} />
-            ))}
-          </EntityList>
+          <FilteredSection
+            filter={filter}
+            label="Negociações"
+            searchIn="negociação, cliente, responsável"
+            noun={['negociação', 'negociações']}
+          >
+            {(shown, highlight) => (
+              <EntityList>
+                {shown.map((row, i) => (
+                  <NegotiationEntityRow
+                    key={row.id}
+                    negotiation={row}
+                    first={i === 0}
+                    showStatus={mixed}
+                    highlight={highlight}
+                  />
+                ))}
+              </EntityList>
+            )}
+          </FilteredSection>
         )}
       </WindowBody>
       <WindowFooter>
-        <FooterButton onClick={() => goTo(screen.href)}>
+        <FooterButton onClick={() => goTo(filter.screenHref(screen.href))}>
           {screen.label}
           <ArrowUpRight aria-hidden="true" />
         </FooterButton>
