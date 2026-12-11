@@ -1,0 +1,1308 @@
+<!doctype html>
+<!--
+  ============================================================================
+  PROTÓTIPO: HISTÓRICO DO LEAD NA FICHA DA NEGOCIAÇÃO  (proposta para aprovação)
+  ============================================================================
+
+  Pedido: "no comercial ao clicar em um lead eu possa ver o histórico do que
+  aconteceu com aquele lead". Decisão do usuário: SÓ eventos automáticos que
+  o banco já registra (sem anotação manual).
+
+  É a ficha da negociação (?ficha=negociacao:<id>, NegociacaoFicha.tsx)
+  desenhada no molde aprovado de prototypes/janelas.html. TODO o CSS abaixo é
+  cópia de janelas.html (tokens, .win, .wh, .wb, .wf, .sec, .fields, .person,
+  .erow, .tl, .sk, .badge, .pill, .ent, .btn). A única regra nova é .tl-more
+  (posição do botão "Ver tudo"), que reusa .btn--ghost.btn--sm.
+
+  ----------------------------------------------------------------------------
+  PALETA (nenhum hex novo) — tokens HSL de src/index.css, como em janelas.html
+  ----------------------------------------------------------------------------
+  --card (janela) · --border (fio da linha do tempo) · --muted-foreground
+  (data e linha cinza) · --text-soft (ícone neutro) · famílias do StatusBadge:
+  emerald (Ganha, "Marcada como ganha") e rose (Perdida, "Marcada como
+  perdida"), blue (Ativa). Nada mais ganha cor.
+
+  TIPOGRAFIA: sem webfont, como o app (ui-sans-serif/system-ui).
+  - título do evento 0.875rem · linha cinza 0.75rem muted · data 0.75rem
+    tabular-nums à direita (TimelineStep).
+
+  ELEMENTO DE ASSINATURA: a LINHA DO TEMPO ÚNICA. Etapa, valor, previsão,
+  responsável, briefing, contrato, ganho/perda num só fio, mais recente em
+  cima; tom só em ganho (verde) e perda (vermelho).
+
+  ----------------------------------------------------------------------------
+  DECISÕES
+  ----------------------------------------------------------------------------
+  1. POSIÇÃO: "Histórico" logo DEPOIS do Resumo (recomendado). O Resumo diz
+     onde o lead está; o Histórico diz como chegou ali — é o motivo de abrir a
+     ficha. Serviços, Responsável e Contrato gerado são seções de uma linha e
+     continuam a uma rolada. O contrato também aparece no histórico como link.
+     A alternativa "no fim" (lugar de hoje) fica na moldura para comparar.
+  2. RESPONSÁVEL: só a pessoa atual. As trocas (negotiation_owner_history)
+     viram eventos "Responsável: A → B" no histórico. A atribuição inicial
+     (sem responsável anterior) não é troca e não aparece.
+  3. EVENTOS SIMULTÂNEOS: uma linha de negotiation_stage_history pode mudar
+     status, etapa, valor e previsão juntos. Vira UMA linha. Título = a
+     mudança mais importante (status > etapa > valor > previsão); as outras
+     descem como linhas cinzas ("Valor: R$ 158.000 → R$ 186.000"), e "por X"
+     fecha. Registro que não mudou nada visível não aparece (acaba o
+     "Briefing → Briefing").
+  4. LIMITE: mostra os 8 mais recentes; "Ver tudo (N)" abre o resto ali
+     mesmo (sem nova janela); vira "Mostrar menos". Até 8 eventos, sem botão.
+  5. CONTAGEM no aside da seção = total de eventos (não os visíveis).
+  6. "por X" em toda linha com autor (hoje a etapa mostrava só o nome).
+     Entrada no funil: "<Origem> de <indicador> · por X" — "de" para quem
+     indicou, "por" sempre para quem fez no sistema. Backfill: "Reconstruído
+     pela data de entrada no funil".
+  7. CONTRATO ASSINADO: a data à direita já é a signature_date; o título é
+     "Contrato 0712 assinado" (sem repetir a data).
+
+  PONTO EM ABERTO (para o usuário decidir): não existe ficha de briefing
+  (os tipos de ficha são recorte, parcela, conta, contrato, projeto,
+  cliente, tarefa, diário, negociação, atividade, colaborador, fornecedor).
+  Por isso "Briefing enviado/preenchido" está SEM link. Abrir o diálogo
+  "Revisar briefing" por cima da ficha seria janela sobre janela, que o
+  janelas.html descartou.
+
+  ESTADOS (hash): #longo (ganha, 15 eventos) · #perdida (6, com backfill)
+  · #curto (ativa, 2) · #carregando · #vazio · #erro. Modificadores:
+  &fim (seção no fim) · &tudo (já expandido) · &escuro (tema).
+  Celular (< 640px): janela em tela cheia, como em janelas.html; a moldura
+  do protótipo some (estados só pelo hash).
+-->
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Protótipo · Histórico do lead · HausOne</title>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+      /* ===== tokens — copiados de janelas.html (src/index.css) ===== */
+      :root {
+        --background: 210 40% 98%;
+        --foreground: 222.2 84% 4.9%;
+        --card: 0 0% 100%;
+        --popover: 0 0% 100%;
+        --primary: 222.2 47.4% 11.2%;
+        --primary-foreground: 210 40% 98%;
+        --muted: 210 40% 96.1%;
+        --muted-foreground: 215.4 16.3% 46.9%;
+        --accent: 210 40% 96.1%;
+        --accent-foreground: 222.2 47.4% 11.2%;
+        --border: 214.3 31.8% 91.4%;
+        --input: 214.3 31.8% 91.4%;
+        --ring: 222.2 84% 4.9%;
+        --elevated: 210 40% 98%;
+        --text-soft: 215.3 19.3% 34.5%;
+        --text-faint: 215 20.2% 65.1%;
+        --radius: 0.5rem;
+
+        --blue-bg: #eff6ff;
+        --blue-bd: #bfdbfe;
+        --blue-ink: #1d4ed8;
+        --emerald-bg: #ecfdf5;
+        --emerald-bd: #a7f3d0;
+        --emerald-ink: #047857;
+        --rose-bg: #fff1f2;
+        --rose-bd: #fecdd3;
+        --rose-ink: #be123c;
+        --rose-dot: #e11d48;
+        --amber-bg: #fffbeb;
+        --amber-bd: #fde68a;
+        --amber-ink: #b45309;
+      }
+      .dark {
+        --background: 222 8% 4.5%;
+        --foreground: 210 14% 96%;
+        --card: 222 8% 8%;
+        --popover: 222 8% 10%;
+        --primary: 210 14% 96%;
+        --primary-foreground: 222 10% 10%;
+        --muted: 222 7% 13%;
+        --muted-foreground: 215 9% 67%;
+        --accent: 222 7% 16%;
+        --accent-foreground: 210 14% 96%;
+        --border: 222 8% 20%;
+        --input: 222 8% 22%;
+        --ring: 213 12% 70%;
+        --elevated: 222 8% 12%;
+        --text-soft: 215 11% 81%;
+        --text-faint: 215 8% 55%;
+
+        --blue-bg: rgb(23 37 84 / 0.4);
+        --blue-bd: #1e3a8a;
+        --blue-ink: #60a5fa;
+        --emerald-bg: rgb(2 44 34 / 0.4);
+        --emerald-bd: #064e3b;
+        --emerald-ink: #34d399;
+        --rose-bg: rgb(76 5 25 / 0.4);
+        --rose-bd: #881337;
+        --rose-ink: #fb7185;
+        --rose-dot: #fb7185;
+        --amber-bg: rgb(69 26 3 / 0.4);
+        --amber-bd: #78350f;
+        --amber-ink: #fbbf24;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        border-color: hsl(var(--border));
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+        font-size: 16px;
+        line-height: 1.5;
+        background: hsl(var(--background));
+        color: hsl(var(--foreground));
+      }
+      button {
+        font-family: inherit;
+      }
+      :focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 1px hsl(var(--ring));
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          transition-duration: 0.01ms !important;
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+          scroll-behavior: auto !important;
+        }
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+      svg.lucide {
+        flex-shrink: 0;
+      }
+      .num {
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* ===== moldura do protótipo — não é produto (janelas.html) ===== */
+      .proto-bar {
+        position: relative;
+        z-index: 260;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem 1.25rem;
+        padding: 0.5rem 1rem;
+        border-bottom: 1px dashed hsl(var(--text-faint));
+        background: hsl(var(--background));
+        font-size: 0.75rem;
+        color: hsl(var(--text-soft));
+      }
+      .proto-bar__tag {
+        font-size: 0.6875rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+      }
+      .proto-group {
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+      }
+      .proto-seg {
+        display: inline-flex;
+        border: 1px dashed hsl(var(--text-faint));
+        border-radius: calc(var(--radius) - 2px);
+        padding: 2px;
+        gap: 2px;
+      }
+      .proto-seg button {
+        border: 0;
+        background: transparent;
+        color: hsl(var(--text-soft));
+        font-size: 0.75rem;
+        font-weight: 500;
+        padding: 0.1875rem 0.5rem;
+        border-radius: calc(var(--radius) - 4px);
+        cursor: pointer;
+      }
+      .proto-seg button[aria-pressed='true'] {
+        background: hsl(var(--muted));
+        color: hsl(var(--foreground));
+      }
+      .proto-url {
+        flex-basis: 100%;
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        min-width: 0;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.6875rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .proto-url svg {
+        width: 0.75rem;
+        height: 0.75rem;
+      }
+      .proto-url code {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        min-width: 0;
+      }
+      .proto-url b {
+        color: hsl(var(--foreground));
+        font-weight: 500;
+      }
+
+      /* ===== peças comuns (janelas.html) ===== */
+      .icon-button {
+        height: 2.25rem;
+        width: 2.25rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        background: transparent;
+        color: hsl(var(--foreground));
+        border-radius: calc(var(--radius) - 2px);
+        cursor: pointer;
+      }
+      .icon-button:hover {
+        background: hsl(var(--accent));
+      }
+      .icon-button svg {
+        width: 1.25rem;
+        height: 1.25rem;
+      }
+      .avatar {
+        width: 36px;
+        height: 36px;
+        border-radius: 9999px;
+        background: hsl(var(--muted));
+        color: hsl(var(--text-soft));
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.75rem;
+        font-weight: 600;
+      }
+      .empty-line {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-size: 0.875rem;
+        color: hsl(var(--muted-foreground));
+        padding: 0.25rem 0;
+        margin: 0;
+      }
+      .empty-line svg {
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+      }
+      .is-late {
+        color: var(--rose-dot);
+        font-weight: 500;
+      }
+      .money {
+        font-weight: 600;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        border: 1px solid;
+        border-radius: calc(var(--radius) - 2px);
+        padding: 0.125rem 0.625rem;
+        font-size: 0.75rem;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .b-blue {
+        background: var(--blue-bg);
+        border-color: var(--blue-bd);
+        color: var(--blue-ink);
+      }
+      .b-emerald {
+        background: var(--emerald-bg);
+        border-color: var(--emerald-bd);
+        color: var(--emerald-ink);
+      }
+      .b-rose {
+        background: var(--rose-bg);
+        border-color: var(--rose-bd);
+        color: var(--rose-ink);
+      }
+      .b-amber {
+        background: var(--amber-bg);
+        border-color: var(--amber-bd);
+        color: var(--amber-ink);
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        height: 2.25rem;
+        padding: 0 1rem;
+        border-radius: calc(var(--radius) - 2px);
+        border: 1px solid transparent;
+        font-size: 0.875rem;
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+        transition:
+          background-color 0.15s,
+          color 0.15s,
+          border-color 0.15s;
+      }
+      .btn svg {
+        width: 1rem;
+        height: 1rem;
+      }
+      .btn--primary {
+        background: hsl(var(--primary));
+        color: hsl(var(--primary-foreground));
+        box-shadow:
+          0 10px 15px -3px rgb(15 23 42 / 0.2),
+          0 4px 6px -4px rgb(15 23 42 / 0.2);
+      }
+      .btn--primary:hover {
+        background: hsl(var(--primary) / 0.9);
+      }
+      .btn--outline {
+        background: hsl(var(--card));
+        border-color: hsl(var(--input));
+        color: hsl(var(--foreground));
+      }
+      .btn--outline:hover {
+        background: hsl(var(--accent));
+      }
+      .btn--ghost {
+        background: transparent;
+        color: hsl(var(--text-soft));
+      }
+      .btn--ghost:hover {
+        background: hsl(var(--accent));
+        color: hsl(var(--foreground));
+      }
+      .btn--sm {
+        height: 2rem;
+        padding: 0 0.75rem;
+        font-size: 0.8125rem;
+      }
+
+      /* LINK DE ENTIDADE — pontilhado em repouso, sólido no hover. */
+      .ent {
+        display: inline;
+        padding: 0;
+        margin: 0;
+        border: 0;
+        background: transparent;
+        font: inherit;
+        color: inherit;
+        text-align: left;
+        cursor: pointer;
+        text-decoration: underline dotted hsl(var(--text-faint));
+        text-decoration-thickness: 1px;
+        text-underline-offset: 3px;
+        border-radius: 2px;
+        transition: color 0.15s;
+      }
+      .ent:hover {
+        color: hsl(var(--foreground));
+        text-decoration: underline solid hsl(var(--foreground));
+      }
+      .hit-btn {
+        all: unset;
+        position: absolute;
+        inset: 0;
+        cursor: pointer;
+        border-radius: inherit;
+      }
+      .erow:has(.hit-btn:focus-visible) {
+        box-shadow: 0 0 0 2px hsl(var(--background)), 0 0 0 4px hsl(var(--ring));
+      }
+      .erow .ent {
+        position: relative;
+        z-index: 1;
+      }
+
+      /* ===== A JANELA (janelas.html) ===== */
+      .win-layer {
+        position: fixed;
+        inset: 0;
+        top: var(--proto-h, 0px);
+        z-index: 200;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1rem;
+      }
+      .win-scrim {
+        position: absolute;
+        inset: 0;
+        background: rgb(0 0 0 / 0.8);
+        animation: fade-in 0.15s ease-out;
+      }
+      @keyframes fade-in {
+        from {
+          opacity: 0;
+        }
+      }
+      @keyframes win-in {
+        from {
+          opacity: 0;
+          transform: scale(0.97);
+        }
+      }
+      .win {
+        --win-w: 45rem;
+        position: relative;
+        width: 100%;
+        max-width: var(--win-w);
+        max-height: min(88dvh, 54rem);
+        display: flex;
+        flex-direction: column;
+        background: hsl(var(--card));
+        color: hsl(var(--foreground));
+        border: 1px solid hsl(var(--border));
+        border-radius: var(--radius);
+        box-shadow:
+          0 10px 15px -3px rgb(0 0 0 / 0.1),
+          0 4px 6px -4px rgb(0 0 0 / 0.1);
+        overflow: hidden;
+        animation: win-in 0.18s ease-out;
+      }
+      .win__level {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        flex: 1;
+      }
+      .win__close {
+        position: absolute;
+        top: 0.75rem;
+        right: 0.75rem;
+        z-index: 3;
+        color: hsl(var(--muted-foreground));
+      }
+      .win__close:hover {
+        color: hsl(var(--foreground));
+      }
+
+      /* Cabeçalho: tipo · título · crachás */
+      .wh {
+        flex-shrink: 0;
+        padding: 1.25rem 1.5rem 1rem;
+        padding-right: 3.5rem;
+        border-bottom: 1px solid hsl(var(--border));
+      }
+      .wh__type {
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        margin: 0 0 0.375rem;
+        font-size: 0.75rem;
+        font-weight: 500;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+      }
+      .wh__type svg {
+        width: 0.875rem;
+        height: 0.875rem;
+      }
+      .wh__title {
+        margin: 0;
+        font-size: 1.375rem;
+        line-height: 1.3;
+        font-weight: 600;
+        letter-spacing: -0.015em;
+        overflow-wrap: anywhere;
+      }
+      .wh__title:focus {
+        outline: none;
+      }
+      .wh__title:focus-visible {
+        box-shadow: none;
+        text-decoration: underline;
+        text-underline-offset: 4px;
+        text-decoration-color: hsl(var(--text-faint));
+      }
+      .wh__meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.375rem 0.75rem;
+        margin-top: 0.625rem;
+        font-size: 0.875rem;
+        color: hsl(var(--text-soft));
+      }
+      .wh__meta > span {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        min-width: 0;
+      }
+      .wh__meta svg {
+        width: 0.875rem;
+        height: 0.875rem;
+        color: hsl(var(--text-faint));
+      }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        border: 1px solid hsl(var(--border));
+        border-radius: 9999px;
+        padding: 0.0625rem 0.5rem;
+        font-size: 0.75rem;
+        font-weight: 500;
+        color: hsl(var(--text-soft));
+        white-space: nowrap;
+      }
+
+      /* Corpo e rodapé */
+      .wb {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        padding: 1.25rem 1.5rem 1.5rem;
+        display: flex;
+        flex-direction: column;
+        gap: 1.75rem;
+      }
+      .wf {
+        flex-shrink: 0;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 0.5rem;
+        padding: 0.75rem 1.5rem;
+        border-top: 1px solid hsl(var(--border));
+        background: hsl(var(--card));
+      }
+
+      /* Seção */
+      .sec__head {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        margin-bottom: 0.75rem;
+      }
+      .sec__head h3 {
+        flex: 1;
+        margin: 0;
+        font-size: 0.75rem;
+        font-weight: 500;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+      }
+      .sec__aside {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        font-variant-numeric: tabular-nums;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+
+      /* Campos */
+      .fields {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 1rem 1.25rem;
+        margin: 0;
+      }
+      .fields > div {
+        min-width: 0;
+      }
+      .fields dt {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        margin-bottom: 0.25rem;
+      }
+      .fields dd {
+        margin: 0;
+        font-size: 0.875rem;
+        min-height: 1.5rem;
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        flex-wrap: wrap;
+        overflow-wrap: anywhere;
+      }
+      .fields .none {
+        color: hsl(var(--text-faint));
+      }
+      .fields small {
+        color: hsl(var(--muted-foreground));
+        font-size: 0.75rem;
+      }
+      .desc {
+        margin: 1rem 0 0;
+        font-size: 0.875rem;
+        color: hsl(var(--text-soft));
+        white-space: pre-line;
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.375rem;
+      }
+
+      /* Pessoa */
+      .people {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.75rem;
+      }
+      .person {
+        display: flex;
+        align-items: center;
+        gap: 0.625rem;
+        min-width: 0;
+      }
+      .person .avatar {
+        width: 2rem;
+        height: 2rem;
+        font-size: 0.6875rem;
+        flex-shrink: 0;
+      }
+      .person__txt {
+        min-width: 0;
+        font-size: 0.875rem;
+        line-height: 1.3;
+      }
+      .person__txt small {
+        display: block;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+
+      /* Linha de entidade */
+      .elist {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+      }
+      .elist:has(> li > .erow--card) {
+        gap: 0.5rem;
+      }
+      .erow {
+        position: relative;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.625rem 0.625rem 0.625rem 0.75rem;
+        border-radius: calc(var(--radius) - 2px);
+        border: 1px solid transparent;
+        cursor: pointer;
+        transition:
+          background-color 0.15s,
+          border-color 0.15s;
+      }
+      .erow--card {
+        border-color: hsl(var(--border));
+      }
+      .erow:hover {
+        background: hsl(var(--elevated));
+        border-color: hsl(var(--text-faint));
+      }
+      .erow__lead {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        min-width: 0;
+      }
+      .erow__icon {
+        width: 2rem;
+        height: 2rem;
+        border-radius: calc(var(--radius) - 2px);
+        background: hsl(var(--muted));
+        color: hsl(var(--text-soft));
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .erow__icon svg {
+        width: 1rem;
+        height: 1rem;
+      }
+      .erow__txt {
+        min-width: 0;
+      }
+      .erow__title {
+        display: block;
+        font-size: 0.875rem;
+        font-weight: 500;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .erow__meta {
+        display: block;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .erow__side {
+        text-align: right;
+        font-size: 0.875rem;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 0.125rem;
+      }
+      .erow__chev {
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+      }
+      .erow:hover .erow__chev {
+        color: hsl(var(--foreground));
+      }
+
+      /* Linha do tempo (TimelineStep) */
+      .tl {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .tl li {
+        position: relative;
+        display: grid;
+        grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+        gap: 0.625rem;
+        padding-bottom: 0.875rem;
+        font-size: 0.875rem;
+      }
+      .tl li:last-child {
+        padding-bottom: 0;
+      }
+      .tl li::before {
+        content: '';
+        position: absolute;
+        left: 0.75rem;
+        top: 1.5rem;
+        bottom: 0;
+        width: 1px;
+        background: hsl(var(--border));
+      }
+      .tl li:last-child::before {
+        display: none;
+      }
+      .tl__dot {
+        width: 1.5rem;
+        height: 1.5rem;
+        border-radius: 9999px;
+        border: 1px solid hsl(var(--border));
+        background: hsl(var(--card));
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: hsl(var(--text-soft));
+      }
+      .tl__dot svg {
+        width: 0.75rem;
+        height: 0.75rem;
+      }
+      .tl__dot.is-ok {
+        background: var(--emerald-bg);
+        border-color: var(--emerald-bd);
+        color: var(--emerald-ink);
+      }
+      .tl__dot.is-crit {
+        background: var(--rose-bg);
+        border-color: var(--rose-bd);
+        color: var(--rose-ink);
+      }
+      .tl small {
+        display: block;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .tl__when {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      /* Única regra nova: "Ver tudo" alinhado à coluna do texto do evento
+         (1.5rem do ícone + 0.625rem de vão), descontado o respiro do botão. */
+      .tl-more {
+        margin: 0.5rem 0 0 calc(2.125rem - 0.75rem);
+      }
+
+      /* Carregando */
+      .sk {
+        display: block;
+        background: hsl(var(--muted));
+        border-radius: calc(var(--radius) - 2px);
+        animation: pulse 1.6s ease-in-out infinite;
+      }
+      @keyframes pulse {
+        50% {
+          opacity: 0.5;
+        }
+      }
+
+      /* Aviso (toast do sonner) */
+      .toast {
+        position: fixed;
+        left: 50%;
+        bottom: 1.25rem;
+        transform: translateX(-50%);
+        z-index: 400;
+        max-width: calc(100% - 2rem);
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.75rem 1rem;
+        background: hsl(var(--popover));
+        color: hsl(var(--foreground));
+        border: 1px solid hsl(var(--border));
+        border-radius: var(--radius);
+        box-shadow:
+          0 10px 15px -3px rgb(0 0 0 / 0.1),
+          0 4px 6px -4px rgb(0 0 0 / 0.1);
+        font-size: 0.875rem;
+        animation: fade-in 0.15s ease-out;
+      }
+      .toast[hidden] {
+        display: none;
+      }
+      .toast svg {
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-soft));
+      }
+
+      /* ===== responsivo da janela (janelas.html) ===== */
+      @media (max-width: 47.99rem) {
+        .fields {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      @media (max-width: 39.99rem) {
+        .proto-bar {
+          display: none;
+        }
+        .win-layer {
+          padding: 0;
+          top: 0;
+        }
+        .win {
+          max-width: none;
+          width: 100%;
+          height: 100dvh;
+          max-height: none;
+          border: 0;
+          border-radius: 0;
+        }
+        .wh {
+          padding: 1rem 3.25rem 0.875rem 1rem;
+        }
+        .wh__title {
+          font-size: 1.1875rem;
+        }
+        .wb {
+          padding: 1rem 1rem 1.5rem;
+        }
+        .wf {
+          padding: 0.625rem 1rem calc(0.625rem + env(safe-area-inset-bottom));
+        }
+        .wf > .btn {
+          flex: 1 1 auto;
+        }
+        .fields {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 0.875rem 1rem;
+        }
+        .people {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .erow:has(.erow__side .badge) {
+          grid-template-columns: minmax(0, 1fr) auto;
+        }
+        .erow:has(.erow__side .badge) .erow__side {
+          grid-column: 1;
+          grid-row: 2;
+          flex-direction: row;
+          align-items: center;
+          justify-content: flex-start;
+          gap: 0.5rem;
+          padding-left: 2.75rem;
+          margin-top: -0.25rem;
+        }
+        .erow:has(.erow__side .badge) .erow__chev {
+          grid-column: 2;
+          grid-row: 1 / span 2;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="proto-bar" id="protoBar" aria-label="Controles do protótipo">
+      <span class="proto-bar__tag">Protótipo · Histórico do lead</span>
+      <div class="proto-group">
+        <span>Exemplo:</span>
+        <div class="proto-seg" id="dataSeg">
+          <button type="button" data-v="longo">Longo · ganha</button>
+          <button type="button" data-v="perdida">Perdida</button>
+          <button type="button" data-v="curto">Curto · ativa</button>
+          <button type="button" data-v="carregando">Carregando</button>
+          <button type="button" data-v="vazio">Vazio</button>
+          <button type="button" data-v="erro">Erro</button>
+        </div>
+      </div>
+      <div class="proto-group">
+        <span>Posição do Histórico:</span>
+        <div class="proto-seg" id="posSeg">
+          <button type="button" data-pos="topo">Depois do Resumo (recomendado)</button>
+          <button type="button" data-pos="fim">No fim (hoje)</button>
+        </div>
+      </div>
+      <div class="proto-group">
+        <span>Tema:</span>
+        <div class="proto-seg" id="themeSeg">
+          <button type="button" data-theme="light">Claro</button>
+          <button type="button" data-theme="dark">Escuro</button>
+        </div>
+      </div>
+      <div class="proto-url" aria-live="polite"><i data-lucide="link"></i><code id="protoUrl"></code></div>
+    </div>
+
+    <div class="win-layer" id="winLayer">
+      <div class="win-scrim"></div>
+      <div class="win" id="win" role="dialog" aria-modal="true" aria-labelledby="winTitle"></div>
+    </div>
+
+    <div class="toast" id="toast" role="status" hidden></div>
+
+    <script>
+      const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+      const nf0 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 })
+      const brl = (v) => 'R$ ' + nf0.format(v)
+      const br = (s) => (s ? s.split('-').reverse().join('/') : '—')
+      const initials = (name) => name.split(' ').filter((w) => w.length > 2 || w === name).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
+      const badge = ([label, cls]) => `<span class="badge ${cls}">${esc(label)}</span>`
+      const ent = (key, label) => `<button type="button" class="ent" data-open="${key}">${esc(label)}</button>`
+      const sec = (title, body, aside = '', id = '') => `<section${id ? ` id="${id}"` : ''}><div class="sec__head"><h3>${title}</h3>${aside !== '' ? `<span class="sec__aside">${aside}</span>` : ''}</div>${body}</section>`
+      const field = (dt, dd) => `<div><dt>${dt}</dt><dd>${dd ?? '<span class="none">—</span>'}</dd></div>`
+      const chev = '<i data-lucide="chevron-right" class="erow__chev"></i>'
+      const erow = ({ key, label, lead, side = '' }) =>
+        `<div class="erow erow--card">${lead}<span class="erow__side">${side}</span>${chev}<button type="button" class="hit-btn" data-open="${key}" aria-label="${esc(label)}"></button></div>`
+      const iconLead = (icon, title, meta) => `<span class="erow__lead"><span class="erow__icon"><i data-lucide="${icon}"></i></span><span class="erow__txt"><span class="erow__title">${title}</span><span class="erow__meta">${meta}</span></span></span>`
+
+      const STATUS = { active: ['Ativa', 'b-blue'], won: ['Ganha', 'b-emerald'], lost: ['Perdida', 'b-rose'] }
+      const TODAY = '2026-12-11'
+      const LIMIT = 8
+
+      /* ===================================================================
+         DADOS DE EXEMPLO. Cada evento já é a forma final de uma linha da
+         linha do tempo. Origem dos eventos:
+         stage  = negotiation_stage_history (etapa, valor, previsão, status)
+         owner  = negotiation_owner_history
+         intake = client_intakes (created_at / submitted_at)
+         contract = contracts (created_at / signature_date)
+         `extra` = outras mudanças do MESMO registro (viram linhas cinzas).
+         =================================================================== */
+      const LONGO = {
+        id: 'n-lima',
+        name: 'Residência Lima — Lago Sul',
+        status: 'won',
+        stage: 'Fechamento',
+        client: { id: 'cl-lima', name: 'Fernanda Lima' },
+        value: 186000,
+        prob: 90,
+        due: '2026-11-20',
+        entry: '2026-07-02',
+        origin: 'Indicação',
+        referrer: 'Helena Prado',
+        closed: '2026-11-18',
+        contract: true,
+        services: ['Projeto arquitetônico', 'Interiores', 'Paisagismo'],
+        owner: 'Rafael Menezes',
+        contracts: [{ id: 'k-0712', num: '0712', type: 'Projeto de Arquitetura + Interiores', terms: '6× R$ 31.000', total: 186000, st: ['Aprovado', 'b-blue'] }],
+        projects: [{ id: 'p-lima', name: 'Residência Lima', meta: 'Estudo preliminar · 5% · Rafael Menezes', st: ['Em desenvolvimento', 'b-blue'] }],
+        events: [
+          { at: '2026-07-02', icon: 'log-in', title: 'Entrou no funil em Lead recebido', sub: ['Indicação de Helena Prado · por Marina Couto'] },
+          { at: '2026-07-09', icon: 'arrow-right', title: 'Lead recebido → Qualificado', sub: ['por Marina Couto'] },
+          { at: '2026-07-21', icon: 'calendar-clock', title: 'Previsão alterada: 30/09/2026 → 31/10/2026', sub: ['por Marina Couto'] },
+          { at: '2026-08-05', icon: 'arrow-right', title: 'Qualificado → Proposta enviada', sub: ['Valor: R$ 140.000 → R$ 165.000', 'por Marina Couto'] },
+          { at: '2026-08-19', icon: 'arrow-right-left', title: 'Responsável: Marina Couto → Rafael Menezes', sub: ['por Fernando Costa'] },
+          { at: '2026-09-02', icon: 'banknote', title: 'Valor alterado: R$ 165.000 → R$ 158.000', sub: ['por Rafael Menezes'] },
+          { at: '2026-09-16', icon: 'arrow-right', title: 'Proposta enviada → Em negociação', sub: ['por Rafael Menezes'] },
+          { at: '2026-09-30', icon: 'circle-x', tone: 'crit', title: 'Marcada como perdida', sub: ['Motivo: Vai adiar o projeto', 'por Rafael Menezes'] },
+          { at: '2026-10-14', icon: 'rotate-ccw', title: 'Voltou ao funil em Em negociação', sub: ['por Rafael Menezes'] },
+          { at: '2026-10-28', icon: 'arrow-right', title: 'Em negociação → Fechamento', sub: ['Valor: R$ 158.000 → R$ 186.000', 'Previsão: 31/10/2026 → 20/11/2026', 'por Rafael Menezes'] },
+          { at: '2026-11-18', icon: 'trophy', tone: 'ok', title: 'Marcada como ganha', sub: ['por Rafael Menezes'] },
+          { at: '2026-11-18', icon: 'send', title: 'Briefing enviado ao cliente', sub: ['Link criado ao marcar como ganha · por Rafael Menezes'] },
+          { at: '2026-11-24', icon: 'clipboard-check', title: 'Briefing preenchido pelo cliente', sub: ['Respondido por Fernanda Lima pelo link'] },
+          { at: '2026-11-26', icon: 'file-text', title: `${ent('contrato:k-0712', 'Contrato 0712')} gerado`, sub: ['A partir do briefing · por Rafael Menezes'] },
+          { at: '2026-12-03', icon: 'file-pen-line', title: `${ent('contrato:k-0712', 'Contrato 0712')} assinado`, sub: [] },
+        ],
+      }
+
+      const PERDIDA = {
+        id: 'n-tavares',
+        name: 'Apartamento Noroeste — Bruno Tavares',
+        status: 'lost',
+        stage: 'Proposta enviada',
+        client: { id: 'cl-tavares', name: 'Bruno Tavares' },
+        value: 72000,
+        prob: 40,
+        due: '2026-11-30',
+        entry: '2026-03-12',
+        origin: 'Instagram',
+        closed: '2026-11-06',
+        lossReason: 'Escolheu outro escritório',
+        lossNotes: 'Fechou com um escritório que já tinha feito a cozinha da irmã. Pediu para manter contato para a casa de campo em 2027.',
+        contract: true,
+        services: ['Interiores'],
+        owner: 'Marina Couto',
+        contracts: [],
+        projects: [],
+        events: [
+          { at: '2026-03-12', icon: 'log-in', title: 'Entrou no funil em Lead recebido', sub: ['Reconstruído pela data de entrada no funil'] },
+          { at: '2026-09-22', icon: 'arrow-right', title: 'Lead recebido → Qualificado', sub: ['por Marina Couto'] },
+          { at: '2026-10-01', icon: 'arrow-right', title: 'Qualificado → Proposta enviada', sub: ['Valor: R$ 60.000 → R$ 72.000', 'por Marina Couto'] },
+          { at: '2026-10-15', icon: 'calendar-clock', title: 'Previsão alterada: 31/10/2026 → 30/11/2026', sub: ['por Marina Couto'] },
+          { at: '2026-10-20', icon: 'banknote', title: 'Valor alterado: R$ 72.000 → R$ 68.000', sub: ['Previsão: 30/11/2026 → 15/12/2026', 'por Marina Couto'] },
+          { at: '2026-11-06', icon: 'circle-x', tone: 'crit', title: 'Marcada como perdida', sub: ['Motivo: Escolheu outro escritório', 'por Marina Couto'] },
+        ],
+      }
+
+      const CURTO = {
+        id: 'n-mendes',
+        name: 'Reforma Cobertura Asa Norte',
+        status: 'active',
+        stage: 'Qualificado',
+        client: { id: 'cl-mendes', name: 'Clara Mendes' },
+        value: 54000,
+        prob: 30,
+        due: '2027-02-15',
+        entry: '2026-12-01',
+        origin: 'Site',
+        contract: true,
+        services: ['Projeto arquitetônico', 'Interiores'],
+        owner: 'Marina Couto',
+        contracts: [],
+        projects: [],
+        events: [
+          { at: '2026-12-01', icon: 'log-in', title: 'Entrou no funil em Lead recebido', sub: ['Site · por Marina Couto'] },
+          { at: '2026-12-08', icon: 'arrow-right', title: 'Lead recebido → Qualificado', sub: ['por Marina Couto'] },
+        ],
+      }
+
+      const VARIANTS = ['longo', 'perdida', 'curto', 'carregando', 'vazio', 'erro']
+      const S = { v: 'longo', pos: 'topo', all: false, dark: false }
+
+      function readHash() {
+        const parts = location.hash.replace('#', '').split('&').filter(Boolean)
+        S.v = parts.find((p) => VARIANTS.includes(p)) || 'longo'
+        S.pos = parts.includes('fim') ? 'fim' : 'topo'
+        S.all = parts.includes('tudo')
+        S.dark = parts.includes('escuro')
+      }
+      function writeHash() {
+        const h = [S.v, S.pos === 'fim' ? 'fim' : '', S.all ? 'tudo' : '', S.dark ? 'escuro' : ''].filter(Boolean).join('&')
+        history.replaceState(null, '', '#' + h)
+      }
+
+      function negotiationFor(v) {
+        if (v === 'perdida') return PERDIDA
+        if (v === 'curto' || v === 'vazio') return CURTO
+        return LONGO
+      }
+
+      /* ---- Histórico ------------------------------------------------------ */
+      function step(e) {
+        const tone = e.tone === 'ok' ? 'is-ok' : e.tone === 'crit' ? 'is-crit' : ''
+        const subs = e.sub.map((s) => `<small>${esc(s)}</small>`).join('')
+        return `<li><span class="tl__dot ${tone}"><i data-lucide="${e.icon}"></i></span><span>${e.title}${subs}</span><span class="tl__when">${br(e.at)}</span></li>`
+      }
+
+      function historico(n) {
+        if (S.v === 'carregando') {
+          const row = (w) =>
+            `<li><span class="sk" style="width:1.5rem;height:1.5rem;border-radius:9999px"></span><span><span class="sk" style="height:0.875rem;width:${w};margin:0.1875rem 0 0.375rem"></span><span class="sk" style="height:0.625rem;width:30%"></span></span><span class="sk" style="height:0.625rem;width:4.25rem;margin-top:0.25rem"></span></li>`
+          return sec('Histórico', `<p class="sr-only" role="status">Carregando histórico…</p><ol class="tl" aria-hidden="true">${row('55%')}${row('42%')}${row('63%')}</ol>`, '', 'sec-hist')
+        }
+        if (S.v === 'erro') {
+          return sec(
+            'Histórico',
+            `<div role="alert" style="display:flex;flex-wrap:wrap;align-items:center;gap:0.25rem 0.75rem"><p class="empty-line"><i data-lucide="circle-alert"></i>Não foi possível carregar o histórico.</p><button type="button" class="btn btn--ghost btn--sm" data-retry="1"><i data-lucide="rotate-cw"></i>Tentar de novo</button></div>`,
+            '',
+            'sec-hist',
+          )
+        }
+        if (S.v === 'vazio') {
+          return sec('Histórico', '<p class="empty-line"><i data-lucide="history"></i>Nenhum evento registrado para esta negociação.</p>', '', 'sec-hist')
+        }
+        const ordered = [...n.events].reverse()
+        const shown = S.all ? ordered : ordered.slice(0, LIMIT)
+        const more =
+          ordered.length > LIMIT
+            ? `<button type="button" class="btn btn--ghost btn--sm tl-more" id="tlMore" aria-expanded="${S.all}" aria-controls="tlList">${
+                S.all ? '<i data-lucide="chevron-up"></i>Mostrar menos' : `<i data-lucide="chevron-down"></i>Ver tudo (${ordered.length})`
+              }</button>`
+            : ''
+        return sec('Histórico', `<ol class="tl" id="tlList">${shown.map(step).join('')}</ol>${more}`, ordered.length, 'sec-hist')
+      }
+
+      /* ---- Ficha ------------------------------------------------------------ */
+      function render() {
+        const n = negotiationFor(S.v)
+        const late = n.status === 'active' && n.due < TODAY
+        const head = `<header class="wh">
+          <p class="wh__type"><i data-lucide="trending-up"></i>Negociação</p>
+          <h2 class="wh__title" id="winTitle" tabindex="-1">${esc(n.name)}</h2>
+          <div class="wh__meta">
+            ${badge(STATUS[n.status])}
+            <span class="pill">Etapa: ${esc(n.stage)}</span>
+            <span><i data-lucide="user"></i>${ent('cliente:' + n.client.id, n.client.name)}</span>
+          </div>
+        </header>`
+
+        const resumo = sec(
+          'Resumo',
+          `<dl class="fields">
+            ${field('Valor estimado', `<strong class="money" style="font-size:1rem">${brl(n.value)}</strong>`)}
+            ${field('Probabilidade', `${n.prob}%`)}
+            ${field('Previsão de fechamento', late ? `<span class="is-late">${br(n.due)} · vencida</span>` : br(n.due))}
+            ${field('Etapa', esc(n.stage))}
+            ${field('Entrada no funil', br(n.entry))}
+            ${field('Origem', esc(n.origin) + (n.referrer ? ` <small>por ${esc(n.referrer)}</small>` : ''))}
+            ${n.status !== 'active' ? field('Data de fechamento', br(n.closed)) : ''}
+            ${n.status === 'lost' ? field('Motivo da perda', esc(n.lossReason)) : ''}
+            ${field('Gera contrato', n.contract ? 'Sim' : 'Não')}
+          </dl>${n.status === 'lost' && n.lossNotes ? `<p class="desc">${esc(n.lossNotes)}</p>` : ''}`,
+        )
+        const servicos = sec('Serviços', `<div class="chips">${n.services.map((s) => `<span class="pill">${esc(s)}</span>`).join('')}</div>`)
+        const responsavel = sec(
+          'Responsável',
+          `<div class="people"><div class="person"><span class="avatar">${initials(n.owner)}</span><span class="person__txt">${ent('colaborador:' + n.owner, n.owner)}<small>Responsável comercial</small></span></div></div>`,
+        )
+        const rows = [
+          ...n.contracts.map((k) => erow({ key: 'contrato:' + k.id, label: `Abrir contrato ${k.num}`, lead: iconLead('file-text', `Contrato ${k.num}`, `${esc(k.type)} · ${k.terms}`), side: `${brl(k.total)}${badge(k.st)}` })),
+          ...n.projects.map((p) => erow({ key: 'projeto:' + p.id, label: `Abrir projeto ${p.name}`, lead: iconLead('folder-kanban', esc(p.name), esc(p.meta)), side: badge(p.st) })),
+        ]
+        const contrato = sec(
+          'Contrato gerado',
+          rows.length ? `<ul class="elist">${rows.map((r) => `<li>${r}</li>`).join('')}</ul>` : '<p class="empty-line">Nenhum contrato gerado a partir desta negociação.</p>',
+        )
+        const hist = historico(n)
+        const body = S.pos === 'topo' ? resumo + hist + servicos + responsavel + contrato : resumo + servicos + responsavel + contrato + hist
+
+        const foot =
+          n.status === 'active'
+            ? `<button type="button" class="btn btn--outline" data-act="Editar"><i data-lucide="pencil"></i>Editar</button>
+               <button type="button" class="btn btn--outline" data-act="Marcar como perdida"><i data-lucide="circle-x"></i>Marcar como perdida</button>
+               <button type="button" class="btn btn--primary" data-act="Marcar como ganha"><i data-lucide="circle-check"></i>Marcar como ganha</button>`
+            : `<button type="button" class="btn btn--outline" data-act="Editar"><i data-lucide="pencil"></i>Editar</button>`
+
+        const win = document.getElementById('win')
+        win.innerHTML = `<button type="button" class="icon-button win__close" data-close="1" aria-label="Fechar" title="Fechar (Esc)"><i data-lucide="x"></i></button>
+          <div class="win__level">${head}<div class="wb" id="wb">${body}</div><footer class="wf">${foot}</footer></div>`
+        document.documentElement.classList.toggle('dark', S.dark)
+        document.getElementById('protoUrl').innerHTML = `/pipeline?<b>ficha=negociacao:${n.id}</b>`
+        for (const b of document.querySelectorAll('#dataSeg button')) b.setAttribute('aria-pressed', String(b.dataset.v === S.v))
+        for (const b of document.querySelectorAll('#posSeg button')) b.setAttribute('aria-pressed', String(b.dataset.pos === S.pos))
+        for (const b of document.querySelectorAll('#themeSeg button')) b.setAttribute('aria-pressed', String((b.dataset.theme === 'dark') === S.dark))
+        lucide.createIcons()
+        writeHash()
+      }
+
+      let toastTimer
+      function toast(text) {
+        const t = document.getElementById('toast')
+        t.innerHTML = `<i data-lucide="info"></i><span>${esc(text)}</span>`
+        t.hidden = false
+        lucide.createIcons()
+        clearTimeout(toastTimer)
+        toastTimer = setTimeout(() => (t.hidden = true), 2600)
+      }
+
+      function syncProtoHeight() {
+        const bar = document.getElementById('protoBar')
+        document.documentElement.style.setProperty('--proto-h', bar.offsetHeight + 'px')
+      }
+
+      document.addEventListener('click', (ev) => {
+        const t = ev.target.closest('button')
+        if (!t) return
+        if (t.dataset.v) {
+          S.v = t.dataset.v
+          S.all = false
+          render()
+        } else if (t.dataset.pos) {
+          S.pos = t.dataset.pos
+          render()
+          document.getElementById('sec-hist')?.scrollIntoView({ block: 'start' })
+        } else if (t.dataset.theme) {
+          S.dark = t.dataset.theme === 'dark'
+          render()
+        } else if (t.id === 'tlMore') {
+          S.all = !S.all
+          const wb = document.getElementById('wb')
+          const top = wb.scrollTop
+          render()
+          document.getElementById('wb').scrollTop = top
+          document.getElementById('tlMore').focus()
+        } else if (t.dataset.retry) {
+          S.v = 'longo'
+          render()
+        } else if (t.dataset.open) {
+          toast(`Abre a ficha (${t.dataset.open}) dentro da mesma janela, com a trilha.`)
+        } else if (t.dataset.act) {
+          toast(`${t.dataset.act}: mesmo comportamento de hoje.`)
+        } else if (t.dataset.close) {
+          toast('Fecha a ficha e volta ao Painel Comercial.')
+        }
+      })
+      document.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Escape') toast('Fecha a ficha e volta ao Painel Comercial.')
+      })
+      window.addEventListener('hashchange', () => {
+        readHash()
+        render()
+      })
+      window.addEventListener('resize', syncProtoHeight)
+
+      readHash()
+      render()
+      syncProtoHeight()
+      document.getElementById('winTitle').focus({ preventScroll: true })
+    </script>
+  </body>
+</html>
