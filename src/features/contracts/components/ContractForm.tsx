@@ -313,6 +313,7 @@ export default function ContractForm({
   initialData,
   isLoading,
   clients,
+  installmentsGenerated = false,
 }: {
   open: boolean
   onClose: () => void
@@ -320,6 +321,13 @@ export default function ContractForm({
   initialData?: ContractFormValues | null
   isLoading?: boolean
   clients: ClientListRow[]
+  /*
+    Com as parcelas já geradas, VALOR TOTAL e NÚMERO DE PARCELAS ficam travados
+    (revisão de somas, decisão do usuário; o original deixava editar). Mudar um
+    deles depois de gerar deixava o contrato dizendo um total e os recebíveis
+    somando outro — e nada regera as parcelas. O banco recusa a mudança também.
+  */
+  installmentsGenerated?: boolean
 }) {
   const [formData, setFormData] = useState<ContractFormValues>(initialData ?? emptyValues())
   /* A pessoa mexeu no número? A partir daí a sugestão não volta a escrever. */
@@ -518,7 +526,13 @@ export default function ContractForm({
                   onValueChange={(valor) => setFormData({ ...formData, total_value: valor })}
                   placeholder="0,00"
                   required
+                  disabled={installmentsGenerated}
                 />
+                {installmentsGenerated && (
+                  <p className="text-xs text-muted-foreground">
+                    Travado: as parcelas já foram geradas.
+                  </p>
+                )}
               </div>
 
               <div className="space-y-2">
@@ -558,7 +572,13 @@ export default function ContractForm({
                       setFormData({ ...formData, installment_count: e.target.value })
                     }
                     placeholder="Ex: 4"
+                    disabled={installmentsGenerated}
                   />
+                  {installmentsGenerated && (
+                    <p className="text-xs text-muted-foreground">
+                      Travado: as parcelas já foram geradas.
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-2">

@@ -40,6 +40,7 @@ export default function EditarContrato({ contract, onClose }: { contract: Contra
       initialData={initialData}
       isLoading={updateMutation.isPending}
       clients={clientsQuery.data ?? []}
+      installmentsGenerated={contract.installments_generated}
     />
   )
 }
