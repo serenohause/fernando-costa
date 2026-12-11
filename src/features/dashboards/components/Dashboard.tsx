@@ -47,6 +47,7 @@ import {
   formatBRL,
   formatBRLShort,
   monthKeyPeriod,
+  percentShares,
   plural,
   sixMonthsCaption,
   weekdayShort,
@@ -261,8 +262,8 @@ export default function Dashboard() {
     projectStages.notStarted +
     projectStages.inProgress +
     projectStages.completed;
-  const stagePct = (n: number) =>
-    stageTotal > 0 ? Math.round((n / stageTotal) * 100) : 0;
+  /* Maior resto: as três somam 100 (1/1/1 dava 33+33+33 = 99). */
+  const stageShares = percentShares(STAGES.map((s) => projectStages[s.key]));
   const { bind: bindStageTip, node: stageTipNode } = usePanelTip();
   const [cashTable, setCashTable] = useState(false);
 
@@ -611,7 +612,7 @@ export default function Dashboard() {
                       )}
                     </div>
                     <ul className="m-0 grid list-none grid-cols-3 gap-3 p-0">
-                      {STAGES.map((s) => {
+                      {STAGES.map((s, stageIndex) => {
                         const to = recorte(`projetos.etapa.${s.recorte}`);
                         return (
                           <li key={s.key} className="min-w-0">
@@ -633,7 +634,7 @@ export default function Dashboard() {
                               <strong className="text-[1.25rem] font-bold tabular-nums">
                                 {projectStages[s.key]}
                                 <small className="ml-1 text-[0.75rem] font-medium text-muted-foreground">
-                                  {stagePct(projectStages[s.key])}%
+                                  {stageShares[stageIndex]}%
                                 </small>
                               </strong>
                             </button>

@@ -27,6 +27,7 @@ import {
   sixMonthsCaption,
   computeDelta,
   conversionBetween,
+  percentShares,
   formatBRL,
   formatBRLShort,
   groupByPaymentMonth,
@@ -130,6 +131,8 @@ const negs = [
   { status: 'active', closed_at: null },
 ]
 caso('C2  conversão = ganhas ÷ (ganhas + perdidas)', (1 / 3) * 100, conversionBetween(negs, { from: '2026-11-01', to: '2026-11-10' }))
+caso('S1  % por etapa fecha 100 pelo maior resto', [[34, 33, 33], [0, 0, 0], [50, 0, 50], [17, 50, 33], [100, 0, 0]],
+  [[1, 1, 1], [0, 0, 0], [1, 0, 1], [1, 3, 2], [7, 0, 0]].map((v) => percentShares(v)))
 caso('C3  nada fechou: null (a tela escreve "—")', null, conversionBetween(negs, { from: '2026-10-01', to: '2026-10-31' }))
 
 console.log('\nDelta\n')

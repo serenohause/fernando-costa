@@ -493,6 +493,30 @@ export function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`
 }
 
+/*
+  PORCENTAGENS INTEIRAS QUE SOMAM 100 — método do maior resto. Arredondar
+  cada parte sozinha erra a soma: três etapas com um projeto cada davam
+  33% + 33% + 33% = 99%. Aqui cada parte fica com o piso, e os pontos que
+  faltam vão para as de maior resto (empate: a que vem primeiro). Tudo zero
+  devolve zeros.
+*/
+export function percentShares(values: number[]): number[] {
+  const total = values.reduce((sum, value) => sum + value, 0)
+  if (total <= 0) return values.map(() => 0)
+  const exact = values.map((value) => (value / total) * 100)
+  const shares = exact.map(Math.floor)
+  let missing = 100 - shares.reduce((sum, share) => sum + share, 0)
+  const order = exact
+    .map((value, i) => ({ i, rest: value - Math.floor(value) }))
+    .sort((a, b) => b.rest - a.rest || a.i - b.i)
+  for (const { i } of order) {
+    if (missing <= 0) break
+    shares[i] += 1
+    missing -= 1
+  }
+  return shares
+}
+
 /* ═══ Eixo do gráfico ════════════════════════════════════════════════════ */
 
 /* `niceStep` do protótipo: passo "redondo" (1, 2, 2,5, 5, 10 × 10^n). */
