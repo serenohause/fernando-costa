@@ -1851,6 +1851,7 @@ async function readProjectSummaries(filter: {
   ids?: string[]
   clientId?: string
   contractId?: string
+  responsibleId?: string
 }): Promise<ProjectRowSummary[]> {
   let query = supabase
     .from('projects')
@@ -1860,6 +1861,13 @@ async function readProjectSummaries(filter: {
   if (filter.ids) query = query.in('id', filter.ids)
   if (filter.clientId) query = query.eq('client_id', filter.clientId)
   if (filter.contractId) query = query.eq('contract_id', filter.contractId)
+  if (filter.responsibleId) {
+    /* O id vem da URL da janela e entra num `or` montado em texto: só uuid passa. */
+    if (!/^[0-9a-f-]{36}$/i.test(filter.responsibleId)) return []
+    query = query.or(
+      `commercial_responsible_id.eq.${filter.responsibleId},operational_responsible_id.eq.${filter.responsibleId}`,
+    )
+  }
   const { data, error } = await query.order('created_at', { ascending: false }).limit(LIST_LIMIT)
   if (error) throw error
   const rows = (data ?? []) as unknown as Omit<ProjectRowSummary, 'progress_percent'>[]
@@ -1900,6 +1908,16 @@ export function useContractProjectSummaries(contractId: string | null | undefine
     queryKey: [...projectKeys.all, 'by-contract', contractId] as const,
     enabled: Boolean(contractId),
     queryFn: () => readProjectSummaries({ contractId: contractId! }),
+  })
+}
+
+/* Os projetos em que a pessoa é responsável (comercial ou operacional): a
+   ficha do colaborador os lista. */
+export function useCollaboratorProjectSummaries(collaboratorId: string | null | undefined) {
+  return useQuery({
+    queryKey: [...projectKeys.all, 'by-responsible', collaboratorId] as const,
+    enabled: Boolean(collaboratorId),
+    queryFn: () => readProjectSummaries({ responsibleId: collaboratorId! }),
   })
 }
 

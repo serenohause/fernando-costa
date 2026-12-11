@@ -151,6 +151,27 @@ export function FooterButton({
   )
 }
 
+/*
+  A AÇÃO DESTRUTIVA DO RODAPÉ ("Excluir tarefa" no protótipo, `.wf__start` +
+  `.btn--danger.btn--sm`): pequena, sem fundo, na tinta crítica, encostada à
+  ESQUERDA do rodapé — longe das ações de todo dia. No celular ocupa a linha
+  inteira, centralizada.
+*/
+export function FooterDangerButton({ className, ...props }: React.ComponentProps<'button'>) {
+  return (
+    <span className="mr-auto flex gap-1 max-sm:mr-0 max-sm:flex-[1_1_100%] max-sm:justify-center">
+      <button
+        type="button"
+        className={cn(
+          'inline-flex h-8 cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-3 text-[0.8125rem] font-medium text-status-crit-ink transition-colors hover:bg-status-crit-surface disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4',
+          className,
+        )}
+        {...props}
+      />
+    </span>
+  )
+}
+
 /* ── Seção e campos ────────────────────────────────────────────────────── */
 
 export function Section({

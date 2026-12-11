@@ -131,6 +131,23 @@ export function useCollaborators() {
 }
 
 /*
+  UM colaborador, para a ficha dele (janela de detalhe). Debaixo de
+  `teamKeys.collaborators()`: editar e salvar permissões já invalidam o
+  prefixo, e a ficha se atualiza por baixo do formulário.
+*/
+export function useCollaboratorDetail(id: string | null | undefined) {
+  return useQuery({
+    queryKey: [...teamKeys.collaborators(), 'detail', id] as const,
+    enabled: Boolean(id),
+    queryFn: async (): Promise<Collaborator | null> => {
+      const { data, error } = await supabase.from('collaborators').select('*').eq('id', id!).maybeSingle()
+      if (error) throw error
+      return data ?? null
+    },
+  })
+}
+
+/*
   A LISTA DA TELA EQUIPE DEPOIS DO PADRÃO DE FILTRO (prototypes/filtros.html).
 
   A busca roda no banco: nome (sem acento, `imatch`) OU função. A função é enum,

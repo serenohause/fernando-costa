@@ -1,14 +1,23 @@
 import {
+  Activity,
   BookOpen,
   FileText,
   FolderKanban,
+  IdCard,
   ListFilter,
   Receipt,
   ReceiptText,
   SquareCheckBig,
+  Store,
+  TrendingUp,
   UserRound,
 } from 'lucide-react'
-import { type DetailRenderers } from '@/components/shared/detail-window'
+import { type DetailLabel, type DetailRenderers, type DetailViewProps } from '@/components/shared/detail-window'
+import AtividadeFicha, { useAtividadeLabel } from '@/features/activities/components/fichas/AtividadeFicha'
+import AtividadesRecorteFicha, {
+  useAtividadesRecorteLabel,
+} from '@/features/activities/components/fichas/AtividadesRecorteFicha'
+import { isAtvRecorte } from '@/features/activities/recortes'
 import ContratoFicha, { useContratoLabel } from '@/features/contracts/components/fichas/ContratoFicha'
 import ClienteFicha, { useClienteLabel } from '@/features/crm/components/fichas/ClienteFicha'
 import ContaPagarFicha, { useContaPagarLabel } from '@/features/financial/components/fichas/ContaPagarFicha'
@@ -17,6 +26,13 @@ import ParcelaFicha, { useParcelaLabel } from '@/features/financial/components/f
 import DiarioExterno, { useDiarioLabel } from '@/features/projects/components/fichas/DiarioExterno'
 import ProjetoFicha, { useProjetoLabel } from '@/features/projects/components/fichas/ProjetoFicha'
 import TarefaFicha, { useTarefaLabel } from '@/features/projects/components/fichas/TarefaFicha'
+import NegociacaoFicha, { useNegociacaoLabel } from '@/features/pipeline/components/fichas/NegociacaoFicha'
+import NegociacoesRecorteFicha, {
+  useNegociacoesRecorteLabel,
+} from '@/features/pipeline/components/fichas/NegociacoesRecorteFicha'
+import { isNegRecorte } from '@/features/pipeline/recortes'
+import FornecedorFicha, { useFornecedorLabel } from '@/features/suppliers/components/fichas/FornecedorFicha'
+import ColaboradorFicha, { useColaboradorLabel } from '@/features/team/components/fichas/ColaboradorFicha'
 
 /*
   O MAPA DOS TIPOS DA JANELA DE DETALHE — cada feature entrega a sua ficha, e é
@@ -34,14 +50,36 @@ import TarefaFicha, { useTarefaLabel } from '@/features/projects/components/fich
   Tipo, ícone, largura e substantivo são os do protótipo (TYPES, janelas.html).
 */
 
+/*
+  O RECORTE É UM TIPO SÓ NA URL (`recorte:<id>`), com três famílias de id: o
+  financeiro (`recebido.2026-12`, src/features/financial/recortes.ts), o de
+  negociações (`negociacoes.…`) e o de atividades (`atividades.…`). O prefixo
+  decide qual ficha desenha. Os três `useLabel` são chamados sempre (regra dos
+  hooks) — cada um devolve nulo para o id que não é dele, sem consultar nada.
+*/
+function useAnyRecorteLabel(id: string): DetailLabel | null {
+  const financeiro = useRecorteLabel(isNegRecorte(id) || isAtvRecorte(id) ? '' : id)
+  const negociacoes = useNegociacoesRecorteLabel(id)
+  const atividades = useAtividadesRecorteLabel(id)
+  if (isNegRecorte(id)) return negociacoes
+  if (isAtvRecorte(id)) return atividades
+  return financeiro
+}
+
+function AnyRecorteFicha({ id }: DetailViewProps) {
+  if (isNegRecorte(id)) return <NegociacoesRecorteFicha id={id} />
+  if (isAtvRecorte(id)) return <AtividadesRecorteFicha id={id} />
+  return <RecorteFicha id={id} />
+}
+
 export const DETAIL_RENDERERS: DetailRenderers = {
   recorte: {
     word: 'Recorte',
     icon: ListFilter,
     size: 'recorte',
     noun: 'a lista',
-    useLabel: useRecorteLabel,
-    View: RecorteFicha,
+    useLabel: useAnyRecorteLabel,
+    View: AnyRecorteFicha,
   },
   parcela: {
     word: 'Parcela',
@@ -98,5 +136,37 @@ export const DETAIL_RENDERERS: DetailRenderers = {
     noun: 'o diário',
     useLabel: useDiarioLabel,
     External: DiarioExterno,
+  },
+  negociacao: {
+    word: 'Negociação',
+    icon: TrendingUp,
+    size: 'ficha',
+    noun: 'a negociação',
+    useLabel: useNegociacaoLabel,
+    View: NegociacaoFicha,
+  },
+  atividade: {
+    word: 'Atividade',
+    icon: Activity,
+    size: 'ficha',
+    noun: 'a atividade',
+    useLabel: useAtividadeLabel,
+    View: AtividadeFicha,
+  },
+  colaborador: {
+    word: 'Colaborador',
+    icon: IdCard,
+    size: 'ficha',
+    noun: 'o colaborador',
+    useLabel: useColaboradorLabel,
+    View: ColaboradorFicha,
+  },
+  fornecedor: {
+    word: 'Fornecedor',
+    icon: Store,
+    size: 'ficha',
+    noun: 'o fornecedor',
+    useLabel: useFornecedorLabel,
+    View: FornecedorFicha,
   },
 }

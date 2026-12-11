@@ -174,6 +174,25 @@ export function useClientContracts(clientId: string | null | undefined) {
   })
 }
 
+/* Os contratos gerados por UMA negociação (`contracts.negotiation_id`, a
+   ligação invertida da migration 0022): a ficha da negociação os lista. */
+export function useNegotiationContracts(negotiationId: string | null | undefined) {
+  return useQuery({
+    queryKey: [...contractKeys.all, 'by-negotiation', negotiationId] as const,
+    enabled: Boolean(negotiationId),
+    queryFn: async (): Promise<ClientContractRow[]> => {
+      const { data, error } = await supabase
+        .from('contracts')
+        .select('id, contract_number, contract_type, installment_count, total_value, status, installments_generated')
+        .eq('negotiation_id', negotiationId!)
+        .order('created_at', { ascending: false })
+        .limit(CONTRACTS_LIST_LIMIT)
+      if (error) throw error
+      return data ?? []
+    },
+  })
+}
+
 /*
   O RECORTE DO PADRÃO DE FILTRO (prototypes/filtros.html) NO BANCO: busca (nº,
   cliente, projeto — sem acento), período por assinatura (ou criação) e

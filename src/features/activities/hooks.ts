@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabase'
 import { fetchAllPages, mergeById } from '@/lib/fetch-all'
 import { accentInsensitivePattern } from '@/lib/search-pattern'
 import type { PriorityLevel } from '@/lib/enums'
-import { instantRangeOf, type DateRange } from '@/lib/period'
+import { instantRangeOf, rangeOf, type DateRange } from '@/lib/period'
 import {
   assertRowAffected,
   describeDatabaseError as describeError,
@@ -12,6 +12,7 @@ import {
 } from '@/lib/db-errors'
 import { useCurrentCollaborator, useMenuPermissions } from '@/features/auth/hooks'
 import { activityInputSchema } from './schemas'
+import { includesDeleted, rowInAtvRecorte, serializeAtvRecorte, type AtvRecorteDef } from './recortes'
 import { applyStatus, completePatch, softDeletePatch, startPatch } from './execution'
 import type { Activity, ActivityInput, ActivityRow } from './types'
 
@@ -127,6 +128,83 @@ export function useActivities(options: { enabled?: boolean } = {}) {
 
       if (error) throw error
       return (data ?? []) as unknown as ActivityRow[]
+    },
+  })
+}
+
+/*
+  UMA atividade, para a ficha dela (janela de detalhe). Sem o filtro de
+  `deleted_at`: o Relatório de Produtividade lista a excluída, e a linha de lá
+  precisa abrir — a ficha diz que ela foi excluída. Quem não pode ler a linha
+  (RLS da 0059) recebe nulo, e a janela mostra o erro de leitura.
+*/
+export function useActivityDetail(id: string | null | undefined) {
+  return useQuery({
+    queryKey: [...activityKeys.all, 'detail', id] as const,
+    enabled: Boolean(id),
+    queryFn: async (): Promise<ActivityRow | null> => {
+      const { data, error } = await supabase
+        .from('activities')
+        .select(ACTIVITIES_SELECT)
+        .eq('id', id!)
+        .maybeSingle()
+      if (error) throw error
+      return (data ?? null) as unknown as ActivityRow | null
+    },
+  })
+}
+
+/*
+  AS LINHAS DE UM RECORTE DE ATIVIDADES (janela de detalhe,
+  `recorte:atividades.…`). O banco faz o recorte grosso (status, pessoa,
+  projeto, prioridade e as datas), e a regra fina de `recortes.ts` passa por
+  cima do que voltou — é ela que decide atraso e "dia local" da conclusão,
+  exatamente como os cartões que abrem o recorte contam. Vem inteira, em
+  páginas.
+*/
+export function useActivityRecorteRows(def: AtvRecorteDef | null, today: string) {
+  return useQuery({
+    queryKey: [...activityKeys.all, 'recorte', def ? serializeAtvRecorte(def) : null, today] as const,
+    enabled: Boolean(def),
+    queryFn: async (): Promise<ActivityRow[]> => {
+      const d = def!
+      const range = rangeOf(d.period, today)
+      const rows = await fetchAllPages<ActivityRow>((from, to) => {
+        let query = supabase.from('activities').select(ACTIVITIES_SELECT)
+        if (!includesDeleted(d)) query = query.is('deleted_at', null)
+        if (d.collaboratorId) query = query.eq('collaborator_id', d.collaboratorId)
+        if (d.projectId) query = query.eq('project_id', d.projectId)
+        if (d.priority) query = query.eq('priority', d.priority)
+        switch (d.kind) {
+          case 'abertas':
+            query = query.in('status', ['not_started', 'in_progress'])
+            break
+          case 'nao-iniciadas':
+            query = query.eq('status', 'not_started')
+            break
+          case 'andamento':
+            query = query.eq('status', 'in_progress')
+            break
+          case 'atrasadas':
+            query = query.in('status', ['not_started', 'in_progress']).lt('end_date', today)
+            break
+          case 'prazo':
+            if (range) query = query.gte('end_date', range.from).lte('end_date', range.to)
+            break
+          default: {
+            query = query.eq('status', 'completed')
+            if (range) {
+              const { gte, lt } = instantRangeOf(range)
+              query = query.gte('completed_at', gte).lt('completed_at', lt)
+            }
+          }
+        }
+        return query
+          .order('end_date', { ascending: true })
+          .order('id')
+          .range(from, to) as unknown as PromiseLike<{ data: ActivityRow[] | null; error: unknown }>
+      })
+      return rows.filter((row) => rowInAtvRecorte(row, d, today))
     },
   })
 }

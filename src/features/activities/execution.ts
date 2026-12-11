@@ -108,3 +108,18 @@ export function applyStatus(
     execution_order: null,
   }
 }
+
+/*
+  QUEM EDITA E EXECUTA UMA ATIVIDADE — o predicado da policy de UPDATE
+  (migration 0039): quem edita o menu `activities` (Diretor incluído), o
+  responsável ou o coordenador da linha. É o `canEditRow` da tela de Atividades,
+  aqui para a ficha usar a mesma regra.
+*/
+export function canEditActivity(
+  activity: Pick<Activity, 'collaborator_id' | 'coordinator_id'>,
+  viewer: { canEditMenu: boolean; collaboratorId: string | null | undefined },
+): boolean {
+  if (viewer.canEditMenu) return true
+  if (!viewer.collaboratorId) return false
+  return activity.collaborator_id === viewer.collaboratorId || activity.coordinator_id === viewer.collaboratorId
+}

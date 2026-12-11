@@ -40,7 +40,8 @@ import { acessarComoDisponivel } from '@/features/impersonation/hooks'
 import { COLLABORATOR_AREA, COLLABORATOR_ROLE, COLLABORATOR_STATUS, labelOf } from '@/lib/enums'
 import { describeActiveFilters, searchBit } from '@/lib/filter-text'
 import AcessoNegado from './AcessoNegado'
-import CollaboratorForm, { type CollaboratorFormValues } from './CollaboratorForm'
+import CollaboratorForm from './CollaboratorForm'
+import { toFormValues } from './EditarColaborador'
 import PermissoesManager from './PermissoesManager'
 import {
   describeDatabaseError,
@@ -567,18 +568,4 @@ export default function Collaborators() {
       />
     </div>
   )
-}
-
-function toFormValues(collaborator: Collaborator): CollaboratorFormValues {
-  return {
-    name: collaborator.name,
-    role: collaborator.role,
-    area: collaborator.area ?? '',
-    email: collaborator.email,
-    status: collaborator.status,
-    weekly_hours: collaborator.weekly_hours == null ? '' : String(collaborator.weekly_hours),
-    /* Nunca pré-preenchida: não há senha para ler de volta, e campo com ponto
-       alguma coisa sugeriria que há. */
-    senha_provisoria: '',
-  }
 }

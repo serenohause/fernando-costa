@@ -5,6 +5,7 @@ import {
   useQueryClient,
   type MutateOptions,
 } from '@tanstack/react-query'
+import { useMemo } from 'react'
 import { supabase } from '@/lib/supabase'
 import { fetchAllPages, mergeById } from '@/lib/fetch-all'
 import { instantRangeOf, type DateRange } from '@/lib/period'
@@ -23,6 +24,7 @@ import { crmKeys } from '@/features/crm/hooks'
 import { contractKeys } from '@/features/contracts/hooks'
 import { createPageUrl } from '@/lib/page-url'
 import { intakeSubmissionSchema, negotiationInputSchema } from './schemas'
+import { rowInNegRecorte, type NegRecorteDef } from './recortes'
 import type {
   ApplicableClientColumn,
   ClientIntake,
@@ -171,6 +173,108 @@ export function useNegotiations() {
             error: unknown
           }>,
       ),
+  })
+}
+
+/*
+  AS LINHAS DE UM RECORTE DE NEGOCIAÇÕES (janela de detalhe,
+  `recorte:negociacoes.…`). Sobre a MESMA lista que os cartões do Pipeline
+  contam (`useNegotiations`, o funil inteiro, em cache), com a regra de
+  `recortes.ts` — o número do cartão e a soma do recorte não têm como divergir.
+  Ordem: maior valor primeiro, que é a pergunta de quem clica num total.
+*/
+export function useNegotiationRecorteRows(def: NegRecorteDef | null, today: string) {
+  const query = useNegotiations()
+  const data = useMemo(() => {
+    if (!def || !query.data) return undefined
+    const now = new Date()
+    return query.data
+      .filter((row) => rowInNegRecorte(row, def, today, now))
+      .sort((a, b) => (b.estimated_value ?? 0) - (a.estimated_value ?? 0))
+  }, [query.data, def, today])
+  return { ...query, data }
+}
+
+/*
+  UMA negociação, para a ficha dela (janela de detalhe). A mesma linha do funil,
+  debaixo de `pipelineKeys.all`: editar, ganhar, perder e excluir já invalidam o
+  prefixo, e a ficha se atualiza por baixo do formulário.
+
+  O arraste do quadro escreve otimista só na lista (`negotiations()`); a ficha
+  não está aberta durante um arraste, e o `invalidate` do fim dele a relê.
+*/
+export function useNegotiationDetail(id: string | null | undefined) {
+  return useQuery({
+    queryKey: [...pipelineKeys.all, 'detail', id] as const,
+    enabled: Boolean(id),
+    queryFn: async (): Promise<NegotiationRow | null> => {
+      const { data, error } = await supabase
+        .from('negotiations')
+        .select(NEGOTIATIONS_SELECT)
+        .eq('id', id!)
+        .maybeSingle()
+      if (error) throw error
+      return (data ?? null) as unknown as NegotiationRow | null
+    },
+  })
+}
+
+/*
+  O HISTÓRICO da negociação, para a ficha: as passagens de etapa
+  (`negotiation_stage_history`, migration 0141, gravada por gatilho) e as trocas
+  de responsável (`negotiation_owner_history`). Leitura larga, como a das
+  negociações. As linhas de `is_backfill` são a reconstrução da 0141 para o que
+  já existia — entram, e a ficha diz que são a data de entrada.
+*/
+export type NegotiationStageEvent = {
+  id: string
+  changed_at: string
+  funnel_stage: NegotiationRow['funnel_stage']
+  previous_funnel_stage: NegotiationRow['funnel_stage'] | null
+  status: NegotiationRow['status']
+  previous_status: NegotiationRow['status'] | null
+  is_backfill: boolean
+  changed_by: { id: string; name: string } | null
+}
+
+export type NegotiationOwnerEvent = {
+  id: string
+  changed_at: string
+  previous_owner: { id: string; name: string } | null
+  new_owner: { id: string; name: string } | null
+  changed_by: { id: string; name: string } | null
+}
+
+export function useNegotiationHistory(id: string | null | undefined) {
+  return useQuery({
+    queryKey: [...pipelineKeys.all, 'history', id] as const,
+    enabled: Boolean(id),
+    queryFn: async (): Promise<{ stages: NegotiationStageEvent[]; owners: NegotiationOwnerEvent[] }> => {
+      const [stages, owners] = await Promise.all([
+        supabase
+          .from('negotiation_stage_history')
+          .select(
+            'id, changed_at, funnel_stage, previous_funnel_stage, status, previous_status, is_backfill, changed_by:collaborators!negotiation_stage_history_changed_by_id_fkey(id, name)',
+          )
+          .eq('negotiation_id', id!)
+          .order('changed_at', { ascending: false })
+          .limit(100),
+        supabase
+          .from('negotiation_owner_history')
+          .select(
+            'id, changed_at, previous_owner:collaborators!negotiation_owner_history_previous_owner_id_fkey(id, name), new_owner:collaborators!negotiation_owner_history_new_owner_id_fkey(id, name), changed_by:collaborators!negotiation_owner_history_changed_by_id_fkey(id, name)',
+          )
+          .eq('negotiation_id', id!)
+          .order('changed_at', { ascending: false })
+          .limit(100),
+      ])
+      if (stages.error) throw stages.error
+      if (owners.error) throw owners.error
+      return {
+        stages: (stages.data ?? []) as unknown as NegotiationStageEvent[],
+        owners: (owners.data ?? []) as unknown as NegotiationOwnerEvent[],
+      }
+    },
   })
 }
 

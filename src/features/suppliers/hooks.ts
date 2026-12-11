@@ -137,6 +137,22 @@ export function useSuppliers(filters: SupplierFilters, search = '') {
 }
 
 /*
+  UM fornecedor, para a ficha dele (janela de detalhe), com as marcas. Debaixo
+  de `supplierKeys.all`: editar, inativar e excluir já invalidam o prefixo.
+*/
+export function useSupplierDetail(id: string | null | undefined) {
+  return useQuery({
+    queryKey: [...supplierKeys.all, 'detail', id] as const,
+    enabled: Boolean(id),
+    queryFn: async (): Promise<SupplierRow | null> => {
+      const { data, error } = await supabase.from('suppliers').select(SUPPLIERS_SELECT).eq('id', id!).maybeSingle()
+      if (error) throw error
+      return (data ?? null) as unknown as SupplierRow | null
+    },
+  })
+}
+
+/*
   "ESTE ESCRITÓRIO NÃO TEM NENHUM FORNECEDOR" é outra pergunta que a tela precisa
   responder: sem cadastro nenhum, o vazio pede cadastrar; com cadastro e filtro
   sem resultado, o vazio pede mudar o filtro. O original decide isso olhando a
