@@ -1,3 +1,5 @@
+import { privateDescription, privateName } from '@/lib/privacy'
+import { Sig, SigHighlight } from '@/components/shared/Sigilo'
 import { useEffect, useMemo, useState } from 'react'
 import { z } from 'zod'
 import {
@@ -27,7 +29,6 @@ import {
   DateBasisSwitch,
   FilterBar,
   FilterEmptyState,
-  Highlight,
   FiltersPopover,
   PeriodPicker,
   SearchInput,
@@ -365,7 +366,7 @@ export default function AccountsPayable() {
   const projectOptions = useMemo(
     () =>
       (projectsQuery.data ?? [])
-        .map((project) => ({ value: project.id, label: project.name }))
+        .map((project) => ({ value: project.id, label: privateName('project', project.id, project.name) }))
         .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR')),
     [projectsQuery.data],
   )
@@ -575,7 +576,9 @@ export default function AccountsPayable() {
           <div>
             <div className="flex items-center gap-2">
               <p className="font-medium text-foreground">
-                <EntityLink to={{ kind: 'conta-pagar', id: row.id }}>{row.description}</EntityLink>
+                <EntityLink to={{ kind: 'conta-pagar', id: row.id }}>
+                  <Sig>{privateDescription(row.description)}</Sig>
+                </EntityLink>
               </p>
               {row.is_recurring && (
                 <Badge
@@ -593,7 +596,7 @@ export default function AccountsPayable() {
               )}
             </div>
             <p className="text-sm text-muted-foreground">
-              <Highlight text={row.supplier_name} query={filter.values.q} />
+              <SigHighlight kind="supplier" id={null} text={row.supplier_name} query={filter.values.q} />
             </p>
           </div>
         </div>
@@ -639,7 +642,9 @@ export default function AccountsPayable() {
     {
       header: 'Valor',
       cell: (row) => (
-        <span className="font-semibold text-foreground">{formatCurrencyBRL(row.value)}</span>
+        <span className="font-semibold text-foreground">
+          <Sig>{formatCurrencyBRL(row.value)}</Sig>
+        </span>
       ),
     },
     {

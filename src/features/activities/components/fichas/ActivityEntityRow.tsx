@@ -1,3 +1,4 @@
+import { privateName } from '@/lib/privacy'
 import StatusBadge from '@/components/shared/StatusBadge'
 import { DateLead, EntityRow, LateText, SortNote, joinHighlighted } from '@/components/shared/detail-window'
 import { Highlight } from '@/components/shared/filter-bar/Highlight'
@@ -41,7 +42,7 @@ export default function ActivityEntityRow({
   const late = isOverdue(activity)
   const parts = [
     showPerson ? (activity.collaborator?.name ?? 'Sem responsável') : null,
-    activity.project?.name ?? null,
+    activity.project ? privateName('project', activity.project.id, activity.project.name) : null,
     byCompletion && activity.total_minutes ? { plain: minutes(activity.total_minutes) } : null,
     activity.deleted_at ? { plain: 'excluída' } : null,
   ].filter((part) => part !== null)

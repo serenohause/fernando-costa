@@ -1,3 +1,4 @@
+import { privateName } from '@/lib/privacy'
 import { ArrowUpRight, Calendar, Inbox } from 'lucide-react'
 import {
   CritInline,
@@ -68,18 +69,24 @@ function useRecorteTitle(def: RecorteDef | null) {
   if (!def) return null
   if (def.projectId && !projectQuery.data) return null
   if (def.clientId && !clientQuery.data) return null
-  return recorteTitle(def, projectQuery.data?.name, clientQuery.data?.name)
+  return recorteTitle(
+    def,
+    projectQuery.data ? privateName('project', projectQuery.data.id, projectQuery.data.name) : undefined,
+    clientQuery.data ? privateName('client', clientQuery.data.id, clientQuery.data.name) : undefined,
+  )
 }
 
 /* O nome do projeto do filtro (`.p-<id>`), para o subtítulo. */
 function useScopeProjectName(def: RecorteDef): string | null {
   const projects = def.clientScope?.projects ?? []
-  return useProjectSummary(def.scopeProjectId ?? (projects.length === 1 ? projects[0] : null)).data?.name ?? null
+  const project = useProjectSummary(def.scopeProjectId ?? (projects.length === 1 ? projects[0] : null)).data
+  return project ? privateName('project', project.id, project.name) : null
 }
 
 /* O nome do cliente do filtro (`.cl-<id>`), para o subtítulo. */
 function useScopeClientName(def: RecorteDef): string | null {
-  return useClient(def.scopeClientId ?? null).data?.name ?? null
+  const client = useClient(def.scopeClientId ?? null).data
+  return client ? privateName('client', client.id, client.name) : null
 }
 
 export function useRecorteLabel(id: string): DetailLabel | null {
@@ -113,7 +120,8 @@ function projectDim<R extends Row>(): FilterDim<R> {
     label: 'Projeto',
     many: 'projetos',
     none: 'projeto',
-    get: (row) => (row.project ? { value: row.project.id, label: row.project.name } : null),
+    get: (row) =>
+      row.project ? { value: row.project.id, label: privateName('project', row.project.id, row.project.name) } : null,
   }
 }
 
@@ -177,7 +185,8 @@ function receivableConfig(def: RecorteDef, noun: [string, string]): ListFilterCo
         key: 'cliente',
         label: 'Cliente',
         many: 'clientes',
-        get: (row) => (row.client ? { value: row.client.id, label: row.client.name } : null),
+        get: (row) =>
+          row.client ? { value: row.client.id, label: privateName('client', row.client.id, row.client.name) } : null,
       },
       projectDim<ReceivableRow>(),
       methodDim<ReceivableRow>('Forma de pagamento'),

@@ -1,3 +1,5 @@
+import { SigNote } from '@/components/shared/Sigilo'
+import { privateName } from '@/lib/privacy'
 import { useState } from 'react'
 import { FolderOpen, ListPlus, Pencil, User } from 'lucide-react'
 import StatusBadge from '@/components/shared/StatusBadge'
@@ -247,7 +249,7 @@ function Conteudo({ contract }: { contract: ContractRow }) {
             <Field label="Assinatura">{contract.signature_date ? formatDateBR(contract.signature_date) : null}</Field>
             <Field label="Início">{contract.start_date ? formatDateBR(contract.start_date) : null}</Field>
             <Field label="Origem">{contract.origin ? labelOf(LEAD_ORIGIN, contract.origin) : null}</Field>
-            <Field label="Indicação">{contract.referrer_name?.trim() || null}</Field>
+            <Field label="Indicação">{privateName('person', null, contract.referrer_name?.trim()) || null}</Field>
           </Fields>
         </Section>
         <Parcelas contract={contract} />
@@ -266,7 +268,9 @@ function Conteudo({ contract }: { contract: ContractRow }) {
         </Section>
         {contract.notes?.trim() ? (
           <Section title="Observações">
-            <DescText>{contract.notes}</DescText>
+            <SigNote>
+              <DescText>{contract.notes}</DescText>
+            </SigNote>
           </Section>
         ) : null}
       </WindowBody>

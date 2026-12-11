@@ -1,3 +1,5 @@
+import { Sig } from '@/components/shared/Sigilo'
+import { privateDescription, privateName } from '@/lib/privacy'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Check, Pencil, Store } from 'lucide-react'
@@ -46,7 +48,7 @@ import { receivableStatusLabel } from './rows'
 */
 export function useContaPagarLabel(id: string): DetailLabel | null {
   const { data } = usePayableDetail(id)
-  return data ? { crumb: 'Conta a pagar', title: data.description } : null
+  return data ? { crumb: 'Conta a pagar', title: privateDescription(data.description) } : null
 }
 
 function competencia(value: string | null): string | null {
@@ -90,11 +92,11 @@ function Conteudo({ conta }: { conta: PayableRow }) {
   return (
     <>
       <WindowHeader
-        title={conta.description}
+        title={<Sig>{privateDescription(conta.description)}</Sig>}
         meta={
           <>
             <StatusBadge status={receivableStatusLabel(conta)} />
-            <MetaItem icon={Store}>{conta.supplier_name}</MetaItem>
+            <MetaItem icon={Store}>{privateName('supplier', null, conta.supplier_name)}</MetaItem>
           </>
         }
       />
@@ -111,7 +113,7 @@ function Conteudo({ conta }: { conta: PayableRow }) {
             </Field>
             <Field label="Categoria">{labelOf(EXPENSE_CATEGORY, conta.category)}</Field>
             <Field label="Competência">{competencia(conta.competence_month)}</Field>
-            <Field label="Fornecedor">{conta.supplier_name}</Field>
+            <Field label="Fornecedor">{privateName('supplier', null, conta.supplier_name)}</Field>
             <Field label="Projeto">
               {conta.project ? (
                 <EntityLink to={{ kind: 'projeto', id: conta.project.id }}>{conta.project.name}</EntityLink>

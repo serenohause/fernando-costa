@@ -26,6 +26,8 @@ import ClientHistory from './ClientHistory'
 import ClientPayments from './ClientPayments'
 import ClientPeople from './ClientPeople'
 import PhoneText from './PhoneText'
+import { Sig, SigNote } from '@/components/shared/Sigilo'
+import { isPrivate, privateAddress, privateDoc, privateName, privateText } from '@/lib/privacy'
 import ClientSiteAddresses from './ClientSiteAddresses'
 import {
   DuplicateClientError,
@@ -170,7 +172,9 @@ export default function ClientDetail() {
             <ArrowLeft className="w-5 h-5" />
           </Button>
           <div className="min-w-0">
-            <h1 className="text-2xl font-bold text-foreground">{client.name}</h1>
+            <h1 className="text-2xl font-bold text-foreground">
+              <Sig>{privateName('client', client.id, client.name)}</Sig>
+            </h1>
             {/* A linha de contagem (prototypes/contagens.html): desde quando é
                 cliente, quantos projetos e quanto já foi recebido. Sem filtro,
                 a linha não muda. */}
@@ -254,7 +258,11 @@ export default function ClientDetail() {
               <div className="flex items-center gap-2">
                 <Mail className="w-4 h-4 text-faint" />
                 <span className="text-sm text-foreground">
-                  <PlainLink href={mailtoHref(client.email)}>{client.email}</PlainLink>
+                  {isPrivate() ? (
+                    <Sig>{privateText('email', client.email)}</Sig>
+                  ) : (
+                    <PlainLink href={mailtoHref(client.email)}>{client.email}</PlainLink>
+                  )}
                 </span>
               </div>
             </div>
@@ -279,7 +287,9 @@ export default function ClientDetail() {
               <p className="text-xs text-muted-foreground mb-1">CPF/CNPJ</p>
               <div className="flex items-center gap-2">
                 <FileText className="w-4 h-4 text-faint" />
-                <span className="text-sm text-foreground">{client.tax_id}</span>
+                <span className="text-sm text-foreground">
+                  <Sig>{privateDoc(client.tax_id)}</Sig>
+                </span>
               </div>
             </div>
           )}
@@ -290,7 +300,9 @@ export default function ClientDetail() {
               <p className="text-xs text-muted-foreground mb-1">Data de Nascimento</p>
               <div className="flex items-center gap-2">
                 <Calendar className="w-4 h-4 text-faint" />
-                <span className="text-sm text-foreground">{formatDateBR(client.birth_date)}</span>
+                <span className="text-sm text-foreground">
+                  <Sig>{privateText('date', formatDateBR(client.birth_date))}</Sig>
+                </span>
               </div>
             </div>
           )}
@@ -314,7 +326,11 @@ export default function ClientDetail() {
               {client.referrer_name && (
                 <p className="text-xs text-muted-foreground mt-1.5">
                   Indicado por{' '}
-                  {client.referrer_client_id ? (
+                  {isPrivate() ? (
+                    <span className="font-medium">
+                      <Sig>{privateName('client', client.referrer_client_id, client.referrer_name)}</Sig>
+                    </span>
+                  ) : client.referrer_client_id ? (
                     <span className="font-medium text-foreground">
                       <PlainLink
                         href={createPageUrl('ClientDetail') + `?id=${client.referrer_client_id}`}
@@ -348,7 +364,9 @@ export default function ClientDetail() {
                   do texto em vez de ao lado da primeira linha. */}
               <div className="flex items-start gap-2">
                 <MapPin className="w-4 h-4 text-faint mt-0.5 shrink-0" />
-                <span className="text-sm text-foreground">{location}</span>
+                <span className="text-sm text-foreground">
+                  <Sig>{privateAddress(location, client.address_city, client.address_state)}</Sig>
+                </span>
               </div>
             </div>
           )}
@@ -359,7 +377,9 @@ export default function ClientDetail() {
               <p className="text-xs text-muted-foreground mb-1">Endereço da Obra</p>
               <div className="flex items-start gap-2">
                 <MapPin className="w-4 h-4 text-faint mt-0.5 shrink-0" />
-                <span className="text-sm text-foreground">{siteLocation}</span>
+                <span className="text-sm text-foreground">
+                  <Sig>{privateAddress(siteLocation, client.site_city, client.site_state)}</Sig>
+                </span>
               </div>
             </div>
           )}
@@ -368,7 +388,9 @@ export default function ClientDetail() {
           {client.notes && (
             <div className="col-span-full">
               <p className="text-xs text-muted-foreground mb-1">Observações</p>
-              <p className="text-sm text-soft whitespace-pre-line">{client.notes}</p>
+              <SigNote>
+                <p className="text-sm text-soft whitespace-pre-line">{client.notes}</p>
+              </SigNote>
             </div>
           )}
         </div>
@@ -435,7 +457,7 @@ export default function ClientDetail() {
             createNegotiation.mutate(input, {
               onSuccess: () => {
                 setNegotiationOpen(false)
-                toast.success(`${client.name} entrou no Pipeline.`)
+                toast.success(`${privateName('client', client.id, client.name)} entrou no Pipeline.`)
               },
               onError: (error) =>
                 toast.error('Erro ao criar a negociação: ' + describePipelineError(error)),

@@ -1,3 +1,5 @@
+import { Sig } from '@/components/shared/Sigilo'
+import { privateName, privateStreet } from '@/lib/privacy'
 import { useMemo, useState } from 'react'
 import { BookOpen, Circle, CircleCheck, CircleDot, ListChecks, Pencil, User } from 'lucide-react'
 import StatusBadge from '@/components/shared/StatusBadge'
@@ -79,7 +81,8 @@ import EditarProjeto from '../EditarProjeto'
 */
 export function useProjetoLabel(id: string): DetailLabel | null {
   const { data } = useProjectDetail(id)
-  return data ? { crumb: data.name, title: data.name } : null
+  const name = data ? privateName('project', data.id, data.name) : ''
+  return data ? { crumb: name, title: name } : null
 }
 
 const nf0 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 })
@@ -100,7 +103,7 @@ function endereco(project: ProjectDetail) {
   if (!address && !place) return null
   return (
     <>
-      {address ?? null}
+      {address ? <Sig>{privateStreet(address)}</Sig> : null}
       {place ? (address ? <small>{place}</small> : place) : null}
     </>
   )
@@ -272,7 +275,7 @@ function Conteudo({ project }: { project: ProjectDetail }) {
   return (
     <>
       <WindowHeader
-        title={project.name}
+        title={<Sig>{privateName('project', project.id, project.name)}</Sig>}
         meta={
           <>
             <StatusBadge status={labelOf(PROJECT_STATUS, project.status as ProjectStatus)} />
@@ -346,7 +349,7 @@ function Conteudo({ project }: { project: ProjectDetail }) {
           filter={taskFilter}
           label="Tarefas do fluxo"
           searchIn="tarefa, fase, responsável"
-          subtitle={project.name}
+          subtitle={privateName('project', project.id, project.name)}
           aside={tasks.length ? `${done}/${tasks.length}` : undefined}
           fallback={
             tasksQuery.isLoading ? (

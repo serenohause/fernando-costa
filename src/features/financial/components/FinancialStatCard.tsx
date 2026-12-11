@@ -1,5 +1,6 @@
 import { ClickableStat, type DetailRef } from '@/components/shared/detail-window'
 import { Card } from '@/components/ui/card'
+import { isMasked } from '@/lib/privacy'
 import { cn } from '@/lib/utils'
 
 /*
@@ -38,7 +39,7 @@ export default function FinancialStatCard({
     return (
       <Card className="p-4 bg-card border-0 shadow-xs">
         <p className="text-sm text-muted-foreground">{label}</p>
-        <p className={cn('text-xl font-bold', valueClassName)}>{value}</p>
+        <p className={cn('text-xl font-bold', isMasked(value) ? 'text-muted-foreground' : valueClassName)}>{value}</p>
         {subLine}
       </Card>
     )
@@ -50,7 +51,10 @@ export default function FinancialStatCard({
       className="rounded-xl border-0 bg-card p-4 text-card-foreground shadow-xs hover:ring-1 hover:ring-faint focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
       <span className="block text-sm text-muted-foreground">{label}</span>
-      <span className={cn('block text-xl font-bold', valueClassName)}>{value}</span>
+      {/* Modo privacidade: "R$ ••••" perde a cor de status (atraso, recebido). */}
+      <span className={cn('block text-xl font-bold', isMasked(value) ? 'text-muted-foreground' : valueClassName)}>
+        {value}
+      </span>
       {subLine}
     </ClickableStat>
   )

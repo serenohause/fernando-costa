@@ -1,9 +1,13 @@
 import { createContext, useContext, useEffect, type ReactNode } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
-import { ChevronRight, CircleAlert, Info, RotateCw, type LucideIcon } from 'lucide-react'
+import { ChevronRight, CircleAlert, Info, RotateCw, User, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Meter } from '@/components/ui/meter'
+import { isMasked } from '@/lib/privacy'
 import { cn } from '@/lib/utils'
+
+/* Modo privacidade: valor mascarado ("R$ ••••") ganha a cor da máscara. */
+const maskTone = (value: ReactNode) => (typeof value === 'string' && isMasked(value) ? 'text-muted-foreground' : null)
 import { FICHA_ATTR, useOpenDetail } from './context'
 import { refKey, type DetailRef } from './refs'
 import type { DetailRenderer } from './types'
@@ -237,7 +241,9 @@ export function Field({
 /* O valor em destaque de um campo ("R$ 4.500"). */
 export function Money({ children, large = false }: { children: ReactNode; large?: boolean }) {
   return (
-    <strong className={cn('font-semibold whitespace-nowrap tabular-nums', large && 'text-base')}>{children}</strong>
+    <strong className={cn('font-semibold whitespace-nowrap tabular-nums', large && 'text-base', maskTone(children))}>
+      {children}
+    </strong>
   )
 }
 
@@ -325,7 +331,8 @@ export function Person({ initials, name, role }: { initials: string; name: React
   return (
     <div className="flex min-w-0 items-center gap-2.5">
       <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-[0.6875rem] font-semibold text-soft">
-        {initials}
+        {/* Sem iniciais (modo privacidade, pessoa de cliente): ícone de pessoa. */}
+        {initials || <User className="size-4 text-muted-foreground" aria-hidden="true" />}
       </span>
       <span className="min-w-0 text-sm leading-[1.3]">
         {name}
@@ -487,6 +494,7 @@ export function CutNumber({ label, value, small = false }: { label: ReactNode; v
             ? 'text-base tracking-[-0.01em]'
             : cn('tracking-[-0.02em] max-sm:text-2xl', small ? 'text-xl' : 'text-[1.75rem]'),
           'leading-[1.15]',
+          maskTone(value),
         )}
       >
         {value}
@@ -547,7 +555,9 @@ export function FinDoor({
         {crit ? <CircleAlert className="size-[0.8125rem]" aria-hidden="true" /> : null}
         {label}
       </span>
-      <span className="text-lg font-bold tracking-[-0.01em] whitespace-nowrap tabular-nums">{value}</span>
+      <span className={cn('text-lg font-bold tracking-[-0.01em] whitespace-nowrap tabular-nums', maskTone(value))}>
+        {value}
+      </span>
       <span className="text-xs text-muted-foreground">{sub}</span>
       <ChevronRight
         className="absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-faint group-hover:text-foreground"

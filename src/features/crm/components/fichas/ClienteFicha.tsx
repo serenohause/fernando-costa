@@ -41,6 +41,8 @@ import { relationshipLabel } from '../../people'
 import type { Client } from '../../types'
 import EditarCliente from '../EditarCliente'
 import PhoneText from '../PhoneText'
+import { Sig } from '@/components/shared/Sigilo'
+import { isPrivate, privateDoc, privateName, privateText } from '@/lib/privacy'
 import { clientKindText } from './ClientEntityRow'
 
 /*
@@ -56,7 +58,8 @@ import { clientKindText } from './ClientEntityRow'
 */
 export function useClienteLabel(id: string): DetailLabel | null {
   const { data } = useClient(id)
-  return data ? { crumb: data.name, title: data.name } : null
+  const name = data ? privateName('client', data.id, data.name) : ''
+  return data ? { crumb: name, title: name } : null
 }
 
 function cidade(client: Client): string | null {
@@ -78,10 +81,10 @@ function Pessoas({ clientId }: { clientId: string }) {
           {people.map((person) => (
             <Person
               key={person.id}
-              initials={initialsOf(person.name)}
+              initials={isPrivate() ? '' : initialsOf(person.name)}
               name={
                 <>
-                  {person.name}
+                  <Sig>{privateName('person', person.id, person.name)}</Sig>
                   {person.is_contract_signer ? (
                     <>
                       {' '}
@@ -220,11 +223,13 @@ function Conteudo({ client }: { client: Client }) {
   return (
     <>
       <WindowHeader
-        title={client.name}
+        title={<Sig>{privateName('client', client.id, client.name)}</Sig>}
         meta={
           <>
             {kind ? <Pill>{kind}</Pill> : null}
-            {client.company_trade_name?.trim() ? <MutedText>{client.company_trade_name}</MutedText> : null}
+            {client.company_trade_name?.trim() ? (
+              <MutedText>{privateName('client', `${client.id}:fantasia`, client.company_trade_name)}</MutedText>
+            ) : null}
             {place ? <MetaItem icon={MapPin}>{place}</MetaItem> : null}
             <MutedText>Cliente desde {formatDateBR(client.created_at)}</MutedText>
           </>
@@ -235,9 +240,15 @@ function Conteudo({ client }: { client: Client }) {
           <Fields>
             <Field label="Telefone">{client.phone ? <PhoneText phone={client.phone} /> : null}</Field>
             <Field label="E-mail" wideMobile>
-              {client.email ? <PlainLink href={mailtoHref(client.email)}>{client.email}</PlainLink> : null}
+              {client.email ? (
+                isPrivate() ? (
+                  <Sig>{privateText('email', client.email)}</Sig>
+                ) : (
+                  <PlainLink href={mailtoHref(client.email)}>{client.email}</PlainLink>
+                )
+              ) : null}
             </Field>
-            <Field label={company ? 'CNPJ' : 'CPF'}>{client.tax_id || null}</Field>
+            <Field label={company ? 'CNPJ' : 'CPF'}>{client.tax_id ? <Sig>{privateDoc(client.tax_id)}</Sig> : null}</Field>
             <Field label="Cidade">{place}</Field>
             <Field label="Origem">{client.lead_source ? labelOf(LEAD_SOURCE, client.lead_source) : null}</Field>
             <Field label="Indicado por">
@@ -247,15 +258,15 @@ function Conteudo({ client }: { client: Client }) {
                     {client.referrer_name}
                   </EntityLink>
                 ) : (
-                  client.referrer_name
+                  <Sig>{privateName('person', null, client.referrer_name)}</Sig>
                 )
               ) : null}
             </Field>
           </Fields>
         </Section>
         <Pessoas clientId={client.id} />
-        <Projetos clientId={client.id} clientName={client.name} />
-        <Contratos clientId={client.id} clientName={client.name} />
+        <Projetos clientId={client.id} clientName={privateName('client', client.id, client.name)} />
+        <Contratos clientId={client.id} clientName={privateName('client', client.id, client.name)} />
       </WindowBody>
       <WindowFooter>
         {canEdit ? (

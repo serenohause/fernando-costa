@@ -1,3 +1,4 @@
+import { privateName } from '@/lib/privacy'
 import { useMemo } from 'react'
 import { ArrowUpRight, Calendar, Inbox } from 'lucide-react'
 import { useLocation } from 'react-router'
@@ -129,7 +130,8 @@ function filterConfig(byCompletion: boolean): ListFilterConfig<ActivityRow> {
         label: 'Projeto',
         many: 'projetos',
         none: 'projeto',
-        get: (row) => (row.project ? { value: row.project.id, label: row.project.name } : null),
+        get: (row) =>
+          row.project ? { value: row.project.id, label: privateName('project', row.project.id, row.project.name) } : null,
       },
     ],
     sorts,
@@ -164,7 +166,7 @@ function useScopeName(def: AtvRecorteDef | null): string | null {
   if (!def) return null
   const names = [
     def.collaboratorId ? (collaborators?.find((c) => c.id === def.collaboratorId)?.name ?? null) : null,
-    def.projectId ? (projectQuery.data?.name ?? null) : null,
+    def.projectId && projectQuery.data ? privateName('project', projectQuery.data.id, projectQuery.data.name) : null,
   ].filter(Boolean)
   return names.length ? names.join(' · ') : null
 }

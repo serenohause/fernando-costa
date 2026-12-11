@@ -1,3 +1,4 @@
+import { privateName } from '@/lib/privacy'
 import { useMemo, useState, type ComponentProps } from 'react'
 import { BookOpen, FolderOpen, SlidersHorizontal, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -152,7 +153,7 @@ function TarefaConteudo({ task }: { task: TaskRow }) {
                 {canViewProjects ? (
                   <EntityLink to={{ kind: 'projeto', id: project.id }}>{project.name}</EntityLink>
                 ) : (
-                  project.name
+                  privateName('project', project.id, project.name)
                 )}
               </MetaItem>
             ) : null}

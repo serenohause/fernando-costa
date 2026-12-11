@@ -2,6 +2,8 @@ import type { ReactNode } from 'react'
 import StatusBadge from '@/components/shared/StatusBadge'
 import { DateLead, EntityLink, EntityRow, LateText, SortNote } from '@/components/shared/detail-window'
 import { Highlight } from '@/components/shared/filter-bar/Highlight'
+import { Sig } from '@/components/shared/Sigilo'
+import { isPrivate, privateDescription, privateName } from '@/lib/privacy'
 import { EXPENSE_CATEGORY, FINANCIAL_STATUS, PAYMENT_METHOD, labelOf } from '@/lib/enums'
 import { formatCurrencyWhole, formatDateBR, formatDayMonth, weekdayShortBR } from '@/lib/format'
 import { daysBetween } from '../../recortes'
@@ -87,7 +89,7 @@ export function ReceivableEntityRow({
   return (
     <EntityRow
       to={{ kind: 'parcela', id: row.id }}
-      label={`Abrir ${row.description}${row.client ? ` de ${row.client.name}` : ''}`}
+      label={`Abrir ${row.description}${row.client ? ` de ${privateName('client', row.client.id, row.client.name)}` : ''}`}
       first={first}
       hasBadge={showStatus}
       hasDate
@@ -106,7 +108,7 @@ export function ReceivableEntityRow({
       }
       side={
         <>
-          {formatCurrencyWhole(row.value)}
+          <Sig>{formatCurrencyWhole(row.value)}</Sig>
           {showStatus ? <StatusBadge status={receivableStatusLabel(row)} /> : null}
         </>
       }
@@ -133,7 +135,7 @@ export function PayableEntityRow({
   return (
     <EntityRow
       to={{ kind: 'conta-pagar', id: row.id }}
-      label={`Abrir conta ${row.description}`}
+      label={`Abrir conta ${privateDescription(row.description)}`}
       first={first}
       hasBadge={showStatus}
       hasDate
@@ -141,10 +143,20 @@ export function PayableEntityRow({
         <DateLead
           day={formatDayMonth(date)}
           weekday={weekdayShortBR(date)}
-          title={<Highlight text={row.supplier_name} query={highlight} />}
+          title={
+            isPrivate() ? (
+              <Sig>{privateName('supplier', null, row.supplier_name)}</Sig>
+            ) : (
+              <Highlight text={row.supplier_name} query={highlight} />
+            )
+          }
           meta={
             <>
-              <Highlight text={row.description} query={highlight} />
+              {isPrivate() ? (
+                <Sig>{privateDescription(row.description)}</Sig>
+              ) : (
+                <Highlight text={row.description} query={highlight} />
+              )}
               {' · '}
               <Highlight text={labelOf(EXPENSE_CATEGORY, row.category)} query={highlight} />
               <SortNote note={note} />
@@ -154,7 +166,7 @@ export function PayableEntityRow({
       }
       side={
         <>
-          {formatCurrencyWhole(row.value)}
+          <Sig>{formatCurrencyWhole(row.value)}</Sig>
           {showStatus ? <StatusBadge status={receivableStatusLabel(row)} /> : null}
         </>
       }

@@ -1,3 +1,5 @@
+import { privateName } from '@/lib/privacy'
+import { Sig } from '@/components/shared/Sigilo'
 import { useMemo, useState } from 'react'
 import { z } from 'zod'
 import {
@@ -330,7 +332,7 @@ export default function AccountsReceivable() {
   const projectOptions = useMemo(
     () =>
       (projectsQuery.data ?? [])
-        .map((project) => ({ value: project.id, label: project.name }))
+        .map((project) => ({ value: project.id, label: privateName('project', project.id, project.name) }))
         .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR')),
     [projectsQuery.data],
   )
@@ -531,7 +533,9 @@ export default function AccountsReceivable() {
     {
       header: 'Valor',
       cell: (row) => (
-        <span className="font-semibold text-foreground">{formatCurrencyBRL(row.value)}</span>
+        <span className="font-semibold text-foreground">
+          <Sig>{formatCurrencyBRL(row.value)}</Sig>
+        </span>
       ),
     },
     {

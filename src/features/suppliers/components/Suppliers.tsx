@@ -1,3 +1,5 @@
+import { Sig, SigHighlight } from '@/components/shared/Sigilo'
+import { privateName, privateText } from '@/lib/privacy'
 import { useMemo, useState } from 'react'
 import { z } from 'zod'
 import { Store } from 'lucide-react'
@@ -376,12 +378,12 @@ export default function Suppliers() {
                     event.preventDefault()
                     openDetail({ kind: 'fornecedor', id: supplier.id })
                   }}
-                  aria-label={`Abrir fornecedor ${supplier.name}`}
+                  aria-label={`Abrir fornecedor ${privateName('supplier', supplier.id, supplier.name)}`}
                   className={`hover:bg-elevated cursor-pointer transition-colors focus-visible:outline-hidden focus-visible:bg-elevated focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${focusClassName(supplier.id)}`}
                 >
                   <td className="px-4 py-3">
                     <p className="font-medium text-foreground">
-                      <Highlight text={supplier.name} query={search} />
+                      <SigHighlight kind="supplier" id={supplier.id} text={supplier.name} query={search} />
                     </p>
                     {supplier.brands.length > 0 && (
                       <p className="text-xs text-faint mt-0.5">
@@ -406,7 +408,9 @@ export default function Suppliers() {
                       {labelOf(PARTNERSHIP_TIER, supplier.partnership_tier)}
                     </Badge>
                   </td>
-                  <td className="px-4 py-3 text-sm text-soft">{supplier.contact_whatsapp || '-'}</td>
+                  <td className="px-4 py-3 text-sm text-soft">
+                    {supplier.contact_whatsapp ? <Sig>{privateText('phone', supplier.contact_whatsapp)}</Sig> : '-'}
+                  </td>
                   {/*
                     ZERO NÃO É "SEM VALOR". O original testa `percentual_comissao ?`
                     (Fornecedores.jsx), e `0` é falsy: "comissão de 0%" e "comissão
@@ -416,12 +420,18 @@ export default function Suppliers() {
                     o traço continua exatamente onde continua não havendo valor.
                   */}
                   <td className="px-4 py-3 text-sm text-soft">
-                    {supplier.commission_percent == null ? '-' : `${supplier.commission_percent}%`}
+                    {supplier.commission_percent == null ? (
+                      '-'
+                    ) : (
+                      <Sig>{privateText('percent', `${supplier.commission_percent}%`)}</Sig>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-sm text-soft">
-                    {supplier.standard_discount_percent == null
-                      ? '-'
-                      : `${supplier.standard_discount_percent}%`}
+                    {supplier.standard_discount_percent == null ? (
+                      '-'
+                    ) : (
+                      <Sig>{privateText('percent', `${supplier.standard_discount_percent}%`)}</Sig>
+                    )}
                   </td>
                   <td className="px-4 py-3">
                     <span

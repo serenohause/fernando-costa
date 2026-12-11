@@ -1,5 +1,7 @@
 import { UserRound } from 'lucide-react'
 import { EntityRow, IconLead } from '@/components/shared/detail-window'
+import { Sig } from '@/components/shared/Sigilo'
+import { privateName, privateText } from '@/lib/privacy'
 
 /*
   O cliente como LINHA de outra ficha (protótipo, `clientRow`): nome, "Pessoa
@@ -16,14 +18,15 @@ export function clientKindText(type: string | null): string | null {
 }
 
 export default function ClientEntityRow({ client, first = false }: { client: ClientRowData; first?: boolean }) {
-  const meta = [clientKindText(client.client_type), client.phone || null].filter(Boolean).join(' · ')
+  const meta = [clientKindText(client.client_type), privateText('phone', client.phone) || null].filter(Boolean).join(' · ')
+  const name = privateName('client', client.id, client.name)
   return (
     <EntityRow
       to={{ kind: 'cliente', id: client.id }}
-      label={`Abrir cliente ${client.name}`}
+      label={`Abrir cliente ${name}`}
       card
       first={first}
-      lead={<IconLead icon={UserRound} title={client.name} meta={meta} />}
+      lead={<IconLead icon={UserRound} title={<Sig>{name}</Sig>} meta={meta} />}
     />
   )
 }

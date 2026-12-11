@@ -1,4 +1,5 @@
 import { PROJECT_STATUS, labelOf, type ProjectStatus } from '@/lib/enums'
+import { privateName } from '@/lib/privacy'
 import {
   cmpText,
   singleMapped,
@@ -51,7 +52,8 @@ export function projectDims(
       key: 'cliente',
       label: 'Cliente',
       many: 'clientes',
-      get: (row) => (row.client ? { value: row.client.id, label: row.client.name } : null),
+      get: (row) =>
+        row.client ? { value: row.client.id, label: privateName('client', row.client.id, row.client.name) } : null,
     },
   }
 }

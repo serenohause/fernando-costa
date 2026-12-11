@@ -46,6 +46,8 @@ import { rangeOf, type Period } from '@/lib/period'
 import { relationshipLabel } from '../people'
 import { createPageUrl } from '@/lib/page-url'
 import ClientForm, { toFormValues } from './ClientForm'
+import { Sig, SigHighlight, SigInitials } from '@/components/shared/Sigilo'
+import { isPrivate, privateName, privateText } from '@/lib/privacy'
 import {
   DuplicateClientError,
   describeDatabaseError,
@@ -309,12 +311,19 @@ export default function Clients() {
           {/* slate-100 → slate-200 do original são exatamente `--muted` e
               `--border` do tema; no escuro o degrau se mantém. */}
           <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-muted to-border flex items-center justify-center">
-            <span className="font-semibold text-soft">{row.name?.charAt(0).toUpperCase()}</span>
+            <SigInitials>
+              <span className="font-semibold text-soft">{row.name?.charAt(0).toUpperCase()}</span>
+            </SigInitials>
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <p className="font-medium text-foreground">
-                <Highlight text={row.name} query={search} />
+                <SigHighlight
+                  kind={row.person ? 'person' : 'client'}
+                  id={row.person ? row.person.id : row.id}
+                  text={row.name}
+                  query={search}
+                />
               </p>
               {/* Contrato associado ao cadastro — o único sinal que o escritório
                   pediu na lista (0102). Vale para o titular e para quem está
@@ -331,7 +340,7 @@ export default function Clients() {
             </div>
             <p className="text-sm text-muted-foreground">
               {row.person
-                ? `${relationshipLabel(row.person.relationship)} de ${row.person.titularName}`
+                ? `${relationshipLabel(row.person.relationship)} de ${privateName('client', row.id, row.person.titularName)}`
                 : labelOf(CLIENT_TYPE, row.client_type)}
             </p>
           </div>
@@ -345,13 +354,13 @@ export default function Clients() {
           {row.email && (
             <div className="flex items-center gap-2 text-sm text-soft">
               <Mail className="w-4 h-4 text-faint" />
-              <Highlight text={row.email} query={search} />
+              {isPrivate() ? <Sig>{privateText('email', row.email)}</Sig> : <Highlight text={row.email} query={search} />}
             </div>
           )}
           {row.phone && (
             <div className="flex items-center gap-2 text-sm text-soft">
               <Phone className="w-4 h-4 text-faint" />
-              <Highlight text={row.phone} query={search} />
+              {isPrivate() ? <Sig>{privateText('phone', row.phone)}</Sig> : <Highlight text={row.phone} query={search} />}
             </div>
           )}
         </div>
@@ -541,7 +550,8 @@ export default function Clients() {
           <AlertDialogHeader>
             <AlertDialogTitle>Excluir cliente?</AlertDialogTitle>
             <AlertDialogDescription>
-              Tem certeza que deseja excluir {deleteDialog.client?.name}? Esta ação não pode ser
+              Tem certeza que deseja excluir{' '}
+              {privateName('client', deleteDialog.client?.id, deleteDialog.client?.name)}? Esta ação não pode ser
               desfeita.
             </AlertDialogDescription>
           </AlertDialogHeader>

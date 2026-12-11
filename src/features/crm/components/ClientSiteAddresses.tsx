@@ -5,6 +5,14 @@ import { Skeleton } from '@/components/ui/skeleton'
 import ErrorState from '@/components/shared/ErrorState'
 import { formatDateBR } from '@/lib/format'
 import { useClientSiteAddresses, type ClientSiteAddress } from '../hooks'
+import { Sig } from '@/components/shared/Sigilo'
+import { privateName, privateStreet } from '@/lib/privacy'
+
+/* O título da obra é nome de projeto ou de negociação: mascara pelo registro. */
+function titleOf(item: ClientSiteAddress): string {
+  if (!item.projectId && item.negotiationId) return privateName('negotiation', item.negotiationId, item.title)
+  return privateName('project', item.projectId ?? item.contractId ?? item.key, item.title)
+}
 
 /*
   A LINHA ABRE A OBRA: o projeto do contrato (quando há exatamente um), senão o
@@ -12,10 +20,10 @@ import { useClientSiteAddresses, type ClientSiteAddress } from '../hooks'
   link próprio, por cima da linha, para a ficha do contrato.
 */
 function destinationOf(item: ClientSiteAddress): { to: DetailRef; label: string } | null {
-  if (item.projectId) return { to: { kind: 'projeto', id: item.projectId }, label: `Abrir projeto ${item.title}` }
+  if (item.projectId) return { to: { kind: 'projeto', id: item.projectId }, label: `Abrir projeto ${titleOf(item)}` }
   if (item.contractId) return { to: { kind: 'contrato', id: item.contractId }, label: `Abrir ${item.detail}` }
   if (item.negotiationId) {
-    return { to: { kind: 'negociacao', id: item.negotiationId }, label: `Abrir negociação ${item.title}` }
+    return { to: { kind: 'negociacao', id: item.negotiationId }, label: `Abrir negociação ${titleOf(item)}` }
   }
   return null
 }
@@ -65,8 +73,12 @@ export default function ClientSiteAddresses({ clientId }: { clientId: string }) 
               <li key={item.key} className="group relative flex items-start gap-3 py-3 first:pt-0 last:pb-0">
                 <MapPin className="w-4 h-4 text-faint mt-0.5 shrink-0" />
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-foreground">{item.title}</p>
-                  <p className="text-sm text-soft">{item.address}</p>
+                  <p className="text-sm font-medium text-foreground">
+                    <Sig>{titleOf(item)}</Sig>
+                  </p>
+                  <p className="text-sm text-soft">
+                    <Sig>{privateStreet(item.address)}</Sig>
+                  </p>
                   <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1">
                     <FileText className="w-3 h-3" />
                     <span>

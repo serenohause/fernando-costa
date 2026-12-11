@@ -98,9 +98,13 @@ export const MASK = {
 export const MASK_MARK = '••'
 
 const MASKED_NAME_RE = /^(Cliente|Projeto|Negociação|Fornecedor|Pessoa) [A-Z][2-9][A-Z]$/
+const MASKED_TEXT = new Set<string>([MASK.note, 'Descrição oculta'])
 
 export function isMasked(text: string | null | undefined): boolean {
-  return typeof text === 'string' && (text.includes(MASK_MARK) || (privacyOn && MASKED_NAME_RE.test(text)))
+  return (
+    typeof text === 'string' &&
+    (text.includes(MASK_MARK) || (privacyOn && (MASKED_NAME_RE.test(text) || MASKED_TEXT.has(text))))
+  )
 }
 
 export type NameKind = 'client' | 'project' | 'negotiation' | 'supplier' | 'person'
@@ -177,4 +181,29 @@ export function privateStreet(value: string | null | undefined): string {
 /* Iniciais de cliente no avatar somem (identificam numa carteira pequena). */
 export function privateInitials(value: string): string {
   return privacyOn ? '' : value
+}
+
+/*
+  Endereço composto com o modo ligado: "••••••••, ••• · Goiânia – GO" — rua,
+  número, complemento, bairro e CEP somem; cidade e UF ficam.
+*/
+export function privateAddress(
+  full: string | null | undefined,
+  city: string | null | undefined,
+  state: string | null | undefined,
+): string {
+  if (!full || !privacyOn) return full ?? ''
+  const place = [city, state].filter(Boolean).join(' – ')
+  return place ? `${MASK.street} · ${place}` : MASK.street
+}
+
+/*
+  Descrição em texto livre que costuma levar nome ("Pró-labore …", "Aluguel
+  sala …") — a da conta a pagar. Vira "Descrição oculta"; a categoria fica.
+*/
+export const DESCRIPTION_MASK = 'Descrição oculta'
+
+export function privateDescription(value: string | null | undefined): string {
+  if (!value || !privacyOn) return value ?? ''
+  return DESCRIPTION_MASK
 }
