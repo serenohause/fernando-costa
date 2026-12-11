@@ -86,6 +86,9 @@ export function InfoTip({ dica, label, size = 'md', className }: InfoTipProps) {
   const openTimer = useRef<number | undefined>(undefined)
   const closeTimer = useRef<number | undefined>(undefined)
   const [pos, setPos] = useState<Place | null>(null)
+  /* O foco que o Esc devolve ao ícone é programático e, depois de tecla, o
+     navegador o trata como foco de teclado: sem isto a dica reabriria. */
+  const refocusing = useRef(false)
 
   const clearTimers = () => {
     window.clearTimeout(openTimer.current)
@@ -142,7 +145,11 @@ export function InfoTip({ dica, label, size = 'md', className }: InfoTipProps) {
       event.stopPropagation()
       event.preventDefault()
       hide()
-      buttonRef.current?.focus({ preventScroll: true })
+      if (document.activeElement !== buttonRef.current) {
+        refocusing.current = true
+        buttonRef.current?.focus({ preventScroll: true })
+        refocusing.current = false
+      }
     }
     const onDown = (event: PointerEvent) => {
       const target = event.target as Node
@@ -185,7 +192,7 @@ export function InfoTip({ dica, label, size = 'md', className }: InfoTipProps) {
           scheduleClose()
         }}
         onFocus={(event) => {
-          if (event.currentTarget.matches(':focus-visible')) show(false)
+          if (!refocusing.current && event.currentTarget.matches(':focus-visible')) show(false)
         }}
         onBlur={() => {
           if (openTip?.id === id && !openTip.pinned) hide()
