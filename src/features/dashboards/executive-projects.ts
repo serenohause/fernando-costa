@@ -1,5 +1,4 @@
 import type { PhaseKey } from '@/lib/enums'
-import { normalizeText } from '@/lib/format'
 import type { ProjectProgress, ProjectRow } from '@/features/projects/types'
 import { isProjectBlocked } from './list'
 import type { ProjectProgressRow } from './types'
@@ -7,8 +6,7 @@ import type { ProjectProgressRow } from './types'
 /*
   Os RECORTES DE PROJETO que só o Painel Executivo usa: os seis conjuntos que os
   cartões clicáveis e as barras do gráfico abrem na janela de detalhe
-  (`recorte:projetos.*`, useExecutiveProjectsRecorte em hooks.ts), mais a busca
-  e a ordenação da gaveta de colaborador.
+  (`recorte:projetos.*`, useExecutiveProjectsRecorte em hooks.ts).
 
   POR QUE AQUI E NÃO EM list.ts: as contas dos três painéis moram lá, e é lá que
   elas continuam. O que está neste arquivo não é conta de cartão — é o
@@ -87,77 +85,4 @@ export function projectsBelow(rows: ProjectProgressRow[], percent: number): Proj
 
 export function projectsAbove(rows: ProjectProgressRow[], percent: number): ProjectRow[] {
   return rows.filter((row) => row.progressPercent > percent).map((row) => row.project)
-}
-
-/* As cinco ordens da gaveta de colaborador (DashboardExecutivo.jsx:852-856). */
-export type ProjectSortKey = 'name' | 'progress-asc' | 'progress-desc' | 'phase' | 'date'
-
-/*
-  A busca e a ordenação da gaveta "Projetos de <colaborador>"
-  (DashboardExecutivo.jsx:863-886).
-
-  A CAIXA DIZ "nome ou código" E AGORA PROCURA OS DOIS. No original ela promete
-  código e filtra só por nome (linhas 840 e 869): digitar o número do contrato
-  esvazia a gaveta, e a instrução escrita dentro do campo é falsa. O "código" que
-  este schema tem para um projeto é o NÚMERO DO CONTRATO
-  (`contract.contract_number`, embed que a lista de projetos já carrega — a
-  coluna `contract_number` copiada em `projects` saiu na migration 0032), então é
-  ele que entra na busca. Placeholder intacto; o que mudou foi ele passar a ser
-  verdade.
-
-  DUAS COISAS QUE VÊM DO ORIGINAL E FICAM:
-
-  1. Sem termo, a ordem padrão é por NOME, e não a que a lista de fora usava.
-  2. O progresso ordenado é o mesmo que a linha mostra.
-
-  DUAS DIFERENÇAS DE IMPLEMENTAÇÃO, sem efeito de layout:
-
-  - ACENTO É IGNORADO na busca, com `normalizeText` — no original é
-    `toLowerCase().includes()`, que faz "Jose" não achar "José". É o mesmo
-    tratamento que a busca do CRM, do financeiro, do mapa e de fornecedores já
-    dão neste projeto; ter uma única tela achando menos que as outras seria a
-    surpresa. Reportado ao usuário.
-  - A ORDEM POR FASE COMPARA O RÓTULO EM PORTUGUÊS, não a chave do enum. No
-    original a coluna guarda o próprio texto ("Aguardando Cliente", "Briefing"),
-    e é ele que vai para o `localeCompare`; aqui a coluna guarda `awaiting_client`
-    / `briefing`, cuja ordem alfabética é OUTRA. Comparar o rótulo é o que
-    mantém a lista na ordem que a tela do cliente tem hoje.
-
-    O RÓTULO ENTRA COMO ARGUMENTO desde a migration 0094: a etapa virou linha do
-    quadro do escritório e pode ter nome que `PROJECT_PHASE` não conhece. Com o
-    mapa embutido, uma etapa criada hoje ordenaria pela chave — no meio de uma
-    lista ordenada por nome, sem nada indicar por quê.
-*/
-export function searchAndSortProjects(
-  projects: ProjectRow[],
-  search: string,
-  sortBy: ProjectSortKey,
-  progressByProject: Map<string, ProjectProgress>,
-  phaseLabel: (phase: string | null | undefined) => string,
-): ProjectRow[] {
-  const needle = normalizeText(search)
-  const filtered = needle
-    ? projects.filter(
-        (project) =>
-          normalizeText(project.name).includes(needle) ||
-          normalizeText(project.contract?.contract_number ?? '').includes(needle),
-      )
-    : projects
-
-  const progressOf = (project: ProjectRow) =>
-    progressByProject.get(project.id)?.progress_percent ?? 0
-
-  return [...filtered].sort((a, b) => {
-    if (sortBy === 'name') return a.name.localeCompare(b.name)
-    if (sortBy === 'progress-asc') return progressOf(a) - progressOf(b)
-    if (sortBy === 'progress-desc') return progressOf(b) - progressOf(a)
-    if (sortBy === 'phase') {
-      return phaseLabel(a.current_phase).localeCompare(phaseLabel(b.current_phase))
-    }
-    /* `date`: sem data vai para o fim, como no original (linhas 880-883). */
-    if (!a.start_date && !b.start_date) return 0
-    if (!a.start_date) return 1
-    if (!b.start_date) return -1
-    return a.start_date.localeCompare(b.start_date)
-  })
 }

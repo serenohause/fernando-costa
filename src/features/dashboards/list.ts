@@ -597,6 +597,16 @@ export const OPERATIONAL_ROLES: readonly CollaboratorRole[] = ['architect', 'int
 
 export const UNASSIGNED_BUCKET_ID = 'sem-responsavel'
 
+/* O balde "Sem responsável": projeto sem ninguém no Fluxo (nem o operacional do
+   cadastro, nem o de uma tarefa). O recorte `projetos.sem-responsavel` lista
+   com esta mesma função. */
+export function unassignedProjects(
+  scoped: ProjectRow[],
+  responsibleByProject: Map<string, ProjectResponsible>,
+): ProjectRow[] {
+  return scoped.filter((project) => !responsibleByProject.get(project.id)?.id)
+}
+
 export function teamMetrics(
   collaborators: Collaborator[],
   scoped: ProjectRow[],
@@ -624,7 +634,7 @@ export function teamMetrics(
     .filter((load) => load.projectCount > 0)
     .sort((a, b) => b.projectCount - a.projectCount)
 
-  const unassigned = scoped.filter((project) => !responsibleByProject.get(project.id)?.id)
+  const unassigned = unassignedProjects(scoped, responsibleByProject)
 
   if (unassigned.length > 0) {
     byCollaborator.push({

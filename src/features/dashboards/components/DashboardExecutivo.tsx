@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
@@ -41,9 +41,8 @@ import { useExecutiveDashboard } from "../hooks";
 import { OPERATIONAL_ROLES } from "../list";
 import { computeDelta, plural, type Delta } from "../overview";
 import { serializeProjetosRecorte, type ProjetosRecorte } from "../recortes";
-import type { CollaboratorLoad, ExecutiveFilters } from "../types";
+import type { ExecutiveFilters } from "../types";
 import AttentionTile, { type AttentionStatus } from "./AttentionTile";
-import CollaboratorProjectsDialog from "./CollaboratorProjectsDialog";
 import DeltaText from "./DeltaText";
 import { TipRow, TipTitle, usePanelTip } from "./PanelTip";
 
@@ -72,8 +71,11 @@ import { TipRow, TipTitle, usePanelTip } from "./PanelTip";
   abre a ficha do projeto; o nome do cliente, a ficha do cliente. A janela
   sempre tem destino, e o que a pessoa lê nela a RLS decide.
 
-  A CAPACIDADE DO TIME CONTINUA abrindo a gaveta CollaboratorProjectsDialog: a
-  ficha de colaborador ainda não existe.
+  A CAPACIDADE DO TIME abre a FICHA DO COLABORADOR (no lugar da antiga gaveta
+  CollaboratorProjectsDialog): dados, atividades abertas e em atraso (cada uma
+  um recorte) e os projetos dele. O balde "Sem responsável no Fluxo do
+  Projeto" não é pessoa: abre o recorte `projetos.sem-responsavel`, com os
+  filtros da barra — o mesmo conjunto que a linha contou.
 */
 
 /*
@@ -131,8 +133,6 @@ export default function DashboardExecutivo() {
      dia ser escolhido. */
   const period =
     picked.k === "custom" && !picked.from ? periodDefault : picked;
-  const [selectedCollaborator, setSelectedCollaborator] =
-    useState<CollaboratorLoad | null>(null);
 
   const { readsAllActivities } = useActivityReadScope();
   const labels = ACTIVITY_LABELS[readsAllActivities ? "office" : "personal"];
@@ -151,8 +151,6 @@ export default function DashboardExecutivo() {
     windows,
     projects,
     allProjects,
-    progressByProject,
-    responsibleByProject,
     collaborators,
     activity,
     previousActivity,
@@ -536,11 +534,13 @@ export default function DashboardExecutivo() {
                   </EmptyLine>
                 ) : (
                   capacity.map(({ load, open, late }) => {
-                    const select = () => setSelectedCollaborator(load);
+                    const to: DetailRef = load.needsAction
+                      ? projectsCut({ k: "sem-responsavel" })
+                      : { kind: "colaborador", id: load.id };
                     return (
                       <div
                         key={load.id}
-                        {...rowLinkFn(select)}
+                        {...rowLink(to, openDetail)}
                         {...bindTip(() => (
                           <>
                             <TipTitle>{load.name}</TipTitle>
@@ -869,15 +869,6 @@ export default function DashboardExecutivo() {
       )}
 
       {tipNode}
-
-      {/* A gaveta de colaborador é da tela inteira (portal do Radix). */}
-      <CollaboratorProjectsDialog
-        load={selectedCollaborator}
-        progressByProject={progressByProject}
-        responsibleByProject={responsibleByProject}
-        onClose={() => setSelectedCollaborator(null)}
-      />
-
     </div>
   );
 }

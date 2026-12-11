@@ -43,8 +43,8 @@ export const dashboardExecutiveGuide: Guide = {
       steps: [
         'Capacidade do time mostra, para cada Arquiteto, Estagiário ou Coordenador, os projetos, as atividades abertas e as atrasadas. O mais carregado vem primeiro.',
         'A parte vermelha da barra são as atrasadas.',
-        'Clique na pessoa para abrir a lista dos projetos dela. Busque em Buscar por nome ou código... e ordene pelo seletor ao lado.',
-        'A linha Sem responsável no Fluxo do Projeto junta os projetos sem ninguém. O responsável se define no card do Fluxo do Projeto.',
+        'Clique na pessoa para abrir a ficha dela numa janela, com as atividades abertas, as em atraso e os projetos.',
+        'A linha Sem responsável no Fluxo do Projeto junta os projetos sem ninguém; clicar abre a lista deles. O responsável se define no card do Fluxo do Projeto.',
       ],
     },
     {
@@ -92,7 +92,7 @@ export const dashboardExecutiveGuide: Guide = {
     {
       target: 'executive-team',
       title: 'Capacidade do time',
-      body: 'Projetos, atividades abertas e atrasadas de cada pessoa. Clique na pessoa para ver os projetos dela.',
+      body: 'Projetos, atividades abertas e atrasadas de cada pessoa. Clique na pessoa para abrir a ficha dela.',
     },
     {
       target: 'executive-phases',

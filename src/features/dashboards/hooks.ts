@@ -35,6 +35,7 @@ import {
   scopeProjects,
   teamMetrics,
   upcomingDeliveries,
+  unassignedProjects,
   velocityMetrics,
 } from './list'
 import {
@@ -1299,6 +1300,8 @@ export function useExecutiveProjectsRecorte(
         return blockedProjects(dash.projects, dash.progressByProject)
       case 'aguardando':
         return awaitingClientProjects(dash.projects, dash.awaitingClientIds)
+      case 'sem-responsavel':
+        return unassignedProjects(dash.projects, dash.responsibleByProject)
       case 'atividades':
         return dash.lateActivityProjects
       case 'fase':

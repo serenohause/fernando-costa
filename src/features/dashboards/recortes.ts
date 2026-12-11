@@ -20,6 +20,8 @@ import {
     projetos.risco                     ativos com tarefa atrasada (Em risco)
     projetos.bloqueados                ativos com checklist obrigatório aberto
     projetos.aguardando                ativos aguardando cliente
+    projetos.sem-responsavel           ativos sem responsável no Fluxo do Projeto
+                                       (o balde do fim da Capacidade do time)
     projetos.atividades.2026-12        ativos com atividade atrasada no fim do período
     projetos.fase.<fase>               ativos na fase (barra da distribuição)
     projetos.etapa.<nao-iniciado|andamento|finalizado>
@@ -50,6 +52,7 @@ export type ProjetosRecorte = Scope &
     | { k: 'risco' }
     | { k: 'bloqueados' }
     | { k: 'aguardando' }
+    | { k: 'sem-responsavel' }
     | { k: 'atividades'; period: Period }
     | { k: 'fase'; phase: string }
     | { k: 'etapa'; stage: ProjectStageKey }
@@ -104,7 +107,7 @@ export function parseProjetosRecorte(id: string): ProjetosRecorte | null {
   const parts = id.split('.')
   if (parts[0] !== 'projetos') return null
   const kind = parts[1]
-  if (kind === 'risco' || kind === 'bloqueados' || kind === 'aguardando') {
+  if (kind === 'risco' || kind === 'bloqueados' || kind === 'aguardando' || kind === 'sem-responsavel') {
     const scope = parseScope(parts.slice(2))
     return scope ? { k: kind, ...scope } : null
   }
@@ -195,6 +198,8 @@ export function projetosRecorteTitle(
       return { title: 'Projetos bloqueados', crumb: 'Bloqueados' }
     case 'aguardando':
       return { title: 'Projetos aguardando cliente', crumb: 'Aguardando cliente' }
+    case 'sem-responsavel':
+      return { title: 'Projetos sem responsável no Fluxo', crumb: 'Sem responsável' }
     case 'atividades':
       return { title: 'Projetos com atividades atrasadas', crumb: 'Atividades atrasadas' }
     case 'fase':
@@ -230,6 +235,8 @@ export function projetosRecorteSubtitle(
         return 'Projetos ativos com item obrigatório do checklist em aberto'
       case 'aguardando':
         return 'Projetos ativos esperando o cliente'
+      case 'sem-responsavel':
+        return 'Projetos ativos sem responsável no card do Fluxo do Projeto'
       case 'atividades': {
         const range = rangeOf(def.period, today)
         const cut = range ? (range.to < today ? range.to : today) : today
