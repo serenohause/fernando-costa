@@ -778,16 +778,48 @@
         }
       }
       /* Painel Executivo: 5 alertas (Sem responsável entrou em 2026-12-11).
-         Tela média fica com 3 por linha; larga, os 5 numa linha. */
+         VARIANTE A (padrão): 3 por linha a partir da tela média — 3 + 2. */
       @media (min-width: 48rem) {
         .attn--5 {
           grid-template-columns: repeat(3, minmax(0, 1fr));
         }
       }
-      @media (min-width: 80rem) {
-        .attn--5 {
+      /* VARIANTE B (?alertas=b): faixa única. Um cartão só, alertas lado a lado
+         separados por fio, sem o quadrado do ícone — o ícone de status fica na
+         palavra (ATENÇÃO / CRÍTICO), então nada se perde. */
+      .attn--strip {
+        gap: 0;
+        border: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) + 4px);
+        background: hsl(var(--card));
+        overflow: hidden;
+      }
+      @media (min-width: 48rem) {
+        .attn--strip {
           grid-template-columns: repeat(5, minmax(0, 1fr));
+          gap: 0;
         }
+      }
+      .attn--strip .attn-item {
+        border: 0;
+        border-radius: 0;
+        grid-template-columns: 1fr auto;
+        padding: 0.875rem 1rem;
+      }
+      .attn--strip .attn-item + .attn-item {
+        border-top: 1px solid hsl(var(--border));
+      }
+      @media (min-width: 48rem) {
+        .attn--strip .attn-item + .attn-item {
+          border-top: 0;
+          border-left: 1px solid hsl(var(--border));
+        }
+      }
+      .attn--strip .attn-item__tile {
+        display: none;
+      }
+      .attn--strip .attn-item:hover {
+        border-color: hsl(var(--border));
       }
       .attn-item {
         position: relative;
@@ -2297,7 +2329,7 @@
 
         return `${pageHead('Painel Executivo', 'Painel Executivo', 'Consolidação em tempo real de projetos, fluxo e atividades', filters)}
         <div class="stack">
-          <section aria-label="Alertas" class="attn attn--5">
+          <section aria-label="Alertas" class="attn ${new URLSearchParams(location.search).get('alertas') === 'b' ? 'attn--strip' : 'attn--5'}">
             ${attnItem({ status: 'warn', icon: 'flame', label: 'Em risco', value: e.risk, sub: `de ${D.activeProjects} projetos ativos` })}
             ${attnItem({ status: 'crit', icon: 'octagon-x', label: 'Bloqueados', value: e.blocked, sub: plural(e.blocked, 'projeto', 'projetos') })}
             ${attnItem({ status: 'warn', icon: 'user-round-search', label: 'Aguardando cliente', value: e.awaiting, sub: plural(e.awaiting, 'projeto', 'projetos') })}
