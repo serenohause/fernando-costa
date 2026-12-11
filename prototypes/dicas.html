@@ -1,0 +1,3310 @@
+<!doctype html>
+<!--
+  ============================================================================
+  PROTÓTIPO: DICAS DE INFORMAÇÃO (ícone "i")  — PROPOSTA PARA APROVAÇÃO
+  ============================================================================
+
+  PEDIDO: "tooltips de informações em todos os gráficos, tabelas e coisas do
+  tipo, para o usuário saber do que se trata ao passar o mouse, com o ícone
+  de i".
+
+  Não é tela nova: é UMA PEÇA que entra em telas que já existem. Por isso não há
+  paleta nem tipografia novas — tudo vem dos protótipos aprovados (paineis.html,
+  janelas.html, graficos.html, cliente.html) e de src/index.css.
+
+  ----------------------------------------------------------------------------
+  PALETA  (só tokens existentes)
+  ----------------------------------------------------------------------------
+  - Ícone em repouso ..... --muted-foreground  (a cor do rótulo que ele segue)
+  - Ícone hover/foco/aberto --foreground
+  - Anel de foco ......... --ring, com 2px de --card por dentro (o anel com
+                           folga do RowHit / .hit-btn de janelas.html)
+  - Balão ................ o `.tip` de paineis.html / PanelTip.tsx SEM MUDANÇA:
+                           --popover, borda --border, raio --radius − 2px,
+                           sombra shadow-md, padding .5rem .625rem, .75rem.
+  - Linha cinza do balão . --muted-foreground
+  Nada de cor de status no ícone: "i" é informação, não alerta.
+
+  TIPOGRAFIA: a do app (ui-sans-serif/system-ui, sem webfont — mesma exceção
+  dos outros protótipos). Balão em .75rem / 1.45, frase em --foreground.
+
+  ----------------------------------------------------------------------------
+  DECISÕES DO COMPONENTE
+  ----------------------------------------------------------------------------
+  ÍCONE: Lucide `info` (lucide-react `Info`).
+  - Tamanho: 14px (size-3.5) ao lado de rótulo de 13px ou mais; 13px
+    (size-[0.8125rem]) ao lado de texto de 12px (cabeçalho de coluna, título de
+    seção de janela, rótulo uppercase).
+  - Distância do texto: o gap que o rótulo já tem (.375rem); onde não há flex,
+    margin-left .25rem.
+  - Área de toque: 24×24 por um ::after com inset negativo. A CAIXA do botão
+    continua 14×14, então o ícone não empurra nada nem muda altura de linha.
+  - Cor: apagada em repouso (--muted-foreground, ~4,6:1 no claro — passa o
+    3:1 de componente; --text-faint não passa), --foreground em hover, foco e
+    aberto. cursor: help — dentro de cartão clicável o cursor muda e avisa que
+    ali não abre a janela.
+
+  COMPORTAMENTO
+  - Mouse: abre após 300ms parado em cima; fecha 150ms depois de sair do ícone
+    E do balão (dá para levar o mouse até o balão e ler/selecionar).
+  - Teclado: é <button type="button">, entra no Tab. Abre no foco do teclado
+    (:focus-visible), sem atraso; fecha no blur e no Esc (o foco fica no
+    ícone). aria-label "Sobre: <rótulo>"; aria-describedby aponta para o
+    balão (role="tooltip"), então o leitor lê o texto mesmo sem abrir.
+  - Clique/toque: alterna aberto/fechado e fixa (não some ao tirar o mouse).
+    Fecha ao tocar fora, no Esc ou ao abrir outra dica. Uma dica aberta por vez.
+  - Nunca dispara o clique de quem a contém: stopPropagation em pointerdown e
+    click. E em CARTÃO CLICÁVEL o ícone NÃO fica dentro do <button> do cartão
+    (botão dentro de botão é HTML inválido): o cartão vira container com o
+    alvo esticado (o `RowHit`/`.hit-btn` que o app já usa nas linhas) e o "i"
+    fica por cima dele (z-index 1), como o EntityLink fica por cima da linha.
+    ISSO MUDA A ESTRUTURA de ClickableStat, Kpi, MiniKpi, AttentionTile e
+    FinancialStatCard no React — ver "pontos para decisão".
+  - Posição: em portal no <body>, position: fixed (o mesmo motivo do
+    PanelTip: a página anima com transform). Prefere ACIMA do ícone, centrado,
+    com seta; vira para BAIXO se não cabe em cima; encosta a 8px da borda da
+    janela e a seta continua apontando para o ícone. Largura máx. 18rem
+    (min(18rem, 100vw − 1rem) no celular). Reposiciona ao rolar/redimensionar.
+  - Movimento: entra com fade de 120ms + 2px; com prefers-reduced-motion, sem
+    animação.
+
+  CONTEÚDO
+  - 1 frase: o que o número/gráfico conta, com a regra real (o que entra, o
+    que sai, qual data).
+  - Opcional, 1 linha cinza: "Período: …", "Regra: …", "Segue a busca e os
+    Filtros", "Não segue o período", "Seta: …".
+  - Sem título no balão (o rótulo já está ao lado do ícone). Sem link, sem
+    botão dentro: é dica, não diálogo.
+
+  ONDE O ÍCONE FICA, POR TIPO DE ELEMENTO
+  - Cartão KPI / mini-KPI / cartão de total: logo depois do texto do rótulo,
+    antes de qualquer selo (Atenção/Em dia). O chevron do canto não muda.
+  - Faixa de atenção: depois do rótulo ("Contas em atraso ⓘ"), na linha da
+    palavra de status não.
+  - Card de gráfico ou de lista: depois do título, ANTES da contagem
+    ("Projetos por etapa ⓘ · 15"). Uma dica por gráfico, nunca por série.
+  - Cabeçalho de coluna: depois do texto; em coluna alinhada à direita,
+    ANTES do texto, para o rótulo continuar alinhado com os números.
+  - Título de seção de janela (uppercase .75rem): depois do texto, 13px.
+  - Resumo de janela-recorte (CutNumber): depois do rótulo do número grande.
+
+  QUANDO NÃO USAR
+  - Campo óbvio (Nome, Telefone, E-mail, Cidade, Vencimento, Descrição).
+  - Onde o subtítulo visível já diz a regra inteira — a dica não repete a tela.
+  - Em item que se REPETE (cada linha de tabela, cada cartão de uma grade de
+    cartões): vai uma vez, no cabeçalho/título.
+  - Em botão, chip de filtro, item de menu, dentro de outro balão.
+  - Mais de uma por cartão, salvo cartões com vários números de regra
+    diferente (mini-KPIs, resumo de recorte).
+  - Para avisar erro/estado: isso é texto na tela, não dica.
+
+  ----------------------------------------------------------------------------
+  ELEMENTO DE ASSINATURA
+  ----------------------------------------------------------------------------
+  A frase com a regra real. O ícone é discreto de propósito; o que distingue
+  esta dica de um "tooltip genérico" é ela dizer exatamente o que entra no
+  número ("pela data do pagamento", "menos os rescindidos", "não segue o
+  período") — a mesma régua do código que calcula.
+
+  ----------------------------------------------------------------------------
+  AUTOCRÍTICA
+  ----------------------------------------------------------------------------
+  - 1ª ideia: ícone em --text-faint (como o chevron). Descartado: chevron é
+    decorativo, o "i" é botão — precisa de 3:1. Ficou --muted-foreground, a
+    mesma cor do rótulo, então lê como parte do rótulo e não grita.
+  - 1ª ideia: balão novo, com título em negrito. Descartado: o pedido é
+    reaproveitar o `.tip`; título repetiria o rótulo que está do lado.
+  - 1ª ideia: "i" no canto superior direito do cartão. Descartado: o canto já
+    é do chevron de "abre janela"; dois ícones no canto disputam o clique.
+  - 1ª ideia: dica em cada chip de status e em cada linha de contagem.
+    Descartado: virava confete de "i". Linha de contagem ficou para decisão.
+  - Hover sem atraso: abria balão ao atravessar a tela com o mouse. 300ms.
+
+  ----------------------------------------------------------------------------
+  INVENTÁRIO (contado pelo script no fim; detalhe na seção 3 da página)
+  ----------------------------------------------------------------------------
+  Visão Geral 13 · Painel Executivo 13 · Painel Comercial 12 · Pipeline 8 ·
+  Recebíveis 5 · Contas a Pagar 4 · Minhas Atividades 4 · Atividades 1 ·
+  Relatório de Produtividade 7 · Detalhe do cliente 8 · Orçamento por Cliente
+  5 · Janelas (fichas e recortes) 13 · TOTAL 93.
+  (Contratos, Equipe, CRM, Fornecedores, Diário, Mapa: nenhuma — ver nota.)
+-->
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Protótipo · Dicas de informação · HausOne</title>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+      /* ===================================================================
+         TOKENS — src/index.css, sem alteração.
+         =================================================================== */
+      :root {
+        --background: 210 40% 98%;
+        --foreground: 222.2 84% 4.9%;
+        --card: 0 0% 100%;
+        --popover: 0 0% 100%;
+        --primary: 222.2 47.4% 11.2%;
+        --primary-foreground: 210 40% 98%;
+        --muted: 210 40% 96.1%;
+        --muted-foreground: 215.4 16.3% 46.9%;
+        --accent: 210 40% 96.1%;
+        --border: 214.3 31.8% 91.4%;
+        --input: 214.3 31.8% 91.4%;
+        --ring: 222.2 84% 4.9%;
+        --elevated: 210 40% 98%;
+        --text-soft: 215.3 19.3% 34.5%;
+        --text-faint: 215 20.2% 65.1%;
+        --radius: 0.5rem;
+
+        --chart-accent: 226 53.7% 50%;
+        --chart-wash: 226.7 64.3% 94.5%;
+        --chart-neutral: 216.4 12.4% 55.7%;
+        --chart-indigo: 238.7 83.5% 66.7%;
+        --chart-axis: 0 0% 40%;
+
+        --status-crit-surface: 355.7 100% 97.3%;
+        --status-crit-border: 352.7 96.1% 90%;
+        --status-crit-ink: 346.8 77.2% 49.8%;
+        --status-warn-surface: 48 100% 96.1%;
+        --status-warn-border: 48 96.6% 76.7%;
+        --status-warn-ink: 26 90.5% 37.1%;
+        --status-ok-surface: 151.8 81% 95.9%;
+        --status-ok-border: 149.3 80.4% 80%;
+        --status-ok-ink: 162.9 93.5% 24.3%;
+
+        /* Famílias Tailwind que FinancialStatCard escreve à mão
+           (text-emerald-600 / text-blue-600 / text-rose-600; escuro 400). */
+        --tw-emerald: 160.1 84.1% 39.4%;
+        --tw-blue: 221.2 83.2% 53.3%;
+        --tw-rose: 346.8 77.2% 49.8%;
+      }
+      .dark {
+        --background: 222 8% 4.5%;
+        --foreground: 210 14% 96%;
+        --card: 222 8% 8%;
+        --popover: 222 8% 10%;
+        --primary: 210 14% 96%;
+        --primary-foreground: 222 10% 10%;
+        --muted: 222 7% 13%;
+        --muted-foreground: 215 9% 67%;
+        --accent: 222 7% 16%;
+        --border: 222 8% 20%;
+        --input: 222 8% 22%;
+        --ring: 213 12% 70%;
+        --elevated: 222 8% 12%;
+        --text-soft: 215 11% 81%;
+        --text-faint: 215 8% 55%;
+        --chart-accent: 229.7 79.6% 71.2%;
+        --chart-wash: 227.1 33.3% 16.5%;
+        --chart-neutral: 214.6 10.8% 47.1%;
+        --chart-axis: 215 9% 67%;
+        --status-crit-surface: 343.1 87.7% 15.9%;
+        --status-crit-border: 341.5 74.6% 30.4%;
+        --status-crit-ink: 351 95% 71%;
+        --status-warn-surface: 20.9 91.7% 14.1%;
+        --status-warn-border: 21.7 77.8% 26.5%;
+        --status-warn-ink: 43.3 96.4% 56.3%;
+        --status-ok-surface: 165.7 91.3% 9%;
+        --status-ok-border: 164.2 85.7% 16.5%;
+        --status-ok-ink: 158.1 64.4% 51.6%;
+        --tw-emerald: 158.1 64.4% 51.6%;
+        --tw-blue: 213.1 93.9% 67.8%;
+        --tw-rose: 351.3 94.5% 71.4%;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        border-color: hsl(var(--border));
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+        font-size: 16px;
+        line-height: 1.5;
+        background: hsl(var(--background));
+        color: hsl(var(--foreground));
+      }
+      button {
+        font-family: inherit;
+      }
+      :focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 1px hsl(var(--ring));
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          transition-duration: 0.01ms !important;
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+          scroll-behavior: auto !important;
+        }
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+      svg.lucide {
+        flex-shrink: 0;
+      }
+      .num {
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* ===================================================================
+         A PEÇA: o botão "i" e o balão.
+         =================================================================== */
+      .dica {
+        position: relative;
+        z-index: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        width: 0.875rem;
+        height: 0.875rem;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        border-radius: 9999px;
+        background: transparent;
+        color: hsl(var(--muted-foreground));
+        cursor: help;
+        vertical-align: -0.125em;
+        transition: color 0.15s;
+      }
+      /* Área de toque 24×24 sem mudar a caixa de 14×14. */
+      .dica::after {
+        content: '';
+        position: absolute;
+        inset: -5px;
+        border-radius: 9999px;
+      }
+      .dica svg {
+        width: 100%;
+        height: 100%;
+      }
+      .dica--sm {
+        width: 0.8125rem;
+        height: 0.8125rem;
+      }
+      .dica--sm::after {
+        inset: -5.5px;
+      }
+      .dica:hover,
+      .dica.is-hover,
+      .dica[data-open] {
+        color: hsl(var(--foreground));
+      }
+      .dica:focus-visible,
+      .dica.is-focus {
+        outline: none;
+        color: hsl(var(--foreground));
+        box-shadow:
+          0 0 0 2px hsl(var(--card)),
+          0 0 0 3px hsl(var(--ring));
+      }
+      /* O ícone gruda na última palavra: nunca fica sozinho numa linha. */
+      .dica-label {
+        min-width: 0;
+      }
+      .dica-glue {
+        white-space: nowrap;
+      }
+      .dica-glue > .dica {
+        margin-left: 0.375rem;
+      }
+      /* Texto + ícone que não estão num flex: um respiro à esquerda. */
+      .with-dica > .dica {
+        margin-left: 0.25rem;
+      }
+
+      /* O balão: o `.tip` de paineis.html, mais a seta. */
+      .dica-pop {
+        position: fixed;
+        z-index: 100;
+        width: max-content;
+        max-width: min(18rem, calc(100vw - 1rem));
+        background: hsl(var(--popover));
+        color: hsl(var(--foreground));
+        border: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) - 2px);
+        box-shadow:
+          0 4px 6px -1px rgb(0 0 0 / 0.1),
+          0 2px 4px -2px rgb(0 0 0 / 0.1);
+        padding: 0.5rem 0.625rem;
+        font-size: 0.75rem;
+        line-height: 1.45;
+        font-weight: 400;
+        letter-spacing: 0;
+        text-transform: none;
+        text-align: left;
+        white-space: normal;
+        animation: dica-in 0.12s ease-out;
+      }
+      .dica-pop[hidden] {
+        display: none;
+      }
+      .dica-pop.is-static {
+        position: absolute;
+        animation: none;
+      }
+      @keyframes dica-in {
+        from {
+          opacity: 0;
+          transform: translateY(var(--dy, 2px));
+        }
+      }
+      .dica-pop[data-side='bottom'] {
+        --dy: -2px;
+      }
+      .dica-pop__txt {
+        margin: 0;
+      }
+      .dica-pop__meta {
+        margin: 0.25rem 0 0;
+        color: hsl(var(--muted-foreground));
+      }
+      .dica-pop__arrow {
+        position: absolute;
+        left: var(--ax, 50%);
+        width: 8px;
+        height: 8px;
+        margin-left: -4px;
+        background: hsl(var(--popover));
+        border: 1px solid hsl(var(--border));
+        transform: rotate(45deg);
+      }
+      .dica-pop[data-side='top'] .dica-pop__arrow {
+        bottom: -5px;
+        border-top: 0;
+        border-left: 0;
+      }
+      .dica-pop[data-side='bottom'] .dica-pop__arrow {
+        top: -5px;
+        border-bottom: 0;
+        border-right: 0;
+      }
+
+      /* ===================================================================
+         MOLDURA DO PROTÓTIPO — não é produto. Tracejada de propósito.
+         =================================================================== */
+      .proto-bar {
+        position: relative;
+        z-index: 60;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem 1.25rem;
+        padding: 0.5rem 1rem;
+        border-bottom: 1px dashed hsl(var(--text-faint));
+        background: hsl(var(--background));
+        font-size: 0.75rem;
+        color: hsl(var(--text-soft));
+      }
+      .proto-bar__tag {
+        font-size: 0.6875rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+      }
+      .proto-nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem 0.75rem;
+      }
+      .proto-nav a {
+        color: inherit;
+        text-decoration: none;
+        border-radius: 4px;
+      }
+      .proto-nav a:hover {
+        color: hsl(var(--foreground));
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      .proto-seg {
+        display: inline-flex;
+        border: 1px dashed hsl(var(--text-faint));
+        border-radius: calc(var(--radius) - 2px);
+        padding: 2px;
+        gap: 2px;
+        margin-left: auto;
+      }
+      .proto-seg button {
+        border: 0;
+        background: transparent;
+        color: hsl(var(--text-soft));
+        font-size: 0.75rem;
+        font-weight: 500;
+        padding: 0.1875rem 0.5rem;
+        border-radius: calc(var(--radius) - 4px);
+        cursor: pointer;
+      }
+      .proto-seg button[aria-pressed='true'] {
+        background: hsl(var(--muted));
+        color: hsl(var(--foreground));
+      }
+      .doc {
+        max-width: 84rem;
+        margin: 0 auto;
+        padding: 1.5rem 0.5rem 4rem;
+      }
+      @media (min-width: 40rem) {
+        .doc {
+          padding: 1.5rem 1rem 4rem;
+        }
+      }
+      @media (min-width: 64rem) {
+        .doc {
+          padding: 2rem 2rem 5rem;
+        }
+      }
+      .doc-sec + .doc-sec {
+        margin-top: 3.5rem;
+      }
+      .doc-h {
+        margin: 0 0 0.25rem;
+        font-size: 0.75rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+      }
+      .doc-title {
+        margin: 0 0 0.5rem;
+        font-size: 1.5rem;
+        line-height: 2rem;
+        font-weight: 700;
+        letter-spacing: -0.025em;
+      }
+      .doc-lead {
+        margin: 0 0 1.5rem;
+        max-width: 48rem;
+        font-size: 0.875rem;
+        color: hsl(var(--text-soft));
+      }
+      .frame {
+        border: 1px dashed hsl(var(--text-faint));
+        border-radius: calc(var(--radius) + 4px);
+        padding: 0.75rem;
+        background: hsl(var(--background));
+      }
+      @media (min-width: 64rem) {
+        .frame {
+          padding: 2rem;
+        }
+      }
+      .frame + .frame {
+        margin-top: 2rem;
+      }
+      .frame__tag {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.25rem 0.75rem;
+        margin: -0.25rem 0 1.25rem;
+        font-size: 0.6875rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+      }
+      .frame__tag code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-weight: 500;
+        text-transform: none;
+        letter-spacing: 0;
+        color: hsl(var(--text-soft));
+      }
+
+      /* ESPÉCIMES da seção 1 */
+      .specs {
+        display: grid;
+        gap: 1rem;
+        grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+      }
+      .spec {
+        position: relative;
+        border: 1px dashed hsl(var(--text-faint));
+        border-radius: calc(var(--radius) + 4px);
+        padding: 0.75rem;
+        min-width: 0;
+      }
+      .spec__h {
+        margin: 0 0 0.75rem;
+        font-size: 0.6875rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+      }
+      .spec__note {
+        margin: 0.75rem 0 0;
+        font-size: 0.75rem;
+        color: hsl(var(--text-soft));
+      }
+      .spec__stage {
+        position: relative;
+      }
+      .spec__stage--tall {
+        padding-top: 5.5rem;
+      }
+      .spec--wide {
+        grid-column: 1 / -1;
+      }
+      .anatomy {
+        display: grid;
+        gap: 0.5rem 2rem;
+        grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+        margin: 0;
+        font-size: 0.8125rem;
+        color: hsl(var(--text-soft));
+      }
+      .anatomy dt {
+        font-weight: 600;
+        color: hsl(var(--foreground));
+      }
+      .anatomy dd {
+        margin: 0 0 0.25rem;
+      }
+      .phone .kpis {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .phone {
+        width: 100%;
+        max-width: 390px;
+        margin: 0 auto;
+        border: 1px solid hsl(var(--border));
+        border-radius: 1.25rem;
+        background: hsl(var(--background));
+        padding: 0.75rem 0.75rem 6rem;
+        position: relative;
+        overflow: hidden;
+      }
+
+      /* ===================================================================
+         PEÇAS DO APP — copiadas de paineis.html / janelas.html.
+         =================================================================== */
+      .page-head {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        margin-bottom: 1.5rem;
+      }
+      .page-head h1 {
+        font-size: 1.5rem;
+        line-height: 2rem;
+        font-weight: 700;
+        letter-spacing: -0.025em;
+        margin: 0;
+      }
+      .page-head p {
+        color: hsl(var(--muted-foreground));
+        margin: 0.25rem 0 0;
+        font-size: 1rem;
+      }
+      .page-head p .n {
+        font-weight: 500;
+        color: hsl(var(--text-soft));
+      }
+      @media (min-width: 64rem) {
+        .page-head {
+          flex-direction: row;
+          align-items: flex-start;
+          justify-content: space-between;
+        }
+      }
+      .fake-select {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        height: 2.25rem;
+        padding: 0 0.75rem;
+        border: 1px solid hsl(var(--input));
+        border-radius: calc(var(--radius) - 2px);
+        background: hsl(var(--card));
+        font-size: 0.875rem;
+        color: hsl(var(--foreground));
+        white-space: nowrap;
+      }
+      .fake-select svg {
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+      }
+      .filters {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+      }
+      .stack {
+        display: flex;
+        flex-direction: column;
+        gap: 1.5rem;
+      }
+      .stack > * {
+        min-width: 0;
+      }
+      @media (min-width: 64rem) {
+        .stack {
+          gap: 2rem;
+        }
+      }
+      .block-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 0.25rem 1rem;
+        margin: 0 0 0.75rem;
+      }
+      .block-head h2 {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-size: 1rem;
+        font-weight: 600;
+        margin: 0;
+      }
+      .block-head h2 svg:not(.dica svg) {
+        width: 1.125rem;
+        height: 1.125rem;
+        color: hsl(var(--text-soft));
+      }
+      .block-head p {
+        margin: 0;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .zone__head {
+        margin-bottom: 1rem;
+      }
+      .zone__head h2 {
+        font-size: 1.125rem;
+        font-weight: 700;
+        letter-spacing: -0.015em;
+        margin: 0;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+      .zone__head h2 > svg {
+        width: 1.25rem;
+        height: 1.25rem;
+        color: hsl(var(--text-soft));
+      }
+      .zone__head p {
+        margin: 0.125rem 0 0;
+        font-size: 0.8125rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .zone + .zone {
+        margin-top: 0.5rem;
+        padding-top: 1.75rem;
+        border-top: 1px solid hsl(var(--border));
+      }
+
+      .card {
+        position: relative;
+        background: hsl(var(--card));
+        border: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) + 4px);
+        box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+        min-width: 0;
+      }
+      .card__head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 1.125rem 1.25rem 0.75rem;
+      }
+      .card__title {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-size: 0.9375rem;
+        font-weight: 600;
+        margin: 0;
+      }
+      .card__title > svg {
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-soft));
+      }
+      .card__title .count {
+        font-weight: 400;
+        color: hsl(var(--muted-foreground));
+        margin-left: -0.125rem;
+      }
+      .card__sub {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        margin: 0.125rem 0 0;
+      }
+      .card__body {
+        padding: 0 1.25rem 1.25rem;
+      }
+      .card__foot {
+        border-top: 1px solid hsl(var(--border));
+        padding: 0.625rem 1.25rem;
+        display: flex;
+        justify-content: flex-end;
+      }
+      .link {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        font-size: 0.8125rem;
+        font-weight: 500;
+        color: hsl(var(--text-soft));
+        text-decoration: none;
+      }
+      .link svg {
+        width: 0.875rem;
+        height: 0.875rem;
+      }
+
+      /* CARTÃO CLICÁVEL com alvo esticado (o `.hit-btn` de janelas.html):
+         o botão cobre o cartão; o "i" fica por cima dele. */
+      .is-click {
+        cursor: pointer;
+        transition:
+          background-color 0.15s,
+          border-color 0.15s;
+      }
+      .is-click:hover:not(:has(.dica:hover)) {
+        background: hsl(var(--elevated));
+        border-color: hsl(var(--text-faint));
+      }
+      .is-click:has(> .hit:focus-visible) {
+        box-shadow:
+          0 0 0 2px hsl(var(--background)),
+          0 0 0 4px hsl(var(--ring));
+      }
+      .hit {
+        all: unset;
+        position: absolute;
+        inset: 0;
+        cursor: pointer;
+        border-radius: inherit;
+      }
+      .corner-chev {
+        position: absolute;
+        top: 1rem;
+        right: 1rem;
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+        pointer-events: none;
+      }
+      .is-click:hover:not(:has(.dica:hover)) .corner-chev {
+        color: hsl(var(--foreground));
+      }
+
+      /* FAIXA DE ATENÇÃO (única, aprovada) */
+      .attn {
+        display: grid;
+        border: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) + 4px);
+        background: hsl(var(--card));
+        overflow: hidden;
+      }
+      @media (min-width: 48rem) {
+        .attn {
+          grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
+        }
+      }
+      .attn-item {
+        position: relative;
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.875rem 1rem;
+      }
+      .attn-item:hover:not(:has(.dica:hover)) {
+        background: hsl(var(--elevated));
+      }
+      .attn-item:has(> .hit:focus-visible) {
+        box-shadow: inset 0 0 0 1px hsl(var(--ring));
+      }
+      .attn-item + .attn-item {
+        border-top: 1px solid hsl(var(--border));
+      }
+      @media (min-width: 48rem) {
+        .attn-item + .attn-item {
+          border-top: 0;
+          border-left: 1px solid hsl(var(--border));
+        }
+      }
+      .attn-item__label {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        column-gap: 0.375rem;
+        font-size: 0.8125rem;
+        font-weight: 500;
+        color: hsl(var(--text-soft));
+      }
+      .attn-item__label .st-word {
+        flex-basis: 100%;
+        margin-bottom: 0.0625rem;
+      }
+      .attn-item__value {
+        display: flex;
+        align-items: baseline;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+        margin-top: 0.125rem;
+      }
+      .attn-item__value strong {
+        font-size: 1.375rem;
+        line-height: 1.2;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        font-variant-numeric: tabular-nums;
+      }
+      .attn-item__value span {
+        font-size: 0.8125rem;
+        color: hsl(var(--text-soft));
+        font-variant-numeric: tabular-nums;
+      }
+      .attn-item__chev {
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+      }
+      .st-crit {
+        --s-ink: var(--status-crit-ink);
+      }
+      .st-warn {
+        --s-ink: var(--status-warn-ink);
+      }
+      .st-ok {
+        --s-ink: var(--status-ok-ink);
+      }
+      .st-word {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        font-size: 0.6875rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--s-ink));
+      }
+      .st-word svg {
+        width: 0.75rem;
+        height: 0.75rem;
+      }
+      .st-inline {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        color: hsl(var(--s-ink));
+        font-weight: 500;
+        white-space: nowrap;
+      }
+      .st-inline svg {
+        width: 0.8125rem;
+        height: 0.8125rem;
+      }
+
+      /* KPI */
+      .kpis {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.75rem;
+      }
+      @media (min-width: 64rem) {
+        .kpis {
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          gap: 1rem;
+        }
+        .kpis--hero-last {
+          grid-template-columns: 1fr 1fr 1fr 1.35fr;
+        }
+        .kpis--hero-2nd {
+          grid-template-columns: 1fr 1.5fr 1fr 1fr;
+        }
+      }
+      .kpi {
+        padding: 1rem 1.125rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+      }
+      @media (min-width: 64rem) {
+        .kpi {
+          padding: 1.25rem 1.5rem;
+        }
+      }
+      .kpi__label {
+        font-size: 0.875rem;
+        font-weight: 500;
+        color: hsl(var(--muted-foreground));
+        margin: 0;
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        flex-wrap: wrap;
+        padding-right: 1.25rem;
+      }
+      .kpi__label .soft {
+        font-weight: 400;
+      }
+      .kpi__value {
+        font-size: 1.5rem;
+        line-height: 2rem;
+        font-weight: 700;
+        letter-spacing: -0.025em;
+        font-variant-numeric: tabular-nums;
+        margin: 0;
+        white-space: nowrap;
+      }
+      .kpi__value small {
+        font-size: 0.875rem;
+        font-weight: 500;
+        letter-spacing: 0;
+        color: hsl(var(--text-soft));
+        margin-left: 0.25rem;
+      }
+      .kpi--hero {
+        background: hsl(var(--elevated));
+      }
+      .kpi--hero .kpi__value {
+        font-size: 2.25rem;
+        line-height: 2.5rem;
+      }
+      .kpi__foot {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        margin: 0;
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        flex-wrap: wrap;
+      }
+      @media (max-width: 63.99rem) {
+        .kpi--hero,
+        .kpi--span-m {
+          grid-column: span 2;
+        }
+        .kpi--hero {
+          order: -1;
+        }
+        .kpi--hero .kpi__value {
+          font-size: 2rem;
+        }
+      }
+      .delta {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.1875rem;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .delta svg {
+        width: 0.875rem;
+        height: 0.875rem;
+      }
+      .delta--good {
+        color: hsl(var(--status-ok-ink));
+      }
+      .delta--bad {
+        color: hsl(var(--status-crit-ink));
+      }
+
+      .two-col {
+        display: grid;
+        gap: 1.5rem;
+      }
+      @media (min-width: 64rem) {
+        .two-col {
+          grid-template-columns: 1fr 1fr;
+        }
+      }
+      .two-col > .card {
+        display: flex;
+        flex-direction: column;
+      }
+      .two-col > .card > .card__body {
+        flex: 1;
+      }
+      .mini-kpis {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.75rem;
+      }
+      .mini-kpi {
+        position: relative;
+        margin: -0.375rem;
+        padding: 0.375rem;
+        border: 1px solid transparent;
+        border-radius: calc(var(--radius) - 2px);
+        min-width: 0;
+      }
+      .mini-kpi.is-click:hover:not(:has(.dica:hover)) {
+        border-color: hsl(var(--text-faint));
+      }
+      .mini-kpi__label {
+        display: flex;
+        align-items: center;
+        gap: 0.25rem;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        margin: 0;
+      }
+      .mini-kpi__label .chev {
+        width: 0.875rem;
+        height: 0.875rem;
+        margin-left: auto;
+        color: hsl(var(--text-faint));
+      }
+      .mini-kpi__value {
+        font-size: 1.25rem;
+        line-height: 1.75rem;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        font-variant-numeric: tabular-nums;
+        margin: 0.125rem 0;
+        white-space: nowrap;
+      }
+      .mini-kpi .delta {
+        font-size: 0.75rem;
+      }
+      .seg {
+        display: flex;
+        gap: 2px;
+        height: 0.5rem;
+        margin: 0.25rem 0 1rem;
+      }
+      .seg span {
+        display: block;
+        height: 100%;
+      }
+      .seg-legend {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.75rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .seg-legend li {
+        display: flex;
+        flex-direction: column;
+        gap: 0.125rem;
+      }
+      .seg-legend .lbl {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        font-size: 0.75rem;
+        color: hsl(var(--text-soft));
+      }
+      .seg-legend strong {
+        font-size: 1.25rem;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+      .seg-legend strong small {
+        font-size: 0.75rem;
+        font-weight: 500;
+        color: hsl(var(--muted-foreground));
+        margin-left: 0.25rem;
+      }
+      .key {
+        width: 0.625rem;
+        height: 0.625rem;
+        flex-shrink: 0;
+      }
+      .key--line {
+        width: 0.875rem;
+        height: 2px;
+      }
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem 1rem;
+        font-size: 0.75rem;
+        color: hsl(var(--text-soft));
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .legend li {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+      }
+      .chart svg {
+        display: block;
+        width: 100%;
+        height: auto;
+        overflow: visible;
+      }
+      .chart .grid line {
+        stroke: hsl(var(--border));
+      }
+      .chart text {
+        fill: hsl(var(--chart-axis));
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+      }
+      .note {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        margin: 0.5rem 0 0;
+      }
+
+      /* Funil */
+      .funnel {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .f-row {
+        display: grid;
+        grid-template-columns: 9.5rem 1fr 11rem;
+        align-items: center;
+        gap: 1rem;
+        padding: 0.5rem;
+        border-radius: calc(var(--radius) - 2px);
+        cursor: pointer;
+      }
+      .f-row:hover {
+        background: hsl(var(--muted));
+      }
+      .f-row__stage {
+        font-size: 0.875rem;
+        font-weight: 500;
+      }
+      .f-row__track {
+        height: 1.5rem;
+        display: flex;
+        align-items: center;
+        border-left: 1px solid hsl(var(--text-faint));
+      }
+      .f-row__bar {
+        height: 0.625rem;
+        min-width: 2px;
+        background: hsl(var(--chart-accent));
+      }
+      .f-row__nums {
+        display: flex;
+        justify-content: flex-end;
+        align-items: baseline;
+        gap: 0.75rem;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .f-row__nums span {
+        font-size: 0.8125rem;
+        color: hsl(var(--text-soft));
+        min-width: 5.5rem;
+        text-align: right;
+      }
+      .f-conv {
+        display: grid;
+        grid-template-columns: 9.5rem 1fr 11rem;
+        gap: 1rem;
+        padding: 0 0.5rem;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .f-conv span {
+        grid-column: 2;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        line-height: 1.25rem;
+      }
+      .f-conv svg {
+        width: 0.8125rem;
+        height: 0.8125rem;
+        color: hsl(var(--text-faint));
+      }
+      .f-conv b {
+        color: hsl(var(--foreground));
+      }
+      @media (max-width: 47.99rem) {
+        .f-row {
+          grid-template-columns: 1fr auto;
+          gap: 0.25rem 0.75rem;
+        }
+        .f-row__track {
+          grid-column: 1 / -1;
+          grid-row: 2;
+          height: 0.875rem;
+        }
+        .f-row__nums span {
+          min-width: 0;
+        }
+        .f-conv {
+          grid-template-columns: 1fr;
+        }
+        .f-conv span {
+          grid-column: 1;
+        }
+      }
+
+      /* Tabela dos painéis (.stalled) */
+      .ptable {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.875rem;
+      }
+      .ptable th {
+        text-align: left;
+        font-size: 0.75rem;
+        font-weight: 500;
+        color: hsl(var(--muted-foreground));
+        padding: 0.5rem 0.75rem;
+        border-bottom: 1px solid hsl(var(--border));
+        white-space: nowrap;
+      }
+      .ptable td {
+        padding: 0.625rem 0.75rem;
+        border-bottom: 1px solid hsl(var(--border));
+        white-space: nowrap;
+      }
+      .ptable tr:last-child td {
+        border-bottom: 0;
+      }
+      .ptable tbody tr {
+        cursor: pointer;
+      }
+      .ptable tbody tr:hover td {
+        background: hsl(var(--elevated));
+      }
+      .ptable .r {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .ptable .muted {
+        color: hsl(var(--muted-foreground));
+      }
+      .th-in {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+      }
+      @media (max-width: 47.99rem) {
+        .ptable:not(.ptable--keep) thead {
+          display: none;
+        }
+        .ptable:not(.ptable--keep),
+        .ptable:not(.ptable--keep) tbody {
+          display: block;
+        }
+        .ptable:not(.ptable--keep) tr {
+          display: grid;
+          grid-template-columns: 1fr auto;
+          gap: 0.125rem 0.75rem;
+          padding: 0.625rem 0;
+          border-bottom: 1px solid hsl(var(--border));
+        }
+        .ptable:not(.ptable--keep) td {
+          display: block;
+          padding: 0;
+          border: 0;
+          white-space: normal;
+        }
+        .ptable:not(.ptable--keep) td.c-hide {
+          display: none;
+        }
+        .ptable:not(.ptable--keep) td.c-meta {
+          grid-column: 1;
+          font-size: 0.75rem;
+          color: hsl(var(--muted-foreground));
+        }
+      }
+      .ptable td.c-meta {
+        display: none;
+      }
+      @media (max-width: 47.99rem) {
+        .ptable td.c-meta {
+          display: block;
+        }
+      }
+      /* No celular a tabela vira lista e o cabeçalho some: a dica da coluna
+         sobe para o título do card. */
+      .m-only {
+        display: none;
+      }
+      @media (max-width: 47.99rem) {
+        .m-only {
+          display: inline-flex;
+        }
+      }
+
+      /* ===================================================================
+         RECEBÍVEIS — PageHeader, StatusChips, FinancialStatCard, DataTable
+         =================================================================== */
+      .ph {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem 1.5rem;
+        margin-bottom: 1.25rem;
+      }
+      .ph h1 {
+        margin: 0;
+        font-size: 1.5rem;
+        line-height: 2rem;
+        font-weight: 700;
+        letter-spacing: -0.025em;
+      }
+      .ph p {
+        margin: 0.25rem 0 0;
+        color: hsl(var(--muted-foreground));
+      }
+      .ph p .n {
+        font-weight: 500;
+        color: hsl(var(--text-soft));
+      }
+      .search {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        height: 2.25rem;
+        width: 16rem;
+        max-width: 100%;
+        padding: 0 0.75rem;
+        border: 1px solid hsl(var(--input));
+        border-radius: calc(var(--radius) - 2px);
+        background: hsl(var(--card));
+        color: hsl(var(--muted-foreground));
+        font-size: 0.875rem;
+      }
+      .search svg {
+        width: 1rem;
+        height: 1rem;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        height: 2.25rem;
+        padding: 0 1rem;
+        border-radius: calc(var(--radius) - 2px);
+        border: 1px solid transparent;
+        font-size: 0.875rem;
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+      .btn svg {
+        width: 1rem;
+        height: 1rem;
+      }
+      .btn--primary {
+        background: hsl(var(--primary));
+        color: hsl(var(--primary-foreground));
+        box-shadow:
+          0 10px 15px -3px rgb(15 23 42 / 0.2),
+          0 4px 6px -4px rgb(15 23 42 / 0.2);
+      }
+      .btn--outline {
+        background: hsl(var(--card));
+        border-color: hsl(var(--input));
+        color: hsl(var(--foreground));
+      }
+      .btn--ghost {
+        background: transparent;
+        color: hsl(var(--text-soft));
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        margin-bottom: 1rem;
+      }
+      @media (max-width: 39.99rem) {
+        .chips {
+          flex-wrap: nowrap;
+          overflow-x: auto;
+          scrollbar-width: none;
+        }
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.5rem 0.875rem;
+        border: 1px solid hsl(var(--border));
+        border-radius: var(--radius);
+        background: hsl(var(--card));
+        color: hsl(var(--text-soft));
+        font-size: 0.875rem;
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+      .chip[aria-pressed='true'] {
+        background: hsl(var(--primary));
+        border-color: hsl(var(--primary));
+        color: hsl(var(--primary-foreground));
+      }
+      .chip .dot {
+        width: 0.5rem;
+        height: 0.5rem;
+        border-radius: 9999px;
+      }
+      .chip .cnt {
+        min-width: 1.375rem;
+        border-radius: 9999px;
+        padding: 0 0.375rem;
+        text-align: center;
+        font-size: 0.75rem;
+        line-height: 1.25rem;
+        font-weight: 600;
+        background: hsl(var(--muted));
+        color: hsl(var(--text-soft));
+      }
+      .chip[aria-pressed='true'] .cnt {
+        background: hsl(var(--primary-foreground) / 0.16);
+        color: hsl(var(--primary-foreground));
+      }
+      .fin-stats {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.75rem;
+        margin-bottom: 1.5rem;
+      }
+      @media (min-width: 40rem) {
+        .fin-stats {
+          gap: 1rem;
+        }
+      }
+      @media (min-width: 48rem) {
+        .fin-stats {
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
+      }
+      .fin-stat {
+        position: relative;
+        padding: 1rem;
+        border-radius: calc(var(--radius) + 4px);
+        background: hsl(var(--card));
+        box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+      }
+      .fin-stat.is-click:hover:not(:has(.dica:hover)) {
+        background: hsl(var(--elevated));
+        box-shadow: 0 0 0 1px hsl(var(--text-faint));
+      }
+      .fin-stat__label {
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        margin: 0;
+        padding-right: 1.25rem;
+        font-size: 0.875rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .fin-stat__value {
+        margin: 0;
+        font-size: 1.25rem;
+        line-height: 1.75rem;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+      .ink-emerald {
+        color: hsl(var(--tw-emerald));
+      }
+      .ink-blue {
+        color: hsl(var(--tw-blue));
+      }
+      .ink-rose {
+        color: hsl(var(--tw-rose));
+      }
+      .dtable-wrap {
+        background: hsl(var(--card));
+        border-radius: calc(var(--radius) + 4px);
+        box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+        overflow-x: auto;
+      }
+      .dtable {
+        width: 100%;
+        min-width: 44rem;
+        border-collapse: collapse;
+        font-size: 0.875rem;
+      }
+      .dtable th {
+        height: 2.5rem;
+        padding: 0 1rem;
+        text-align: left;
+        background: hsl(var(--elevated));
+        font-size: 0.75rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--text-soft));
+        white-space: nowrap;
+      }
+      .dtable td {
+        padding: 1rem;
+        border-top: 1px solid hsl(var(--border));
+        vertical-align: middle;
+      }
+      .dtable tbody tr {
+        cursor: pointer;
+      }
+      .dtable tbody tr:hover td {
+        background: hsl(var(--elevated));
+      }
+      .dtable .r {
+        text-align: right;
+      }
+      .dtable .sub {
+        display: block;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        border: 1px solid;
+        border-radius: 9999px;
+        padding: 0.0625rem 0.625rem;
+        font-size: 0.75rem;
+        font-weight: 500;
+        white-space: nowrap;
+      }
+      .badge--crit {
+        background: hsl(var(--status-crit-surface));
+        border-color: hsl(var(--status-crit-border));
+        color: hsl(var(--status-crit-ink));
+      }
+      .badge--ok {
+        background: hsl(var(--status-ok-surface));
+        border-color: hsl(var(--status-ok-border));
+        color: hsl(var(--status-ok-ink));
+      }
+      .badge--plain {
+        background: hsl(var(--muted));
+        border-color: hsl(var(--border));
+        color: hsl(var(--text-soft));
+      }
+      .cobr {
+        display: block;
+        margin-top: 0.25rem;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+
+      /* ===================================================================
+         JANELA — janelas.html (.win, .trail, .wh, .wb, .cut-sum, .sec__head)
+         =================================================================== */
+      .win-stage {
+        position: relative;
+        padding: 1.5rem 1rem;
+        border-radius: var(--radius);
+        background: rgb(0 0 0 / 0.8);
+        display: flex;
+        justify-content: center;
+      }
+      @media (max-width: 39.99rem) {
+        .win-stage {
+          padding: 0.5rem;
+        }
+      }
+      .win {
+        position: relative;
+        width: 100%;
+        max-width: 40rem;
+        display: flex;
+        flex-direction: column;
+        background: hsl(var(--card));
+        border: 1px solid hsl(var(--border));
+        border-radius: var(--radius);
+        box-shadow:
+          0 10px 15px -3px rgb(0 0 0 / 0.1),
+          0 4px 6px -4px rgb(0 0 0 / 0.1);
+        overflow: hidden;
+      }
+      .win__close {
+        position: absolute;
+        top: 0.75rem;
+        right: 0.75rem;
+        z-index: 3;
+        width: 2.25rem;
+        height: 2.25rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        background: transparent;
+        border-radius: calc(var(--radius) - 2px);
+        color: hsl(var(--muted-foreground));
+        cursor: pointer;
+      }
+      .win__close svg {
+        width: 1rem;
+        height: 1rem;
+      }
+      .trail {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        min-height: 3.25rem;
+        padding: 0.5rem 3.5rem 0.5rem 0.75rem;
+        background: hsl(var(--elevated));
+        border-bottom: 1px solid hsl(var(--border));
+        font-size: 0.8125rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .trail .btn {
+        height: 2rem;
+        padding: 0 0.625rem 0 0.5rem;
+        gap: 0.375rem;
+        font-size: 0.8125rem;
+      }
+      .trail__sep {
+        width: 1px;
+        align-self: stretch;
+        margin: 0.375rem 0.125rem;
+        background: hsl(var(--border));
+      }
+      .trail__crumbs {
+        display: flex;
+        align-items: center;
+        gap: 0.25rem;
+        min-width: 0;
+        white-space: nowrap;
+        overflow: hidden;
+      }
+      .trail__crumbs svg {
+        width: 0.875rem;
+        height: 0.875rem;
+        color: hsl(var(--text-faint));
+      }
+      .trail__crumbs b {
+        font-weight: 500;
+        color: hsl(var(--foreground));
+      }
+      .wh {
+        padding: 1.25rem 1.5rem 1rem;
+        border-bottom: 1px solid hsl(var(--border));
+      }
+      .wh__type {
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        margin: 0 0 0.375rem;
+        font-size: 0.75rem;
+        font-weight: 500;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+      }
+      .wh__type svg {
+        width: 0.875rem;
+        height: 0.875rem;
+      }
+      .wh__title {
+        margin: 0;
+        font-size: 1.375rem;
+        line-height: 1.3;
+        font-weight: 600;
+        letter-spacing: -0.015em;
+      }
+      .wh__meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.375rem 0.75rem;
+        margin-top: 0.625rem;
+        font-size: 0.875rem;
+        color: hsl(var(--text-soft));
+      }
+      .wh__meta span {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+      }
+      .wh__meta svg {
+        width: 0.875rem;
+        height: 0.875rem;
+        color: hsl(var(--text-faint));
+      }
+      .wb {
+        padding: 1.25rem 1.5rem 1.5rem;
+        display: flex;
+        flex-direction: column;
+        gap: 1.75rem;
+      }
+      .wf {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 0.5rem;
+        padding: 0.75rem 1.5rem;
+        border-top: 1px solid hsl(var(--border));
+      }
+      @media (max-width: 39.99rem) {
+        .wh {
+          padding: 1rem 3.25rem 0.875rem 1rem;
+        }
+        .wh__title {
+          font-size: 1.1875rem;
+        }
+        .wb {
+          padding: 1rem;
+        }
+        .wf {
+          padding: 0.75rem 1rem;
+        }
+      }
+      .cut-sum {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: 0.5rem 2rem;
+      }
+      .cut-sum__n {
+        display: flex;
+        flex-direction: column;
+        gap: 0.125rem;
+      }
+      .cut-sum__n > span {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        font-size: 0.8125rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .cut-sum__n strong {
+        font-size: 1.75rem;
+        line-height: 1.15;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .cut-sum__n--sm strong {
+        font-size: 1.25rem;
+      }
+      @media (max-width: 39.99rem) {
+        .cut-sum__n strong {
+          font-size: 1.5rem;
+        }
+      }
+      .sec__head {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        margin-bottom: 0.75rem;
+      }
+      .sec__head h3 {
+        flex: 1;
+        margin: 0;
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        font-size: 0.75rem;
+        font-weight: 500;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+      }
+      .sec__aside {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        font-variant-numeric: tabular-nums;
+      }
+      .elist {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .erow {
+        position: relative;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.625rem 0.625rem 0.625rem 0.75rem;
+        border-radius: calc(var(--radius) - 2px);
+        border: 1px solid transparent;
+        cursor: pointer;
+      }
+      .elist > li + li .erow {
+        border-top-color: hsl(var(--border));
+        border-radius: 0;
+      }
+      .erow:hover {
+        background: hsl(var(--elevated));
+      }
+      .erow__lead {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        min-width: 0;
+      }
+      .erow__date {
+        width: 3rem;
+        flex-shrink: 0;
+        font-size: 0.8125rem;
+        color: hsl(var(--text-soft));
+        font-variant-numeric: tabular-nums;
+      }
+      .erow__date small {
+        display: block;
+        font-size: 0.6875rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .erow__title {
+        display: block;
+        font-size: 0.875rem;
+        font-weight: 500;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .erow__meta {
+        display: block;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .erow__side {
+        font-size: 0.875rem;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .fdoors {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.5rem;
+      }
+      .fdoor {
+        position: relative;
+        padding: 0.625rem 0.75rem;
+        border: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) - 2px);
+      }
+      .fdoor span {
+        display: block;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .fdoor b {
+        display: block;
+        white-space: nowrap;
+        font-size: 0.9375rem;
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* ===================================================================
+         INVENTÁRIO
+         =================================================================== */
+      .inv-sum {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        margin: 0 0 1.5rem;
+        padding: 0;
+        list-style: none;
+      }
+      .inv-sum li {
+        border: 1px solid hsl(var(--border));
+        border-radius: 9999px;
+        padding: 0.125rem 0.625rem;
+        font-size: 0.75rem;
+        color: hsl(var(--text-soft));
+        background: hsl(var(--card));
+      }
+      .inv-sum li b {
+        color: hsl(var(--foreground));
+        font-variant-numeric: tabular-nums;
+      }
+      .inv-sum li.is-total {
+        border-color: hsl(var(--foreground));
+      }
+      .inv-group + .inv-group {
+        margin-top: 2rem;
+      }
+      .inv-group h3 {
+        display: flex;
+        align-items: baseline;
+        flex-wrap: wrap;
+        gap: 0.25rem 0.75rem;
+        margin: 0 0 0.25rem;
+        font-size: 1rem;
+        font-weight: 600;
+      }
+      .inv-group h3 small {
+        font-size: 0.75rem;
+        font-weight: 400;
+        color: hsl(var(--muted-foreground));
+      }
+      .inv-group > p {
+        margin: 0 0 0.75rem;
+        font-size: 0.8125rem;
+        color: hsl(var(--text-soft));
+      }
+      .inv-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.8125rem;
+        background: hsl(var(--card));
+        border: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) + 4px);
+        overflow: hidden;
+      }
+      .inv-table th {
+        text-align: left;
+        padding: 0.5rem 0.75rem;
+        background: hsl(var(--elevated));
+        font-size: 0.6875rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--text-soft));
+        white-space: nowrap;
+      }
+      .inv-table td {
+        padding: 0.5rem 0.75rem;
+        border-top: 1px solid hsl(var(--border));
+        vertical-align: top;
+      }
+      .inv-table td.n {
+        width: 2.5rem;
+        color: hsl(var(--muted-foreground));
+        font-variant-numeric: tabular-nums;
+      }
+      .inv-table td.where {
+        width: 16rem;
+        color: hsl(var(--text-soft));
+      }
+      .inv-table td.where b {
+        display: block;
+        color: hsl(var(--foreground));
+        font-weight: 600;
+      }
+      .inv-table td.txt .meta {
+        display: block;
+        margin-top: 0.125rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .inv-table td.see {
+        width: 3rem;
+        text-align: center;
+      }
+      .inv-table .flag {
+        display: inline-block;
+        margin-top: 0.25rem;
+        font-size: 0.6875rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--status-warn-ink));
+      }
+      @media (max-width: 47.99rem) {
+        .inv-table thead {
+          display: none;
+        }
+        .inv-table,
+        .inv-table tbody,
+        .inv-table tr,
+        .inv-table td {
+          display: block;
+          width: auto !important;
+        }
+        .inv-table tr {
+          position: relative;
+          padding: 0.625rem 2.75rem 0.625rem 0.75rem;
+          border-top: 1px solid hsl(var(--border));
+        }
+        .inv-table tr:first-child {
+          border-top: 0;
+        }
+        .inv-table td {
+          padding: 0;
+          border: 0;
+        }
+        .inv-table td.n {
+          display: none;
+        }
+        .inv-table td.where {
+          margin-bottom: 0.25rem;
+        }
+        .inv-table td.see {
+          position: absolute;
+          top: 0.625rem;
+          right: 0.75rem;
+        }
+      }
+      .callout {
+        border: 1px solid hsl(var(--status-warn-border));
+        background: hsl(var(--status-warn-surface));
+        color: hsl(var(--foreground));
+        border-radius: calc(var(--radius) + 4px);
+        padding: 1rem 1.25rem;
+        font-size: 0.875rem;
+      }
+      .callout h3 {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin: 0 0 0.5rem;
+        font-size: 0.9375rem;
+        color: hsl(var(--status-warn-ink));
+      }
+      .callout h3 svg {
+        width: 1rem;
+        height: 1rem;
+      }
+      .callout ol {
+        margin: 0;
+        padding-left: 1.25rem;
+      }
+      .callout li + li {
+        margin-top: 0.375rem;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="proto-bar" aria-label="Controles do protótipo">
+      <span class="proto-bar__tag">Protótipo · Dicas (ícone i)</span>
+      <nav class="proto-nav" aria-label="Seções do protótipo">
+        <a href="#componente">1. Componente</a>
+        <a href="#ex-geral">2a. Visão Geral</a>
+        <a href="#ex-comercial">2b. Comercial</a>
+        <a href="#ex-receb">2c. Recebíveis</a>
+        <a href="#ex-janela">2d. Janela</a>
+        <a href="#inventario">3. Inventário</a>
+        <a href="#decisao">Decisões</a>
+      </nav>
+      <div class="proto-seg" id="themeSeg" role="group" aria-label="Tema">
+        <button type="button" data-theme="light" aria-pressed="true">Claro</button>
+        <button type="button" data-theme="dark" aria-pressed="false">Escuro</button>
+      </div>
+    </div>
+
+    <main class="doc" id="top">
+      <!-- ============================================================
+           1. O COMPONENTE
+           ============================================================ -->
+      <section class="doc-sec" id="componente" aria-labelledby="h-comp">
+        <p class="doc-h">1 · O componente</p>
+        <h1 class="doc-title" id="h-comp">Dica de informação</h1>
+        <p class="doc-lead">
+          Ícone <b>info</b> do Lucide, 14px, ao lado do rótulo. Passe o mouse (abre em 300ms), use Tab (abre no foco) ou
+          toque (abre e fica). Esc fecha. O balão é o mesmo dos gráficos.
+        </p>
+
+        <div class="specs">
+          <div class="spec">
+            <p class="spec__h">Repouso</p>
+            <div class="card kpi">
+              <p class="kpi__label">Recebido<button type="button" class="dica" data-dica="vg-recebido"></button></p>
+              <p class="kpi__value">R$ 38.400</p>
+            </div>
+            <p class="spec__note">Cor do rótulo (--muted-foreground). Caixa 14×14; toque 24×24.</p>
+          </div>
+          <div class="spec">
+            <p class="spec__h">Hover</p>
+            <div class="card kpi">
+              <p class="kpi__label">Recebido<button type="button" class="dica is-hover" data-dica="vg-recebido" tabindex="-1"></button></p>
+              <p class="kpi__value">R$ 38.400</p>
+            </div>
+            <p class="spec__note">--foreground; cursor de ajuda. Balão abre após 300ms parado.</p>
+          </div>
+          <div class="spec">
+            <p class="spec__h">Foco do teclado</p>
+            <div class="card kpi">
+              <p class="kpi__label">Recebido<button type="button" class="dica is-focus" data-dica="vg-recebido" tabindex="-1"></button></p>
+              <p class="kpi__value">R$ 38.400</p>
+            </div>
+            <p class="spec__note">Anel --ring com folga de 2px. Abre na hora; Esc fecha e o foco fica.</p>
+          </div>
+          <div class="spec">
+            <p class="spec__h">Aberto</p>
+            <div class="spec__stage spec__stage--tall">
+              <div class="card kpi">
+                <p class="kpi__label">Recebido<button type="button" class="dica" data-dica="vg-recebido" data-static="top" tabindex="-1"></button></p>
+                <p class="kpi__value">R$ 38.400</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="spec">
+            <p class="spec__h">Dentro de card clicável</p>
+            <div class="card kpi is-click">
+              <button type="button" class="hit" aria-label="Recebido R$ 38.400: ver as parcelas recebidas em dezembro/2026" data-demo-open></button>
+              <i data-lucide="chevron-right" class="corner-chev"></i>
+              <p class="kpi__label">Recebido<button type="button" class="dica" data-dica="vg-recebido"></button></p>
+              <p class="kpi__value">R$ 38.400</p>
+              <p class="kpi__foot"><span class="delta delta--good"><i data-lucide="trending-up"></i>+20%</span>vs nov</p>
+            </div>
+            <p class="spec__note" id="demoMsg">Clique no cartão abre a janela; clique no "i" só abre a dica.</p>
+          </div>
+
+          <div class="spec">
+            <p class="spec__h">Cabeçalho de coluna</p>
+            <table class="ptable ptable--keep">
+              <thead>
+                <tr>
+                  <th>Negociação</th>
+                  <th class="r"><span class="th-in"><button type="button" class="dica dica--sm" data-dica="cm-parada-ha"></button>Parada há</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Sede Vale do Araguaia</td>
+                  <td class="r">103 dias</td>
+                </tr>
+                <tr>
+                  <td>Reforma Eduardo Vilhena</td>
+                  <td class="r">41 dias</td>
+                </tr>
+              </tbody>
+            </table>
+            <p class="spec__note">Coluna à direita: ícone ANTES do texto, o rótulo continua alinhado com os números.</p>
+          </div>
+
+          <div class="spec">
+            <p class="spec__h">Título de seção de janela</p>
+            <div class="sec__head">
+              <h3>Financeiro<button type="button" class="dica dica--sm" data-dica="jf-projeto"></button></h3>
+              <span class="sec__aside">R$ 186.000</span>
+            </div>
+            <div class="fdoors">
+              <div class="fdoor"><span>Recebido</span><b>R$ 62.000</b></div>
+              <div class="fdoor"><span>Previsto</span><b>R$ 93.000</b></div>
+              <div class="fdoor"><span class="st-inline st-crit">Em atraso</span><b>R$ 31.000</b></div>
+            </div>
+            <p class="spec__note">Texto de 12px uppercase: ícone de 13px.</p>
+          </div>
+
+          <div class="spec">
+            <p class="spec__h">Em gráfico</p>
+            <div class="card">
+              <div class="card__head">
+                <div>
+                  <h2 class="card__title"><i data-lucide="chart-column"></i>Ganho x perdido<button type="button" class="dica" data-dica="cm-ganho-perdido"></button></h2>
+                  <p class="card__sub">Valor por mês, últimos 6 meses</p>
+                </div>
+              </div>
+              <div class="card__body"><div class="chart" data-chart="wl-mini"></div></div>
+            </div>
+            <p class="spec__note">Uma dica por gráfico, no título. O balão de cada barra continua o de sempre.</p>
+          </div>
+
+          <div class="spec spec--wide">
+            <p class="spec__h">Aberto no celular (390) · perto da borda vira para baixo e encosta</p>
+            <div class="phone" id="phoneStage">
+              <div class="kpis">
+                <div class="card kpi is-click">
+                  <button type="button" class="hit" aria-label="Recebido: ver as parcelas"></button>
+                  <i data-lucide="chevron-right" class="corner-chev"></i>
+                  <p class="kpi__label">Recebido<button type="button" class="dica" data-dica="vg-recebido" tabindex="-1"></button></p>
+                  <p class="kpi__value">R$ 38.400</p>
+                </div>
+                <div class="card kpi is-click">
+                  <button type="button" class="hit" aria-label="Vencendo no mês: ver as parcelas"></button>
+                  <i data-lucide="chevron-right" class="corner-chev"></i>
+                  <p class="kpi__label">Vencendo no mês<button type="button" class="dica" data-dica="vg-vencendo" data-static="top" tabindex="-1"></button></p>
+                  <p class="kpi__value">R$ 96.740</p>
+                </div>
+              </div>
+            </div>
+            <p class="spec__note">
+              Toque abre e fixa; tocar fora fecha. O balão fica a 8px da borda e a seta segue apontando para o ícone.
+            </p>
+          </div>
+
+          <div class="spec spec--wide">
+            <p class="spec__h">Medidas</p>
+            <dl class="anatomy">
+              <div><dt>Ícone</dt><dd>Lucide info · 14px (13px junto de texto 12px)</dd></div>
+              <div><dt>Área de toque</dt><dd>24×24 por ::after; não empurra o layout</dd></div>
+              <div><dt>Distância do texto</dt><dd>o gap do rótulo (.375rem) ou .25rem</dd></div>
+              <div><dt>Hover</dt><dd>abre em 300ms · fecha 150ms após sair do ícone e do balão</dd></div>
+              <div><dt>Balão</dt><dd>o .tip: --popover, borda, raio --radius − 2px, shadow-md, .75rem</dd></div>
+              <div><dt>Largura</dt><dd>até 18rem; no celular min(18rem, 100vw − 1rem)</dd></div>
+              <div><dt>Distância do ícone</dt><dd>8px (seta de 8px incluída)</dd></div>
+              <div><dt>Borda da janela</dt><dd>nunca a menos de 8px</dd></div>
+            </dl>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================
+           2. EXEMPLOS EM CONTEXTO
+           ============================================================ -->
+      <section class="doc-sec" aria-labelledby="h-ex">
+        <p class="doc-h">2 · Em contexto</p>
+        <h1 class="doc-title" id="h-ex">As telas com as dicas</h1>
+        <p class="doc-lead">Molde dos protótipos aprovados. Os números são os do protótipo dos painéis (hoje = 10/12/2026).</p>
+
+        <!-- 2a. VISÃO GERAL -->
+        <div class="frame" id="ex-geral">
+          <p class="frame__tag">2a · Visão Geral <code>/Dashboard</code></p>
+          <div class="page-head">
+            <div>
+              <h1>Visão Geral</h1>
+              <p>Visão executiva consolidada</p>
+            </div>
+            <div class="filters"><span class="fake-select"><i data-lucide="calendar"></i>Dezembro 2026<i data-lucide="chevron-down"></i></span></div>
+          </div>
+          <div class="stack">
+            <section class="attn" style="--cols: 3" aria-label="Precisa de atenção">
+              <div class="attn-item st-crit">
+                <button type="button" class="hit" aria-label="Contas em atraso: 19. Ver recebíveis em atraso"></button>
+                <span>
+                  <span class="attn-item__label"><span class="st-word"><i data-lucide="circle-alert"></i>Crítico</span>Contas em atraso<button type="button" class="dica" data-dica="vg-atraso"></button></span>
+                  <span class="attn-item__value"><strong>19</strong><span>R$ 84,2 mil a receber</span></span>
+                </span>
+                <i data-lucide="chevron-right" class="attn-item__chev"></i>
+              </div>
+              <div class="attn-item st-warn">
+                <button type="button" class="hit" aria-label="Projetos em risco: 2. Ver os projetos em risco"></button>
+                <span>
+                  <span class="attn-item__label"><span class="st-word"><i data-lucide="triangle-alert"></i>Atenção</span>Projetos em risco<button type="button" class="dica" data-dica="vg-risco"></button></span>
+                  <span class="attn-item__value"><strong>2</strong><span>de 11 ativos</span></span>
+                </span>
+                <i data-lucide="chevron-right" class="attn-item__chev"></i>
+              </div>
+              <div class="attn-item st-warn">
+                <button type="button" class="hit" aria-label="Negociações paradas +30 dias: 4. Ver as negociações paradas"></button>
+                <span>
+                  <span class="attn-item__label"><span class="st-word"><i data-lucide="triangle-alert"></i>Atenção</span>Negociações paradas +30 dias<button type="button" class="dica" data-dica="vg-paradas"></button></span>
+                  <span class="attn-item__value"><strong>4</strong><span>R$ 872 mil parados</span></span>
+                </span>
+                <i data-lucide="chevron-right" class="attn-item__chev"></i>
+              </div>
+            </section>
+
+            <section aria-labelledby="h-money">
+              <div class="block-head">
+                <h2 id="h-money"><i data-lucide="wallet"></i>Dinheiro do mês</h2>
+                <p>Até 10/12 · comparado ao mesmo período de novembro</p>
+              </div>
+              <div class="kpis kpis--hero-last">
+                <div class="card kpi is-click">
+                  <button type="button" class="hit" aria-label="Recebido R$ 38.400: ver as parcelas recebidas em dezembro/2026"></button>
+                  <i data-lucide="chevron-right" class="corner-chev"></i>
+                  <p class="kpi__label">Recebido<button type="button" class="dica" data-dica="vg-recebido"></button></p>
+                  <p class="kpi__value">R$ 38.400</p>
+                  <p class="kpi__foot"><span class="delta delta--good"><i data-lucide="trending-up"></i>+20%</span>vs nov</p>
+                </div>
+                <div class="card kpi is-click">
+                  <button type="button" class="hit" aria-label="Vencendo no mês R$ 96.740: ver as parcelas que vencem em dezembro/2026"></button>
+                  <i data-lucide="chevron-right" class="corner-chev"></i>
+                  <p class="kpi__label">Vencendo no mês<button type="button" class="dica" data-dica="vg-vencendo"></button></p>
+                  <p class="kpi__value">R$ 96.740</p>
+                  <p class="kpi__foot"><span class="delta delta--bad"><i data-lucide="trending-down"></i>−5%</span>vs nov</p>
+                </div>
+                <div class="card kpi is-click kpi--span-m">
+                  <button type="button" class="hit" aria-label="Pago R$ 21.150: ver as contas pagas em dezembro/2026"></button>
+                  <i data-lucide="chevron-right" class="corner-chev"></i>
+                  <p class="kpi__label">Pago<button type="button" class="dica" data-dica="vg-pago"></button></p>
+                  <p class="kpi__value">R$ 21.150</p>
+                  <p class="kpi__foot"><span class="delta delta--good"><i data-lucide="trending-down"></i>−14%</span>vs nov</p>
+                </div>
+                <div class="card kpi kpi--hero">
+                  <p class="kpi__label">Resultado <span class="soft">(recebido − pago)</span><button type="button" class="dica" data-dica="vg-resultado"></button></p>
+                  <p class="kpi__value">R$ 17.250</p>
+                  <p class="kpi__foot"><span class="delta delta--good"><i data-lucide="trending-up"></i>+136%</span>vs nov</p>
+                </div>
+              </div>
+            </section>
+
+            <section class="card" aria-labelledby="h-cash">
+              <div class="card__head">
+                <div>
+                  <h2 class="card__title" id="h-cash"><i data-lucide="chart-line"></i>Fluxo de caixa<button type="button" class="dica" data-dica="vg-fluxo"></button></h2>
+                  <p class="card__sub">Últimos 6 meses · clique num ponto para ver as contas</p>
+                </div>
+                <ul class="legend">
+                  <li><span class="key key--line" style="background: hsl(var(--chart-accent))"></span>Recebido</li>
+                  <li><span class="key key--line" style="background: hsl(var(--chart-neutral))"></span>Pago</li>
+                  <li><span class="key" style="background: hsl(var(--chart-wash))"></span>Resultado</li>
+                </ul>
+              </div>
+              <div class="card__body">
+                <div class="chart" data-chart="cash"></div>
+                <p class="note">* Dezembro em andamento, até 10/12. Trecho tracejado = mês parcial.</p>
+              </div>
+            </section>
+
+            <div class="two-col">
+              <section class="card" aria-labelledby="h-com">
+                <div class="card__head">
+                  <div>
+                    <h2 class="card__title" id="h-com"><i data-lucide="briefcase"></i>Comercial do mês</h2>
+                    <p class="card__sub">Dezembro 2026 · vs mesmo período de novembro</p>
+                  </div>
+                </div>
+                <div class="card__body">
+                  <div class="mini-kpis">
+                    <div class="mini-kpi is-click">
+                      <button type="button" class="hit" aria-label="Contratos fechados 1: ver os contratos fechados em dezembro/2026"></button>
+                      <p class="mini-kpi__label">Contratos fechados<button type="button" class="dica" data-dica="vg-contratos"></button><i data-lucide="chevron-right" class="chev"></i></p>
+                      <p class="mini-kpi__value">1</p>
+                      <span class="delta" style="color: hsl(var(--muted-foreground))"><i data-lucide="minus"></i>igual</span>
+                    </div>
+                    <div class="mini-kpi is-click">
+                      <button type="button" class="hit" aria-label="Valor fechado R$ 85.000: ver os contratos fechados em dezembro/2026"></button>
+                      <p class="mini-kpi__label">Valor fechado<button type="button" class="dica" data-dica="vg-valor-fechado"></button><i data-lucide="chevron-right" class="chev"></i></p>
+                      <p class="mini-kpi__value">R$ 85 mil</p>
+                      <span class="delta delta--good"><i data-lucide="trending-up"></i>+21%</span>
+                    </div>
+                    <div class="mini-kpi is-click">
+                      <button type="button" class="hit" aria-label="Conversão 50%: ver as negociações ganhas e perdidas em dezembro/2026"></button>
+                      <p class="mini-kpi__label">Conversão<button type="button" class="dica" data-dica="vg-conversao"></button><i data-lucide="chevron-right" class="chev"></i></p>
+                      <p class="mini-kpi__value">50%</p>
+                      <span class="delta delta--good"><i data-lucide="trending-up"></i>+17 p.p.</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="card__foot"><a class="link" href="#ex-comercial">Ver painel comercial<i data-lucide="arrow-right"></i></a></div>
+              </section>
+
+              <section class="card" aria-labelledby="h-stage">
+                <div class="card__head">
+                  <div>
+                    <h2 class="card__title" id="h-stage"><i data-lucide="folder-kanban"></i>Projetos por etapa<button type="button" class="dica" data-dica="vg-etapas"></button><span class="count num">· 15</span></h2>
+                    <p class="card__sub">Cada projeto em uma etapa só</p>
+                  </div>
+                </div>
+                <div class="card__body">
+                  <div class="seg" role="img" aria-label="Não iniciado 2, Em andamento 9, Finalizado 4">
+                    <span style="flex: 2; background: hsl(var(--chart-neutral))"></span>
+                    <span style="flex: 9; background: hsl(var(--chart-accent))"></span>
+                    <span style="flex: 4; background: hsl(var(--chart-indigo))"></span>
+                  </div>
+                  <ul class="seg-legend">
+                    <li><span class="lbl"><span class="key" style="background: hsl(var(--chart-neutral))"></span>Não iniciado</span><strong>2<small>13%</small></strong></li>
+                    <li><span class="lbl"><span class="key" style="background: hsl(var(--chart-accent))"></span>Em andamento</span><strong>9<small>60%</small></strong></li>
+                    <li><span class="lbl"><span class="key" style="background: hsl(var(--chart-indigo))"></span>Finalizado</span><strong>4<small>27%</small></strong></li>
+                  </ul>
+                </div>
+                <div class="card__foot"><a class="link" href="#componente">Ver painel executivo<i data-lucide="arrow-right"></i></a></div>
+              </section>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2b. PAINEL COMERCIAL -->
+        <div class="frame" id="ex-comercial">
+          <p class="frame__tag">2b · Painel Comercial <code>/DashboardComercial</code></p>
+          <div class="page-head">
+            <div>
+              <h1>Painel Comercial</h1>
+              <p>O funil vira dinheiro?</p>
+            </div>
+            <div class="filters"><span class="fake-select"><i data-lucide="calendar"></i>Dezembro 2026<i data-lucide="chevron-down"></i></span></div>
+          </div>
+
+          <section class="zone" aria-labelledby="z-a">
+            <div class="zone__head">
+              <h2 id="z-a"><i data-lucide="filter"></i>Funil agora</h2>
+              <p>Posição atual do funil — independe do período selecionado</p>
+            </div>
+            <div class="stack">
+              <div class="kpis kpis--hero-2nd">
+                <div class="card kpi is-click">
+                  <button type="button" class="hit" aria-label="Negociações ativas 12: ver as negociações ativas"></button>
+                  <i data-lucide="chevron-right" class="corner-chev"></i>
+                  <p class="kpi__label">Negociações ativas<button type="button" class="dica" data-dica="cm-ativas"></button></p>
+                  <p class="kpi__value">12</p>
+                  <p class="kpi__foot"><span class="delta delta--good"><i data-lucide="trending-up"></i>+2</span>vs 30 dias atrás</p>
+                </div>
+                <div class="card kpi kpi--hero is-click">
+                  <button type="button" class="hit" aria-label="Valor em negociação R$ 1.302.000: ver as negociações ativas"></button>
+                  <i data-lucide="chevron-right" class="corner-chev"></i>
+                  <p class="kpi__label">Valor em negociação<button type="button" class="dica" data-dica="cm-valor"></button></p>
+                  <p class="kpi__value">R$ 1.302.000</p>
+                  <p class="kpi__foot"><span class="delta delta--good"><i data-lucide="trending-up"></i>+8%</span>vs 30 dias atrás</p>
+                </div>
+                <div class="card kpi is-click">
+                  <button type="button" class="hit" aria-label="Ticket médio R$ 118.364: ver as negociações ativas que formam a média"></button>
+                  <i data-lucide="chevron-right" class="corner-chev"></i>
+                  <p class="kpi__label">Ticket médio<button type="button" class="dica" data-dica="cm-ticket"></button></p>
+                  <p class="kpi__value">R$ 118.364</p>
+                  <p class="kpi__foot"><span class="delta delta--bad"><i data-lucide="trending-down"></i>−2%</span>vs 30 dias atrás</p>
+                </div>
+                <div class="card kpi is-click kpi--span-m">
+                  <button type="button" class="hit" aria-label="Em risco 5: ver as negociações com a previsão de fechamento vencida"></button>
+                  <i data-lucide="chevron-right" class="corner-chev"></i>
+                  <p class="kpi__label">Em risco<button type="button" class="dica" data-dica="cm-risco"></button><span class="st-word st-warn"><i data-lucide="triangle-alert"></i>Atenção</span></p>
+                  <p class="kpi__value">5<small>prazo vencido</small></p>
+                  <p class="kpi__foot"><span class="delta delta--bad"><i data-lucide="trending-up"></i>+2</span>vs 30 dias atrás</p>
+                </div>
+              </div>
+
+              <section class="card" aria-labelledby="h-funnel">
+                <div class="card__head">
+                  <div>
+                    <h2 class="card__title" id="h-funnel"><i data-lucide="filter"></i>Funil por etapa<button type="button" class="dica" data-dica="cm-funil"></button></h2>
+                    <p class="card__sub">Quantidade e valor em cada etapa; entre as barras, quanto avança para a etapa seguinte (últimos 12 meses)</p>
+                  </div>
+                </div>
+                <div class="card__body">
+                  <ol class="funnel" id="funnel"></ol>
+                </div>
+              </section>
+
+              <section class="card" aria-labelledby="h-stalled">
+                <div class="card__head">
+                  <div>
+                    <h2 class="card__title" id="h-stalled"><i data-lucide="hourglass"></i>Negociações paradas +30 dias<button type="button" class="dica" data-dica="cm-paradas"></button><span class="count num">· 4</span></h2>
+                    <p class="card__sub">Sem movimentação há mais de 30 dias</p>
+                  </div>
+                </div>
+                <div class="card__body" style="overflow-x: auto">
+                  <table class="ptable">
+                    <thead>
+                      <tr>
+                        <th>Negociação</th>
+                        <th>Cliente</th>
+                        <th>Responsável</th>
+                        <th>Etapa</th>
+                        <th class="r"><span class="th-in"><button type="button" class="dica dica--sm" data-dica="cm-parada-ha"></button>Parada há</span></th>
+                        <th class="r">Valor</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td>Sede administrativa — Vale do Araguaia</td>
+                        <td class="c-hide muted">Agropecuária Vale do Araguaia S/A</td>
+                        <td class="c-hide muted">Helena Vasconcelos</td>
+                        <td class="c-hide muted">Fechamento</td>
+                        <td class="r">103 dias</td>
+                        <td class="r c-hide">R$ 470.000</td>
+                        <td class="c-meta">Agropecuária Vale do Araguaia S/A · Fechamento · Helena Vasconcelos</td>
+                      </tr>
+                      <tr>
+                        <td>Geminadas Cidade Vera Cruz — Horizonte Norte</td>
+                        <td class="c-hide muted">Construtora Horizonte Norte Ltda</td>
+                        <td class="c-hide muted">Helena Vasconcelos</td>
+                        <td class="c-hide muted">Proposta enviada</td>
+                        <td class="r">87 dias</td>
+                        <td class="r c-hide">R$ 340.000</td>
+                        <td class="c-meta">Construtora Horizonte Norte Ltda · Proposta enviada · Helena Vasconcelos</td>
+                      </tr>
+                      <tr>
+                        <td>Reforma de apartamento — Eduardo Vilhena</td>
+                        <td class="c-hide muted">Eduardo Sampaio Vilhena</td>
+                        <td class="c-hide muted">Larissa Fontes</td>
+                        <td class="c-hide muted">Qualificado</td>
+                        <td class="r">41 dias</td>
+                        <td class="r c-hide">R$ 62.000</td>
+                        <td class="c-meta">Eduardo Sampaio Vilhena · Qualificado · Larissa Fontes</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            </div>
+          </section>
+
+          <section class="zone" aria-labelledby="z-b">
+            <div class="zone__head">
+              <h2 id="z-b"><i data-lucide="award"></i>Resultado de dezembro</h2>
+              <p>Até 10/12 · comparado ao mesmo período de novembro</p>
+            </div>
+            <div class="stack">
+              <div class="kpis">
+                <div class="card kpi is-click">
+                  <button type="button" class="hit" aria-label="Ganhas 1, R$ 85.000: ver as negociações ganhas em dezembro"></button>
+                  <i data-lucide="chevron-right" class="corner-chev"></i>
+                  <p class="kpi__label">Ganhas<button type="button" class="dica" data-dica="cm-ganhas"></button></p>
+                  <p class="kpi__value">1<small>· R$ 85 mil</small></p>
+                  <p class="kpi__foot"><span class="delta delta--good"><i data-lucide="trending-up"></i>+21%</span>em valor vs nov</p>
+                </div>
+                <div class="card kpi is-click">
+                  <button type="button" class="hit" aria-label="Perdidas 1, R$ 48.000: ver as negociações perdidas em dezembro"></button>
+                  <i data-lucide="chevron-right" class="corner-chev"></i>
+                  <p class="kpi__label">Perdidas<button type="button" class="dica" data-dica="cm-perdidas"></button></p>
+                  <p class="kpi__value">1<small>· R$ 48 mil</small></p>
+                  <p class="kpi__foot"><span class="delta delta--good"><i data-lucide="trending-down"></i>−49%</span>em valor vs nov</p>
+                </div>
+                <div class="card kpi is-click">
+                  <button type="button" class="hit" aria-label="Taxa de conversão 50%: ver as ganhas e perdidas em dezembro"></button>
+                  <i data-lucide="chevron-right" class="corner-chev"></i>
+                  <p class="kpi__label">Taxa de conversão<button type="button" class="dica" data-dica="cm-conversao"></button></p>
+                  <p class="kpi__value">50%</p>
+                  <p class="kpi__foot"><span class="delta delta--good"><i data-lucide="trending-up"></i>+17 p.p.</span>vs nov</p>
+                </div>
+                <div class="card kpi is-click">
+                  <button type="button" class="hit" aria-label="Tempo médio de fechamento 41 dias: ver as negociações ganhas em dezembro"></button>
+                  <i data-lucide="chevron-right" class="corner-chev"></i>
+                  <p class="kpi__label">Tempo médio de fechamento<button type="button" class="dica" data-dica="cm-tempo"></button></p>
+                  <p class="kpi__value">41<small>dias</small></p>
+                  <p class="kpi__foot"><span class="delta delta--good"><i data-lucide="trending-down"></i>−6 dias</span>vs nov</p>
+                </div>
+              </div>
+              <section class="card" aria-labelledby="h-hist">
+                <div class="card__head">
+                  <div>
+                    <h2 class="card__title" id="h-hist"><i data-lucide="chart-column"></i>Ganho x perdido<button type="button" class="dica" data-dica="cm-ganho-perdido"></button></h2>
+                    <p class="card__sub">Valor por mês, últimos 6 meses · ganho acima da linha, perdido abaixo</p>
+                  </div>
+                  <ul class="legend">
+                    <li><span class="key" style="background: hsl(var(--chart-accent))"></span>Ganho</li>
+                    <li><span class="key" style="background: hsl(var(--chart-neutral))"></span>Perdido</li>
+                  </ul>
+                </div>
+                <div class="card__body">
+                  <div class="chart" data-chart="wl"></div>
+                  <p class="note">* Dezembro em andamento, até 10/12.</p>
+                </div>
+              </section>
+            </div>
+          </section>
+        </div>
+
+        <!-- 2c. RECEBÍVEIS -->
+        <div class="frame" id="ex-receb">
+          <p class="frame__tag">2c · Recebíveis <code>/ContasReceber</code></p>
+          <div class="ph">
+            <div style="min-width: 0; flex: 1 1 14rem">
+              <h1>Recebíveis</h1>
+              <p><span class="n">42</span> parcelas · <span class="n">R$ 231.840</span></p>
+            </div>
+            <div class="filters">
+              <span class="search"><i data-lucide="search"></i>Buscar cliente, projeto</span>
+              <span class="fake-select"><i data-lucide="calendar"></i>Dezembro 2026 · por vencimento<i data-lucide="chevron-down"></i></span>
+              <span class="btn btn--outline"><i data-lucide="sliders-horizontal"></i>Filtros</span>
+              <span class="btn btn--primary"><i data-lucide="plus"></i>Novo Recebível</span>
+            </div>
+          </div>
+          <div class="chips" role="group" aria-label="Status">
+            <button type="button" class="chip" aria-pressed="true">Todos<span class="cnt">42</span></button>
+            <button type="button" class="chip" aria-pressed="false"><span class="dot" style="background: hsl(var(--tw-rose))"></span>Em atraso<span class="cnt">19</span></button>
+            <button type="button" class="chip" aria-pressed="false"><span class="dot" style="background: hsl(var(--tw-blue))"></span>Previsto<span class="cnt">15</span></button>
+            <button type="button" class="chip" aria-pressed="false"><span class="dot" style="background: hsl(var(--tw-emerald))"></span>Recebido<span class="cnt">8</span></button>
+          </div>
+          <div class="fin-stats">
+            <div class="fin-stat is-click">
+              <button type="button" class="hit" aria-label="Total R$ 231.840: ver as contas da lista"></button>
+              <i data-lucide="chevron-right" class="corner-chev"></i>
+              <p class="fin-stat__label">Total<button type="button" class="dica" data-dica="rc-total"></button></p>
+              <p class="fin-stat__value">R$ 231.840,00</p>
+            </div>
+            <div class="fin-stat is-click">
+              <button type="button" class="hit" aria-label="Recebido R$ 50.900: ver as contas recebidas"></button>
+              <i data-lucide="chevron-right" class="corner-chev"></i>
+              <p class="fin-stat__label">Recebido<button type="button" class="dica" data-dica="rc-recebido"></button></p>
+              <p class="fin-stat__value ink-emerald">R$ 50.900,00</p>
+            </div>
+            <div class="fin-stat is-click">
+              <button type="button" class="hit" aria-label="Previsto R$ 96.740: ver as contas previstas"></button>
+              <i data-lucide="chevron-right" class="corner-chev"></i>
+              <p class="fin-stat__label">Previsto<button type="button" class="dica" data-dica="rc-previsto"></button></p>
+              <p class="fin-stat__value ink-blue">R$ 96.740,00</p>
+            </div>
+            <div class="fin-stat is-click">
+              <button type="button" class="hit" aria-label="Em atraso R$ 84.200: ver as contas em atraso"></button>
+              <i data-lucide="chevron-right" class="corner-chev"></i>
+              <p class="fin-stat__label">Em atraso<button type="button" class="dica" data-dica="rc-atraso"></button></p>
+              <p class="fin-stat__value ink-rose">R$ 84.200,00</p>
+            </div>
+          </div>
+          <div class="dtable-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th>Descrição</th>
+                  <th>Projeto</th>
+                  <th>Vencimento</th>
+                  <th>Valor</th>
+                  <th><span class="th-in">Status<button type="button" class="dica dica--sm" data-dica="rc-status"></button></span></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Parcela 3/6 — Beatriz Salgado Pinheiro<span class="sub">Contrato 2026-027</span></td>
+                  <td>Interiores Alphaville — Beatriz</td>
+                  <td>02/12/2026</td>
+                  <td><b>R$ 12.400,00</b></td>
+                  <td><span class="badge badge--crit">Em atraso</span><span class="cobr">Cobrança vencida no Asaas</span></td>
+                </tr>
+                <tr>
+                  <td>Parcela 2/4 — Paulo Teixeira<span class="sub">Contrato 2026-031</span></td>
+                  <td>Cobertura Vila Nova Conceição</td>
+                  <td>15/12/2026</td>
+                  <td><b>R$ 18.000,00</b></td>
+                  <td><span class="badge badge--plain">Previsto</span><span class="cobr">Boleto enviado</span></td>
+                </tr>
+                <tr>
+                  <td>Parcela 1/3 — Ateliê Lume Ltda<span class="sub">Contrato 2026-029</span></td>
+                  <td>Loja conceito Oscar Freire</td>
+                  <td>05/12/2026</td>
+                  <td><b>R$ 9.800,00</b></td>
+                  <td><span class="badge badge--ok">Recebido</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 2d. JANELA-RECORTE -->
+        <div class="frame" id="ex-janela">
+          <p class="frame__tag">2d · Janela-recorte <code>?ficha=recorte:recebido.2026-12</code></p>
+          <div class="win-stage">
+            <div class="win" role="dialog" aria-labelledby="winTitle">
+              <button type="button" class="win__close" aria-label="Fechar"><i data-lucide="x"></i></button>
+              <div class="trail">
+                <span class="btn btn--ghost"><i data-lucide="arrow-left"></i>Voltar</span>
+                <span class="trail__sep"></span>
+                <span class="trail__crumbs">Visão Geral<i data-lucide="chevron-right"></i><b>Recebido em dezembro</b></span>
+              </div>
+              <header class="wh">
+                <p class="wh__type"><i data-lucide="list-filter"></i>Recorte</p>
+                <h2 class="wh__title" id="winTitle">Recebido em dezembro</h2>
+                <div class="wh__meta"><span><i data-lucide="calendar"></i>01/12 – 10/12/2026 · por pagamento</span></div>
+              </header>
+              <div class="wb">
+                <div class="cut-sum">
+                  <div class="cut-sum__n"><span>Recebido<button type="button" class="dica" data-dica="jr-recebido"></button></span><strong>R$ 38.400</strong></div>
+                  <div class="cut-sum__n cut-sum__n--sm"><span>Quantidade</span><strong>4 parcelas</strong></div>
+                </div>
+                <section>
+                  <div class="sec__head"><h3>Parcelas</h3><span class="sec__aside">4</span></div>
+                  <ul class="elist">
+                    <li><div class="erow"><span class="erow__lead"><span class="erow__date">09/12<small>qua</small></span><span><span class="erow__title">Construtora Pedra Alta Ltda</span><span class="erow__meta">Parcela 4/8 · Escritório Faria Lima</span></span></span><span class="erow__side">R$ 14.500</span></div></li>
+                    <li><div class="erow"><span class="erow__lead"><span class="erow__date">05/12<small>sáb</small></span><span><span class="erow__title">Ateliê Lume Ltda</span><span class="erow__meta">Parcela 1/3 · Loja conceito Oscar Freire</span></span></span><span class="erow__side">R$ 9.800</span></div></li>
+                    <li><div class="erow"><span class="erow__lead"><span class="erow__date">03/12<small>qui</small></span><span><span class="erow__title">Família Moura</span><span class="erow__meta">Parcela 2/5 · Casa de campo Itaipava</span></span></span><span class="erow__side">R$ 8.100</span></div></li>
+                    <li><div class="erow"><span class="erow__lead"><span class="erow__date">01/12<small>ter</small></span><span><span class="erow__title">Renata Okamoto</span><span class="erow__meta">Parcela 1/2 · Clínica odontológica Jardins</span></span></span><span class="erow__side">R$ 6.000</span></div></li>
+                  </ul>
+                </section>
+              </div>
+              <div class="wf"><span class="btn btn--outline">Ver em Recebíveis<i data-lucide="arrow-right"></i></span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================
+           3. INVENTÁRIO
+           ============================================================ -->
+      <section class="doc-sec" id="inventario" aria-labelledby="h-inv">
+        <p class="doc-h">3 · Inventário para aprovação</p>
+        <h1 class="doc-title" id="h-inv">Onde entra o "i" e o texto exato</h1>
+        <p class="doc-lead">
+          Cada texto segue a regra do código que calcula o número (hooks.ts, list.ts, overview.ts, commercial.ts,
+          executive.ts, recortes.ts, financial/status.ts), já com as mudanças aprovadas que estão sendo feitas agora.
+          O ícone da última coluna abre a dica de verdade.
+        </p>
+        <ul class="inv-sum" id="invSum"></ul>
+        <div id="invList"></div>
+
+        <div class="inv-group">
+          <h3>Sem dica <small>de propósito</small></h3>
+          <p>
+            Contratos, Equipe, CRM (lista), Fornecedores, Leads, Diário do Projeto, Mapa: só têm contagens, chips de status
+            e campos óbvios. Chips de status (em todas as telas) e cada linha/cartão que se repete também ficam sem "i".
+            Linha de contagem sob o título ("42 parcelas · R$ 231.840"): sem "i" por enquanto — ver decisão 3.
+          </p>
+        </div>
+      </section>
+
+      <section class="doc-sec" id="decisao" aria-labelledby="h-dec">
+        <div class="callout">
+          <h3 id="h-dec"><i data-lucide="triangle-alert"></i>Pontos que precisam da tua decisão</h3>
+          <ol>
+            <li>
+              <b>Cartão clicável muda por dentro.</b> Hoje o cartão inteiro é um &lt;button&gt;; o "i" não pode ficar dentro
+              dele. Proposta: cartão vira container com alvo esticado (o mesmo das linhas) e o "i" por cima. Visual igual;
+              muda ClickableStat, Kpi, MiniKpi, AttentionTile, FinancialStatCard e o Indicator do cliente.
+            </li>
+            <li>
+              <b>Pipeline, "Ganho (30 dias)" e "Ticket Médio".</b> Com os cartões seguindo o período da tela, "30 dias" fica
+              fixo ou vira "Ganho no período"? E o Ticket Médio do Pipeline é das GANHAS, enquanto o do Painel Comercial é
+              das ATIVAS com valor — mesmo nome, regras diferentes. Manter assim (a dica explica) ou renomear um deles?
+            </li>
+            <li><b>Linha de contagem com valor</b> (Pipeline, Contratos, Recebíveis): pôr "i" explicando que soma o valor estimado / valor total / valor da parcela? Proposta: não.</li>
+            <li>
+              <b>Cabeçalho de tabela no celular.</b> As tabelas dos painéis viram lista no celular e o cabeçalho some — a
+              dica da coluna ("Parada há", "Parado há") some junto. Proposta: aceitar (o subtítulo do card já diz a régua).
+            </li>
+            <li>
+              <b>"Vencendo no mês" com período que não é mês</b> (Últimos 7 dias, Personalizado): o rótulo diz "mês". A
+              dica fala "no período". Trocar o rótulo para "Vencendo no período" fora do recorte de mês?
+            </li>
+          </ol>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      /* =====================================================================
+         INVENTÁRIO — fonte única dos textos. As telas acima leem daqui.
+         ===================================================================== */
+      const INV = [
+        {
+          tela: 'Visão Geral',
+          rota: '/Dashboard',
+          nota: 'Faixa de atenção e "Projetos por etapa" são retrato de agora; Dinheiro e Comercial seguem o período.',
+          itens: [
+            { id: 'vg-atraso', onde: 'Faixa de atenção', rotulo: 'Contas em atraso', texto: 'Parcelas a receber com vencimento antes de hoje que ainda não foram pagas. O valor é a soma delas.', meta: 'Escritório todo · não segue o período' },
+            { id: 'vg-risco', onde: 'Faixa de atenção', rotulo: 'Projetos em risco', texto: 'Projetos ativos com pelo menos uma tarefa atrasada no Fluxo do Projeto.', meta: '"de N ativos": fora concluídos, suspensos e finalizados · não segue o período' },
+            { id: 'vg-paradas', onde: 'Faixa de atenção', rotulo: 'Negociações paradas +30 dias', texto: 'Negociações ativas sem nenhuma alteração há mais de 30 dias. O valor é a soma do valor estimado.', meta: 'Não segue o período' },
+            { id: 'vg-recebido', onde: 'Dinheiro · cartão', rotulo: 'Recebido', texto: 'Parcelas a receber pagas, pela data do pagamento dentro do período.', meta: 'Seta: comparado ao mesmo trecho do período anterior' },
+            { id: 'vg-vencendo', onde: 'Dinheiro · cartão (era "Previsto")', rotulo: 'Vencendo no mês', texto: 'Tudo o que vence no período, pago ou não.', meta: 'Período: pela data de vencimento' },
+            { id: 'vg-pago', onde: 'Dinheiro · cartão', rotulo: 'Pago', texto: 'Contas a pagar quitadas, pela data do pagamento dentro do período.', meta: 'Seta verde quando cai: gastar menos é melhor' },
+            { id: 'vg-resultado', onde: 'Dinheiro · cartão destaque', rotulo: 'Resultado (recebido − pago)', texto: 'Recebido menos Pago no período, os dois pela data do pagamento.', meta: 'O que só venceu e não foi pago não entra' },
+            { id: 'vg-fluxo', onde: 'Gráfico · título', rotulo: 'Fluxo de caixa', texto: 'Recebido e pago em cada mês, pela data do pagamento, nos 6 meses que terminam no período escolhido.', meta: 'Mês em andamento: até hoje, em trecho tracejado' },
+            { id: 'vg-contratos', onde: 'Comercial do mês · mini-cartão', rotulo: 'Contratos fechados', texto: 'Contratos com data de assinatura no período, menos os em negociação e os rescindidos.' },
+            { id: 'vg-valor-fechado', onde: 'Comercial do mês · mini-cartão', rotulo: 'Valor fechado', texto: 'Soma do valor total dos contratos fechados no período.', meta: 'Mesma regra de Contratos fechados' },
+            { id: 'vg-conversao', onde: 'Comercial do mês · mini-cartão', rotulo: 'Conversão', texto: 'Das negociações fechadas no período, a parte que foi ganha: ganhas ÷ (ganhas + perdidas).', meta: 'Período: pela data de fechamento · sem fechamento, mostra —' },
+            { id: 'vg-etapas', onde: 'Card · título', rotulo: 'Projetos por etapa', texto: 'Todos os projetos da lista, cada um em uma etapa só: Finalizado (concluído ou na fase Finalizado), Não iniciado, e Em andamento para o resto.', meta: 'Suspensos contam em Em andamento · não segue o período' },
+            { id: 'vg-entregas', onde: 'Card · título', rotulo: 'Próximas entregas · 15 dias', texto: 'Tarefas não concluídas com prazo nos próximos 15 dias, da mais próxima para a mais distante.', meta: 'A lista mostra até 10; o número conta todas' },
+          ],
+        },
+        {
+          tela: 'Painel Executivo',
+          rota: '/DashboardExecutivo',
+          nota: 'Para quem só vê as próprias atividades, os rótulos viram "Minhas atividades atrasadas" etc.; a regra é a mesma, só com as suas.',
+          itens: [
+            { id: 'ex-risco', onde: 'Faixa de alertas', rotulo: 'Em risco', texto: 'Projetos ativos com pelo menos uma tarefa atrasada no Fluxo do Projeto.', meta: 'Segue os filtros de projeto e colaborador · retrato de agora' },
+            { id: 'ex-bloqueados', onde: 'Faixa de alertas', rotulo: 'Bloqueados', texto: 'Projetos ativos com item obrigatório do checklist ainda em aberto.', meta: 'Segue os filtros de projeto e colaborador' },
+            { id: 'ex-aguardando', onde: 'Faixa de alertas', rotulo: 'Aguardando cliente', texto: 'Projetos ativos com tarefa aberta marcada como Aguardando Cliente.', meta: 'Segue os filtros de projeto e colaborador' },
+            { id: 'ex-atrasadas', onde: 'Faixa de alertas', rotulo: 'Atividades atrasadas', texto: 'Atividades não concluídas com prazo vencido no fim do período (hoje, no mês corrente). A janela lista as atividades.', meta: 'Segue o período e os filtros da tela' },
+            { id: 'ex-sem-resp', onde: 'Faixa de alertas', rotulo: 'Sem responsável', texto: 'Projetos ativos sem ninguém como responsável no card do Fluxo do Projeto.', meta: 'Segue os filtros da tela' },
+            { id: 'ex-atencao', onde: 'Card · título', rotulo: 'Precisa de atenção', texto: 'Projetos em risco ou bloqueados. Projeto nos dois casos aparece uma vez, como Bloqueado.', meta: 'Mais tempo parado primeiro' },
+            { id: 'ex-parado-ha', onde: 'Tabela · coluna', rotulo: 'Parado há', texto: 'Dias desde a última alteração no projeto, nas tarefas dele ou nos objetivos dessas tarefas.' },
+            { id: 'ex-capacidade', onde: 'Gráfico · título', rotulo: 'Capacidade do time', texto: 'Atividades abertas de cada pessoa no fim do período; a parte vermelha são as atrasadas.', meta: 'Segue o período e os filtros · mais carregado primeiro' },
+            { id: 'ex-fases', onde: 'Gráfico · título', rotulo: 'Distribuição por fase', texto: 'Projetos ativos pela fase atual no quadro, da maior para a menor. Fases sem projeto vão para a nota de baixo.', meta: 'Segue os filtros de projeto e colaborador' },
+            { id: 'ex-progresso', onde: 'Card · título', rotulo: 'Progresso dos projetos', texto: 'Cada projeto vale 100% quando todas as tarefas estão concluídas; senão, o percentual da fase mais avançada entre as tarefas.', meta: 'Progresso médio: média dos projetos ativos da lista' },
+            { id: 'ex-prod-andamento', onde: 'Produtividade · número', rotulo: 'Em andamento', texto: 'Atividades já iniciadas e não concluídas no fim do período.' },
+            { id: 'ex-prod-concluidas', onde: 'Produtividade · número', rotulo: 'Concluídas', texto: 'Atividades com data de conclusão dentro do período.' },
+            { id: 'ex-prod-pct', onde: 'Produtividade · número', rotulo: 'Produtividade', texto: 'Das atividades com prazo no período, a parte que foi concluída.', meta: 'Seta em pontos percentuais' },
+          ],
+        },
+        {
+          tela: 'Painel Comercial',
+          rota: '/DashboardComercial',
+          itens: [
+            { id: 'cm-ativas', onde: 'Funil agora · cartão', rotulo: 'Negociações ativas', texto: 'Negociações em andamento no funil neste momento.', meta: 'Não segue o período · seta: comparado a 30 dias atrás' },
+            { id: 'cm-valor', onde: 'Funil agora · cartão destaque', rotulo: 'Valor em negociação', texto: 'Soma do valor estimado das negociações ativas.', meta: 'Não segue o período · seta: comparado a 30 dias atrás' },
+            { id: 'cm-ticket', onde: 'Funil agora · cartão', rotulo: 'Ticket médio', texto: 'Valor médio das negociações ativas que têm valor; as sem valor ficam fora da conta.', meta: 'Não segue o período · seta: comparado a 30 dias atrás' },
+            { id: 'cm-risco', onde: 'Funil agora · cartão', rotulo: 'Em risco', texto: 'Negociações ativas com a previsão de fechamento vencida.', meta: 'Não segue o período · seta: comparado a 30 dias atrás' },
+            { id: 'cm-funil', onde: 'Gráfico · título', rotulo: 'Funil por etapa', texto: 'Negociações ativas em cada etapa, com quantidade e valor estimado. Entre as barras, a parte que passou para a etapa seguinte nos últimos 12 meses.', meta: 'Com menos de 5 negociações na etapa, aparece "amostra pequena"' },
+            { id: 'cm-paradas', onde: 'Card · título', rotulo: 'Negociações paradas +30 dias', texto: 'Negociações ativas sem nenhuma alteração há mais de 30 dias.', meta: 'No Pipeline o aviso de parada começa em 5 dias' },
+            { id: 'cm-parada-ha', onde: 'Tabela · coluna', rotulo: 'Parada há', texto: 'Dias desde a última alteração na negociação.' },
+            { id: 'cm-ganhas', onde: 'Resultado · cartão', rotulo: 'Ganhas', texto: 'Negociações ganhas com data de fechamento no período. O valor é a soma do valor estimado.', meta: 'Período: pela data de fechamento' },
+            { id: 'cm-perdidas', onde: 'Resultado · cartão', rotulo: 'Perdidas', texto: 'Negociações perdidas com data de fechamento no período. O valor é a soma do valor estimado.', meta: 'Período: pela data de fechamento' },
+            { id: 'cm-conversao', onde: 'Resultado · cartão', rotulo: 'Taxa de conversão', texto: 'Ganhas ÷ (ganhas + perdidas), das fechadas no período.', meta: 'Sem nenhum fechamento no período, mostra —' },
+            { id: 'cm-tempo', onde: 'Resultado · cartão', rotulo: 'Tempo médio de fechamento', texto: 'Média de dias entre a entrada no funil e o fechamento, das negociações ganhas no período.', meta: 'Ganha sem data de entrada no funil fica fora da média' },
+            { id: 'cm-ganho-perdido', onde: 'Gráfico · título', rotulo: 'Ganho x perdido', texto: 'Valor estimado ganho e perdido em cada mês, pela data de fechamento, nos 6 meses que terminam no período.', meta: 'Mês em andamento: até hoje' },
+          ],
+        },
+        {
+          tela: 'Pipeline',
+          rota: '/Negociacoes',
+          nota: 'Cartões do topo passam a seguir busca, período e Filtros (mudança aprovada). Abas Ganhas/Perdidas: período pela data de fechamento.',
+          itens: [
+            { id: 'pl-ativas', onde: 'Cartão do topo', rotulo: 'Negociações Ativas', texto: 'Negociações ativas da lista.', meta: 'Segue a busca, o período e os Filtros' },
+            { id: 'pl-valor', onde: 'Cartão do topo', rotulo: 'Valor em Negociação', texto: 'Soma do valor estimado das negociações ativas da lista.', meta: 'Segue a busca, o período e os Filtros' },
+            { id: 'pl-ganho30', onde: 'Cartão do topo', rotulo: 'Ganho (30 dias)', texto: 'Negociações ganhas com data de fechamento nos últimos 30 dias, e a soma do valor estimado delas.', meta: 'Segue a busca e os Filtros', flag: 'decisão 2' },
+            { id: 'pl-conversao', onde: 'Cartão do topo', rotulo: 'Taxa de Conversão', texto: 'Ganhas ÷ (ganhas + perdidas) da lista.', meta: 'Ganhas e perdidas: período pela data de fechamento' },
+            { id: 'pl-ticket', onde: 'Cartão do topo', rotulo: 'Ticket Médio', texto: 'Valor médio das negociações ganhas da lista.', meta: 'Ganhas: período pela data de fechamento', flag: 'decisão 2' },
+            { id: 'pl-col-valor', onde: 'Tabela (Ativas) · coluna', rotulo: 'Valor', texto: 'Valor estimado da negociação, informado no cadastro. Não é o valor do contrato.' },
+            { id: 'pl-col-prob', onde: 'Tabela (Ativas) · coluna', rotulo: 'Prob.', texto: 'Chance de fechar informada na negociação. "-" quando ninguém informou.' },
+            { id: 'pl-col-prev', onde: 'Tabela (Ativas) · coluna', rotulo: 'Previsão', texto: 'Data prevista de fechamento. Vencida, a negociação conta como Em risco no Painel Comercial.' },
+          ],
+        },
+        {
+          tela: 'Recebíveis',
+          rota: '/ContasReceber',
+          nota: 'Os quatro cartões somam as linhas da lista, então escolher um status muda os cartões. Total = Recebido + Previsto + Em atraso.',
+          itens: [
+            { id: 'rc-total', onde: 'Cartão do topo', rotulo: 'Total', texto: 'Soma de todas as parcelas da lista.', meta: 'Segue a busca, o período, o status e os Filtros' },
+            { id: 'rc-recebido', onde: 'Cartão do topo', rotulo: 'Recebido', texto: 'Parcelas da lista já pagas.', meta: 'Período pela data escolhida: vencimento (padrão) ou pagamento' },
+            { id: 'rc-previsto', onde: 'Cartão do topo', rotulo: 'Previsto', texto: 'Parcelas da lista não pagas que ainda não venceram.', meta: 'Segue a busca, o período, o status e os Filtros' },
+            { id: 'rc-atraso', onde: 'Cartão do topo', rotulo: 'Em atraso', texto: 'Parcelas da lista não pagas com vencimento antes de hoje (dia de Brasília).', meta: 'Segue a busca, o período, o status e os Filtros' },
+            { id: 'rc-status', onde: 'Tabela · coluna', rotulo: 'Status', texto: 'Em cima, a situação da parcela; embaixo, a da cobrança no Asaas, quando há uma.' },
+          ],
+        },
+        {
+          tela: 'Contas a Pagar',
+          rota: '/ContasPagar',
+          itens: [
+            { id: 'cp-total', onde: 'Cartão do topo', rotulo: 'Total', texto: 'Soma de todas as contas da lista.', meta: 'Segue a busca, o período, o status e os Filtros' },
+            { id: 'cp-pago', onde: 'Cartão do topo', rotulo: 'Pago', texto: 'Contas da lista já pagas.', meta: 'Período pela data escolhida: vencimento (padrão) ou pagamento' },
+            { id: 'cp-previsto', onde: 'Cartão do topo', rotulo: 'Previsto', texto: 'Contas da lista não pagas que ainda não venceram.', meta: 'Segue a busca, o período, o status e os Filtros' },
+            { id: 'cp-atraso', onde: 'Cartão do topo', rotulo: 'Em atraso', texto: 'Contas da lista não pagas com vencimento antes de hoje (dia de Brasília).', meta: 'Segue a busca, o período, o status e os Filtros' },
+          ],
+        },
+        {
+          tela: 'Minhas Atividades',
+          rota: '/MinhasAtividades',
+          nota: 'Os quatro cartões olham todas as suas atividades; não seguem o período nem os filtros da lista de baixo.',
+          itens: [
+            { id: 'ma-hoje', onde: 'Cartão do topo', rotulo: 'Atividades de Hoje', texto: 'Suas atividades com prazo hoje.', meta: 'Inclui as já concluídas' },
+            { id: 'ma-exec', onde: 'Cartão do topo', rotulo: 'Em Execução', texto: 'Suas atividades com status Em andamento.' },
+            { id: 'ma-atraso', onde: 'Cartão do topo', rotulo: 'Em Atraso', texto: 'Suas atividades não concluídas com prazo antes de hoje.' },
+            { id: 'ma-semana', onde: 'Cartão do topo', rotulo: 'Concluídas na Semana', texto: 'Suas atividades concluídas nos últimos 7 dias.', meta: 'Não é a semana do calendário' },
+          ],
+        },
+        {
+          tela: 'Atividades',
+          rota: '/Atividades',
+          itens: [
+            { id: 'at-col-fim', onde: 'Tabela · coluna', rotulo: 'Data Finalização', texto: 'É o prazo da atividade, não o dia em que ela foi concluída. Fica vermelha quando venceu.' },
+          ],
+        },
+        {
+          tela: 'Relatório de Produtividade',
+          rota: '/RelatorioProdutividade',
+          nota: 'Tudo aqui é de atividades CONCLUÍDAS, com o período pela data de conclusão.',
+          itens: [
+            { id: 'rp-total', onde: 'Cartão do topo', rotulo: 'Total de Atividades', texto: 'Atividades concluídas no período, pela data de conclusão.', meta: 'Segue o período e os Filtros' },
+            { id: 'rp-tempo', onde: 'Cartão do topo', rotulo: 'Tempo Total', texto: 'Soma do tempo entre o início e a conclusão de cada atividade.', meta: 'Segue o período e os Filtros' },
+            { id: 'rp-medio', onde: 'Cartão do topo', rotulo: 'Tempo Médio', texto: 'Tempo total dividido pelo número de atividades.', meta: 'Segue o período e os Filtros' },
+            { id: 'rp-atraso', onde: 'Cartão do topo', rotulo: 'Taxa de Atraso', texto: 'Parte das concluídas que terminou depois do fim do dia do prazo.', meta: 'Segue o período e os Filtros' },
+            { id: 'rp-ranking', onde: 'Aba Ranking · título', rotulo: 'Produtividade por Colaborador', texto: 'Cada pessoa com as atividades que concluiu no período, quem concluiu mais primeiro.', meta: 'Atividade sem responsável fica em "Sem responsável"' },
+            { id: 'rp-col-exec', onde: 'Aba Detalhamento · coluna', rotulo: 'Tempo Execução', texto: 'Tempo entre o início e a conclusão da atividade.' },
+            { id: 'rp-col-prazo', onde: 'Aba Detalhamento · coluna', rotulo: 'Status Prazo', texto: 'Atrasada quando a conclusão veio depois do fim do dia do prazo.' },
+          ],
+        },
+        {
+          tela: 'Detalhe do cliente',
+          rota: '/CRM/:id',
+          itens: [
+            { id: 'cl-projetos', onde: 'Histórico · indicador', rotulo: 'Projetos', texto: 'Todos os projetos ligados a este cliente, em qualquer situação.' },
+            { id: 'cl-faturado', onde: 'Histórico · indicador', rotulo: 'Valor Total Faturado', texto: 'Soma das parcelas pagas do cliente, em todo o histórico.', meta: 'Inclui parcela paga que não aponta para projeto' },
+            { id: 'cl-ticket', onde: 'Histórico · indicador', rotulo: 'Ticket Médio', texto: 'Valor total faturado dividido pelo número de projetos.' },
+            { id: 'cl-relacao', onde: 'Histórico · indicador', rotulo: 'Status do Relacionamento', texto: 'Calculado pelos projetos e pagamentos do cliente.', meta: 'Sem projeto: Novo · 2 ou mais: Recorrente · com 1: Ativo se em desenvolvimento/aprovação ou pago há até 180 dias, senão Inativo' },
+            { id: 'cl-col-faturado', onde: 'Projetos do Cliente · coluna', rotulo: 'Valor Faturado', texto: 'Parcelas pagas deste projeto.' },
+            { id: 'cl-col-ultima', onde: 'Projetos do Cliente · coluna', rotulo: 'Última Atividade', texto: 'Data do último pagamento do projeto; sem pagamento, a última alteração nele.' },
+            { id: 'cl-avencer', onde: 'Pagamentos · cartão', rotulo: 'A vencer', texto: 'Parcelas do cliente não pagas que ainda não venceram.', meta: 'Segue o filtro da lista de baixo' },
+            { id: 'cl-atraso', onde: 'Pagamentos · cartão', rotulo: 'Em atraso', texto: 'Parcelas do cliente não pagas com vencimento antes de hoje (dia de Brasília).', meta: 'Segue o filtro da lista de baixo' },
+          ],
+        },
+        {
+          tela: 'Orçamento por Cliente',
+          rota: '/OrcamentoCliente (detalhe do checklist)',
+          nota: 'Só no detalhe: nos cartões da grade o "i" se repetiria em cada cartão.',
+          itens: [
+            { id: 'or-progresso', onde: 'Barra de progresso', rotulo: 'itens finalizados', texto: 'Itens aprovados ou cancelados sobre o total de itens do checklist.' },
+            { id: 'or-estimado', onde: 'Rodapé · total', rotulo: 'Total Estimado', texto: 'Soma do valor estimado de todos os itens.' },
+            { id: 'or-aprovado', onde: 'Rodapé · total', rotulo: 'Total Aprovado', texto: 'Soma do valor aprovado dos itens.' },
+            { id: 'or-com-prev', onde: 'Rodapé · total', rotulo: 'Comissão Prevista', texto: 'Soma da comissão de cada item, calculada pelo sistema.' },
+            { id: 'or-com-rec', onde: 'Rodapé · total', rotulo: 'Comissão Recebida', texto: 'Comissão só dos itens marcados como recebida.' },
+          ],
+        },
+        {
+          tela: 'Janelas (fichas e recortes)',
+          rota: '?ficha=…',
+          nota: 'No recorte, o "i" vai no número grande do resumo; o texto muda conforme o recorte. Todos com a linha "Conta o recorte inteiro; a busca da janela só filtra a lista".',
+          itens: [
+            { id: 'jr-recebido', onde: 'Recorte financeiro · Recebido / Pago', rotulo: 'Recebido · Pago', texto: 'Soma do que foi pago, pela data do pagamento, no intervalo escrito acima.', meta: 'Conta o recorte inteiro; a busca da janela só filtra a lista' },
+            { id: 'jr-previsto', onde: 'Recorte financeiro · Previsto / A vencer', rotulo: 'Previsto · A vencer', texto: 'Soma do que não foi pago e ainda não venceu, no intervalo escrito acima.', meta: 'Conta o recorte inteiro; a busca da janela só filtra a lista' },
+            { id: 'jr-atraso', onde: 'Recorte financeiro · Em atraso', rotulo: 'Em atraso', texto: 'Soma do que não foi pago e venceu antes de hoje (dia de Brasília).', meta: 'Conta o recorte inteiro; a busca da janela só filtra a lista' },
+            { id: 'jr-todas', onde: 'Recorte financeiro · Total', rotulo: 'Total', texto: 'Soma de tudo o que vence no intervalo escrito acima, pago ou não.', meta: 'Conta o recorte inteiro; a busca da janela só filtra a lista' },
+            { id: 'jr-neg-ativas', onde: 'Recorte de negociações', rotulo: 'Valor em negociação', texto: 'Soma do valor estimado das negociações desta lista.', meta: 'Conta o recorte inteiro; a busca da janela só filtra a lista' },
+            { id: 'jr-neg-ganho', onde: 'Recorte de negociações', rotulo: 'Valor ganho · Valor perdido', texto: 'Soma do valor estimado das negociações ganhas (ou perdidas) com fechamento no intervalo acima.', meta: 'Conta o recorte inteiro; a busca da janela só filtra a lista' },
+            { id: 'jr-neg-fechado', onde: 'Recorte de negociações', rotulo: 'Valor fechado', texto: 'Soma do valor estimado das ganhas e perdidas com fechamento no intervalo acima.', meta: 'Conta o recorte inteiro; a busca da janela só filtra a lista' },
+            { id: 'jr-contratos', onde: 'Recorte de contratos', rotulo: 'Valor fechado', texto: 'Soma do valor total dos contratos assinados no período, menos os em negociação e os rescindidos.', meta: 'Conta o recorte inteiro; a busca da janela só filtra a lista' },
+            { id: 'jr-projetos', onde: 'Recorte de projetos', rotulo: '(rótulo do recorte) · Progresso médio', texto: 'Projetos que entram na regra escrita no subtítulo; o progresso médio é a média deles.', meta: 'Conta o recorte inteiro; a busca da janela só filtra a lista' },
+            { id: 'jr-ativ-atraso', onde: 'Recorte de atividades', rotulo: 'Em atraso', texto: 'Atividades não concluídas com prazo vencido no dia escrito acima.', meta: 'Conta o recorte inteiro; a busca da janela só filtra a lista' },
+            { id: 'jr-ativ-tempo', onde: 'Recorte de atividades (por conclusão)', rotulo: 'Tempo total', texto: 'Soma do tempo entre o início e a conclusão das atividades da lista.' },
+            { id: 'jf-projeto', onde: 'Ficha do projeto · seção', rotulo: 'Financeiro', texto: 'Parcelas a receber deste projeto, em todo o histórico: recebido pela data do pagamento; previsto e em atraso pelo vencimento.' },
+            { id: 'jf-colab', onde: 'Ficha do colaborador · seção', rotulo: 'Atividades', texto: 'Abertas: não iniciadas e em andamento. Em atraso: abertas com prazo antes de hoje.' },
+          ],
+        },
+      ]
+
+      const DICAS = {}
+      INV.forEach((g) => g.itens.forEach((it) => (DICAS[it.id] = it)))
+
+      const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+
+      /* =====================================================================
+         INVENTÁRIO NA PÁGINA
+         ===================================================================== */
+      function renderInventory() {
+        let n = 0
+        const total = INV.reduce((a, g) => a + g.itens.length, 0)
+        document.getElementById('invSum').innerHTML =
+          INV.map((g) => `<li>${esc(g.tela)} <b>${g.itens.length}</b></li>`).join('') +
+          `<li class="is-total">Total <b>${total}</b></li>`
+        document.getElementById('invList').innerHTML = INV.map(
+          (g) => `<div class="inv-group">
+            <h3>${esc(g.tela)} <small>${esc(g.rota)} · ${g.itens.length} ${g.itens.length === 1 ? 'dica' : 'dicas'}</small></h3>
+            ${g.nota ? `<p>${esc(g.nota)}</p>` : ''}
+            <table class="inv-table">
+              <thead><tr><th>#</th><th>Onde · rótulo</th><th>Texto da dica (frase · linha cinza)</th><th>Ver</th></tr></thead>
+              <tbody>${g.itens
+                .map((it) => {
+                  n += 1
+                  return `<tr>
+                    <td class="n">${n}</td>
+                    <td class="where"><b>${esc(it.rotulo)}</b>${esc(it.onde)}${it.flag ? `<br><span class="flag">${esc(it.flag)}</span>` : ''}</td>
+                    <td class="txt">${esc(it.texto)}${it.meta ? `<span class="meta">${esc(it.meta)}</span>` : ''}</td>
+                    <td class="see"><button type="button" class="dica" data-dica="${it.id}"></button></td>
+                  </tr>`
+                })
+                .join('')}</tbody>
+            </table>
+          </div>`,
+        ).join('')
+      }
+
+      /* =====================================================================
+         FUNIL E GRÁFICOS (só desenho; o balão por barra é o de sempre)
+         ===================================================================== */
+      const nf0 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 })
+      const brl = (v) => 'R$ ' + nf0.format(v)
+      function renderFunnel() {
+        const stages = [
+          ['Lead recebido', 2, 92000],
+          ['Qualificado', 3, 280000],
+          ['Proposta enviada', 1, 340000],
+          ['Em negociação', 0, 0],
+          ['Fechamento', 6, 590000],
+        ]
+        const conv = [64, 58, 71, 80]
+        const max = Math.max(...stages.map((s) => s[1]))
+        document.getElementById('funnel').innerHTML = stages
+          .map(
+            ([label, n, v], i) => `<li class="f-row" tabindex="0">
+              <span class="f-row__stage">${label}</span>
+              <span class="f-row__track"><span class="f-row__bar" style="width:${(n / max) * 100}%"></span></span>
+              <span class="f-row__nums"><b>${n}</b><span>${brl(v)}</span></span>
+            </li>${
+              i < stages.length - 1
+                ? `<li class="f-conv"><span><i data-lucide="arrow-down"></i><b>${conv[i]}%</b> avançam para ${stages[i + 1][0]}</span></li>`
+                : ''
+            }`,
+          )
+          .join('')
+      }
+
+      function drawCash(el) {
+        const data = [
+          ['jul', 72400, 51200],
+          ['ago', 88100, 49800],
+          ['set', 64900, 58300],
+          ['out', 101300, 55100],
+          ['nov', 93600, 60400],
+          ['dez*', 38400, 21150],
+        ]
+        const W = Math.max(280, el.clientWidth), H = W < 500 ? 200 : 240, L = 48, R = 8, T = 10, B = 24
+        const max = 120000
+        const x = (i) => L + ((W - L - R) / data.length) * (i + 0.5)
+        const y = (v) => T + (H - T - B) * (1 - v / max)
+        const bw = ((W - L - R) / data.length) * 0.5
+        let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Recebido e pago por mês, 6 meses"><g class="grid">`
+        for (let v = 0; v <= max; v += 30000) s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/>`
+        s += `</g>`
+        for (let v = 0; v <= max; v += 30000) s += `<text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${v ? nf0.format(v / 1000) + ' mil' : '0'}</text>`
+        data.forEach((d, i) => {
+          const r = d[1] - d[2]
+          s += `<rect x="${x(i) - bw / 2}" y="${y(r)}" width="${bw}" height="${y(0) - y(r)}" fill="hsl(var(--chart-wash))"/>`
+          s += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${d[0]}</text>`
+        })
+        const line = (k, c) => {
+          const pts = data.map((d, i) => `${x(i)},${y(d[k])}`)
+          const full = pts.slice(0, 5).join(' ')
+          const part = pts.slice(4).join(' ')
+          return `<polyline points="${full}" fill="none" stroke="${c}" stroke-width="2"/><polyline points="${part}" fill="none" stroke="${c}" stroke-width="2" stroke-dasharray="4 3"/>${data
+            .map((d, i) => `<circle cx="${x(i)}" cy="${y(d[k])}" r="3" fill="hsl(var(--card))" stroke="${c}" stroke-width="2"/>`)
+            .join('')}`
+        }
+        s += line(1, 'hsl(var(--chart-accent))') + line(2, 'hsl(var(--chart-neutral))')
+        el.innerHTML = s + `</svg>`
+      }
+
+      function drawWonLost(el, mini) {
+        const data = [
+          ['jul', 210000, 60000],
+          ['ago', 145000, 180000],
+          ['set', 320000, 40000],
+          ['out', 95000, 120000],
+          ['nov', 260000, 75000],
+          ['dez*', 85000, 48000],
+        ]
+        const W = Math.max(240, el.clientWidth), H = mini ? 110 : W < 500 ? 220 : 260, L = mini ? 4 : 48, R = 4, T = 8, B = mini ? 8 : 22
+        const max = 350000
+        const zero = T + (H - T - B) * 0.62
+        const up = zero - T, down = H - B - zero
+        const x = (i) => L + ((W - L - R) / data.length) * (i + 0.5)
+        const bw = ((W - L - R) / data.length) * 0.46
+        let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Ganho e perdido por mês, 6 meses"><g class="grid"><line x1="${L}" x2="${W - R}" y1="${zero}" y2="${zero}"/>`
+        if (!mini) [100000, 200000, 300000].forEach((v) => (s += `<line x1="${L}" x2="${W - R}" y1="${zero - (v / max) * up}" y2="${zero - (v / max) * up}"/>`))
+        s += `</g>`
+        if (!mini) [0, 100000, 200000, 300000].forEach((v) => (s += `<text x="${L - 8}" y="${zero - (v / max) * up + 4}" text-anchor="end">${v ? nf0.format(v / 1000) + ' mil' : '0'}</text>`))
+        data.forEach((d, i) => {
+          const hu = (d[1] / max) * up
+          const hd = Math.min(down, (d[2] / max) * up)
+          s += `<rect x="${x(i) - bw / 2}" y="${zero - hu}" width="${bw}" height="${hu}" fill="hsl(var(--chart-accent))"/>`
+          s += `<rect x="${x(i) - bw / 2}" y="${zero}" width="${bw}" height="${hd}" fill="hsl(var(--chart-neutral))"/>`
+          if (!mini) s += `<text x="${x(i)}" y="${H - 5}" text-anchor="middle">${d[0]}</text>`
+        })
+        el.innerHTML = s + `</svg>`
+      }
+      function drawCharts() {
+        document.querySelectorAll('[data-chart="cash"]').forEach(drawCash)
+        document.querySelectorAll('[data-chart="wl"]').forEach((el) => drawWonLost(el, false))
+        document.querySelectorAll('[data-chart="wl-mini"]').forEach((el) => drawWonLost(el, true))
+      }
+
+      /* =====================================================================
+         A DICA — comportamento
+         ===================================================================== */
+      const OPEN_DELAY = 300
+      const CLOSE_GRACE = 150
+      const EDGE = 8
+      const GAP = 8
+      let uid = 0
+      let current = null // { btn, pop, pinned }
+      let openTimer = null
+      let closeTimer = null
+
+      function buildPop(it, id) {
+        const pop = document.createElement('div')
+        pop.className = 'dica-pop'
+        pop.id = id
+        pop.setAttribute('role', 'tooltip')
+        pop.hidden = true
+        pop.innerHTML = `<p class="dica-pop__txt">${esc(it.texto)}</p>${it.meta ? `<p class="dica-pop__meta">${esc(it.meta)}</p>` : ''}<span class="dica-pop__arrow" aria-hidden="true"></span>`
+        return pop
+      }
+
+      /* Acima, centrado; vira para baixo se não cabe; encosta a 8px da borda.
+         `frame` = retângulo de referência (a janela, ou o palco do espécime). */
+      function place(pop, btn, frame, prefer = 'top') {
+        const b = btn.getBoundingClientRect()
+        const f = frame || { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight }
+        pop.style.left = '0px'
+        pop.style.top = '0px'
+        const p = pop.getBoundingClientRect()
+        const cx = b.left + b.width / 2
+        let side = prefer
+        if (side === 'top' && b.top - GAP - p.height < f.top + EDGE) side = 'bottom'
+        else if (side === 'bottom' && b.bottom + GAP + p.height > f.bottom - EDGE) side = 'top'
+        let left = Math.round(cx - p.width / 2)
+        left = Math.max(f.left + EDGE, Math.min(left, f.right - EDGE - p.width))
+        const top = Math.round(side === 'top' ? b.top - GAP - p.height : b.bottom + GAP)
+        const ax = Math.max(10, Math.min(p.width - 10, cx - left))
+        pop.dataset.side = side
+        pop.style.setProperty('--ax', ax + 'px')
+        if (pop.classList.contains('is-static')) {
+          const host = pop.offsetParent.getBoundingClientRect()
+          pop.style.left = left - host.left + 'px'
+          pop.style.top = top - host.top + 'px'
+        } else {
+          pop.style.left = left + 'px'
+          pop.style.top = top + 'px'
+        }
+      }
+
+      function staticFrame(btn) {
+        const host = btn.closest('.phone') || btn.closest('.spec')
+        return host ? host.getBoundingClientRect() : null
+      }
+
+      /* O ícone gruda na última palavra do rótulo (no React: a última palavra
+         e o ícone num <span class="whitespace-nowrap">). */
+      function glue(btn) {
+        let prev = btn.previousSibling
+        if (btn.parentElement.classList.contains('th-in')) return
+        if (!prev || prev.nodeType !== 3) {
+          if (prev && prev.nodeType === 1 && prev.matches('span.soft')) {
+            const wrap = document.createElement('span')
+            wrap.className = 'dica-glue'
+            prev.replaceWith(wrap)
+            wrap.append(prev, btn)
+          }
+          return
+        }
+        const text = prev.textContent.replace(/\s+$/, '')
+        const cut = text.lastIndexOf(' ')
+        const last = text.slice(cut + 1)
+        if (!last) return
+        /* Um item só para o flex do rótulo: o texto quebra normal, e só a
+           última palavra + o ícone não se separam. */
+        const label = document.createElement('span')
+        label.className = 'dica-label'
+        const wrap = document.createElement('span')
+        wrap.className = 'dica-glue'
+        prev.replaceWith(label)
+        label.append(document.createTextNode(text.slice(0, cut + 1)), wrap)
+        wrap.append(document.createTextNode(last), btn)
+      }
+
+      function open(btn, pinned) {
+        clearTimeout(openTimer)
+        clearTimeout(closeTimer)
+        if (current && current.btn !== btn) close()
+        const pop = document.getElementById(btn.getAttribute('aria-describedby'))
+        pop.hidden = false
+        btn.setAttribute('data-open', '')
+        place(pop, btn)
+        current = { btn, pop, pinned: pinned || (current && current.btn === btn && current.pinned) }
+      }
+      function close() {
+        clearTimeout(openTimer)
+        clearTimeout(closeTimer)
+        if (!current) return
+        current.pop.hidden = true
+        current.btn.removeAttribute('data-open')
+        current = null
+      }
+      function scheduleClose() {
+        clearTimeout(closeTimer)
+        if (current && current.pinned) return
+        closeTimer = setTimeout(close, CLOSE_GRACE)
+      }
+
+      function enhance(btn) {
+        const it = DICAS[btn.dataset.dica]
+        if (!it) {
+          console.warn('Dica sem texto:', btn.dataset.dica)
+          return
+        }
+        btn.innerHTML = '<i data-lucide="info"></i>'
+        glue(btn)
+        btn.setAttribute('aria-label', `Sobre: ${it.rotulo}`)
+        const staticSide = btn.dataset.static
+        const id = `dica-${++uid}`
+        const pop = buildPop(it, id)
+        if (staticSide) {
+          /* Espécime "aberto": balão desenhado no lugar, sempre visível. */
+          pop.classList.add('is-static')
+          pop.hidden = false
+          pop.removeAttribute('role')
+          pop.setAttribute('aria-hidden', 'true')
+          const host = btn.closest('.spec__stage, .phone')
+          host.appendChild(pop)
+          btn.setAttribute('data-open', '')
+          const frame = staticFrame(btn)
+          requestAnimationFrame(() => place(pop, btn, frame, staticSide))
+          btn._static = { pop, side: staticSide }
+          return
+        }
+        document.body.appendChild(pop)
+        btn.setAttribute('aria-describedby', id)
+        if (btn.classList.contains('is-hover') || btn.classList.contains('is-focus')) return
+
+        btn.addEventListener('pointerenter', (e) => {
+          if (e.pointerType !== 'mouse') return
+          clearTimeout(closeTimer)
+          if (current && current.btn === btn) return
+          clearTimeout(openTimer)
+          openTimer = setTimeout(() => open(btn, false), OPEN_DELAY)
+        })
+        btn.addEventListener('pointerleave', (e) => {
+          if (e.pointerType !== 'mouse') return
+          clearTimeout(openTimer)
+          scheduleClose()
+        })
+        pop.addEventListener('pointerenter', () => clearTimeout(closeTimer))
+        pop.addEventListener('pointerleave', scheduleClose)
+        btn.addEventListener('focus', () => {
+          if (btn.matches(':focus-visible')) open(btn, false)
+        })
+        btn.addEventListener('blur', () => {
+          if (current && current.btn === btn && !current.pinned) close()
+        })
+        /* Nunca deixa o gesto chegar no cartão/linha que contém o ícone. */
+        btn.addEventListener('pointerdown', (e) => e.stopPropagation())
+        btn.addEventListener('click', (e) => {
+          e.preventDefault()
+          e.stopPropagation()
+          if (current && current.btn === btn && current.pinned) close()
+          else open(btn, true)
+        })
+      }
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && current) {
+          const btn = current.btn
+          close()
+          btn.focus({ preventScroll: true })
+        }
+      })
+      document.addEventListener('pointerdown', (e) => {
+        if (!current) return
+        if (current.pop.contains(e.target) || current.btn.contains(e.target)) return
+        close()
+      })
+      const reposition = () => current && place(current.pop, current.btn)
+      window.addEventListener('scroll', reposition, { passive: true, capture: true })
+      let rz
+      window.addEventListener('resize', () => {
+        reposition()
+        clearTimeout(rz)
+        rz = setTimeout(() => {
+          drawCharts()
+          document.querySelectorAll('[data-static]').forEach((btn) => {
+            if (!btn._static) return
+            const frame = staticFrame(btn)
+            place(btn._static.pop, btn, frame, btn._static.side)
+          })
+        }, 100)
+      })
+
+      /* O cartão de demonstração: clique no cartão "abre a janela". */
+      document.querySelectorAll('[data-demo-open]').forEach((hit) =>
+        hit.addEventListener('click', () => {
+          const msg = document.getElementById('demoMsg')
+          msg.textContent = 'Cartão clicado: aqui abriria a janela do recorte "Recebido".'
+          setTimeout(() => (msg.textContent = 'Clique no cartão abre a janela; clique no "i" só abre a dica.'), 2200)
+        }),
+      )
+
+      /* Tema */
+      document.querySelectorAll('#themeSeg button').forEach((b) =>
+        b.addEventListener('click', () => {
+          document.documentElement.classList.toggle('dark', b.dataset.theme === 'dark')
+          document.querySelectorAll('#themeSeg button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)))
+        }),
+      )
+      if (location.hash === '#dark') {
+        document.documentElement.classList.add('dark')
+        document.querySelectorAll('#themeSeg button').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.theme === 'dark')))
+      }
+
+      /* Início */
+      renderInventory()
+      renderFunnel()
+      drawCharts()
+      document.querySelectorAll('.dica[data-dica]').forEach(enhance)
+      lucide.createIcons()
+      /* Os balões estáticos medem depois que os ícones existem. */
+      requestAnimationFrame(() =>
+        document.querySelectorAll('[data-static]').forEach((btn) => {
+          if (!btn._static) return
+          const frame = staticFrame(btn)
+          place(btn._static.pop, btn, frame, btn._static.side)
+        }),
+      )
+    </script>
+  </body>
+</html>
