@@ -16,6 +16,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import ErrorState from '@/components/shared/ErrorState'
+import { useRealDataConfirm } from '@/components/shared/Sigilo'
 import {
   ActiveFilterChips,
   FilterBar,
@@ -152,6 +153,7 @@ export default function ObraTab({
   onPhotoClick: (photos: DiaryFile[], index: number, caption: PhotoCaption) => void
 }) {
   const gerarRelatorio = useGenerateVisitReport()
+  const pdfConfirm = useRealDataConfirm()
   const [visitFormOpen, setVisitFormOpen] = useState(false)
   const [editingVisit, setEditingVisit] = useState<SiteVisitRow | null>(null)
   const [issueFormOpen, setIssueFormOpen] = useState(false)
@@ -320,6 +322,7 @@ export default function ObraTab({
 
   return (
     <div className="space-y-4">
+      {pdfConfirm.dialog}
       {/* Indicadores */}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
         {[
@@ -474,7 +477,7 @@ export default function ObraTab({
                         */}
                         <button
                           onClick={() =>
-                            gerarRelatorio.mutate(
+                            pdfConfirm.confirm(() => gerarRelatorio.mutate(
                               { visit, project, issues: visitIssues },
                               {
                                 onSuccess: (resultado) => {
@@ -501,7 +504,7 @@ export default function ObraTab({
                                     'Erro ao gerar o relatório: ' + describeDiaryError(error),
                                   ),
                               },
-                            )
+                            ))
                           }
                           disabled={gerandoEsta}
                           aria-label={`Gerar relatório da visita de ${formatDateBR(visit.visit_date)}`}

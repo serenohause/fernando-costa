@@ -1,6 +1,16 @@
 import { createContext, isValidElement, useContext, useState, type ReactNode } from 'react'
 import { Eye, EyeOff, User, type LucideIcon } from 'lucide-react'
 import { Highlight } from '@/components/shared/filter-bar/Highlight'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { MASK, isMasked, isPrivate, privateName, type NameKind } from '@/lib/privacy'
 import { cn } from '@/lib/utils'
@@ -155,10 +165,20 @@ export function PrivacyCover({
   componente, que morre com o formulário. Dentro do formulário revelado o dado
   é real (os formulários usam os formatadores `...Real`).
 */
-export function PrivacyFormGate({ children, onCancel }: { children: ReactNode; onCancel?: () => void }) {
+/*
+  A mesma capa como gancho, para diálogo que precisa manter título e esconder
+  dados e botões em lugares separados (MarkAsPaidDialog).
+*/
+export function usePrivacyGate(onCancel?: () => void): { covered: boolean; cover: ReactNode } {
   const [shown, setShown] = useState(false)
-  if (!isPrivate()) return <>{children}</>
-  if (shown) return <RevealContext.Provider value>{children}</RevealContext.Provider>
+  const covered = isPrivate() && !shown
+  return {
+    covered,
+    cover: covered ? <GateCover onCancel={onCancel} onShow={() => setShown(true)} /> : null,
+  }
+}
+
+function GateCover({ onCancel, onShow }: { onCancel?: () => void; onShow: () => void }) {
   return (
     <PrivacyCover
       title="Dados ocultos"
@@ -170,7 +190,7 @@ export function PrivacyFormGate({ children, onCancel }: { children: ReactNode; o
               Cancelar
             </Button>
           ) : null}
-          <Button type="button" onClick={() => setShown(true)}>
+          <Button type="button" onClick={onShow}>
             <Eye />
             Mostrar só neste formulário
           </Button>
@@ -178,4 +198,58 @@ export function PrivacyFormGate({ children, onCancel }: { children: ReactNode; o
       }
     />
   )
+}
+
+export function PrivacyFormGate({
+  children,
+  onCancel,
+  enabled = true,
+}: {
+  children: ReactNode
+  onCancel?: () => void
+  /* Falso quando o formulário não tem dado nenhum para mostrar (criação sem
+     seletor de cliente ou fornecedor). */
+  enabled?: boolean
+}) {
+  const [shown, setShown] = useState(false)
+  if (!isPrivate() || !enabled) return <>{children}</>
+  if (shown) return <RevealContext.Provider value>{children}</RevealContext.Provider>
+  return <GateCover onCancel={onCancel} onShow={() => setShown(true)} />
+}
+
+/*
+  PDF E EXPORTAÇÃO COM O MODO LIGADO (decisão 7): saem com os dados reais —
+  documento mascarado não serve e pode ser enviado por engano —, mas pedem
+  confirmação antes, porque o PDF pode abrir nesta tela. Desligado, o gesto
+  roda direto, sem diálogo.
+*/
+export function useRealDataConfirm(): { confirm: (action: () => void) => void; dialog: ReactNode } {
+  const [pending, setPending] = useState<(() => void) | null>(null)
+  const confirm = (action: () => void) => {
+    if (!isPrivate()) action()
+    else setPending(() => action)
+  }
+  const dialog = (
+    <AlertDialog open={pending !== null} onOpenChange={(open) => !open && setPending(null)}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Dados reais no PDF</AlertDialogTitle>
+          <AlertDialogDescription>O PDF sai com os dados reais e pode abrir nesta tela.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancelar</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={() => {
+              const action = pending
+              setPending(null)
+              action?.()
+            }}
+          >
+            Gerar PDF
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+  return { confirm, dialog }
 }

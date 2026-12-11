@@ -1,3 +1,4 @@
+import { PrivacyFormGate } from '@/components/shared/Sigilo'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -515,268 +516,127 @@ export default function ClientForm({
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-6 mt-4">
-          {/*
-            TRÊS ABAS, e não três blocos empilhados — pedido do usuário. O
-            cadastro tem 27 campos, e rolar até o fim para achar o endereço da
-            obra era o gesto de sempre.
-
-            `forceMount` nas três, com o inativo escondido por CSS: o Radix
-            DESMONTA o conteúdo da aba inativa por padrão, e cinco campos deste
-            formulário são `required`. Um campo obrigatório vazio fora do DOM
-            trava o submit em silêncio — o navegador tenta focar um elemento que
-            não existe e desiste, sem mensagem. Com tudo montado, o aviso
-            aparece e a aba certa continua sendo a que a pessoa escolheu.
-          */}
-          <Tabs value={activeTab} onValueChange={setActiveTab}>
-            <TabsList className="grid w-full grid-cols-3">
-              <TabsTrigger value="cliente">Dados do cliente</TabsTrigger>
-              {/*
-                SEM BLOQUEIO, por decisão do usuário: "quem vai preencher sabe
-                quais dados colocar". A aba já esteve desabilitada fora de
-                Pessoa Jurídica, e o caso que isso atrapalhava é comum — MEI e
-                profissional liberal têm CNPJ e são cadastrados como pessoa.
-              */}
-              <TabsTrigger value="pj">Dados PJ</TabsTrigger>
-              <TabsTrigger value="obra">Dados da Obra</TabsTrigger>
-            </TabsList>
-
-            <TabsContent
-              value="cliente"
-              forceMount
-              className="space-y-6 mt-4 data-[state=inactive]:hidden"
-            >
-          {/* DADOS INICIAIS */}
-          <div className="p-4 bg-elevated rounded-lg border border-border space-y-4">
-            <h3 className="text-sm font-bold text-foreground uppercase tracking-wide">
-              📋 Dados Iniciais
-            </h3>
-
-            <div className="space-y-2">
-              <Label htmlFor="name">Nome do Cliente *</Label>
-              <Input
-                id="name"
-                value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                placeholder="Nome completo ou razão social"
-                required
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="phone">Telefone/WhatsApp *</Label>
-                <MaskedInput
-                  id="phone"
-                  mask={maskPhone}
-                  value={formData.phone}
-                  onValueChange={(phone) => setFormData({ ...formData, phone })}
-                  placeholder="(00) 00000-0000"
-                  required
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="email">E-mail</Label>
-                <Input
-                  id="email"
-                  type="email"
-                  value={formData.email}
-                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  placeholder="email@exemplo.com"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-3 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="address_city">Cidade *</Label>
-                <Input
-                  id="address_city"
-                  value={formData.address_city}
-                  onChange={(e) => setFormData({ ...formData, address_city: e.target.value })}
-                  placeholder="Cidade"
-                  required
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="address_state">Estado *</Label>
-                <UfInput
-                  id="address_state"
-                  value={formData.address_state}
-                  onValueChange={(valor) => setFormData({ ...formData, address_state: valor })}
-                  placeholder="UF"
-                  required
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="address_country">País *</Label>
-                <Input
-                  id="address_country"
-                  value={formData.address_country}
-                  onChange={(e) => setFormData({ ...formData, address_country: e.target.value })}
-                  placeholder="País"
-                  required
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <Label>Origem do Lead</Label>
-              <Select
-                value={formData.lead_source}
-                onValueChange={(value) =>
-                  setFormData({ ...formData, lead_source: value as LeadSource })
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Como chegou até você?" />
-                </SelectTrigger>
-                <SelectContent>
-                  {optionsOf(LEAD_SOURCE).map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
+        {/* Modo privacidade: capa "Mostrar só neste formulário" (decisão 4). */}
+        <PrivacyFormGate onCancel={onClose}>
+          <form onSubmit={handleSubmit} className="space-y-6 mt-4">
             {/*
-              QUEM INDICOU, e só quando a origem é Indicação.
+              TRÊS ABAS, e não três blocos empilhados — pedido do usuário. O
+              cadastro tem 27 campos, e rolar até o fim para achar o endereço da
+              obra era o gesto de sempre.
 
-              O campo aparece pelo mesmo critério do formulário de negociação
-              (`origin === 'referral'`): numa indicação, quem indicou É o dado —
-              sem ele, "Indicação" fica indistinguível de "Outros". O original
-              oferece a opção e nunca pergunta o nome (ClientForm.jsx:268); é o
-              buraco que este bloco fecha.
+              `forceMount` nas três, com o inativo escondido por CSS: o Radix
+              DESMONTA o conteúdo da aba inativa por padrão, e cinco campos deste
+              formulário são `required`. Um campo obrigatório vazio fora do DOM
+              trava o submit em silêncio — o navegador tenta focar um elemento que
+              não existe e desiste, sem mensagem. Com tudo montado, o aviso
+              aparece e a aba certa continua sendo a que a pessoa escolheu.
             */}
-            {formData.lead_source === 'referral' && (
-              <div
-                ref={referrerFieldRef}
-                className="space-y-2 p-4 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 rounded-lg"
-              >
-                <Label htmlFor="client_referrer">Quem indicou? *</Label>
-
+            <Tabs value={activeTab} onValueChange={setActiveTab}>
+              <TabsList className="grid w-full grid-cols-3">
+                <TabsTrigger value="cliente">Dados do cliente</TabsTrigger>
                 {/*
-                  BUSCA ENTRE OS CLIENTES, COM SAÍDA PARA TEXTO LIVRE.
-
-                  Quem mais indica são os próprios clientes, e digitar o nome de
-                  novo produz grafia divergente que não cruza com nada. Mas
-                  indicação também vem de arquiteto parceiro, fornecedor, amigo
-                  do diretor — gente que não é cliente e não deve virar um para
-                  caber neste campo. Daí as duas portas.
-
-                  Escolher da lista grava o ponteiro E o nome; digitar grava só
-                  o nome. O banco recusa ponteiro sem nome (migration 0087).
+                  SEM BLOQUEIO, por decisão do usuário: "quem vai preencher sabe
+                  quais dados colocar". A aba já esteve desabilitada fora de
+                  Pessoa Jurídica, e o caso que isso atrapalhava é comum — MEI e
+                  profissional liberal têm CNPJ e são cadastrados como pessoa.
                 */}
-                {referrerFreeText ? (
-                  <Input
-                    id="client_referrer"
-                    maxLength={200}
-                    value={formData.referrer_name}
-                    onChange={(e) => {
-                      setReferrerMissing(false)
-                      setFormData({
-                        ...formData,
-                        referrer_name: e.target.value,
-                        referrer_client_id: '',
-                      })
-                    }}
-                    placeholder="Nome de quem indicou este cliente..."
-                    aria-invalid={referrerMissing}
-                    aria-describedby={referrerMissing ? 'client_referrer_error' : undefined}
-                    className={`bg-card ${
-                      referrerMissing ? 'border-rose-500 focus-visible:ring-rose-500' : ''
-                    }`}
-                  />
-                ) : (
-                  <SearchableSelect
-                    id="client_referrer"
-                    options={referrerOptions}
-                    value={formData.referrer_client_id}
-                    onValueChange={(clientId) => {
-                      const chosen = referrerCandidates.find(
-                        (candidate) => candidate.id === clientId,
-                      )
-                      setReferrerMissing(false)
-                      setFormData({
-                        ...formData,
-                        referrer_client_id: clientId,
-                        /* O nome viaja junto: é por ele que o resto do sistema
-                           lê o indicador, e ele sobrevive se o cadastro do
-                           indicador for apagado. */
-                        referrer_name: chosen?.name ?? formData.referrer_name,
-                      })
-                    }}
-                    placeholder="Busque o cliente que indicou..."
-                    searchPlaceholder="Buscar cliente pelo nome..."
-                    emptyMessage="Nenhum cliente com esse nome."
-                    className={
-                      referrerMissing ? 'border-rose-500 focus-visible:ring-rose-500' : undefined
-                    }
-                  />
-                )}
+                <TabsTrigger value="pj">Dados PJ</TabsTrigger>
+                <TabsTrigger value="obra">Dados da Obra</TabsTrigger>
+              </TabsList>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setReferrerFreeText((current) => !current)
-                    setReferrerMissing(false)
-                    /* Trocar de porta zera o campo: manter o nome do cliente
-                       escolhido num campo de texto livre deixaria o ponteiro e
-                       o texto contando histórias diferentes. */
-                    setFormData((current) => ({
-                      ...current,
-                      referrer_client_id: '',
-                      referrer_name: '',
-                    }))
-                  }}
-                  className="text-xs text-blue-700 dark:text-blue-400 underline-offset-2 hover:underline"
-                >
-                  {referrerFreeText
-                    ? 'Escolher entre os clientes cadastrados'
-                    : 'Quem indicou não é cliente? Digitar o nome'}
-                </button>
+              <TabsContent
+                value="cliente"
+                forceMount
+                className="space-y-6 mt-4 data-[state=inactive]:hidden"
+              >
+            {/* DADOS INICIAIS */}
+            <div className="p-4 bg-elevated rounded-lg border border-border space-y-4">
+              <h3 className="text-sm font-bold text-foreground uppercase tracking-wide">
+                📋 Dados Iniciais
+              </h3>
 
-                {referrerMissing ? (
-                  <p
-                    id="client_referrer_error"
-                    role="alert"
-                    className="text-xs text-rose-600 dark:text-rose-400"
-                  >
-                    Informe quem indicou este cliente para continuar.
-                  </p>
-                ) : (
-                  <p className="text-xs text-blue-700 dark:text-blue-400">
-                    Obrigatório quando a origem for Indicação
-                  </p>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* DADOS COMPLEMENTARES */}
-          <div className="p-4 bg-blue-50 dark:bg-blue-950/40 rounded-lg border border-blue-200 dark:border-blue-900 space-y-4">
-            <h3 className="text-sm font-bold text-blue-900 dark:text-blue-300 uppercase tracking-wide">
-              📝 Dados Complementares
-            </h3>
-
-            {/* Linha 1: Tipo do Cliente | CPF/CNPJ */}
-            <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label htmlFor="client_type">Tipo de Cliente</Label>
+                <Label htmlFor="name">Nome do Cliente *</Label>
+                <Input
+                  id="name"
+                  value={formData.name}
+                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  placeholder="Nome completo ou razão social"
+                  required
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="phone">Telefone/WhatsApp *</Label>
+                  <MaskedInput
+                    id="phone"
+                    mask={maskPhone}
+                    value={formData.phone}
+                    onValueChange={(phone) => setFormData({ ...formData, phone })}
+                    placeholder="(00) 00000-0000"
+                    required
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="email">E-mail</Label>
+                  <Input
+                    id="email"
+                    type="email"
+                    value={formData.email}
+                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                    placeholder="email@exemplo.com"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="address_city">Cidade *</Label>
+                  <Input
+                    id="address_city"
+                    value={formData.address_city}
+                    onChange={(e) => setFormData({ ...formData, address_city: e.target.value })}
+                    placeholder="Cidade"
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="address_state">Estado *</Label>
+                  <UfInput
+                    id="address_state"
+                    value={formData.address_state}
+                    onValueChange={(valor) => setFormData({ ...formData, address_state: valor })}
+                    placeholder="UF"
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="address_country">País *</Label>
+                  <Input
+                    id="address_country"
+                    value={formData.address_country}
+                    onChange={(e) => setFormData({ ...formData, address_country: e.target.value })}
+                    placeholder="País"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Origem do Lead</Label>
                 <Select
-                  value={formData.client_type}
+                  value={formData.lead_source}
                   onValueChange={(value) =>
-                    setFormData({ ...formData, client_type: value as ClientType })
+                    setFormData({ ...formData, lead_source: value as LeadSource })
                   }
                 >
                   <SelectTrigger>
-                    <SelectValue placeholder="Selecione" />
+                    <SelectValue placeholder="Como chegou até você?" />
                   </SelectTrigger>
                   <SelectContent>
-                    {optionsOf(CLIENT_TYPE).map((option) => (
+                    {optionsOf(LEAD_SOURCE).map((option) => (
                       <SelectItem key={option.value} value={option.value}>
                         {option.label}
                       </SelectItem>
@@ -785,443 +645,587 @@ export default function ClientForm({
                 </Select>
               </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="tax_id">CPF / CNPJ</Label>
-                <MaskedInput
-                  id="tax_id"
-                  mask={maskTaxId}
-                  value={formData.tax_id}
-                  onValueChange={(tax_id) => setFormData({ ...formData, tax_id })}
-                  placeholder="000.000.000-00"
-                />
-              </div>
-            </div>
-
-            {/* Linha 2: Data de Nascimento */}
-            <div className="space-y-2">
-              <Label htmlFor="birth_date">Data de Nascimento</Label>
-              <Input
-                id="birth_date"
-                type="date"
-                value={formData.birth_date}
-                onChange={(e) => setFormData({ ...formData, birth_date: e.target.value })}
-              />
-            </div>
-
-            {/* Linha 3: CEP (com auto-preenchimento) */}
-            <div className="space-y-2">
-              <Label htmlFor="address_zipcode">CEP</Label>
-              <MaskedInput
-                id="address_zipcode"
-                mask={maskZipcode}
-                value={formData.address_zipcode}
-                onValueChange={(address_zipcode) => setFormData({ ...formData, address_zipcode })}
-                onBlur={(e) => handleAddressZipcodeBlur(e.target.value)}
-                placeholder="00000-000"
-              />
-            </div>
-
-            {/* Linha 4: Cidade | Estado — os mesmos campos do bloco de cima */}
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="address_city_complement">Cidade</Label>
-                <Input
-                  id="address_city_complement"
-                  value={formData.address_city}
-                  onChange={(e) => setFormData({ ...formData, address_city: e.target.value })}
-                  placeholder="Cidade"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="address_state_complement">Estado</Label>
-                <UfInput
-                  id="address_state_complement"
-                  value={formData.address_state}
-                  onValueChange={(valor) => setFormData({ ...formData, address_state: valor })}
-                  placeholder="UF"
-                />
-              </div>
-            </div>
-
-            {/* Linha 5: Logradouro | Número | Bairro */}
-            <div className="grid grid-cols-3 gap-4">
-              <div className="space-y-2 col-span-2">
-                <Label htmlFor="address_street">Logradouro</Label>
-                <Input
-                  id="address_street"
-                  value={formData.address_street}
-                  onChange={(e) => setFormData({ ...formData, address_street: e.target.value })}
-                  placeholder="Rua, avenida..."
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="address_number">Número</Label>
-                <Input
-                  id="address_number"
-                  value={formData.address_number}
-                  onChange={(e) => setFormData({ ...formData, address_number: e.target.value })}
-                  placeholder="Nº"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="address_district">Bairro</Label>
-              <Input
-                id="address_district"
-                value={formData.address_district}
-                onChange={(e) => setFormData({ ...formData, address_district: e.target.value })}
-                placeholder="Bairro"
-              />
-            </div>
-
-            {/* Linha 6: Complemento */}
-            <div className="space-y-2">
-              <Label htmlFor="address_complement">Complemento</Label>
-              <Input
-                id="address_complement"
-                value={formData.address_complement}
-                onChange={(e) => setFormData({ ...formData, address_complement: e.target.value })}
-                placeholder="Apto, sala, bloco..."
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="notes">Observações</Label>
-              <Textarea
-                id="notes"
-                value={formData.notes}
-                onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                placeholder="Informações adicionais..."
-                rows={3}
-              />
-            </div>
-          </div>
-
-            </TabsContent>
-
-            <TabsContent
-              value="pj"
-              forceMount
-              className="space-y-6 mt-4 data-[state=inactive]:hidden"
-            >
               {/*
-                O INTERRUPTOR EXISTE PORQUE PJ NEM SEMPRE QUER DIZER "TENHO OS
-                DADOS". O escritório cadastra a empresa quando vai emitir
-                contrato no nome dela; até lá, o cliente é Pessoa Jurídica e o
-                cadastro tem só o CNPJ. Desligado, os campos somem — e são
-                limpos, para não gravar meia empresa.
-              */}
-              <div className="flex items-center gap-3 p-4 bg-elevated rounded-lg border border-border">
-                <Switch
-                  id="tem-empresa"
-                  checked={companyOpen}
-                  onCheckedChange={handleToggleCompany}
-                />
-                <Label htmlFor="tem-empresa" className="font-medium cursor-pointer">
-                  Preencher os dados da empresa
-                </Label>
-              </div>
+                QUEM INDICOU, e só quando a origem é Indicação.
 
-              {companyOpen && (
-                <div className="p-4 bg-violet-50 dark:bg-violet-950/40 rounded-lg border border-violet-200 dark:border-violet-900 space-y-4">
-                  <h3 className="text-sm font-bold text-violet-900 dark:text-violet-300 uppercase tracking-wide">
-                    🏢 Dados da Empresa
-                  </h3>
+                O campo aparece pelo mesmo critério do formulário de negociação
+                (`origin === 'referral'`): numa indicação, quem indicou É o dado —
+                sem ele, "Indicação" fica indistinguível de "Outros". O original
+                oferece a opção e nunca pergunta o nome (ClientForm.jsx:268); é o
+                buraco que este bloco fecha.
+              */}
+              {formData.lead_source === 'referral' && (
+                <div
+                  ref={referrerFieldRef}
+                  className="space-y-2 p-4 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 rounded-lg"
+                >
+                  <Label htmlFor="client_referrer">Quem indicou? *</Label>
 
                   {/*
-                    O CNPJ É O MESMO `tax_id` DO CADASTRO, e não um campo novo:
-                    ele já é o documento do cliente quando o tipo é Pessoa
-                    Jurídica, e a deduplicação do CRM (0015, 0065) trabalha
-                    sobre ele. Uma segunda coluna com o mesmo documento seria a
-                    primeira coisa a divergir.
-                  */}
-                  <div className="space-y-2">
-                    <Label htmlFor="company_cnpj">CNPJ</Label>
-                    <div className="flex gap-2">
-                      <MaskedInput
-                        id="company_cnpj"
-                        mask={maskTaxId}
-                        value={formData.tax_id}
-                        onValueChange={(value) => setFormData({ ...formData, tax_id: value })}
-                        placeholder="00.000.000/0000-00"
-                        className="bg-card"
-                      />
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={handleLookupCnpj}
-                        disabled={cnpjLookup.isPending || formData.tax_id.replace(/\D/g, '').length !== 14}
-                      >
-                        {cnpjLookup.isPending ? 'Buscando...' : 'Buscar'}
-                      </Button>
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      A busca preenche razão social e endereço da sede a partir do CNPJ. É o mesmo
-                      documento da aba anterior.
-                    </p>
-                  </div>
+                    BUSCA ENTRE OS CLIENTES, COM SAÍDA PARA TEXTO LIVRE.
 
-                  {/* O que a consulta informou e o cadastro NÃO guarda: os dois
-                      envelhecem, e um contrato afirmando "ATIVA" com base numa
-                      consulta antiga seria uma mentira com data. */}
-                  {companyInfo && (
-                    <div className="text-xs text-violet-800 dark:text-violet-300 bg-violet-100 dark:bg-violet-900/40 rounded-lg p-3 space-y-1">
-                      {companyInfo.status && (
-                        <p>
-                          <span className="font-medium">Situação na Receita:</span>{' '}
-                          {companyInfo.status}
-                        </p>
-                      )}
-                      {companyInfo.mainActivity && (
-                        <p>
-                          <span className="font-medium">Atividade principal:</span>{' '}
-                          {companyInfo.mainActivity}
-                        </p>
-                      )}
-                      <p className="text-violet-700 dark:text-violet-400">
-                        Consultado agora, e não guardado no cadastro — situação de empresa muda.
-                      </p>
-                    </div>
+                    Quem mais indica são os próprios clientes, e digitar o nome de
+                    novo produz grafia divergente que não cruza com nada. Mas
+                    indicação também vem de arquiteto parceiro, fornecedor, amigo
+                    do diretor — gente que não é cliente e não deve virar um para
+                    caber neste campo. Daí as duas portas.
+
+                    Escolher da lista grava o ponteiro E o nome; digitar grava só
+                    o nome. O banco recusa ponteiro sem nome (migration 0087).
+                  */}
+                  {referrerFreeText ? (
+                    <Input
+                      id="client_referrer"
+                      maxLength={200}
+                      value={formData.referrer_name}
+                      onChange={(e) => {
+                        setReferrerMissing(false)
+                        setFormData({
+                          ...formData,
+                          referrer_name: e.target.value,
+                          referrer_client_id: '',
+                        })
+                      }}
+                      placeholder="Nome de quem indicou este cliente..."
+                      aria-invalid={referrerMissing}
+                      aria-describedby={referrerMissing ? 'client_referrer_error' : undefined}
+                      className={`bg-card ${
+                        referrerMissing ? 'border-rose-500 focus-visible:ring-rose-500' : ''
+                      }`}
+                    />
+                  ) : (
+                    <SearchableSelect
+                      id="client_referrer"
+                      options={referrerOptions}
+                      value={formData.referrer_client_id}
+                      onValueChange={(clientId) => {
+                        const chosen = referrerCandidates.find(
+                          (candidate) => candidate.id === clientId,
+                        )
+                        setReferrerMissing(false)
+                        setFormData({
+                          ...formData,
+                          referrer_client_id: clientId,
+                          /* O nome viaja junto: é por ele que o resto do sistema
+                             lê o indicador, e ele sobrevive se o cadastro do
+                             indicador for apagado. */
+                          referrer_name: chosen?.name ?? formData.referrer_name,
+                        })
+                      }}
+                      placeholder="Busque o cliente que indicou..."
+                      searchPlaceholder="Buscar cliente pelo nome..."
+                      emptyMessage="Nenhum cliente com esse nome."
+                      className={
+                        referrerMissing ? 'border-rose-500 focus-visible:ring-rose-500' : undefined
+                      }
+                    />
                   )}
 
-                  <div className="space-y-2">
-                    <Label htmlFor="company_legal_name">Razão Social</Label>
-                    <Input
-                      id="company_legal_name"
-                      maxLength={200}
-                      value={formData.company_legal_name}
-                      onChange={(e) =>
-                        setFormData({ ...formData, company_legal_name: e.target.value })
-                      }
-                      placeholder="Razão social da empresa"
-                      className="bg-card"
-                    />
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReferrerFreeText((current) => !current)
+                      setReferrerMissing(false)
+                      /* Trocar de porta zera o campo: manter o nome do cliente
+                         escolhido num campo de texto livre deixaria o ponteiro e
+                         o texto contando histórias diferentes. */
+                      setFormData((current) => ({
+                        ...current,
+                        referrer_client_id: '',
+                        referrer_name: '',
+                      }))
+                    }}
+                    className="text-xs text-blue-700 dark:text-blue-400 underline-offset-2 hover:underline"
+                  >
+                    {referrerFreeText
+                      ? 'Escolher entre os clientes cadastrados'
+                      : 'Quem indicou não é cliente? Digitar o nome'}
+                  </button>
 
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="company_trade_name">Nome Fantasia</Label>
-                      <Input
-                        id="company_trade_name"
-                        maxLength={200}
-                        value={formData.company_trade_name}
-                        onChange={(e) =>
-                          setFormData({ ...formData, company_trade_name: e.target.value })
-                        }
-                        placeholder="Nome fantasia"
-                        className="bg-card"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="company_state_registration">Inscrição Estadual</Label>
-                      <Input
-                        id="company_state_registration"
-                        maxLength={30}
-                        value={formData.company_state_registration}
-                        onChange={(e) =>
-                          setFormData({ ...formData, company_state_registration: e.target.value })
-                        }
-                        placeholder="Isento, ou o número"
-                        className="bg-card"
-                      />
-                    </div>
-                  </div>
-
-                  <h4 className="text-xs font-bold text-violet-900 dark:text-violet-300 uppercase tracking-wide pt-2">
-                    Endereço da sede
-                  </h4>
-                  <p className="text-xs text-muted-foreground -mt-2">
-                    O terceiro endereço do cadastro: a pessoa mora num lugar, a obra fica em outro,
-                    e a empresa que assina tem o seu.
-                  </p>
-
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="company_address_zipcode">CEP</Label>
-                      <MaskedInput
-                        id="company_address_zipcode"
-                        mask={maskZipcode}
-                        value={formData.company_address_zipcode}
-                        onValueChange={(value) =>
-                          setFormData({ ...formData, company_address_zipcode: value })
-                        }
-                        placeholder="00000-000"
-                        className="bg-card"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="company_address_district">Bairro</Label>
-                      <Input
-                        id="company_address_district"
-                        value={formData.company_address_district}
-                        onChange={(e) =>
-                          setFormData({ ...formData, company_address_district: e.target.value })
-                        }
-                        placeholder="Bairro"
-                        className="bg-card"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-4">
-                    <div className="space-y-2 col-span-2">
-                      <Label htmlFor="company_address_street">Endereço</Label>
-                      <Input
-                        id="company_address_street"
-                        value={formData.company_address_street}
-                        onChange={(e) =>
-                          setFormData({ ...formData, company_address_street: e.target.value })
-                        }
-                        placeholder="Rua, avenida..."
-                        className="bg-card"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="company_address_number">Número</Label>
-                      <Input
-                        id="company_address_number"
-                        value={formData.company_address_number}
-                        onChange={(e) =>
-                          setFormData({ ...formData, company_address_number: e.target.value })
-                        }
-                        placeholder="Nº"
-                        className="bg-card"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="company_address_city">Cidade</Label>
-                      <Input
-                        id="company_address_city"
-                        value={formData.company_address_city}
-                        onChange={(e) =>
-                          setFormData({ ...formData, company_address_city: e.target.value })
-                        }
-                        placeholder="Cidade"
-                        className="bg-card"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="company_address_state">UF</Label>
-                      <UfInput
-                        id="company_address_state"
-                        value={formData.company_address_state}
-                        onValueChange={(valor) => setFormData({
-                            ...formData,
-                            company_address_state: valor,
-                          })
-                        }
-                        placeholder="UF"
-                        className="bg-card"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="company_address_complement">Complemento</Label>
-                      <Input
-                        id="company_address_complement"
-                        value={formData.company_address_complement}
-                        onChange={(e) =>
-                          setFormData({ ...formData, company_address_complement: e.target.value })
-                        }
-                        placeholder="Sala, andar..."
-                        className="bg-card"
-                      />
-                    </div>
-                  </div>
+                  {referrerMissing ? (
+                    <p
+                      id="client_referrer_error"
+                      role="alert"
+                      className="text-xs text-rose-600 dark:text-rose-400"
+                    >
+                      Informe quem indicou este cliente para continuar.
+                    </p>
+                  ) : (
+                    <p className="text-xs text-blue-700 dark:text-blue-400">
+                      Obrigatório quando a origem for Indicação
+                    </p>
+                  )}
                 </div>
               )}
-            </TabsContent>
-
-            <TabsContent
-              value="obra"
-              forceMount
-              className="space-y-6 mt-4 data-[state=inactive]:hidden"
-            >
-          {/* ENDEREÇO DA OBRA */}
-          <div className="p-4 bg-amber-50 dark:bg-amber-950/40 rounded-lg border border-amber-200 dark:border-amber-900 space-y-4">
-            <h3 className="text-sm font-bold text-amber-900 dark:text-amber-300 uppercase tracking-wide">
-              🏗️ Endereço da Obra
-            </h3>
-
-            {/* Linha 1: CEP da Obra (com auto-preenchimento) */}
-            <div className="space-y-2">
-              <Label htmlFor="site_zipcode">CEP da Obra</Label>
-              <MaskedInput
-                id="site_zipcode"
-                mask={maskZipcode}
-                value={formData.site_zipcode}
-                onValueChange={(site_zipcode) => setFormData({ ...formData, site_zipcode })}
-                onBlur={(e) => handleSiteZipcodeBlur(e.target.value)}
-                placeholder="00000-000"
-              />
             </div>
 
-            {/* Linha 2: Logradouro da Obra | Número da Obra */}
-            <div className="grid grid-cols-3 gap-4">
-              <div className="space-y-2 col-span-2">
-                <Label htmlFor="site_street">Logradouro da Obra</Label>
-                <Input
-                  id="site_street"
-                  value={formData.site_street}
-                  onChange={(e) => setFormData({ ...formData, site_street: e.target.value })}
-                  placeholder="Rua, avenida..."
-                />
+            {/* DADOS COMPLEMENTARES */}
+            <div className="p-4 bg-blue-50 dark:bg-blue-950/40 rounded-lg border border-blue-200 dark:border-blue-900 space-y-4">
+              <h3 className="text-sm font-bold text-blue-900 dark:text-blue-300 uppercase tracking-wide">
+                📝 Dados Complementares
+              </h3>
+
+              {/* Linha 1: Tipo do Cliente | CPF/CNPJ */}
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="client_type">Tipo de Cliente</Label>
+                  <Select
+                    value={formData.client_type}
+                    onValueChange={(value) =>
+                      setFormData({ ...formData, client_type: value as ClientType })
+                    }
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Selecione" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {optionsOf(CLIENT_TYPE).map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="tax_id">CPF / CNPJ</Label>
+                  <MaskedInput
+                    id="tax_id"
+                    mask={maskTaxId}
+                    value={formData.tax_id}
+                    onValueChange={(tax_id) => setFormData({ ...formData, tax_id })}
+                    placeholder="000.000.000-00"
+                  />
+                </div>
               </div>
+
+              {/* Linha 2: Data de Nascimento */}
               <div className="space-y-2">
-                <Label htmlFor="site_number">Número da Obra</Label>
+                <Label htmlFor="birth_date">Data de Nascimento</Label>
                 <Input
-                  id="site_number"
-                  value={formData.site_number}
-                  onChange={(e) => setFormData({ ...formData, site_number: e.target.value })}
-                  placeholder="Nº"
+                  id="birth_date"
+                  type="date"
+                  value={formData.birth_date}
+                  onChange={(e) => setFormData({ ...formData, birth_date: e.target.value })}
+                />
+              </div>
+
+              {/* Linha 3: CEP (com auto-preenchimento) */}
+              <div className="space-y-2">
+                <Label htmlFor="address_zipcode">CEP</Label>
+                <MaskedInput
+                  id="address_zipcode"
+                  mask={maskZipcode}
+                  value={formData.address_zipcode}
+                  onValueChange={(address_zipcode) => setFormData({ ...formData, address_zipcode })}
+                  onBlur={(e) => handleAddressZipcodeBlur(e.target.value)}
+                  placeholder="00000-000"
+                />
+              </div>
+
+              {/* Linha 4: Cidade | Estado — os mesmos campos do bloco de cima */}
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="address_city_complement">Cidade</Label>
+                  <Input
+                    id="address_city_complement"
+                    value={formData.address_city}
+                    onChange={(e) => setFormData({ ...formData, address_city: e.target.value })}
+                    placeholder="Cidade"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="address_state_complement">Estado</Label>
+                  <UfInput
+                    id="address_state_complement"
+                    value={formData.address_state}
+                    onValueChange={(valor) => setFormData({ ...formData, address_state: valor })}
+                    placeholder="UF"
+                  />
+                </div>
+              </div>
+
+              {/* Linha 5: Logradouro | Número | Bairro */}
+              <div className="grid grid-cols-3 gap-4">
+                <div className="space-y-2 col-span-2">
+                  <Label htmlFor="address_street">Logradouro</Label>
+                  <Input
+                    id="address_street"
+                    value={formData.address_street}
+                    onChange={(e) => setFormData({ ...formData, address_street: e.target.value })}
+                    placeholder="Rua, avenida..."
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="address_number">Número</Label>
+                  <Input
+                    id="address_number"
+                    value={formData.address_number}
+                    onChange={(e) => setFormData({ ...formData, address_number: e.target.value })}
+                    placeholder="Nº"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="address_district">Bairro</Label>
+                <Input
+                  id="address_district"
+                  value={formData.address_district}
+                  onChange={(e) => setFormData({ ...formData, address_district: e.target.value })}
+                  placeholder="Bairro"
+                />
+              </div>
+
+              {/* Linha 6: Complemento */}
+              <div className="space-y-2">
+                <Label htmlFor="address_complement">Complemento</Label>
+                <Input
+                  id="address_complement"
+                  value={formData.address_complement}
+                  onChange={(e) => setFormData({ ...formData, address_complement: e.target.value })}
+                  placeholder="Apto, sala, bloco..."
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="notes">Observações</Label>
+                <Textarea
+                  id="notes"
+                  value={formData.notes}
+                  onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+                  placeholder="Informações adicionais..."
+                  rows={3}
                 />
               </div>
             </div>
 
-            {/* Linha 3: Bairro da Obra */}
-            <div className="space-y-2">
-              <Label htmlFor="site_district">Bairro da Obra</Label>
-              <Input
-                id="site_district"
-                value={formData.site_district}
-                onChange={(e) => setFormData({ ...formData, site_district: e.target.value })}
-                placeholder="Bairro"
-              />
+              </TabsContent>
+
+              <TabsContent
+                value="pj"
+                forceMount
+                className="space-y-6 mt-4 data-[state=inactive]:hidden"
+              >
+                {/*
+                  O INTERRUPTOR EXISTE PORQUE PJ NEM SEMPRE QUER DIZER "TENHO OS
+                  DADOS". O escritório cadastra a empresa quando vai emitir
+                  contrato no nome dela; até lá, o cliente é Pessoa Jurídica e o
+                  cadastro tem só o CNPJ. Desligado, os campos somem — e são
+                  limpos, para não gravar meia empresa.
+                */}
+                <div className="flex items-center gap-3 p-4 bg-elevated rounded-lg border border-border">
+                  <Switch
+                    id="tem-empresa"
+                    checked={companyOpen}
+                    onCheckedChange={handleToggleCompany}
+                  />
+                  <Label htmlFor="tem-empresa" className="font-medium cursor-pointer">
+                    Preencher os dados da empresa
+                  </Label>
+                </div>
+
+                {companyOpen && (
+                  <div className="p-4 bg-violet-50 dark:bg-violet-950/40 rounded-lg border border-violet-200 dark:border-violet-900 space-y-4">
+                    <h3 className="text-sm font-bold text-violet-900 dark:text-violet-300 uppercase tracking-wide">
+                      🏢 Dados da Empresa
+                    </h3>
+
+                    {/*
+                      O CNPJ É O MESMO `tax_id` DO CADASTRO, e não um campo novo:
+                      ele já é o documento do cliente quando o tipo é Pessoa
+                      Jurídica, e a deduplicação do CRM (0015, 0065) trabalha
+                      sobre ele. Uma segunda coluna com o mesmo documento seria a
+                      primeira coisa a divergir.
+                    */}
+                    <div className="space-y-2">
+                      <Label htmlFor="company_cnpj">CNPJ</Label>
+                      <div className="flex gap-2">
+                        <MaskedInput
+                          id="company_cnpj"
+                          mask={maskTaxId}
+                          value={formData.tax_id}
+                          onValueChange={(value) => setFormData({ ...formData, tax_id: value })}
+                          placeholder="00.000.000/0000-00"
+                          className="bg-card"
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={handleLookupCnpj}
+                          disabled={cnpjLookup.isPending || formData.tax_id.replace(/\D/g, '').length !== 14}
+                        >
+                          {cnpjLookup.isPending ? 'Buscando...' : 'Buscar'}
+                        </Button>
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        A busca preenche razão social e endereço da sede a partir do CNPJ. É o mesmo
+                        documento da aba anterior.
+                      </p>
+                    </div>
+
+                    {/* O que a consulta informou e o cadastro NÃO guarda: os dois
+                        envelhecem, e um contrato afirmando "ATIVA" com base numa
+                        consulta antiga seria uma mentira com data. */}
+                    {companyInfo && (
+                      <div className="text-xs text-violet-800 dark:text-violet-300 bg-violet-100 dark:bg-violet-900/40 rounded-lg p-3 space-y-1">
+                        {companyInfo.status && (
+                          <p>
+                            <span className="font-medium">Situação na Receita:</span>{' '}
+                            {companyInfo.status}
+                          </p>
+                        )}
+                        {companyInfo.mainActivity && (
+                          <p>
+                            <span className="font-medium">Atividade principal:</span>{' '}
+                            {companyInfo.mainActivity}
+                          </p>
+                        )}
+                        <p className="text-violet-700 dark:text-violet-400">
+                          Consultado agora, e não guardado no cadastro — situação de empresa muda.
+                        </p>
+                      </div>
+                    )}
+
+                    <div className="space-y-2">
+                      <Label htmlFor="company_legal_name">Razão Social</Label>
+                      <Input
+                        id="company_legal_name"
+                        maxLength={200}
+                        value={formData.company_legal_name}
+                        onChange={(e) =>
+                          setFormData({ ...formData, company_legal_name: e.target.value })
+                        }
+                        placeholder="Razão social da empresa"
+                        className="bg-card"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                        <Label htmlFor="company_trade_name">Nome Fantasia</Label>
+                        <Input
+                          id="company_trade_name"
+                          maxLength={200}
+                          value={formData.company_trade_name}
+                          onChange={(e) =>
+                            setFormData({ ...formData, company_trade_name: e.target.value })
+                          }
+                          placeholder="Nome fantasia"
+                          className="bg-card"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="company_state_registration">Inscrição Estadual</Label>
+                        <Input
+                          id="company_state_registration"
+                          maxLength={30}
+                          value={formData.company_state_registration}
+                          onChange={(e) =>
+                            setFormData({ ...formData, company_state_registration: e.target.value })
+                          }
+                          placeholder="Isento, ou o número"
+                          className="bg-card"
+                        />
+                      </div>
+                    </div>
+
+                    <h4 className="text-xs font-bold text-violet-900 dark:text-violet-300 uppercase tracking-wide pt-2">
+                      Endereço da sede
+                    </h4>
+                    <p className="text-xs text-muted-foreground -mt-2">
+                      O terceiro endereço do cadastro: a pessoa mora num lugar, a obra fica em outro,
+                      e a empresa que assina tem o seu.
+                    </p>
+
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                        <Label htmlFor="company_address_zipcode">CEP</Label>
+                        <MaskedInput
+                          id="company_address_zipcode"
+                          mask={maskZipcode}
+                          value={formData.company_address_zipcode}
+                          onValueChange={(value) =>
+                            setFormData({ ...formData, company_address_zipcode: value })
+                          }
+                          placeholder="00000-000"
+                          className="bg-card"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="company_address_district">Bairro</Label>
+                        <Input
+                          id="company_address_district"
+                          value={formData.company_address_district}
+                          onChange={(e) =>
+                            setFormData({ ...formData, company_address_district: e.target.value })
+                          }
+                          placeholder="Bairro"
+                          className="bg-card"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-4">
+                      <div className="space-y-2 col-span-2">
+                        <Label htmlFor="company_address_street">Endereço</Label>
+                        <Input
+                          id="company_address_street"
+                          value={formData.company_address_street}
+                          onChange={(e) =>
+                            setFormData({ ...formData, company_address_street: e.target.value })
+                          }
+                          placeholder="Rua, avenida..."
+                          className="bg-card"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="company_address_number">Número</Label>
+                        <Input
+                          id="company_address_number"
+                          value={formData.company_address_number}
+                          onChange={(e) =>
+                            setFormData({ ...formData, company_address_number: e.target.value })
+                          }
+                          placeholder="Nº"
+                          className="bg-card"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-4">
+                      <div className="space-y-2">
+                        <Label htmlFor="company_address_city">Cidade</Label>
+                        <Input
+                          id="company_address_city"
+                          value={formData.company_address_city}
+                          onChange={(e) =>
+                            setFormData({ ...formData, company_address_city: e.target.value })
+                          }
+                          placeholder="Cidade"
+                          className="bg-card"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="company_address_state">UF</Label>
+                        <UfInput
+                          id="company_address_state"
+                          value={formData.company_address_state}
+                          onValueChange={(valor) => setFormData({
+                              ...formData,
+                              company_address_state: valor,
+                            })
+                          }
+                          placeholder="UF"
+                          className="bg-card"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="company_address_complement">Complemento</Label>
+                        <Input
+                          id="company_address_complement"
+                          value={formData.company_address_complement}
+                          onChange={(e) =>
+                            setFormData({ ...formData, company_address_complement: e.target.value })
+                          }
+                          placeholder="Sala, andar..."
+                          className="bg-card"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </TabsContent>
+
+              <TabsContent
+                value="obra"
+                forceMount
+                className="space-y-6 mt-4 data-[state=inactive]:hidden"
+              >
+            {/* ENDEREÇO DA OBRA */}
+            <div className="p-4 bg-amber-50 dark:bg-amber-950/40 rounded-lg border border-amber-200 dark:border-amber-900 space-y-4">
+              <h3 className="text-sm font-bold text-amber-900 dark:text-amber-300 uppercase tracking-wide">
+                🏗️ Endereço da Obra
+              </h3>
+
+              {/* Linha 1: CEP da Obra (com auto-preenchimento) */}
+              <div className="space-y-2">
+                <Label htmlFor="site_zipcode">CEP da Obra</Label>
+                <MaskedInput
+                  id="site_zipcode"
+                  mask={maskZipcode}
+                  value={formData.site_zipcode}
+                  onValueChange={(site_zipcode) => setFormData({ ...formData, site_zipcode })}
+                  onBlur={(e) => handleSiteZipcodeBlur(e.target.value)}
+                  placeholder="00000-000"
+                />
+              </div>
+
+              {/* Linha 2: Logradouro da Obra | Número da Obra */}
+              <div className="grid grid-cols-3 gap-4">
+                <div className="space-y-2 col-span-2">
+                  <Label htmlFor="site_street">Logradouro da Obra</Label>
+                  <Input
+                    id="site_street"
+                    value={formData.site_street}
+                    onChange={(e) => setFormData({ ...formData, site_street: e.target.value })}
+                    placeholder="Rua, avenida..."
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="site_number">Número da Obra</Label>
+                  <Input
+                    id="site_number"
+                    value={formData.site_number}
+                    onChange={(e) => setFormData({ ...formData, site_number: e.target.value })}
+                    placeholder="Nº"
+                  />
+                </div>
+              </div>
+
+              {/* Linha 3: Bairro da Obra */}
+              <div className="space-y-2">
+                <Label htmlFor="site_district">Bairro da Obra</Label>
+                <Input
+                  id="site_district"
+                  value={formData.site_district}
+                  onChange={(e) => setFormData({ ...formData, site_district: e.target.value })}
+                  placeholder="Bairro"
+                />
+              </div>
+
+              {/* Linha 4: Complemento da Obra */}
+              <div className="space-y-2">
+                <Label htmlFor="site_complement">Complemento da Obra</Label>
+                <Input
+                  id="site_complement"
+                  value={formData.site_complement}
+                  onChange={(e) => setFormData({ ...formData, site_complement: e.target.value })}
+                  placeholder="Apto, sala, bloco..."
+                />
+              </div>
             </div>
 
-            {/* Linha 4: Complemento da Obra */}
-            <div className="space-y-2">
-              <Label htmlFor="site_complement">Complemento da Obra</Label>
-              <Input
-                id="site_complement"
-                value={formData.site_complement}
-                onChange={(e) => setFormData({ ...formData, site_complement: e.target.value })}
-                placeholder="Apto, sala, bloco..."
-              />
+              </TabsContent>
+            </Tabs>
+
+            {/* O rodapé fica FORA das abas: salvar é sobre o cadastro inteiro, e
+                não sobre a aba aberta. */}
+            <div className="flex justify-end gap-3 pt-4">
+              <Button type="button" variant="outline" onClick={onClose}>
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                disabled={isLoading}
+                className="bg-primary text-primary-foreground hover:bg-primary/90"
+              >
+                {isLoading ? 'Salvando...' : isEditing ? 'Salvar Alterações' : 'Criar Cliente'}
+              </Button>
             </div>
-          </div>
-
-            </TabsContent>
-          </Tabs>
-
-          {/* O rodapé fica FORA das abas: salvar é sobre o cadastro inteiro, e
-              não sobre a aba aberta. */}
-          <div className="flex justify-end gap-3 pt-4">
-            <Button type="button" variant="outline" onClick={onClose}>
-              Cancelar
-            </Button>
-            <Button
-              type="submit"
-              disabled={isLoading}
-              className="bg-primary text-primary-foreground hover:bg-primary/90"
-            >
-              {isLoading ? 'Salvando...' : isEditing ? 'Salvar Alterações' : 'Criar Cliente'}
-            </Button>
-          </div>
-        </form>
+          </form>
+        </PrivacyFormGate>
       </DialogContent>
     </Dialog>
   )

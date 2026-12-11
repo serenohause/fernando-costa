@@ -1,3 +1,4 @@
+import { PrivacyFormGate } from '@/components/shared/Sigilo'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -14,7 +15,8 @@ import {
 import type { ClientListRow } from '@/features/crm/types'
 import type { ContractRow } from '@/features/contracts/types'
 import type { ProjectRow } from '@/features/projects/types'
-import { formatCurrencyBRL } from '@/lib/format'
+/* Real: o formulário só aparece depois do "Mostrar só neste formulário". */
+import { formatCurrencyBRLReal as formatCurrencyBRL } from '@/lib/format'
 import {
   FINANCIAL_STATUS,
   RECEIVABLE_PAYMENT_METHOD,
@@ -329,280 +331,283 @@ export default function AccountReceivableForm({
           </DialogTitle>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-5 mt-4">
-          <div className="grid grid-cols-2 gap-4">
+        {/* Modo privacidade: capa "Mostrar só neste formulário" (decisão 4). */}
+        <PrivacyFormGate onCancel={onClose}>
+          <form onSubmit={handleSubmit} className="space-y-5 mt-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Cliente</Label>
+                <Select value={values.client_id} onValueChange={handleClientChange}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {sortedClients.map((client) => (
+                      <SelectItem key={client.id} value={client.id}>
+                        {client.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Contrato</Label>
+                <Select value={values.contract_id} onValueChange={handleContractChange}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {/* Sem ordenação, como no original: os contratos vêm na ordem
+                        em que a lista chega. */}
+                    {contracts.map((contract) => (
+                      <SelectItem key={contract.id} value={contract.id}>
+                        {contract.contract_number}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
             <div className="space-y-2">
-              <Label>Cliente</Label>
-              <Select value={values.client_id} onValueChange={handleClientChange}>
+              <Label>Projeto</Label>
+              <Select value={values.project_id} onValueChange={handleProjectChange}>
                 <SelectTrigger>
                   <SelectValue placeholder="Selecione" />
                 </SelectTrigger>
                 <SelectContent>
-                  {sortedClients.map((client) => (
-                    <SelectItem key={client.id} value={client.id}>
-                      {client.name}
+                  {sortedProjects.map((project) => (
+                    <SelectItem key={project.id} value={project.id}>
+                      {project.name}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
 
-            <div className="space-y-2">
-              <Label>Contrato</Label>
-              <Select value={values.contract_id} onValueChange={handleContractChange}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Selecione" />
-                </SelectTrigger>
-                <SelectContent>
-                  {/* Sem ordenação, como no original: os contratos vêm na ordem
-                      em que a lista chega. */}
-                  {contracts.map((contract) => (
-                    <SelectItem key={contract.id} value={contract.id}>
-                      {contract.contract_number}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <Label>Projeto</Label>
-            <Select value={values.project_id} onValueChange={handleProjectChange}>
-              <SelectTrigger>
-                <SelectValue placeholder="Selecione" />
-              </SelectTrigger>
-              <SelectContent>
-                {sortedProjects.map((project) => (
-                  <SelectItem key={project.id} value={project.id}>
-                    {project.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="grid grid-cols-3 gap-4">
-            <div className="col-span-2 space-y-2">
-              <Label htmlFor="description">Descrição *</Label>
-              <Input
-                id="description"
-                value={values.description}
-                onChange={(e) => set('description', e.target.value)}
-                placeholder="Ex: 30% - Anteprojeto"
-                required
-              />
-            </div>
-
-            {/* O campo único "1/4" do original, agora com as duas metades que a
-                migration 0041 separou — na mesma célula da grade. */}
-            <div className="space-y-2">
-              <Label htmlFor="installment_number">Nº Parcela</Label>
-              <div className="flex items-center gap-2">
+            <div className="grid grid-cols-3 gap-4">
+              <div className="col-span-2 space-y-2">
+                <Label htmlFor="description">Descrição *</Label>
                 <Input
-                  id="installment_number"
-                  type="number"
-                  min="1"
-                  value={values.installment_number}
-                  onChange={(e) => set('installment_number', e.target.value)}
-                  placeholder="1"
-                />
-                <span className="text-muted-foreground">/</span>
-                <Input
-                  id="installment_total"
-                  type="number"
-                  min="1"
-                  value={values.installment_total}
-                  onChange={(e) => set('installment_total', e.target.value)}
-                  placeholder="4"
+                  id="description"
+                  value={values.description}
+                  onChange={(e) => set('description', e.target.value)}
+                  placeholder="Ex: 30% - Anteprojeto"
+                  required
                 />
               </div>
-            </div>
-          </div>
 
-          <div className="grid grid-cols-3 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="value">Valor Total (R$) *</Label>
-              {/* O estado segue guardando número puro, que é o que o envio lê. */}
-              <MoneyInput
-                id="value"
-                value={values.value}
-                onValueChange={(valor) => set('value', valor)}
-                placeholder="0,00"
-                required
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="due_date">
-                Vencimento {installments.enabled && installments.quantity > 1 ? '(1ª parcela)' : ''}{' '}
-                *
-              </Label>
-              <Input
-                id="due_date"
-                type="date"
-                value={values.due_date}
-                onChange={(e) => set('due_date', e.target.value)}
-                required
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="issue_date">Emissão</Label>
-              <Input
-                id="issue_date"
-                type="date"
-                value={values.issue_date}
-                onChange={(e) => set('issue_date', e.target.value)}
-              />
-            </div>
-          </div>
-
-          {/* Parcelamento — só na criação, como no original. */}
-          {!initialData && (
-            <div className="space-y-4 p-4 bg-elevated rounded-lg">
-              <div className="flex items-center gap-3">
-                <input
-                  type="checkbox"
-                  id="enable_installments"
-                  checked={installments.enabled}
-                  onChange={(e) =>
-                    setInstallments((current) => ({
-                      ...current,
-                      enabled: e.target.checked,
-                      quantity: e.target.checked ? 2 : 1,
-                    }))
-                  }
-                  className="w-4 h-4 text-primary border-border rounded focus:ring-ring"
-                />
-                <Label htmlFor="enable_installments" className="font-medium cursor-pointer">
-                  Parcelar recebimento
-                </Label>
-              </div>
-
-              {installments.enabled && (
-                <div className="space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="installments_quantity">Quantidade de Parcelas</Label>
-                    <Input
-                      id="installments_quantity"
-                      type="number"
-                      min="2"
-                      max="60"
-                      value={installments.quantity}
-                      onChange={(e) =>
-                        setInstallments((current) => ({
-                          ...current,
-                          quantity: Number(e.target.value) || 2,
-                        }))
-                      }
-                    />
-                  </div>
-
-                  {installments.quantity > 1 && installments.individualValues.length > 0 && (
-                    <div className="space-y-2">
-                      <Label className="text-sm font-medium">Valores Individuais (R$)</Label>
-                      <div className="grid grid-cols-2 gap-2 max-h-40 overflow-y-auto">
-                        {installments.individualValues.map((value, index) => (
-                          <div key={index} className="space-y-1">
-                            <Label className="text-xs text-muted-foreground">
-                              Parcela {index + 1}
-                            </Label>
-                            {/* A lista de parcelas guarda NÚMERO, e não texto
-                                como o campo de cima: a conversão fica aqui, na
-                                borda, e o resto do cálculo continua igual. */}
-                            <MoneyInput
-                              value={String(value)}
-                              onValueChange={(valor) =>
-                                setInstallments((current) => {
-                                  const next = [...current.individualValues]
-                                  next[index] = Number(valor) || 0
-                                  return { ...current, individualValues: next }
-                                })
-                              }
-                              className="h-9 text-sm"
-                            />
-                          </div>
-                        ))}
-                      </div>
-                      <div className="flex justify-between items-center pt-2 border-t border-border">
-                        <span className="text-sm text-soft">Total das parcelas:</span>
-                        <span className="text-sm font-semibold">
-                          {formatCurrencyBRL(installmentsTotal)}
-                        </span>
-                      </div>
-                    </div>
-                  )}
+              {/* O campo único "1/4" do original, agora com as duas metades que a
+                  migration 0041 separou — na mesma célula da grade. */}
+              <div className="space-y-2">
+                <Label htmlFor="installment_number">Nº Parcela</Label>
+                <div className="flex items-center gap-2">
+                  <Input
+                    id="installment_number"
+                    type="number"
+                    min="1"
+                    value={values.installment_number}
+                    onChange={(e) => set('installment_number', e.target.value)}
+                    placeholder="1"
+                  />
+                  <span className="text-muted-foreground">/</span>
+                  <Input
+                    id="installment_total"
+                    type="number"
+                    min="1"
+                    value={values.installment_total}
+                    onChange={(e) => set('installment_total', e.target.value)}
+                    placeholder="4"
+                  />
                 </div>
-              )}
+              </div>
             </div>
-          )}
 
-          <div className="grid grid-cols-3 gap-4">
-            <div className="space-y-2">
-              <Label>Status</Label>
-              <Select
-                value={values.status}
-                onValueChange={(value) => set('status', value as FinancialStatus)}
+            <div className="grid grid-cols-3 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="value">Valor Total (R$) *</Label>
+                {/* O estado segue guardando número puro, que é o que o envio lê. */}
+                <MoneyInput
+                  id="value"
+                  value={values.value}
+                  onValueChange={(valor) => set('value', valor)}
+                  placeholder="0,00"
+                  required
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="due_date">
+                  Vencimento {installments.enabled && installments.quantity > 1 ? '(1ª parcela)' : ''}{' '}
+                  *
+                </Label>
+                <Input
+                  id="due_date"
+                  type="date"
+                  value={values.due_date}
+                  onChange={(e) => set('due_date', e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="issue_date">Emissão</Label>
+                <Input
+                  id="issue_date"
+                  type="date"
+                  value={values.issue_date}
+                  onChange={(e) => set('issue_date', e.target.value)}
+                />
+              </div>
+            </div>
+
+            {/* Parcelamento — só na criação, como no original. */}
+            {!initialData && (
+              <div className="space-y-4 p-4 bg-elevated rounded-lg">
+                <div className="flex items-center gap-3">
+                  <input
+                    type="checkbox"
+                    id="enable_installments"
+                    checked={installments.enabled}
+                    onChange={(e) =>
+                      setInstallments((current) => ({
+                        ...current,
+                        enabled: e.target.checked,
+                        quantity: e.target.checked ? 2 : 1,
+                      }))
+                    }
+                    className="w-4 h-4 text-primary border-border rounded focus:ring-ring"
+                  />
+                  <Label htmlFor="enable_installments" className="font-medium cursor-pointer">
+                    Parcelar recebimento
+                  </Label>
+                </div>
+
+                {installments.enabled && (
+                  <div className="space-y-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="installments_quantity">Quantidade de Parcelas</Label>
+                      <Input
+                        id="installments_quantity"
+                        type="number"
+                        min="2"
+                        max="60"
+                        value={installments.quantity}
+                        onChange={(e) =>
+                          setInstallments((current) => ({
+                            ...current,
+                            quantity: Number(e.target.value) || 2,
+                          }))
+                        }
+                      />
+                    </div>
+
+                    {installments.quantity > 1 && installments.individualValues.length > 0 && (
+                      <div className="space-y-2">
+                        <Label className="text-sm font-medium">Valores Individuais (R$)</Label>
+                        <div className="grid grid-cols-2 gap-2 max-h-40 overflow-y-auto">
+                          {installments.individualValues.map((value, index) => (
+                            <div key={index} className="space-y-1">
+                              <Label className="text-xs text-muted-foreground">
+                                Parcela {index + 1}
+                              </Label>
+                              {/* A lista de parcelas guarda NÚMERO, e não texto
+                                  como o campo de cima: a conversão fica aqui, na
+                                  borda, e o resto do cálculo continua igual. */}
+                              <MoneyInput
+                                value={String(value)}
+                                onValueChange={(valor) =>
+                                  setInstallments((current) => {
+                                    const next = [...current.individualValues]
+                                    next[index] = Number(valor) || 0
+                                    return { ...current, individualValues: next }
+                                  })
+                                }
+                                className="h-9 text-sm"
+                              />
+                            </div>
+                          ))}
+                        </div>
+                        <div className="flex justify-between items-center pt-2 border-t border-border">
+                          <span className="text-sm text-soft">Total das parcelas:</span>
+                          <span className="text-sm font-semibold">
+                            {formatCurrencyBRL(installmentsTotal)}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="grid grid-cols-3 gap-4">
+              <div className="space-y-2">
+                <Label>Status</Label>
+                <Select
+                  value={values.status}
+                  onValueChange={(value) => set('status', value as FinancialStatus)}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {optionsOf(FINANCIAL_STATUS).map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="payment_date">Data Pagamento</Label>
+                <Input
+                  id="payment_date"
+                  type="date"
+                  value={values.payment_date}
+                  onChange={(e) => set('payment_date', e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label>Forma de Pagamento</Label>
+                <Select
+                  value={values.payment_method}
+                  onValueChange={(value) =>
+                    set('payment_method', value as ReceivablePaymentMethod)
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {optionsOf(RECEIVABLE_PAYMENT_METHOD).map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-3 pt-4">
+              <Button type="button" variant="outline" onClick={onClose}>
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                disabled={isLoading}
+                className="bg-primary hover:bg-primary/90 text-primary-foreground"
               >
-                <SelectTrigger>
-                  <SelectValue placeholder="Selecione" />
-                </SelectTrigger>
-                <SelectContent>
-                  {optionsOf(FINANCIAL_STATUS).map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                {isLoading ? 'Salvando...' : initialData ? 'Salvar Alterações' : 'Criar Conta'}
+              </Button>
             </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="payment_date">Data Pagamento</Label>
-              <Input
-                id="payment_date"
-                type="date"
-                value={values.payment_date}
-                onChange={(e) => set('payment_date', e.target.value)}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label>Forma de Pagamento</Label>
-              <Select
-                value={values.payment_method}
-                onValueChange={(value) =>
-                  set('payment_method', value as ReceivablePaymentMethod)
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Selecione" />
-                </SelectTrigger>
-                <SelectContent>
-                  {optionsOf(RECEIVABLE_PAYMENT_METHOD).map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          <div className="flex justify-end gap-3 pt-4">
-            <Button type="button" variant="outline" onClick={onClose}>
-              Cancelar
-            </Button>
-            <Button
-              type="submit"
-              disabled={isLoading}
-              className="bg-primary hover:bg-primary/90 text-primary-foreground"
-            >
-              {isLoading ? 'Salvando...' : initialData ? 'Salvar Alterações' : 'Criar Conta'}
-            </Button>
-          </div>
-        </form>
+          </form>
+        </PrivacyFormGate>
       </DialogContent>
     </Dialog>
   )

@@ -1,5 +1,5 @@
 import { privateDescription, privateName } from '@/lib/privacy'
-import { Sig, SigHighlight } from '@/components/shared/Sigilo'
+import { Sig, SigHighlight, useRealDataConfirm } from '@/components/shared/Sigilo'
 import { useEffect, useMemo, useState } from 'react'
 import { z } from 'zod'
 import {
@@ -537,7 +537,10 @@ export default function AccountsPayable() {
     )
   }
 
-  const handleExportPDF = () => {
+  /* Modo privacidade: o PDF sai com dado real, com confirmação antes (decisão 7). */
+  const pdfConfirm = useRealDataConfirm()
+  const handleExportPDF = () => pdfConfirm.confirm(exportPDF)
+  const exportPDF = () => {
     exportPayablesPDF({
       rows: visiblePayables,
       total: stats.total,
@@ -736,6 +739,7 @@ export default function AccountsPayable() {
 
   return (
     <div>
+      {pdfConfirm.dialog}
       <PageHeader
         title="Contas a Pagar"
         count={{

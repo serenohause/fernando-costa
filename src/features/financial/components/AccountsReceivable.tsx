@@ -1,5 +1,5 @@
 import { privateName } from '@/lib/privacy'
-import { Sig } from '@/components/shared/Sigilo'
+import { Sig, useRealDataConfirm } from '@/components/shared/Sigilo'
 import { useMemo, useState } from 'react'
 import { z } from 'zod'
 import {
@@ -446,7 +446,10 @@ export default function AccountsReceivable() {
 
   const markAsPaid = baixa.marcar
 
-  const handleExportPDF = () => {
+  /* Modo privacidade: o PDF sai com dado real, com confirmação antes (decisão 7). */
+  const pdfConfirm = useRealDataConfirm()
+  const handleExportPDF = () => pdfConfirm.confirm(exportPDF)
+  const exportPDF = () => {
     exportReceivablesPDF({
       rows: visibleRows,
       period,
@@ -642,6 +645,7 @@ export default function AccountsReceivable() {
 
   return (
     <div>
+      {pdfConfirm.dialog}
       <PageHeader
         title="Recebíveis"
         count={{

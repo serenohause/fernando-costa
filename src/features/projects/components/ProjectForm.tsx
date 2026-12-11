@@ -1,3 +1,4 @@
+import { PrivacyFormGate } from '@/components/shared/Sigilo'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -238,265 +239,268 @@ export default function ProjectForm({
           </DialogTitle>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-5 mt-4">
-          <div className="space-y-2">
-            <Label htmlFor="name">Nome do Projeto *</Label>
-            <Input
-              id="name"
-              value={values.name}
-              onChange={(e) => set('name', e.target.value)}
-              placeholder="Ex: Casa Costa Uruaú"
-              required
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label>Cliente</Label>
-            <Select value={values.client_id} onValueChange={(value) => set('client_id', value)}>
-              <SelectTrigger>
-                <SelectValue placeholder="Selecione o cliente" />
-              </SelectTrigger>
-              <SelectContent>
-                {sortedClients.map((client) => (
-                  <SelectItem key={client.id} value={client.id}>
-                    {client.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
+        {/* Modo privacidade: capa "Mostrar só neste formulário" (decisão 4). */}
+        <PrivacyFormGate onCancel={onClose}>
+          <form onSubmit={handleSubmit} className="space-y-5 mt-4">
             <div className="space-y-2">
-              <Label htmlFor="city">Cidade</Label>
+              <Label htmlFor="name">Nome do Projeto *</Label>
               <Input
-                id="city"
-                value={values.city}
-                onChange={(e) => set('city', e.target.value)}
-                placeholder="Cidade"
+                id="name"
+                value={values.name}
+                onChange={(e) => set('name', e.target.value)}
+                placeholder="Ex: Casa Costa Uruaú"
+                required
               />
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="state">Estado</Label>
-              <UfInput
-                id="state"
-                value={values.state}
-                onValueChange={(valor) => set('state', valor)}
-                placeholder="UF"
-              />
+              <Label>Cliente</Label>
+              <Select value={values.client_id} onValueChange={(value) => set('client_id', value)}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecione o cliente" />
+                </SelectTrigger>
+                <SelectContent>
+                  {sortedClients.map((client) => (
+                    <SelectItem key={client.id} value={client.id}>
+                      {client.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
-          </div>
 
-          <div className="space-y-2">
-            <Label>Tipo de Projeto *</Label>
-            <Select
-              value={values.project_type}
-              onValueChange={(value) => set('project_type', value as ContractType)}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Selecione o tipo" />
-              </SelectTrigger>
-              <SelectContent>
-                {optionsOf(PROJECT_TYPE).map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="city">Cidade</Label>
+                <Input
+                  id="city"
+                  value={values.city}
+                  onChange={(e) => set('city', e.target.value)}
+                  placeholder="Cidade"
+                />
+              </div>
 
-          {/* Só aparece quando já existe endereço, como no original. Quem o
-              preenche hoje é a aprovação do contrato; o ajuste de pino e as
-              coordenadas são o MÓDULO 9. */}
-          {values.site_address_text && (
-            <div className="space-y-2 bg-elevated p-3 rounded-lg border border-border">
-              <Label className="text-soft">📍 Endereço da Obra</Label>
-              <Input
-                value={values.site_address_text}
-                onChange={(e) => set('site_address_text', e.target.value)}
-                placeholder="Endereço completo"
-              />
+              <div className="space-y-2">
+                <Label htmlFor="state">Estado</Label>
+                <UfInput
+                  id="state"
+                  value={values.state}
+                  onValueChange={(valor) => set('state', valor)}
+                  placeholder="UF"
+                />
+              </div>
             </div>
-          )}
 
-          <div className="space-y-2">
-            <Label>Responsável pela Negociação</Label>
-            <Select
-              value={values.commercial_responsible_id}
-              onValueChange={(value) => set('commercial_responsible_id', value)}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Selecione" />
-              </SelectTrigger>
-              <SelectContent>
-                {responsibles.map((collaborator) => (
-                  <SelectItem key={collaborator.id} value={collaborator.id}>
-                    {collaborator.name} - {labelOf(COLLABORATOR_ROLE, collaborator.role)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <p className="text-xs text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 p-2 rounded border border-amber-200 dark:border-amber-900">
-              💡 Este responsável é apenas para controle comercial. O responsável operacional deve
-              ser definido no <strong>Fluxo de Projeto</strong>.
-            </p>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="start_date">Data de Início</Label>
-            <Input
-              id="start_date"
-              type="date"
-              value={values.start_date}
-              onChange={(e) => set('start_date', e.target.value)}
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label>Status</Label>
-            <Select
-              value={values.status}
-              onValueChange={(value) => set('status', value as ProjectStatus)}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Selecione" />
-              </SelectTrigger>
-              <SelectContent>
-                {optionsOf(PROJECT_STATUS).map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          {/*
-            AMBIENTES (0100). Viram objetivos a marcar nas etapas do Fluxo do
-            Projeto que exibem ambientes — o toggle é da etapa, em Configurações.
-            O nome é LIVRE: digita-se qualquer ambiente, e todo nome da lista
-            continua editável. As sugestões só preenchem o nome; "Quarto" duas
-            vezes vira "Quarto 2".
-          */}
-          <div className="space-y-2">
-            <Label>Ambientes</Label>
-            <p className="text-xs text-muted-foreground">
-              Digite qualquer ambiente ou use uma sugestão. Eles viram objetivos a marcar nas
-              etapas do Fluxo do Projeto que exibem ambientes.
-            </p>
-
-            <div className="flex items-center gap-2">
-              <Input
-                ref={campoNovoAmbiente}
-                value={novoAmbiente}
-                onChange={(e) => setNovoAmbiente(e.target.value)}
-                onKeyDown={(e) => {
-                  /* Enter adiciona o ambiente, em vez de enviar o projeto. */
-                  if (e.key === 'Enter') {
-                    e.preventDefault()
-                    adicionarDigitado()
-                  }
-                }}
-                placeholder="Digite um ambiente (ex.: Sala de TV, Ateliê, Adega)"
-                aria-label="Novo ambiente"
-                maxLength={60}
-                className="h-9"
-              />
-              <Button
-                type="button"
-                variant="outline"
-                className="h-9 shrink-0"
-                disabled={novoAmbiente.trim() === ''}
-                onClick={adicionarDigitado}
+            <div className="space-y-2">
+              <Label>Tipo de Projeto *</Label>
+              <Select
+                value={values.project_type}
+                onValueChange={(value) => set('project_type', value as ContractType)}
               >
-                <Plus className="w-4 h-4 mr-1.5" />
-                Adicionar
-              </Button>
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecione o tipo" />
+                </SelectTrigger>
+                <SelectContent>
+                  {optionsOf(PROJECT_TYPE).map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs text-muted-foreground mr-1">Sugestões:</span>
-              {ROOM_SUGGESTIONS.map((sugestao) => (
-                <button
-                  key={sugestao}
-                  type="button"
-                  onClick={() => adicionarAmbiente(nextRoomName(sugestao, rooms))}
-                  className="px-2.5 py-1 rounded-full border border-border text-xs text-soft hover:bg-elevated hover:text-foreground"
-                >
-                  + {sugestao}
-                </button>
-              ))}
-            </div>
-
-            {rooms.length > 0 && (
-              <div className="space-y-1.5">
-                {rooms.map((room) => (
-                  <div key={room.key} className="flex items-center gap-2">
-                    <Input
-                      value={room.name}
-                      onChange={(e) =>
-                        setRooms((atual) =>
-                          atual.map((candidate) =>
-                            candidate.key === room.key ? { ...candidate, name: e.target.value } : candidate,
-                          ),
-                        )
-                      }
-                      onKeyDown={(e) => {
-                        /* Enter volta ao campo de novo ambiente, em vez de enviar o projeto. */
-                        if (e.key === 'Enter') {
-                          e.preventDefault()
-                          campoNovoAmbiente.current?.focus()
-                        }
-                      }}
-                      placeholder="Nome do ambiente"
-                      aria-label="Nome do ambiente"
-                      maxLength={60}
-                      className="h-9"
-                    />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="h-9 w-9 shrink-0 text-muted-foreground"
-                      aria-label={`Remover ambiente ${room.name || 'sem nome'}`}
-                      onClick={() => removerAmbiente(room)}
-                    >
-                      <X className="w-4 h-4" />
-                    </Button>
-                  </div>
-                ))}
+            {/* Só aparece quando já existe endereço, como no original. Quem o
+                preenche hoje é a aprovação do contrato; o ajuste de pino e as
+                coordenadas são o MÓDULO 9. */}
+            {values.site_address_text && (
+              <div className="space-y-2 bg-elevated p-3 rounded-lg border border-border">
+                <Label className="text-soft">📍 Endereço da Obra</Label>
+                <Input
+                  value={values.site_address_text}
+                  onChange={(e) => set('site_address_text', e.target.value)}
+                  placeholder="Endereço completo"
+                />
               </div>
             )}
 
-            {erroAmbientes && <p className="text-xs text-destructive">{erroAmbientes}</p>}
-          </div>
+            <div className="space-y-2">
+              <Label>Responsável pela Negociação</Label>
+              <Select
+                value={values.commercial_responsible_id}
+                onValueChange={(value) => set('commercial_responsible_id', value)}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecione" />
+                </SelectTrigger>
+                <SelectContent>
+                  {responsibles.map((collaborator) => (
+                    <SelectItem key={collaborator.id} value={collaborator.id}>
+                      {collaborator.name} - {labelOf(COLLABORATOR_ROLE, collaborator.role)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 p-2 rounded border border-amber-200 dark:border-amber-900">
+                💡 Este responsável é apenas para controle comercial. O responsável operacional deve
+                ser definido no <strong>Fluxo de Projeto</strong>.
+              </p>
+            </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="notes">Observações</Label>
-            <Textarea
-              id="notes"
-              value={values.notes}
-              onChange={(e) => set('notes', e.target.value)}
-              placeholder="Informações adicionais..."
-              rows={3}
-            />
-          </div>
+            <div className="space-y-2">
+              <Label htmlFor="start_date">Data de Início</Label>
+              <Input
+                id="start_date"
+                type="date"
+                value={values.start_date}
+                onChange={(e) => set('start_date', e.target.value)}
+              />
+            </div>
 
-          <div className="flex justify-end gap-3 pt-4">
-            <Button type="button" variant="outline" onClick={onClose}>
-              Cancelar
-            </Button>
-            <Button
-              type="submit"
-              disabled={isLoading || Boolean(erroAmbientes)}
-              className="bg-primary hover:bg-primary/90 text-primary-foreground"
-            >
-              {isLoading ? 'Salvando...' : initialData ? 'Salvar Alterações' : 'Criar Projeto'}
-            </Button>
-          </div>
-        </form>
+            <div className="space-y-2">
+              <Label>Status</Label>
+              <Select
+                value={values.status}
+                onValueChange={(value) => set('status', value as ProjectStatus)}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecione" />
+                </SelectTrigger>
+                <SelectContent>
+                  {optionsOf(PROJECT_STATUS).map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/*
+              AMBIENTES (0100). Viram objetivos a marcar nas etapas do Fluxo do
+              Projeto que exibem ambientes — o toggle é da etapa, em Configurações.
+              O nome é LIVRE: digita-se qualquer ambiente, e todo nome da lista
+              continua editável. As sugestões só preenchem o nome; "Quarto" duas
+              vezes vira "Quarto 2".
+            */}
+            <div className="space-y-2">
+              <Label>Ambientes</Label>
+              <p className="text-xs text-muted-foreground">
+                Digite qualquer ambiente ou use uma sugestão. Eles viram objetivos a marcar nas
+                etapas do Fluxo do Projeto que exibem ambientes.
+              </p>
+
+              <div className="flex items-center gap-2">
+                <Input
+                  ref={campoNovoAmbiente}
+                  value={novoAmbiente}
+                  onChange={(e) => setNovoAmbiente(e.target.value)}
+                  onKeyDown={(e) => {
+                    /* Enter adiciona o ambiente, em vez de enviar o projeto. */
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      adicionarDigitado()
+                    }
+                  }}
+                  placeholder="Digite um ambiente (ex.: Sala de TV, Ateliê, Adega)"
+                  aria-label="Novo ambiente"
+                  maxLength={60}
+                  className="h-9"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 shrink-0"
+                  disabled={novoAmbiente.trim() === ''}
+                  onClick={adicionarDigitado}
+                >
+                  <Plus className="w-4 h-4 mr-1.5" />
+                  Adicionar
+                </Button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-xs text-muted-foreground mr-1">Sugestões:</span>
+                {ROOM_SUGGESTIONS.map((sugestao) => (
+                  <button
+                    key={sugestao}
+                    type="button"
+                    onClick={() => adicionarAmbiente(nextRoomName(sugestao, rooms))}
+                    className="px-2.5 py-1 rounded-full border border-border text-xs text-soft hover:bg-elevated hover:text-foreground"
+                  >
+                    + {sugestao}
+                  </button>
+                ))}
+              </div>
+
+              {rooms.length > 0 && (
+                <div className="space-y-1.5">
+                  {rooms.map((room) => (
+                    <div key={room.key} className="flex items-center gap-2">
+                      <Input
+                        value={room.name}
+                        onChange={(e) =>
+                          setRooms((atual) =>
+                            atual.map((candidate) =>
+                              candidate.key === room.key ? { ...candidate, name: e.target.value } : candidate,
+                            ),
+                          )
+                        }
+                        onKeyDown={(e) => {
+                          /* Enter volta ao campo de novo ambiente, em vez de enviar o projeto. */
+                          if (e.key === 'Enter') {
+                            e.preventDefault()
+                            campoNovoAmbiente.current?.focus()
+                          }
+                        }}
+                        placeholder="Nome do ambiente"
+                        aria-label="Nome do ambiente"
+                        maxLength={60}
+                        className="h-9"
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-9 w-9 shrink-0 text-muted-foreground"
+                        aria-label={`Remover ambiente ${room.name || 'sem nome'}`}
+                        onClick={() => removerAmbiente(room)}
+                      >
+                        <X className="w-4 h-4" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {erroAmbientes && <p className="text-xs text-destructive">{erroAmbientes}</p>}
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="notes">Observações</Label>
+              <Textarea
+                id="notes"
+                value={values.notes}
+                onChange={(e) => set('notes', e.target.value)}
+                placeholder="Informações adicionais..."
+                rows={3}
+              />
+            </div>
+
+            <div className="flex justify-end gap-3 pt-4">
+              <Button type="button" variant="outline" onClick={onClose}>
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                disabled={isLoading || Boolean(erroAmbientes)}
+                className="bg-primary hover:bg-primary/90 text-primary-foreground"
+              >
+                {isLoading ? 'Salvando...' : initialData ? 'Salvar Alterações' : 'Criar Projeto'}
+              </Button>
+            </div>
+          </form>
+        </PrivacyFormGate>
       </DialogContent>
     </Dialog>
   )
