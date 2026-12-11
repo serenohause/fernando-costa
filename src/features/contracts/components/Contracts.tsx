@@ -33,6 +33,8 @@ import {
 } from '@/components/shared/filter-bar'
 import { useNavigation } from '@/components/shared/useNavigation'
 import { useFocusParam } from '@/components/shared/useFocusParam'
+import { EntityLink, RowHit, useOpenDetail } from '@/components/shared/detail-window'
+import { useProjectIdByContract } from '@/features/projects/hooks'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -238,6 +240,9 @@ export default function Contracts() {
   const { canEdit } = useMenuPermissions('contracts')
   /* Chegada da busca global: `?focus=<id>` rola até o contrato e o destaca. */
   const { registerFocusRef, focusClassName } = useFocusParam()
+  const openDetail = useOpenDetail()
+  const projectIdOf = useProjectIdByContract().data ?? new Map<string, string>()
+  const { canView: canViewProjects } = useMenuPermissions('projects')
 
   useEffect(() => {
     saveOrigin()
@@ -653,10 +658,7 @@ export default function Contracts() {
           contracts={visibleContracts}
           canEdit={canEdit}
           highlight={filter.values.q}
-          onOpen={(contract) => {
-            setEditing(contract)
-            setFormOpen(true)
-          }}
+          onOpen={(contract) => openDetail({ kind: 'contrato', id: contract.id })}
           onStatusChange={handleKanbanStatusChange}
         />
       ) : (
@@ -678,7 +680,7 @@ export default function Contracts() {
                           registerFocusRef(contract.id)(node)
                         }}
                         {...dragProvided.draggableProps}
-                        className={`border-0 shadow-xs transition-shadow ${focusClassName(contract.id)} ${
+                        className={`relative border border-transparent shadow-xs transition-[box-shadow,border-color,background-color] hover:border-border hover:bg-elevated ${focusClassName(contract.id)} ${
                           dragSnapshot.isDragging ? 'shadow-lg' : ''
                         }`}
                       >
@@ -686,7 +688,7 @@ export default function Contracts() {
                           <div
                             {...dragProvided.dragHandleProps}
                             data-tour={index === 0 ? 'contracts-grip' : undefined}
-                            className={canEdit ? 'cursor-grab active:cursor-grabbing' : ''}
+                            className={`relative z-[1] ${canEdit ? 'cursor-grab active:cursor-grabbing' : ''}`}
                           >
                             <GripVertical className="w-5 h-5 text-faint" />
                           </div>
@@ -720,7 +722,12 @@ export default function Contracts() {
                             <div>
                               {contract.project_name ? (
                                 <span className="text-sm text-soft">
-                                  <Highlight text={contract.project_name} query={filter.values.q} />
+                                  <EntityLink
+                                    to={{ kind: 'projeto', id: projectIdOf.get(contract.id) ?? '' }}
+                                    enabled={canViewProjects && projectIdOf.has(contract.id)}
+                                  >
+                                    <Highlight text={contract.project_name} query={filter.values.q} />
+                                  </EntityLink>
                                 </span>
                               ) : (
                                 <span className="text-faint">-</span>
@@ -768,6 +775,7 @@ export default function Contracts() {
 
                               {/* Quem não pode editar vê a lista sem os botões de ação. */}
                               {canEdit && (
+                                <div className="relative z-[1]">
                                 <DropdownMenu>
                                   <DropdownMenuTrigger asChild>
                                     <Button
@@ -818,10 +826,18 @@ export default function Contracts() {
                                     </DropdownMenuItem>
                                   </DropdownMenuContent>
                                 </DropdownMenu>
+                                </div>
                               )}
                             </div>
                           </div>
                         </div>
+                        {/* A linha inteira abre a ficha do contrato — valor e
+                            selo de parcelas inclusive; cliente, projeto, alça e
+                            ⋮ ficam por cima. */}
+                        <RowHit
+                          to={{ kind: 'contrato', id: contract.id }}
+                          label={`Abrir contrato ${contract.contract_number}`}
+                        />
                       </Card>
                     )}
                   </Draggable>

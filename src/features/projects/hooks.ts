@@ -2007,3 +2007,22 @@ export function useTaskDetail(id: string | null | undefined) {
     select: (rows) => rows[0] ?? null,
   })
 }
+
+/*
+  QUAL PROJETO NASCEU DE CADA CONTRATO, para a lista de Contratos ligar o nome
+  do projeto à ficha dele. O contrato não sabe do projeto (`projects.contract_id`
+  é quem aponta), e `project_name` do contrato é só o texto digitado.
+*/
+export function useProjectIdByContract() {
+  return useQuery({
+    queryKey: [...projectKeys.all, 'id-by-contract'] as const,
+    queryFn: async (): Promise<Map<string, string>> => {
+      const { data, error } = await supabase
+        .from('projects')
+        .select('id, contract_id')
+        .not('contract_id', 'is', null)
+      if (error) throw error
+      return new Map((data ?? []).map((row) => [row.contract_id as string, row.id as string]))
+    },
+  })
+}

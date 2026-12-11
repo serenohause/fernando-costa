@@ -1,6 +1,9 @@
 import { DragDropContext, Draggable, Droppable, type DropResult } from '@hello-pangea/dnd'
 import { Calendar, FileText, User } from 'lucide-react'
 import CardLink from '@/components/shared/CardLink'
+import { EntityLink } from '@/components/shared/detail-window'
+import { useMenuPermissions } from '@/features/auth/hooks'
+import { useProjectIdByContract } from '@/features/projects/hooks'
 import { Highlight } from '@/components/shared/filter-bar/Highlight'
 import ClientLink from '@/features/crm/components/ClientLink'
 import { Badge } from '@/components/ui/badge'
@@ -81,6 +84,8 @@ export default function ContractKanban({
   /* Termo buscado, marcado no número, no cliente e no projeto. */
   highlight?: string
 }) {
+  const projectIdOf = useProjectIdByContract().data ?? new Map<string, string>()
+  const { canView: canViewProjects } = useMenuPermissions('projects')
 
   const byStatus = (status: ContractStatus) => contracts.filter((c) => c.status === status)
 
@@ -188,7 +193,14 @@ export default function ContractKanban({
 
                                 {contract.project_name && (
                                   <p className="text-xs text-muted-foreground line-clamp-1">
-                                    <Highlight text={contract.project_name} query={highlight} />
+                                    {/* O nome do projeto abre a ficha DELE quando
+                                        o contrato já virou projeto. */}
+                                    <EntityLink
+                                      to={{ kind: 'projeto', id: projectIdOf.get(contract.id) ?? '' }}
+                                      enabled={canViewProjects && projectIdOf.has(contract.id)}
+                                    >
+                                      <Highlight text={contract.project_name} query={highlight} />
+                                    </EntityLink>
                                   </p>
                                 )}
 
