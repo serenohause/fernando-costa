@@ -3,6 +3,8 @@ import { DollarSign, Percent, Target, TrendingDown, TrendingUp } from 'lucide-re
 import { motion } from 'motion/react'
 import { ClickableStat } from '@/components/shared/detail-window'
 import { formatCurrencyBRL } from '@/lib/format'
+import { todayLocal } from '@/lib/period'
+import { inRange } from '@/lib/recorte-period'
 import type { NegotiationRow } from '../types'
 
 /*
@@ -16,6 +18,12 @@ import type { NegotiationRow } from '../types'
 
   O `framer-motion` do original é o `motion` que este projeto já usa; o atraso
   escalonado de 0.05s por cartão é o mesmo.
+
+  "GANHO (30 DIAS)" usa a regra do recorte `ganhas.d30` que o clique abre:
+  fechamento entre hoje-29 e hoje, por DIA, comparando a coluna `date` como
+  texto. Antes era `new Date(closed_at) >= agora - 30d`: a data virava
+  meia-noite UTC, o corte tinha hora, e às 22h30 o cartão dizia R$ 3.015.000/14
+  enquanto a lista do clique somava R$ 3.049.000/15.
 */
 
 type Stat = {
@@ -38,11 +46,9 @@ export default function PipelineHeader({ negotiations }: { negotiations: Negotia
   const active = negotiations.filter((n) => n.status === 'active')
   const totalInNegotiation = sumValue(active)
 
-  const thirtyDaysAgo = new Date()
-  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30)
-
+  const today = todayLocal()
   const recentlyWon = negotiations.filter(
-    (n) => n.status === 'won' && n.closed_at && new Date(n.closed_at) >= thirtyDaysAgo,
+    (n) => n.status === 'won' && Boolean(n.closed_at) && inRange(n.closed_at, { k: 'd30' }, today),
   )
   const recentlyWonValue = sumValue(recentlyWon)
 
