@@ -2,6 +2,8 @@ import { useState, type ReactNode } from 'react'
 import { Edit3, MapPin, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import ClientLink from '@/features/crm/components/ClientLink'
+import { EntityLink } from '@/components/shared/detail-window'
+import { useMenuPermissions } from '@/features/auth/hooks'
 import PropertyPhotos from './PropertyPhotos'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -95,6 +97,7 @@ export default function PropertySummaryModal({
   onRemove: (property: EnrichedMapProperty) => void
 }) {
   const [fotoAmpliada, setFotoAmpliada] = useState(false)
+  const { canView: canViewProjects } = useMenuPermissions('projects')
 
   if (!property) return null
 
@@ -112,6 +115,15 @@ export default function PropertySummaryModal({
           pino que tem três linhas de informação. */}
       <DialogContent
         className="max-w-5xl max-h-[92vh] md:h-[85vh] p-0 flex flex-col"
+        /*
+          LINK DE FICHA AQUI DENTRO FECHA O RESUMO PRIMEIRO. A janela de detalhe
+          é outro diálogo modal, de fora desta árvore: abrir as duas juntas
+          deixaria duas travas de foco brigando. Fechar na captura, no mesmo
+          clique que abre a ficha, troca uma camada pela outra.
+        */
+        onClickCapture={(event) => {
+          if ((event.target as HTMLElement).closest('[data-ficha]')) onClose()
+        }}
         onEscapeKeyDown={(event) => {
           if (fotoAmpliada) event.preventDefault()
         }}
@@ -147,7 +159,18 @@ export default function PropertySummaryModal({
           <div className="overflow-y-auto px-6 py-4">
           {/* Projeto */}
           <InfoSection title="Projeto">
-            <InfoRow label="Nome" value={property.displayName || '—'} />
+            <InfoRow
+              label="Nome"
+              value={
+                property.project_id && property.displayName ? (
+                  <EntityLink to={{ kind: 'projeto', id: property.project_id }} enabled={canViewProjects}>
+                    {property.displayName}
+                  </EntityLink>
+                ) : (
+                  property.displayName || '—'
+                )
+              }
+            />
             <InfoRow
               label="Status"
               value={<Badge className="bg-muted text-foreground">{property.statusLabel}</Badge>}

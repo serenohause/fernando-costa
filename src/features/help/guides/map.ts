@@ -86,7 +86,7 @@ export const mapGuide: Guide = {
     {
       target: 'map-list',
       title: 'Achar no mapa',
-      body: 'Clique numa propriedade da lista para centralizar o mapa nela.',
+      body: 'Clique numa propriedade da lista para centralizar o mapa nela e abrir o resumo. No resumo, o nome do projeto abre a ficha dele.',
     },
     {
       target: 'map-layers',
