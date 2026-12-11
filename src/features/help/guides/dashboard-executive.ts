@@ -10,12 +10,13 @@ export const dashboardExecutiveGuide: Guide = {
     'A entrega anda e o time aguenta? Alertas, projetos que precisam de atenção, carga de cada pessoa, fases, progresso e produtividade.',
   tasks: [
     {
-      title: 'Usar os filtros do topo',
+      title: 'Usar o período e os filtros do topo',
       steps: [
-        'Os três seletores ficam ao lado do título: o mês, Todos projetos e Todos colaboradores.',
-        'Projeto e colaborador valem para o painel inteiro.',
-        'Projetos são sempre o estado de agora: o mês não muda Em risco, Bloqueados, Aguardando cliente, Precisa de atenção, a coluna de projetos, as fases nem o progresso.',
-        'O mês muda as atividades. No mês atual, atrasadas e abertas são as de hoje. Num mês passado, são as do último dia dele, e a tela escreve o dia (por exemplo, em 30/11).',
+        'Ao lado do título ficam o botão de período, que começa em Este mês, e o botão Filtros.',
+        'No período, escolha Hoje, Ontem, Últimos 7, 15 ou 30 dias, Este mês, Mês anterior ou Personalizado. Num mês, as setas ‹ › andam um mês para trás ou para a frente.',
+        'Em Filtros ficam Projeto e Colaborador. Eles valem para o painel inteiro e aparecem como etiquetas embaixo do título; o X da etiqueta tira o filtro.',
+        'Projetos são sempre o estado de agora: o período não muda Em risco, Bloqueados, Aguardando cliente, Precisa de atenção, a coluna de projetos, as fases nem o progresso.',
+        'O período muda as atividades. Num período que chega a hoje, atrasadas e abertas são as de hoje. Num período que já terminou, são as do último dia dele, e a tela escreve o dia (por exemplo, em 30/11).',
       ],
     },
     {
@@ -57,8 +58,8 @@ export const dashboardExecutiveGuide: Guide = {
     {
       title: 'Ler a produtividade',
       steps: [
-        'No fim da tela: Em andamento, Concluídas no mês e Produtividade (das atividades com prazo no mês, quantas foram concluídas).',
-        'No mês atual, a seta compara com o mesmo período do mês anterior. Num mês passado, com o mês anterior inteiro.',
+        'No fim da tela: Em andamento, Concluídas no período e Produtividade (das atividades com prazo no período, quantas foram concluídas).',
+        'Em Este mês, a seta compara com o mesmo período do mês anterior. Num mês passado, com o mês anterior inteiro. Nos outros recortes, com o período anterior do mesmo tamanho (por exemplo, vs. os 7 dias anteriores).',
       ],
     },
   ],
@@ -69,9 +70,14 @@ export const dashboardExecutiveGuide: Guide = {
   ],
   tour: [
     {
+      target: 'executive-period',
+      title: 'Escolher o período',
+      body: 'Começa em Este mês. O período muda só as atividades; projetos são sempre o estado de agora.',
+    },
+    {
       target: 'executive-filters',
-      title: 'Filtros do topo',
-      body: 'Projeto e colaborador valem para o painel inteiro. O mês muda só as atividades; projetos são sempre o estado de agora.',
+      title: 'Filtros',
+      body: 'Projeto e Colaborador valem para o painel inteiro.',
     },
     {
       target: 'executive-projects',
@@ -106,7 +112,7 @@ export const dashboardExecutiveGuide: Guide = {
     {
       target: 'executive-activities',
       title: 'Produtividade',
-      body: 'Em andamento, concluídas e produtividade do mês, comparadas com o mesmo período do mês anterior.',
+      body: 'Em andamento, concluídas e produtividade do período, comparadas com o período anterior (em Este mês, com o mesmo período do mês anterior).',
     },
   ],
 }

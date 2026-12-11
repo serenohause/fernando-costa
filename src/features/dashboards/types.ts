@@ -2,7 +2,7 @@ import type { Tables } from '@/lib/database.types'
 import type { CollaboratorRole, FunnelStage, PhaseKey } from '@/lib/enums'
 import type { NegotiationRow } from '@/features/pipeline/types'
 import type { ProjectRow, TaskRow } from '@/features/projects/types'
-import type { MonthYear } from '@/features/financial/types'
+import type { Period } from '@/lib/period'
 
 /*
   MÓDULO 10 — os três painéis. SEM TABELA NOVA: tudo aqui é agregação sobre os
@@ -98,7 +98,7 @@ export type OverdueReceivable = {
   colaborador.
 */
 export type ExecutiveFilters = {
-  period: MonthYear
+  period: Period
   /* `null` = "Todos projetos" / "Todos colaboradores", como no original. */
   projectId: string | null
   collaboratorId: string | null
