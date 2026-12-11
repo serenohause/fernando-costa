@@ -1,6 +1,13 @@
 import { addMonths, endOfMonth, format, startOfMonth } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import type { MonthYear } from '@/features/financial/types'
+import {
+  addDays as addIsoDays,
+  periodLabel as presetPeriodLabel,
+  rangeOf,
+  todayLocal,
+  type Period,
+} from '../../lib/period.ts'
 import type { ContractRow } from '@/features/contracts/types'
 import type { NegotiationRow } from '@/features/pipeline/types'
 
@@ -40,66 +47,185 @@ export function shiftMonth({ year, month }: MonthYear, delta: number): MonthYear
 }
 
 /*
-  CONTRA O QUE CADA NÚMERO DO MÊS É COMPARADO — decisão aprovada pelo usuário.
+  CONTRA O QUE CADA NÚMERO DO PERÍODO É COMPARADO — decisão aprovada pelo
+  usuário, generalizada do seletor de mês para o PeriodPicker padrão.
 
-  - Mês EM ANDAMENTO: o mesmo período do mês anterior. Em 10/12, dezembro de 1 a
-    10 contra novembro de 1 a 10. Comparar com novembro inteiro dava −59% todo
-    dia 10 (registrado na autocrítica do protótipo).
-  - Mês PASSADO selecionado: mês inteiro contra o mês anterior inteiro.
+  - MÊS EM ANDAMENTO ("Este mês"): o mesmo período do mês anterior. Em 10/12,
+    dezembro de 1 a 10 contra novembro de 1 a 10. Comparar com novembro inteiro
+    dava −59% todo dia 10 (registrado na autocrítica do protótipo).
+  - MÊS FECHADO (Mês anterior, ou qualquer mês andado pelas setas): mês inteiro
+    contra o mês anterior inteiro.
+  - QUALQUER OUTRO RECORTE (Hoje, Ontem, Últimos 7/15/30 dias, Personalizado):
+    o período anterior DE MESMO TAMANHO, colado antes dele. Últimos 7 dias em
+    10/12 (04/12 a 10/12) contra 27/11 a 03/12; Hoje contra ontem.
 
-  O dia de corte é LIMITADO ao tamanho do mês anterior: em 31/03, março de 1 a 31
-  contra fevereiro de 1 a 28 (ou 29) — fevereiro inteiro, que é o "mesmo
-  período" que existe.
+  O dia de corte do mês em andamento é LIMITADO ao tamanho do mês anterior: em
+  31/03, março de 1 a 31 contra fevereiro de 1 a 28 (ou 29) — fevereiro
+  inteiro, que é o "mesmo período" que existe.
 
-  Mês futuro não acontece (o seletor só oferece o atual e os onze anteriores);
-  se acontecer, é tratado como mês fechado.
+  Recorte que passa de hoje (Personalizado até uma data futura) é cortado em
+  hoje, como o mês em andamento: o painel não compara o que ainda não aconteceu.
+  Mês futuro é tratado como mês fechado.
 */
 export type ComparisonWindow = {
+  /* 'month' = recorte de mês inteiro; 'span' = qualquer outro intervalo. */
+  kind: 'month' | 'span'
+  /* O mês em que o recorte TERMINA: o último dos gráficos de seis meses. */
   period: MonthYear
   previousPeriod: MonthYear
-  /* true quando `period` é o mês de hoje. */
+  /* true quando o recorte chega a hoje (mês corrente, Últimos N dias, Hoje). */
   inProgress: boolean
-  /* Dias do mês já percorridos (inclui hoje) — o "até 10/12". */
+  /* O recorte comparável (mês em andamento: até hoje) e a base dele. */
   current: DateRange
   previous: DateRange
-  /* "10/12": o fim do recorte do mês corrente. `null` em mês fechado. */
+  /* A janela das LISTAS por vencimento (o mês inteiro, num recorte de mês). */
+  currentFull: DateRange
+  previousFull: DateRange
+  /* "10/12": o fim do recorte do mês corrente. `null` em mês fechado e em
+     recorte que não é mês. */
   cutoffLabel: string | null
+  /* "10/12": hoje, para a nota "* dezembro em andamento, até 10/12". */
+  todayLabel: string
   /* "novembro", "nov" — o mês de comparação, como a tela escreve. */
   previousMonthName: string
   previousMonthShort: string
-  /* "Dezembro 2026" — o mês selecionado, como o seletor escreve. */
+  /* O rótulo do recorte: "Dezembro 2026", "Últimos 7 dias", "04/12 – 10/12". */
   periodLabel: string
+  /* O recorte dentro de frase: "dezembro/2026", "últimos 7 dias", "04/12 – 10/12". */
+  periodName: string
+  /* O recorte comparável por extenso curto: "04/12 a 10/12", "10/12". */
+  rangeLabel: string
+  /* Tamanho do recorte comparável, em dias. */
+  days: number
+  /* A referência curta do delta: "vs nov", "vs. os 7 dias anteriores". */
+  reference: string
+  /* A comparação dentro de frase: "vs mesmo período de novembro", "vs novembro
+     inteiro", "vs. os 7 dias anteriores". */
+  comparedTo: string
+  /* A mesma comparação por extenso, para subtítulo: "comparado ao mesmo período
+     de novembro", "comparado a novembro inteiro", "comparado aos 7 dias
+     anteriores". */
+  comparedLong: string
 }
 
-export function comparisonWindow(period: MonthYear, now: Date = new Date()): ComparisonWindow {
+const dm = (s: string) => `${s.slice(8, 10)}/${s.slice(5, 7)}`
+
+function spanDays({ from, to }: DateRange): number {
+  const [fy, fm, fd] = from.split('-').map(Number)
+  const [ty, tm, td] = to.split('-').map(Number)
+  return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86_400_000) + 1
+}
+
+function rangeText(range: DateRange): string {
+  return range.from === range.to ? dm(range.from) : `${dm(range.from)} a ${dm(range.to)}`
+}
+
+function monthYearOfIso(s: string): MonthYear {
+  return { year: Number(s.slice(0, 4)), month: Number(s.slice(5, 7)) - 1 }
+}
+
+/* "vs. os 7 dias anteriores" / "vs. o dia anterior". */
+export function previousSpanReference(days: number): string {
+  return days === 1 ? 'vs. o dia anterior' : `vs. os ${days} dias anteriores`
+}
+
+/*
+  Aceita o mês do seletor antigo (`MonthYear`, mês 0-11) ou o `Period` do
+  PeriodPicker (mês 1-12). Personalizado sem data e "Todo o período" não são
+  recorte de painel: caem no mês de hoje.
+*/
+export function comparisonWindow(input: MonthYear | Period, now: Date = new Date()): ComparisonWindow {
+  const today = todayLocal(now)
+  const todayLabel = format(now, 'dd/MM')
+
+  if (!('k' in input)) return monthWindow(input, now, todayLabel)
+  if (input.k === 'month') return monthWindow({ year: input.y, month: input.m - 1 }, now, todayLabel)
+
+  const range = rangeOf(input, today)
+  if (!range) return monthWindow({ year: now.getFullYear(), month: now.getMonth() }, now, todayLabel)
+
+  const clipped = range.from <= today && range.to > today ? { from: range.from, to: today } : range
+  const days = spanDays(clipped)
+  const previous = { from: addIsoDays(clipped.from, -days), to: addIsoDays(clipped.from, -1) }
+  const period = monthYearOfIso(range.to)
+  const previousPeriod = shiftMonth(period, -1)
+  const previousDate = new Date(previousPeriod.year, previousPeriod.month, 1)
+  const label = presetPeriodLabel(input, today)
+  const reference = previousSpanReference(days)
+
+  return {
+    kind: 'span',
+    period,
+    previousPeriod,
+    inProgress: clipped.to === today,
+    current: clipped,
+    previous,
+    currentFull: clipped,
+    previousFull: previous,
+    cutoffLabel: null,
+    todayLabel,
+    previousMonthName: format(previousDate, 'MMMM', { locale: ptBR }),
+    previousMonthShort: format(previousDate, 'MMM', { locale: ptBR }),
+    periodLabel: label,
+    periodName: input.k === 'custom' ? label : label.charAt(0).toLowerCase() + label.slice(1),
+    rangeLabel: rangeText(clipped),
+    days,
+    reference,
+    comparedTo: reference,
+    comparedLong: days === 1 ? 'comparado ao dia anterior' : `comparado aos ${days} dias anteriores`,
+  }
+}
+
+function monthWindow(period: MonthYear, now: Date, todayLabel: string): ComparisonWindow {
   const previousPeriod = shiftMonth(period, -1)
   const currentBounds = monthBounds(period)
   const previousBounds = monthBounds(previousPeriod)
   const inProgress = period.year === now.getFullYear() && period.month === now.getMonth()
 
   const previousDate = new Date(previousPeriod.year, previousPeriod.month, 1)
+  const previousMonthName = format(previousDate, 'MMMM', { locale: ptBR })
   const base = {
+    kind: 'month' as const,
     period,
     previousPeriod,
     inProgress,
-    previousMonthName: format(previousDate, 'MMMM', { locale: ptBR }),
+    currentFull: currentBounds,
+    previousFull: previousBounds,
+    todayLabel,
+    previousMonthName,
     previousMonthShort: format(previousDate, 'MMM', { locale: ptBR }),
     periodLabel: monthLabel(period),
+    periodName: format(new Date(period.year, period.month, 1), 'MMMM/yyyy', { locale: ptBR }),
+    reference: `vs ${format(previousDate, 'MMM', { locale: ptBR })}`,
   }
 
   if (!inProgress) {
-    return { ...base, current: currentBounds, previous: previousBounds, cutoffLabel: null }
+    return {
+      ...base,
+      current: currentBounds,
+      previous: previousBounds,
+      cutoffLabel: null,
+      rangeLabel: rangeText(currentBounds),
+      days: spanDays(currentBounds),
+      comparedTo: `vs ${previousMonthName} inteiro`,
+      comparedLong: `comparado a ${previousMonthName} inteiro`,
+    }
   }
 
   const day = now.getDate()
   const lastDayPrevious = endOfMonth(previousDate).getDate()
   const previousCutoff = new Date(previousPeriod.year, previousPeriod.month, Math.min(day, lastDayPrevious))
+  const current = { from: currentBounds.from, to: format(now, 'yyyy-MM-dd') }
 
   return {
     ...base,
-    current: { from: currentBounds.from, to: format(now, 'yyyy-MM-dd') },
+    current,
     previous: { from: previousBounds.from, to: format(previousCutoff, 'yyyy-MM-dd') },
-    cutoffLabel: format(now, 'dd/MM'),
+    cutoffLabel: todayLabel,
+    rangeLabel: rangeText(current),
+    days: spanDays(current),
+    comparedTo: `vs mesmo período de ${previousMonthName}`,
+    comparedLong: `comparado ao mesmo período de ${previousMonthName}`,
   }
 }
 
@@ -378,4 +504,28 @@ const WEEKDAY_SHORT = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'] as cons
 
 export function weekdayShort(date: Date): string {
   return WEEKDAY_SHORT[date.getDay()]
+}
+
+/* ═══ Os seis meses a partir de uma lista só ═════════════════════════════ */
+
+/* "2026-12" — a chave de um mês, a mesma de `monthPoint`. */
+export function monthKey({ year, month }: MonthYear): string {
+  return `${year}-${String(month + 1).padStart(2, '0')}`
+}
+
+/*
+  O fluxo de caixa lê os seis meses numa consulta só (por vencimento, sem teto)
+  e reparte aqui, pelo mês do vencimento — o mesmo recorte que a tela do
+  financeiro faz mês a mês. Texto `YYYY-MM-DD`, sem fuso no meio.
+*/
+export function groupByDueMonth<T extends { due_date: string | null }>(rows: T[]): Map<string, T[]> {
+  const out = new Map<string, T[]>()
+  for (const row of rows) {
+    if (!row.due_date) continue
+    const key = row.due_date.slice(0, 7)
+    const bucket = out.get(key)
+    if (bucket) bucket.push(row)
+    else out.set(key, [row])
+  }
+  return out
 }

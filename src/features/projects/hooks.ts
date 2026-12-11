@@ -334,6 +334,59 @@ export function useTasks() {
   })
 }
 
+/*
+  O QUADRO DO FLUXO DO PROJETO DEPOIS DO PADRÃO DE FILTRO (prototypes/filtros.html).
+
+  Busca (título da tarefa OU nome do projeto, sem acento), período por PRAZO
+  (`due_date`), Responsável e Projeto viram WHERE. A busca são duas leituras —
+  título batendo, ou projeto batendo com `!inner` num segundo embed só para
+  filtrar — juntas sem repetir. Vem inteiro, em páginas, sem o teto de 500.
+
+  A chave mora DEBAIXO de `projectKeys.tasks()`: toda escrita que já invalida as
+  tarefas invalida o quadro junto, e o palpite otimista (`optimisticTaskWrite`)
+  também escreve nele — é o que mantém o arrastar instantâneo com filtro ligado.
+*/
+export type TaskBoardFilters = {
+  search: string
+  range: DateRange | null
+  responsibleId: string
+  projectId: string
+}
+
+const taskBoardKey = (filters: TaskBoardFilters) => [...projectKeys.tasks(), 'board', filters] as const
+
+export function useTaskBoard(filters: TaskBoardFilters) {
+  return useQuery({
+    queryKey: taskBoardKey(filters),
+    placeholderData: keepPreviousData,
+    queryFn: async (): Promise<TaskRow[]> => {
+      const pattern = filters.search ? accentInsensitivePattern(filters.search) : ''
+      const read = (by: 'title' | 'project' | null) =>
+        fetchAllPages<TaskRow>((from, to) => {
+          const select =
+            by === 'project'
+              ? `${TASKS_SELECT}, matched:projects!tasks_project_id_fkey!inner(id)`
+              : TASKS_SELECT
+          let query = supabase.from('tasks').select(select)
+          if (filters.range) query = query.gte('due_date', filters.range.from).lte('due_date', filters.range.to)
+          if (filters.responsibleId) query = query.eq('responsible_id', filters.responsibleId)
+          if (filters.projectId) query = query.eq('project_id', filters.projectId)
+          if (by === 'title') query = query.filter('title', 'imatch', pattern)
+          if (by === 'project') query = query.filter('matched.name', 'imatch', pattern)
+          return query
+            .order('created_at', { ascending: false })
+            .order('id')
+            .range(from, to) as unknown as PromiseLike<{ data: TaskRow[] | null; error: unknown }>
+        })
+      if (!pattern) return read(null)
+      const rows = mergeById(...(await Promise.all([read('title'), read('project')])))
+      return rows
+        .map(({ matched: _matched, ...row }: TaskRow & { matched?: unknown }) => row as TaskRow)
+        .sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0))
+    },
+  })
+}
+
 /* ── Efeito colateral compartilhado ────────────────────────────────────── */
 
 /*
@@ -626,15 +679,21 @@ function optimisticTaskWrite<TData, TVariables>(
        existe para eliminar. */
     void queryClient.cancelQueries({ queryKey: projectKeys.tasks() })
 
-    const previous = queryClient.getQueryData<TaskRow[]>(projectKeys.tasks())
-    if (previous) {
-      queryClient.setQueryData<TaskRow[]>(projectKeys.tasks(), patch(previous, variables))
+    /* A lista inteira e cada recorte do quadro filtrado (`useTaskBoard`). As
+       outras consultas debaixo de `tasks()` (eventos do cartão) não são listas
+       de tarefa e ficam de fora. */
+    const previous = [
+      ...queryClient.getQueriesData<TaskRow[]>({ queryKey: projectKeys.tasks(), exact: true }),
+      ...queryClient.getQueriesData<TaskRow[]>({ queryKey: [...projectKeys.tasks(), 'board'] }),
+    ]
+    for (const [key, data] of previous) {
+      if (data) queryClient.setQueryData<TaskRow[]>(key, patch(data, variables))
     }
 
     mutation.mutate(variables, {
       ...options,
       onError: (error, failed, onMutateResult, context) => {
-        if (previous) queryClient.setQueryData(projectKeys.tasks(), previous)
+        for (const [key, data] of previous) if (data) queryClient.setQueryData(key, data)
         options?.onError?.(error, failed, onMutateResult, context)
       },
     })

@@ -8,6 +8,7 @@ import {
 } from "date-fns";
 import type { MonthYear } from "@/features/financial/types";
 import type { CollaboratorRole } from "@/lib/enums";
+import type { Period } from "@/lib/period";
 import type {
   ProjectProgress,
   ProjectRow,
@@ -39,7 +40,8 @@ import type {
 
   Atividade tem data, e o mês alcança tudo o que é dela, sempre pela mesma
   régua — a FOTOGRAFIA NO FIM DO PERÍODO (`ActivityWindow.to`): hoje, no mês
-  corrente; o último dia, num mês passado.
+  corrente e em todo recorte que chega a hoje (Últimos N dias); o último dia
+  do recorte, num mês passado, em Ontem ou num Personalizado fechado.
 
   - Atrasada no fim do período: prazo (`end_date`) antes do dia de corte e não
     concluída até o fim dele. No mês corrente é exatamente a "atrasada" de
@@ -59,8 +61,9 @@ import type {
   concluída sempre — é o que o base44 sabia dela.
 
   O delta da produtividade compara com o MESMO PERÍODO do mês anterior quando o
-  mês é o corrente, e com o mês anterior inteiro num mês passado — a mesma
-  janela da Visão Geral (`comparisonWindow`).
+  mês é o corrente, com o mês anterior inteiro num mês passado e com o período
+  anterior de mesmo tamanho nos outros recortes — a mesma janela da Visão Geral
+  (`comparisonWindow`).
 */
 
 /* ═══ A janela de atividade ═════════════════════════════════════════════ */
@@ -94,7 +97,7 @@ export type ActivityWindows = {
 };
 
 export function activityWindows(
-  period: MonthYear,
+  period: MonthYear | Period,
   now: Date = new Date(),
 ): ActivityWindows {
   const comparison = comparisonWindow(period, now);

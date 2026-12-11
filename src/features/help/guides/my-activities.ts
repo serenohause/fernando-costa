@@ -19,6 +19,16 @@ export const myActivitiesGuide: Guide = {
       ],
     },
     {
+      title: 'Encontrar uma atividade sua',
+      steps: [
+        'Na linha do título Suas Atividades, digite no campo Buscar o título da atividade ou o nome do projeto. Não precisa de acento.',
+        'O botão de período escolhe o recorte pelo prazo: Hoje, Próximos 7 dias, Últimos 30 dias, Este mês, Personalizado e outros. O padrão é Todo o período.',
+        'Em Filtros, escolha o Projeto e a Prioridade. Cada filtro ativo aparece embaixo, com um X para tirar.',
+        'Os botões Abertas, Atrasadas e Concluídas mostram só aquele grupo, com a contagem de cada um. Abertas é o padrão.',
+        'Os quatro cartões do topo e Meus Projetos não mudam com a busca nem com os filtros.',
+      ],
+    },
+    {
       title: 'Começar e concluir uma atividade',
       steps: [
         'Clique em Ver Todas as Atividades.',
@@ -74,6 +84,26 @@ export const myActivitiesGuide: Guide = {
       target: 'my-project',
       title: 'Seus projetos',
       body: 'Projetos em que você é responsável por algum cartão do Fluxo do Projeto. Clique para ver fase e tarefas.',
+    },
+    {
+      target: 'my-search',
+      title: 'Encontrar uma atividade',
+      body: 'Busque pelo título ou pelo projeto, sem se preocupar com acentos. Vale só para a tabela Suas Atividades.',
+    },
+    {
+      target: 'my-period',
+      title: 'O período',
+      body: 'Recorte pelo prazo: Hoje, Próximos 7 dias, Este mês ou o intervalo que quiser. O padrão é Todo o período.',
+    },
+    {
+      target: 'my-filters',
+      title: 'Filtros',
+      body: 'Escolha o Projeto e a Prioridade.',
+    },
+    {
+      target: 'my-status',
+      title: 'Abertas, Atrasadas, Concluídas',
+      body: 'Cada botão mostra só aquele grupo, com a contagem. Abertas é o padrão.',
     },
     {
       target: 'my-late-row',

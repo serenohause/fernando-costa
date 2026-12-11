@@ -1,5 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
+import { fetchAllPages, mergeById } from '@/lib/fetch-all'
+import { accentInsensitivePattern } from '@/lib/search-pattern'
 import {
   assertRowAffected,
   describeDatabaseError as describeError,
@@ -147,33 +149,72 @@ const PURPOSE_MATCH_EMBED = `
   render. Os dois filtros que sobraram para o navegador (`filterMapProperties`)
   dependem de estado da tela e continuam lá.
 */
+/*
+  A BUSCA (padrão de filtro) é em cliente, projeto e endereço, e o nome de cada
+  um mora num lugar: o pino tem `project_label`, `client_label` e `address`; o
+  projeto e o cliente vinculados têm `name`. Um `or` do PostgREST não atravessa
+  embed, então são TRÊS leituras do mesmo recorte — as colunas da linha, o nome
+  do projeto (embed `!inner` só para filtrar) e o nome do cliente (idem) —,
+  juntas sem repetir. Sem acento, por `accentInsensitivePattern`.
+
+  Vem inteiro, em páginas, sem o teto de 500.
+*/
+const PROJECT_MATCH_EMBED = `project_match:projects!map_properties_project_id_fkey!inner(id)`
+const CLIENT_MATCH_EMBED = `client_match:clients!map_properties_client_id_fkey!inner(id)`
+
 export function useMapProperties(filters: MapPropertyFilters) {
   return useQuery({
     queryKey: mapKeys.list(filters),
     select: enrichMapProperties,
+    placeholderData: keepPreviousData,
     queryFn: async (): Promise<MapPropertyRow[]> => {
       const needsPurpose = filters.purpose !== 'all'
+      const term = filters.search.trim()
+      const pattern = term ? accentInsensitivePattern(term) : ''
 
-      let query = supabase
-        .from('map_properties')
-        .select(needsPurpose ? `${MAP_PROPERTIES_SELECT}, ${PURPOSE_MATCH_EMBED}` : MAP_PROPERTIES_SELECT)
+      const read = (by: 'own' | 'project' | 'client' | null) =>
+        fetchAllPages<MapPropertyRow>((from, to) => {
+          const embeds = [
+            MAP_PROPERTIES_SELECT,
+            ...(needsPurpose ? [PURPOSE_MATCH_EMBED] : []),
+            ...(by === 'project' ? [PROJECT_MATCH_EMBED] : []),
+            ...(by === 'client' ? [CLIENT_MATCH_EMBED] : []),
+          ]
+          let query = supabase.from('map_properties').select(embeds.join(', '))
 
-      if (filters.clientId) query = query.eq('client_id', filters.clientId)
-      if (filters.city !== 'all') query = query.eq('city', filters.city)
-      if (needsPurpose) query = query.eq('purpose_match.purpose', filters.purpose)
+          if (filters.city !== 'all') query = query.eq('city', filters.city)
+          if (needsPurpose) query = query.eq('purpose_match.purpose', filters.purpose)
+          if (by === 'own') {
+            query = query.or(
+              `project_label.imatch."${pattern}",client_label.imatch."${pattern}",address.imatch."${pattern}"`,
+            )
+          }
+          if (by === 'project') query = query.filter('project_match.name', 'imatch', pattern)
+          if (by === 'client') query = query.filter('client_match.name', 'imatch', pattern)
 
-      /*
-        A ordem é por criação, decrescente, como o índice
-        `map_properties_tenant_id_created_at_idx` prevê. O original não ordena
-        nada (desenha o que o `list()` devolver), e a ordem só se vê na lista
-        lateral — no mapa, pino não tem ordem.
-      */
-      const { data, error } = await query
-        .order('created_at', { ascending: false })
-        .limit(LIST_LIMIT)
+          /*
+            A ordem é por criação, decrescente, como o índice
+            `map_properties_tenant_id_created_at_idx` prevê. O original não ordena
+            nada (desenha o que o `list()` devolver), e a ordem só se vê na lista
+            lateral — no mapa, pino não tem ordem.
+          */
+          return query
+            .order('created_at', { ascending: false })
+            .order('id')
+            .range(from, to) as unknown as PromiseLike<{ data: MapPropertyRow[] | null; error: unknown }>
+        })
 
-      if (error) throw error
-      return (data ?? []) as unknown as MapPropertyRow[]
+      if (!pattern) return read(null)
+      const rows = mergeById(...(await Promise.all([read('own'), read('project'), read('client')])))
+      return rows
+        .map(
+          ({
+            project_match: _p,
+            client_match: _c,
+            ...row
+          }: MapPropertyRow & { project_match?: unknown; client_match?: unknown }) => row as MapPropertyRow,
+        )
+        .sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0))
     },
   })
 }
@@ -203,15 +244,16 @@ export function useMapPropertyFacets() {
   return useQuery({
     queryKey: mapKeys.facets(),
     select: buildMapPropertyFacets,
-    queryFn: async (): Promise<MapFacetSource[]> => {
-      const { data, error } = await supabase
-        .from('map_properties')
-        .select(MAP_FACETS_SELECT)
-        .limit(LIST_LIMIT)
-
-      if (error) throw error
-      return (data ?? []) as unknown as MapFacetSource[]
-    },
+    /* Inteira, em páginas: a contagem de "Goiânia (7)" não pode parar em 500. */
+    queryFn: (): Promise<MapFacetSource[]> =>
+      fetchAllPages<MapFacetSource>(
+        (from, to) =>
+          supabase
+            .from('map_properties')
+            .select(MAP_FACETS_SELECT)
+            .order('id')
+            .range(from, to) as unknown as PromiseLike<{ data: MapFacetSource[] | null; error: unknown }>,
+      ),
   })
 }
 

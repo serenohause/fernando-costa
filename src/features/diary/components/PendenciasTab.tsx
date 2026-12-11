@@ -8,21 +8,24 @@ import {
   Image,
   Pencil,
   Plus,
-  Search,
   User,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import ErrorState from '@/components/shared/ErrorState'
+import {
+  ActiveFilterChips,
+  FilterBar,
+  FilterEmptyState,
+  FiltersPopover,
+  SearchInput,
+  StatusChips,
+  type ActiveFilter,
+  type FilterField,
+  type StatusTone,
+} from '@/components/shared/filter-bar'
+import { describeActiveFilters, searchBit } from '@/lib/filter-text'
 import type { Collaborator } from '@/features/team/types'
 import { formatDateBR } from '@/lib/format'
 import {
@@ -30,6 +33,7 @@ import {
   PROJECT_ISSUE_CATEGORY,
   PROJECT_ISSUE_EVENT_TYPE,
   PROJECT_ISSUE_STATUS,
+  type ProjectIssueStatus,
 } from '@/lib/enums'
 import {
   describeDiaryError,
@@ -78,6 +82,16 @@ import type {
   6. AS FOTOS SÃO CAMINHO, NÃO URL (ver DiaryPhoto).
 */
 
+const ISSUE_FILTER_DEFAULTS: ProjectIssueFilters = { search: '', status: 'all', category: 'all' }
+
+/* O ponto do chip é a família do crachá da pendência (ISSUE_STATUS_STYLE). */
+const ISSUE_STATUS_TONE: Record<ProjectIssueStatus, StatusTone> = {
+  open: 'rose',
+  in_progress: 'amber',
+  resolved: 'emerald',
+  cancelled: 'neutral',
+}
+
 export default function PendenciasTab({
   project,
   issues,
@@ -101,11 +115,7 @@ export default function PendenciasTab({
 }) {
   const [issueFormOpen, setIssueFormOpen] = useState(false)
   const [editingIssue, setEditingIssue] = useState<ProjectIssueRow | null>(null)
-  const [filters, setFilters] = useState<ProjectIssueFilters>({
-    search: '',
-    status: 'all',
-    category: 'all',
-  })
+  const [filters, setFilters] = useState<ProjectIssueFilters>(ISSUE_FILTER_DEFAULTS)
   const [expandedIssues, setExpandedIssues] = useState<Record<string, boolean>>({})
 
   const createIssue = useCreateProjectIssue()
@@ -113,6 +123,42 @@ export default function PendenciasTab({
   const resolveIssue = useResolveProjectIssue()
 
   const filteredIssues = useMemo(() => filterProjectIssues(issues, filters), [issues, filters])
+
+  /* Padrão de filtro (prototypes/filtros.html), na largura da gaveta. Os
+     "filtros rápidos por status" viraram os chips do padrão, agora com
+     contagem — que respeita busca e Filtros, e não o próprio chip. */
+  const statusBase = useMemo(
+    () => filterProjectIssues(issues, { ...filters, status: 'all' }),
+    [issues, filters],
+  )
+  const issuesFiltered =
+    filters.search.trim() !== '' || filters.category !== 'all' || filters.status !== 'all'
+  const categoryLabel = filters.category !== 'all' ? PROJECT_ISSUE_CATEGORY[filters.category] : ''
+  const issueFields: FilterField[] = [
+    {
+      type: 'select',
+      key: 'categoria',
+      label: 'Categoria',
+      all: 'Todas as categorias',
+      options: optionsOf(PROJECT_ISSUE_CATEGORY),
+      value: filters.category === 'all' ? '' : filters.category,
+      onChange: (value) =>
+        setFilters((current) => ({
+          ...current,
+          category: (value || 'all') as ProjectIssueFilters['category'],
+        })),
+    },
+  ]
+  const issueActive: ActiveFilter[] = categoryLabel
+    ? [
+        {
+          key: 'categoria',
+          label: 'Categoria',
+          value: categoryLabel,
+          onRemove: () => setFilters((current) => ({ ...current, category: 'all' })),
+        },
+      ]
+    : []
 
   const closeForm = () => {
     setIssueFormOpen(false)
@@ -196,64 +242,42 @@ export default function PendenciasTab({
         </Button>
       )}
 
-      {/* Filtros rápidos por status */}
-      <div className="flex gap-1.5 flex-wrap">
-        {[{ value: 'all' as const, label: 'Todos' }, ...optionsOf(PROJECT_ISSUE_STATUS)].map(
-          (option) => (
-            <button
-              key={option.value}
-              onClick={() =>
-                setFilters((current) => ({
-                  ...current,
-                  status: option.value as ProjectIssueFilters['status'],
-                }))
-              }
-              className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
-                filters.status === option.value
-                  ? 'bg-primary text-primary-foreground border-primary'
-                  : 'bg-card text-soft border-border hover:bg-elevated'
-              }`}
-            >
-              {option.label}
-            </button>
-          ),
-        )}
+      {/* Busca e Filtros (Categoria) numa linha, os chips de situação embaixo. */}
+      <div className="flex justify-end max-sm:block">
+        <FilterBar label="Filtrar as pendências">
+          <SearchInput
+            value={filters.search}
+            onChange={(search) => setFilters((current) => ({ ...current, search }))}
+            searchIn="descrição, categoria, responsável, observações"
+          />
+          <FiltersPopover
+            fields={issueFields}
+            title="Pendências"
+            resultCount={filteredIssues.length}
+            onClear={() => setFilters((current) => ({ ...current, category: 'all' }))}
+          />
+        </FilterBar>
       </div>
 
-      {/* Filtros avançados */}
-      <div className="flex flex-col sm:flex-row gap-2">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-faint" />
-          <Input
-            placeholder="Buscar pendências..."
-            value={filters.search}
-            onChange={(event) =>
-              setFilters((current) => ({ ...current, search: event.target.value }))
-            }
-            className="pl-8 h-8 text-sm bg-card"
-          />
-        </div>
-        <Select
-          value={filters.category}
-          onValueChange={(value) =>
-            setFilters((current) => ({
-              ...current,
-              category: value as ProjectIssueFilters['category'],
-            }))
-          }
-        >
-          <SelectTrigger className="w-full sm:w-40 h-8 text-sm bg-card">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Todas as categorias</SelectItem>
-            {optionsOf(PROJECT_ISSUE_CATEGORY).map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+      <div>
+        <StatusChips
+          value={filters.status}
+          onChange={(status) => setFilters((current) => ({ ...current, status }))}
+          noun={['pendência', 'pendências']}
+          chips={[
+            { key: 'all' as const, label: 'Todos', count: statusBase.length },
+            ...optionsOf(PROJECT_ISSUE_STATUS).map((option) => ({
+              key: option.value,
+              label: option.label,
+              tone: ISSUE_STATUS_TONE[option.value],
+              count: statusBase.filter((issue) => issue.status === option.value).length,
+            })),
+          ]}
+        />
+        <ActiveFilterChips
+          items={issueActive}
+          onClear={() => setFilters((current) => ({ ...current, category: 'all' }))}
+        />
       </div>
 
       {/* Lista de pendências */}
@@ -270,6 +294,16 @@ export default function PendenciasTab({
             <div key={placeholder} className="h-28 animate-pulse bg-muted rounded-xl" />
           ))}
         </div>
+      ) : filteredIssues.length === 0 && issuesFiltered ? (
+        <FilterEmptyState
+          description={describeActiveFilters([
+            searchBit(filters.search),
+            categoryLabel ? `a categoria ${categoryLabel}` : null,
+            filters.status !== 'all' ? `a situação ${PROJECT_ISSUE_STATUS[filters.status]}` : null,
+          ])}
+          onReset={() => setFilters(ISSUE_FILTER_DEFAULTS)}
+          withPeriod={false}
+        />
       ) : filteredIssues.length === 0 ? (
         <div className="flex flex-col items-center justify-center h-32 text-center">
           <div className="text-3xl mb-2">✅</div>

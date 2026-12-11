@@ -1,4 +1,5 @@
 import { DIARY_ENTRY_TYPE } from '@/lib/enums'
+import { foldText } from '@/lib/search-pattern'
 import type { DiaryEntryDay, DiaryEntryRow, DiaryFilters } from './types'
 
 /*
@@ -14,7 +15,11 @@ import type { DiaryEntryDay, DiaryEntryRow, DiaryFilters } from './types'
   Continua sendo trabalho de MEMÓRIA, e não do banco, de propósito: os dois
   dependem de estado da tela (o que foi digitado, o filtro escolhido), e uma
   consulta por tecla digitada seria uma requisição por tecla digitada. A
-  consulta já chega recortada por projeto e com teto.
+  consulta já chega recortada por projeto, inteira (em páginas).
+
+  Com o padrão de filtro (prototypes/filtros.html) a busca passou a ignorar
+  acento, como em toda busca do sistema, e entrou a ORIGEM — os chips Todos /
+  Registros / Sistema, a mesma divisão que o crachá "⚙ SISTEMA" já faz na linha.
 */
 
 /*
@@ -27,7 +32,7 @@ import type { DiaryEntryDay, DiaryEntryRow, DiaryFilters } from './types'
   rótulos. Sem isso, digitar "reunião" não acharia nenhuma reunião.
 */
 function matchesSearch(entry: DiaryEntryRow, search: string): boolean {
-  const query = search.trim().toLowerCase()
+  const query = foldText(search.trim())
   if (query === '') return true
 
   const fields = [
@@ -37,7 +42,7 @@ function matchesSearch(entry: DiaryEntryRow, search: string): boolean {
     DIARY_ENTRY_TYPE[entry.entry_type],
   ]
 
-  return fields.some((field) => field?.toLowerCase().includes(query))
+  return fields.some((field) => field != null && foldText(field).includes(query))
 }
 
 export function filterDiaryEntries(
@@ -45,6 +50,8 @@ export function filterDiaryEntries(
   filters: DiaryFilters,
 ): DiaryEntryRow[] {
   return entries.filter((entry) => {
+    if (filters.origin === 'manual' && entry.is_automatic) return false
+    if (filters.origin === 'system' && !entry.is_automatic) return false
     if (filters.type !== 'all' && entry.entry_type !== filters.type) return false
     return matchesSearch(entry, filters.search)
   })

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
+import { fetchAllPages } from '@/lib/fetch-all'
 import { usePhaseLabel } from '@/features/kanban/hooks'
 import { formatDateBR } from '@/lib/format'
 import {
@@ -67,13 +68,11 @@ export const diaryKeys = {
 }
 
 /*
-  DEFEITO 15 DO PLANO: as consultas do diário na versão nova não têm teto —
-  `ProjectTimelineEntry.filter({ project_id })` (ProjectDiaryDrawer.jsx:84) traz
-  o que houver. Hoje são 36 registros no escritório inteiro; com os eventos
-  automáticos da fatia 3, um projeto de dois anos passa a somar um registro por
-  arraste de cartão. Mesmo teto do módulo 5.
+  O TETO DE 500 SAIU com o padrão de filtro (prototypes/filtros.html): as abas
+  contam por status nos chips, e a contagem só é verdade com a lista inteira. As
+  três leituras do diário andam em páginas (`fetchAllPages`), sempre recortadas
+  por projeto.
 */
-const LIST_LIMIT = 500
 
 const DIARY_ERROR_MESSAGES: DatabaseErrorMessages = {
   /*
@@ -277,7 +276,8 @@ export function useProjectDiaryEntries(projectId: string | null | undefined, ena
     queryKey: diaryKeys.entries(projectId ?? ''),
     enabled: Boolean(projectId) && enabled,
     queryFn: async (): Promise<DiaryEntryRow[]> => {
-      const { data, error } = await supabase
+      return fetchAllPages<DiaryEntryRow>((from, to) =>
+        supabase
         .from('project_diary_entries')
         .select(ENTRIES_SELECT)
         .eq('project_id', projectId as string)
@@ -287,10 +287,9 @@ export function useProjectDiaryEntries(projectId: string | null | undefined, ena
            original os desenha (o array `anexos` cresce por concatenação,
            DiaryEntryForm.jsx:102). */
         .order('created_at', { referencedTable: 'files' })
-        .limit(LIST_LIMIT)
-
-      if (error) throw error
-      return (data ?? []) as unknown as DiaryEntryRow[]
+        .order('id')
+          .range(from, to) as unknown as PromiseLike<{ data: DiaryEntryRow[] | null; error: unknown }>,
+      )
     },
   })
 }
@@ -655,7 +654,8 @@ export function useProjectSiteVisits(projectId: string | null | undefined, enabl
     queryKey: diaryKeys.visits(projectId ?? ''),
     enabled: Boolean(projectId) && enabled,
     queryFn: async (): Promise<SiteVisitRow[]> => {
-      const { data, error } = await supabase
+      return fetchAllPages<SiteVisitRow>((from, to) =>
+        supabase
         .from('project_site_visits')
         .select(VISITS_SELECT)
         .eq('project_id', projectId as string)
@@ -664,10 +664,9 @@ export function useProjectSiteVisits(projectId: string | null | undefined, enabl
         /* Fotos e anexos na ordem em que foram enviados, que é a ordem em que o
            original os desenha (os arrays crescem por concatenação). */
         .order('created_at', { referencedTable: 'files' })
-        .limit(LIST_LIMIT)
-
-      if (error) throw error
-      return (data ?? []) as unknown as SiteVisitRow[]
+        .order('id')
+          .range(from, to) as unknown as PromiseLike<{ data: SiteVisitRow[] | null; error: unknown }>,
+      )
     },
   })
 }
@@ -1037,7 +1036,8 @@ export function useProjectIssues(projectId: string | null | undefined, enabled =
     queryKey: diaryKeys.issues(projectId ?? ''),
     enabled: Boolean(projectId) && enabled,
     queryFn: async (): Promise<ProjectIssueRow[]> => {
-      const { data, error } = await supabase
+      return fetchAllPages<ProjectIssueRow>((from, to) =>
+        supabase
         .from('project_issues')
         .select(ISSUES_SELECT)
         .eq('project_id', projectId as string)
@@ -1045,10 +1045,9 @@ export function useProjectIssues(projectId: string | null | undefined, enabled =
         .order('created_at', { ascending: false })
         .order('created_at', { referencedTable: 'files' })
         .order('occurred_at', { referencedTable: 'events' })
-        .limit(LIST_LIMIT)
-
-      if (error) throw error
-      return (data ?? []) as unknown as ProjectIssueRow[]
+        .order('id')
+          .range(from, to) as unknown as PromiseLike<{ data: ProjectIssueRow[] | null; error: unknown }>,
+      )
     },
   })
 }

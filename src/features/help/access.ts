@@ -1,5 +1,6 @@
 import type { CollaboratorRole } from '@/lib/enums'
 import type { MenuRow, NavItem, PermissionRow } from '@/features/auth/types'
+import { foldText, normalizeSearchTerm } from '../../lib/search-pattern.ts'
 import { GUIDES, TRAILS } from './guides/index.ts'
 import type {
   AccessKind,
@@ -141,6 +142,35 @@ export function buildTrails(access: HelpAccess): { trails: TrailView[]; hiddenTr
     return { ...t, visible, full }
   }).filter((t) => t.visible.length > 0)
   return { trails, hiddenTrails: TRAILS.length - trails.length }
+}
+
+/*
+  A BUSCA DA CENTRAL (padrão de filtro, prototypes/filtros.html): título do
+  guia, nome da trilha e o texto dos passos (título da tarefa, cada passo e a
+  nota). Sem acento e sem caixa. Trilha cujo NOME bate fica inteira; nas demais
+  ficam só os guias que batem, e trilha sem nenhum some. Roda aqui, e não no
+  banco, porque os guias são código — não há consulta a fazer.
+*/
+function guideText(guide: Guide): string {
+  const tasks = (guide.tasks ?? []).flatMap((task) => [
+    task.title,
+    ...task.steps.map((step) => (typeof step === 'string' ? step : step.t)),
+    task.note ?? '',
+  ])
+  return foldText([guide.title, ...tasks].join('\n'))
+}
+
+export function searchTrails(trails: TrailView[], term: string): TrailView[] {
+  const q = foldText(normalizeSearchTerm(term))
+  if (!q) return trails
+  return trails
+    .map((trail) => {
+      if (foldText(trail.title).includes(q)) return trail
+      /* `full` fica inteiro: o "N de M lidos" da trilha é progresso, e a busca
+         recorta o que se vê, não o progresso. */
+      return { ...trail, visible: trail.visible.filter((key) => guideText(GUIDES[key]).includes(q)) }
+    })
+    .filter((trail) => trail.visible.length > 0)
 }
 
 /* O guia da tela atual, pelo nome da rota. */

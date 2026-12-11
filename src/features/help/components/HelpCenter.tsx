@@ -1,12 +1,21 @@
 import { Link, useSearchParams } from 'react-router'
+import { z } from 'zod'
 import { BookOpen, Info } from 'lucide-react'
 import PageHeader from '@/components/shared/PageHeader'
+import {
+  FilterBar,
+  FilterEmptyState,
+  Highlight,
+  SearchInput,
+  useFilterParams,
+} from '@/components/shared/filter-bar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
 import { createPageUrl } from '@/lib/page-url'
-import { buildTrails, guideAccessKind, guideVisible, isFullGuide } from '../access'
+import { describeActiveFilters, searchBit } from '@/lib/filter-text'
+import { buildTrails, guideAccessKind, guideVisible, isFullGuide, searchTrails } from '../access'
 import { GUIDES } from '../guides/index.ts'
 import { useHelp } from '../help-context'
 import AccessBadge from './AccessBadge'
@@ -23,7 +32,16 @@ import ShowOnScreenButton from './ShowOnScreenButton'
   Sem estado de carregando/erro próprio: o acesso vem do que o AppLayout já
   carregou, e ele só desenha a página depois disso (ou mostra a tela de erro
   dele). E nunca fica vazia: "Primeiros passos" vale para todo mundo.
+
+  A BUSCA do padrão de filtro (prototypes/filtros.html) fica na linha do título:
+  título do guia, trilha e texto dos passos (`searchTrails`). Sem período e sem
+  "Filtros" — guia não tem data nem campo a escolher. O termo mora na URL (`q`),
+  ao lado de `?guia=`, e o "Sua trilha" continua contando o acesso inteiro: a
+  busca recorta o que se vê, não o progresso.
 */
+const FILTER_SCHEMA = z.object({ q: z.string() })
+const FILTER_DEFAULTS = { q: '' }
+
 export default function HelpCenter() {
   const help = useHelp()
   const [params] = useSearchParams()
@@ -44,7 +62,10 @@ export default function HelpCenter() {
 
 function HelpCenterTrails() {
   const help = useHelp()
+  const filter = useFilterParams(FILTER_SCHEMA, FILTER_DEFAULTS)
+  const search = filter.values.q
   const { trails, hiddenTrails } = buildTrails(help.access)
+  const shownTrails = searchTrails(trails, search)
 
   const fullGuides = trails.flatMap((t) => t.full)
   const readCount = fullGuides.filter((k) => help.read.has(k)).length
@@ -56,6 +77,16 @@ function HelpCenterTrails() {
       <PageHeader
         title="Central de ajuda"
         subtitle="Os guias das telas que você usa, na ordem do caminho do cliente. Leia quando quiser: nada aqui é obrigatório."
+        tools={
+          <FilterBar label="Buscar na ajuda">
+            <SearchInput
+              value={search}
+              onChange={(q) => filter.set({ q })}
+              searchIn="guia, trilha, passos"
+              dataTour="help-search"
+            />
+          </FilterBar>
+        }
       />
 
       <Card className="border-0 shadow-xs p-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
@@ -76,7 +107,17 @@ function HelpCenterTrails() {
         </div>
       </Card>
 
-      {trails.map((trail) => {
+      {shownTrails.length === 0 ? (
+        <div className="mt-6">
+          <FilterEmptyState
+            description={describeActiveFilters([searchBit(search)])}
+            onReset={filter.reset}
+            withPeriod={false}
+          />
+        </div>
+      ) : null}
+
+      {shownTrails.map((trail) => {
         const read = trail.full.filter((k) => help.read.has(k)).length
         const headingId = `trail-${trail.n}`
         return (
@@ -94,7 +135,7 @@ function HelpCenterTrails() {
               </span>
               <div className="flex-1 min-w-0">
                 <h2 id={headingId} className="text-lg font-semibold text-foreground">
-                  {trail.title}
+                  <Highlight text={trail.title} query={search} />
                 </h2>
                 <p className="mt-1 text-sm text-muted-foreground">{trail.desc}</p>
               </div>
@@ -104,7 +145,7 @@ function HelpCenterTrails() {
             </div>
             <div className="grid gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
               {trail.visible.map((key) => (
-                <GuideCard key={key} guideKey={key} />
+                <GuideCard key={key} guideKey={key} search={search} />
               ))}
             </div>
           </section>
@@ -125,7 +166,7 @@ function HelpCenterTrails() {
   )
 }
 
-function GuideCard({ guideKey }: { guideKey: string }) {
+function GuideCard({ guideKey, search }: { guideKey: string; search: string }) {
   const help = useHelp()
   const guide = GUIDES[guideKey]
   const isRead = help.read.has(guideKey)
@@ -140,7 +181,7 @@ function GuideCard({ guideKey }: { guideKey: string }) {
         <h3
           className={`flex-1 min-w-0 text-sm font-medium ${isRead ? 'text-muted-foreground' : 'text-foreground'}`}
         >
-          {guide.title}
+          <Highlight text={guide.title} query={search} />
         </h3>
       </div>
       <p className="text-[0.8125rem] text-muted-foreground flex-1">{guide.purpose}</p>

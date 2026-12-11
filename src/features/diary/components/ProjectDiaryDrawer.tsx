@@ -13,7 +13,6 @@ import {
   Paperclip,
   Pencil,
   Plus,
-  Search,
   Trash2,
   User,
   X,
@@ -32,16 +31,19 @@ import {
 import { Badge } from '@/components/ui/badge'
 import ClientLink from '@/features/crm/components/ClientLink'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import ErrorState from '@/components/shared/ErrorState'
+import {
+  ActiveFilterChips,
+  FilterBar,
+  FilterEmptyState,
+  FiltersPopover,
+  SearchInput,
+  StatusChips,
+  type ActiveFilter,
+  type FilterField,
+} from '@/components/shared/filter-bar'
+import { describeActiveFilters, searchBit } from '@/lib/filter-text'
 import { useCollaborators } from '@/features/team/hooks'
 import { formatDateBR } from '@/lib/format'
 import {
@@ -155,6 +157,8 @@ const TABS = [
 
 type TabId = (typeof TABS)[number]['id']
 
+const TIMELINE_DEFAULTS: DiaryFilters = { search: '', type: 'all', origin: 'all' }
+
 export default function ProjectDiaryDrawer({
   open,
   onClose,
@@ -180,7 +184,7 @@ export default function ProjectDiaryDrawer({
     open: false,
     entry: null,
   })
-  const [filters, setFilters] = useState<DiaryFilters>({ search: '', type: 'all' })
+  const [filters, setFilters] = useState<DiaryFilters>(TIMELINE_DEFAULTS)
   const [expandedEntries, setExpandedEntries] = useState<Record<string, boolean>>({})
   const [lightbox, setLightbox] = useState<PhotoLightboxState>({
     photos: [],
@@ -208,6 +212,41 @@ export default function ProjectDiaryDrawer({
     () => groupDiaryEntriesByDay(filterDiaryEntries(entries, filters)),
     [entries, filters],
   )
+
+  /* A contagem dos chips respeita busca e Filtros, e não o próprio chip. */
+  const originCounts = useMemo(() => {
+    const base = filterDiaryEntries(entries, { ...filters, origin: 'all' })
+    const system = base.filter((entry) => entry.is_automatic).length
+    return { all: base.length, manual: base.length - system, system }
+  }, [entries, filters])
+
+  const timelineFiltered =
+    filters.search.trim() !== '' || filters.type !== 'all' || filters.origin !== 'all'
+  const typeLabel = filters.type !== 'all' ? DIARY_ENTRY_TYPE[filters.type] : ''
+  const timelineFields: FilterField[] = [
+    {
+      type: 'select',
+      key: 'tipo',
+      label: 'Tipo',
+      all: 'Todos',
+      /* Os nove tipos manuais, como o ALL_TYPES da versão nova: filtrar por
+         tipo nunca seleciona evento de sistema. */
+      options: MANUAL_DIARY_ENTRY_TYPES.map((type) => ({ value: type, label: DIARY_ENTRY_TYPE[type] })),
+      value: filters.type === 'all' ? '' : filters.type,
+      onChange: (value) =>
+        setFilters((current) => ({ ...current, type: (value || 'all') as DiaryFilters['type'] })),
+    },
+  ]
+  const timelineActive: ActiveFilter[] = typeLabel
+    ? [
+        {
+          key: 'tipo',
+          label: 'Tipo',
+          value: typeLabel,
+          onRemove: () => setFilters((current) => ({ ...current, type: 'all' })),
+        },
+      ]
+    : []
 
   const closeForm = () => {
     setFormOpen(false)
@@ -411,56 +450,53 @@ export default function ProjectDiaryDrawer({
 
             {activeTab === 'timeline' && (
               <>
-                {/* Controls */}
-                <div className="flex flex-col sm:flex-row gap-2 mb-4">
-                  <div className="relative flex-1">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-faint" />
-                    <Input
-                      placeholder="Buscar no histórico..."
+                {/* A barra do padrão de filtro, na largura da gaveta: Busca e
+                    Filtros à direita, com a ação ao lado, e os chips de origem
+                    embaixo. O estado é da gaveta, e não da URL: ela abre por
+                    cima do Fluxo do Projeto, que já usa `q` e os outros
+                    parâmetros para o quadro. */}
+                <div className="flex flex-wrap items-center justify-end gap-2 mb-4 max-sm:flex-col max-sm:items-stretch">
+                  <FilterBar label="Filtrar a Timeline">
+                    <SearchInput
                       value={filters.search}
-                      onChange={(event) =>
-                        setFilters((current) => ({ ...current, search: event.target.value }))
-                      }
-                      className="pl-8 h-8 text-sm bg-card"
+                      onChange={(search) => setFilters((current) => ({ ...current, search }))}
+                      searchIn="título, descrição, responsável, tipo"
                     />
-                  </div>
-                  <Select
-                    value={filters.type}
-                    onValueChange={(value) =>
-                      setFilters((current) => ({
-                        ...current,
-                        type: value as DiaryFilters['type'],
-                      }))
-                    }
-                  >
-                    <SelectTrigger className="w-full sm:w-44 h-8 text-sm bg-card">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {/* "Todos" e os nove tipos manuais, como o ALL_TYPES da
-                          versão nova: filtrar por tipo nunca seleciona evento de
-                          sistema, e "Todos" continua mostrando tudo. */}
-                      <SelectItem value="all">Todos</SelectItem>
-                      {MANUAL_DIARY_ENTRY_TYPES.map((type) => (
-                        <SelectItem key={type} value={type}>
-                          {DIARY_ENTRY_TYPE[type]}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                    <FiltersPopover
+                      fields={timelineFields}
+                      title="Timeline"
+                      resultCount={filterDiaryEntries(entries, filters).length}
+                      onClear={() => setFilters((current) => ({ ...current, type: 'all' }))}
+                    />
+                  </FilterBar>
                   {canEdit && (
                     <Button
-                      size="sm"
-                      className="h-8 bg-primary hover:bg-primary/90 text-primary-foreground text-xs gap-1.5 shrink-0"
+                      className="h-9 bg-primary hover:bg-primary/90 text-primary-foreground gap-1.5 shrink-0"
                       onClick={() => {
                         setEditingEntry(null)
                         setFormOpen(true)
                       }}
                     >
-                      <Plus className="w-3.5 h-3.5" /> Adicionar
+                      <Plus className="w-4 h-4" /> Adicionar
                     </Button>
                   )}
                 </div>
+
+                <StatusChips
+                  value={filters.origin}
+                  onChange={(origin) => setFilters((current) => ({ ...current, origin }))}
+                  noun={['registro', 'registros']}
+                  chips={[
+                    { key: 'all', label: 'Todos', count: originCounts.all },
+                    { key: 'manual', label: 'Registros', tone: 'blue', count: originCounts.manual },
+                    { key: 'system', label: 'Sistema', tone: 'neutral', count: originCounts.system },
+                  ]}
+                />
+
+                <ActiveFilterChips
+                  items={timelineActive}
+                  onClear={() => setFilters((current) => ({ ...current, type: 'all' }))}
+                />
 
                 <div className="text-xs text-faint font-medium mb-4">
                   {entries.length} {entries.length === 1 ? 'registro' : 'registros'} no histórico
@@ -482,6 +518,20 @@ export default function ProjectDiaryDrawer({
                       </div>
                     ))}
                   </div>
+                ) : groupedEntries.length === 0 && timelineFiltered ? (
+                  <FilterEmptyState
+                    description={describeActiveFilters([
+                      searchBit(filters.search),
+                      typeLabel ? `o tipo ${typeLabel}` : null,
+                      filters.origin === 'manual'
+                        ? 'a origem Registros'
+                        : filters.origin === 'system'
+                          ? 'a origem Sistema'
+                          : null,
+                    ])}
+                    onReset={() => setFilters(TIMELINE_DEFAULTS)}
+                    withPeriod={false}
+                  />
                 ) : groupedEntries.length === 0 ? (
                   <div className="flex flex-col items-center justify-center h-48 text-center">
                     <BookOpen className="w-8 h-8 text-border mb-3" />

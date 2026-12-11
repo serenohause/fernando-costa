@@ -1,10 +1,10 @@
 import { Fragment, useMemo, useState, type ReactNode } from 'react'
+import { z } from 'zod'
 import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   ArrowDown,
   Award,
-  Calendar,
   ChartColumn,
   CircleCheck,
   Filter,
@@ -14,19 +14,19 @@ import {
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import ErrorState from '@/components/shared/ErrorState'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { FilterBar, PeriodPicker, useFilterParams } from '@/components/shared/filter-bar'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useMenuPermissions } from '@/features/auth/hooks'
 import ClientLink from '@/features/crm/components/ClientLink'
 import { FUNNEL_STAGE, labelOf } from '@/lib/enums'
 import { createPageUrl } from '@/lib/page-url'
+import { presetToPeriod, todayLocal } from '@/lib/period'
 import { cn } from '@/lib/utils'
-import type { MonthYear } from '@/features/financial/types'
 import type { NegotiationRow } from '@/features/pipeline/types'
 import { useCommercialDashboard } from '../hooks'
 import { commercialDrilldown } from '../list'
 import { deltaOrNoBase, NO_BASE, type WonLostPoint } from '../commercial'
-import { formatBRL, formatBRLShort, monthOptions as buildMonthOptions, type Delta } from '../overview'
+import { formatBRL, formatBRLShort, type Delta } from '../overview'
 import type { CommercialDrilldown } from '../types'
 import DeltaText from './DeltaText'
 import GroupedBarChart, { type BarSeries } from './GroupedBarChart'
@@ -43,9 +43,11 @@ import { TipRow, TipTitle, usePanelTip } from './PanelTip'
   A. "Funil agora" — independe do período. KPIs com "vs 30 dias atrás" (o funil
      reconstruído do histórico de etapa), funil por etapa com o "% avançam"
      entre as barras, e a lista de paradas +30 dias.
-  B. "Resultado de <mês>" — segue o seletor. Ganhas, perdidas, conversão e
-     tempo de fechamento comparados ao mesmo período do mês anterior, e o
-     gráfico "Ganho x perdido" de seis meses.
+  B. "Resultado de <período>" — segue o PeriodPicker. Ganhas, perdidas,
+     conversão e tempo de fechamento comparados pela `comparisonWindow` (mesmo
+     período do mês anterior em Este mês; período anterior de mesmo tamanho
+     nos outros recortes), e o gráfico "Ganho x perdido" dos seis meses que
+     terminam no mês do período.
 
   No celular (< 48rem) listas antes de gráficos: a lista de paradas sobe para
   antes do funil (`order` do protótipo: m-late = 10), e a tabela vira cartões.
@@ -66,10 +68,11 @@ import { TipRow, TipTitle, usePanelTip } from './PanelTip'
   ClientLink.tsx.
 */
 
-function monthYearOfValue(value: string): MonthYear {
-  const [year, month] = value.split('-')
-  return { year: Number(year), month: Number(month) - 1 }
-}
+/* O recorte dos painéis: sem busca, sem "Todo o período" e sem "Próximos";
+   padrão "Este mês", na URL. */
+const PANEL_PERIOD_OPTIONS = { future: false, all: false }
+const NO_FIELDS = z.object({})
+const NO_DEFAULTS = {}
 
 const REF_30 = 'vs 30 dias atrás'
 
@@ -83,7 +86,7 @@ const DRILLDOWN_TITLES: Partial<Record<CommercialDrilldown, string>> = {
 }
 
 const MONTH_SCOPED = new Set<CommercialDrilldown>(['ganhas', 'perdidas'])
-const FUNNEL_NOW_SUBTITLE = 'Exibindo o funil atual — independe do mês selecionado'
+const FUNNEL_NOW_SUBTITLE = 'Exibindo o funil atual — independe do período selecionado'
 
 type DrillDownState = {
   isOpen: boolean
@@ -102,9 +105,17 @@ const WON_LOST_SERIES: BarSeries<WonLostPoint>[] = [
 export default function DashboardComercial() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const [selectedMonth, setSelectedMonth] = useState(() => format(new Date(), 'yyyy-MM'))
-  const monthOptions = useMemo(() => buildMonthOptions(new Date()), [])
-  const period = useMemo(() => monthYearOfValue(selectedMonth), [selectedMonth])
+  const today = todayLocal()
+  const periodDefault = useMemo(() => presetToPeriod('este-mes', today), [today])
+  const periodConfig = useMemo(
+    () => ({ default: periodDefault, options: PANEL_PERIOD_OPTIONS }),
+    [periodDefault],
+  )
+  const filter = useFilterParams(NO_FIELDS, NO_DEFAULTS, periodConfig)
+  const picked = filter.period ?? periodDefault
+  /* "Personalizado" ainda sem data não recorta: segue o padrão até o primeiro
+     dia ser escolhido. */
+  const period = picked.k === 'custom' && !picked.from ? periodDefault : picked
   const [drillDown, setDrillDown] = useState<DrillDownState>(CLOSED_DRILLDOWN)
 
   const {
@@ -127,13 +138,22 @@ export default function DashboardComercial() {
   const canPipeline = useMenuPermissions('pipeline').canView
   const { bind: bindFunnelTip, node: funnelTipNode } = usePanelTip()
 
-  /* "dezembro/2026" — o título do bloco B e o subtítulo das gavetas do mês. */
-  const periodShort = format(new Date(period.year, period.month, 1), 'MMMM/yyyy', { locale: ptBR })
-  const monthName = format(new Date(period.year, period.month, 1), 'MMMM', { locale: ptBR })
-  const resultSubtitle = comparison.inProgress
-    ? `Segue o período selecionado · ${monthName} até ${comparison.cutoffLabel}, comparado ao mesmo período de ${comparison.previousMonthName}`
-    : `Segue o período selecionado · ${monthName} inteiro, comparado a ${comparison.previousMonthName} inteiro`
-  const refPrev = `vs ${comparison.previousMonthShort}`
+  /* "dezembro/2026", "últimos 7 dias" — o título do bloco B e o subtítulo das
+     gavetas do período. */
+  const periodShort = comparison.periodName
+  const monthName = format(
+    new Date(comparison.period.year, comparison.period.month, 1),
+    'MMMM',
+    { locale: ptBR },
+  )
+  const resultScope =
+    comparison.kind !== 'month'
+      ? comparison.rangeLabel
+      : comparison.inProgress
+        ? `${monthName} até ${comparison.cutoffLabel}`
+        : `${monthName} inteiro`
+  const resultSubtitle = `Segue o período selecionado · ${resultScope}, ${comparison.comparedLong}`
+  const refPrev = comparison.reference
   const inProgressMonth = wonLost.find((point) => point.inProgress)
 
   const openDrillDown = (kind: CommercialDrilldown) => {
@@ -171,7 +191,7 @@ export default function DashboardComercial() {
 
   return (
     <div>
-      {/* Cabeçalho: título à esquerda, seletor de mês à direita a partir de lg. */}
+      {/* Cabeçalho: título à esquerda, o período à direita a partir de lg. */}
       <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div>
           <h1 className="m-0 text-2xl font-bold leading-8 tracking-tight text-foreground">
@@ -179,29 +199,17 @@ export default function DashboardComercial() {
           </h1>
           <p className="mt-1 text-muted-foreground">Pipeline, conversão e performance de vendas</p>
         </div>
-        <div className="flex shrink-0 flex-wrap gap-2">
-          <Select value={selectedMonth} onValueChange={setSelectedMonth}>
-            <div className="relative inline-flex basis-full items-center sm:basis-auto">
-              <Calendar
-                className="pointer-events-none absolute left-3 z-10 size-4 text-faint"
-                aria-hidden="true"
-              />
-              <SelectTrigger
-                aria-label="Período"
-                data-tour="commercial-month"
-                className="h-9 w-full rounded-md border-input bg-card pr-2.5 pl-9 text-foreground shadow-none sm:w-52 [&>svg]:text-faint [&>svg]:opacity-100"
-              >
-                <SelectValue />
-              </SelectTrigger>
-            </div>
-            <SelectContent>
-              {monthOptions.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        <div className="flex shrink-0 flex-wrap gap-2 max-sm:flex-col max-sm:items-stretch">
+          <FilterBar label="Período do Painel Comercial">
+            <PeriodPicker
+              value={picked}
+              onChange={filter.setPeriod}
+              options={PANEL_PERIOD_OPTIONS}
+              dateBy="por data de fechamento"
+              today={today}
+              dataTour="commercial-period"
+            />
+          </FilterBar>
         </div>
       </div>
 
@@ -515,7 +523,7 @@ export default function DashboardComercial() {
             </div>
           </section>
 
-          {/* ── B. RESULTADO DO MÊS ────────────────────────────────────── */}
+          {/* ── B. RESULTADO DO PERÍODO ────────────────────────────────── */}
           <section aria-labelledby="z-b" className="mt-2 border-t pt-7">
             <ZoneHead
               id="z-b"
@@ -602,7 +610,7 @@ export default function DashboardComercial() {
                   )}
                   {inProgressMonth ? (
                     <p className="mt-2 text-[0.75rem] text-muted-foreground">
-                      * {inProgressMonth.full.split(' ')[0]} em andamento, até {comparison.cutoffLabel}.
+                      * {inProgressMonth.full.split(' ')[0]} em andamento, até {comparison.todayLabel}.
                     </p>
                   ) : null}
                 </div>

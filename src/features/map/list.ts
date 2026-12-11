@@ -1,5 +1,4 @@
 import { labelOf, MAP_VISUAL_STATUS, PROJECT_STATUS } from '@/lib/enums'
-import { normalizeText } from '@/lib/format'
 import type {
   EnrichedMapProperty,
   MapFacetOption,
@@ -17,9 +16,8 @@ import type {
   src/features/suppliers/list.ts ocupa no módulo 8.
 
   QUAIS FILTROS ROTARAM PARA O BANCO E QUAIS FICARAM AQUI está descrito em
-  `MapPropertyFilters` (types.ts). Resumo: cliente, cidade e finalidade viraram
-  WHERE; a busca por texto e o status continuam aqui, e os dois têm motivo
-  próprio, explicado em cada função.
+  `MapPropertyFilters` (types.ts). Resumo: busca, cidade e finalidade viraram
+  WHERE; o status continua aqui, com o motivo explicado na função.
 */
 
 /* ── Endereço guardado ─────────────────────────────────────────────────── */
@@ -163,45 +161,22 @@ export function enrichMapProperties(rows: MapPropertyRow[]): EnrichedMapProperty
   })
 }
 
-/* ── Os dois filtros que continuam no navegador ────────────────────────── */
+/* ── O filtro que continua no navegador ────────────────────────────────── */
 
 /*
-  O campo "Nome do Projeto" (MapaProjetos.jsx:942) e o select "Status (do
-  Projeto)" (:951).
+  "Status (do Projeto)" (MapaProjetos.jsx:951), hoje dentro de Filtros.
 
-  POR QUE NÃO VIRARAM WHERE:
-
-  - A busca varre `displayName`, que pode vir do JOIN com `projects` ou da coluna
-    `project_label` da própria linha, E o endereço. Em SQL seriam três colunas de
-    duas tabelas num `or` com `ilike`, e a metade que vem do join só existe
-    depois do enriquecimento — inclusive a regra de projeto invisível.
-  - O status é a mistura de dois enums resolvida em RÓTULO (ver
-    `resolveStatusLabel`). Não há coluna que o contenha.
-
-  UMA DIFERENÇA EM RELAÇÃO AO ORIGINAL, e ela não muda o que a tela acha: acento
-  é ignorado, com `normalizeText`, o mesmo tratamento que a busca do CRM, do
-  financeiro e de fornecedores já dá. O original compara `toLowerCase()` puro,
-  então "residencia" não acha "Residência" — isso é bug de busca, não layout.
-
-  SEM corte mínimo de caracteres: o original filtra a partir da primeira letra.
+  POR QUE NÃO VIROU WHERE: o status é a mistura de dois enums resolvida em
+  RÓTULO (ver `resolveStatusLabel`), e não há coluna que o contenha. A busca, que
+  também morava aqui, foi para o banco (`useMapProperties`).
 */
 export function filterMapProperties(
   rows: EnrichedMapProperty[],
-  options: { search: string; statusLabel: string | 'all' },
+  options: { statusLabel: string | 'all' },
 ): EnrichedMapProperty[] {
-  const needle = normalizeText(options.search.trim())
-
-  return rows.filter((row) => {
-    const matchesSearch =
-      needle === '' ||
-      normalizeText(row.displayName).includes(needle) ||
-      normalizeText(row.address).includes(needle)
-
-    const matchesStatus =
-      options.statusLabel === 'all' || row.statusLabel === options.statusLabel
-
-    return matchesSearch && matchesStatus
-  })
+  return rows.filter(
+    (row) => options.statusLabel === 'all' || row.statusLabel === options.statusLabel,
+  )
 }
 
 /* ── As opções dos selects ─────────────────────────────────────────────── */

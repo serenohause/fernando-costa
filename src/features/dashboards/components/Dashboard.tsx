@@ -1,10 +1,9 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   ArrowRight,
   Briefcase,
-  Calendar,
   CalendarCheck,
   ChartColumn,
   Clock,
@@ -14,20 +13,20 @@ import {
   Wallet,
 } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
+import { z } from 'zod'
 import ErrorState from '@/components/shared/ErrorState'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { FilterBar, PeriodPicker, useFilterParams } from '@/components/shared/filter-bar'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useMenuPermissions } from '@/features/auth/hooks'
 import { TASK_PRIORITY, labelOf, type TaskPriority } from '@/lib/enums'
 import { createPageUrl } from '@/lib/page-url'
+import { presetToPeriod, todayLocal } from '@/lib/period'
 import { cn } from '@/lib/utils'
-import type { MonthYear } from '@/features/financial/types'
 import { useOverviewDashboard } from '../hooks'
 import {
   computeDelta,
   formatBRL,
   formatBRLShort,
-  monthOptions as buildMonthOptions,
   plural,
   weekdayShort,
   type Delta,
@@ -57,10 +56,14 @@ import { TipRow, usePanelTip } from './PanelTip'
   LEITURA LARGA por decisão registrada na migration 0042.
 */
 
-function monthYearOfValue(value: string): MonthYear {
-  const [year, month] = value.split('-')
-  return { year: Number(year), month: Number(month) - 1 }
-}
+/*
+  O RECORTE DOS PAINÉIS (padrão de filtro, prototypes/filtros.html): o
+  PeriodPicker sem busca, sem "Todo o período" e sem "Próximos" — painel olha o
+  que já aconteceu. Padrão "Este mês"; o recorte vive na URL.
+*/
+const PANEL_PERIOD_OPTIONS = { future: false, all: false }
+const NO_FIELDS = z.object({})
+const NO_DEFAULTS = {}
 
 /* As três etapas, com as séries do protótipo: slate, sky e indigo. */
 const STAGES = [
@@ -72,9 +75,17 @@ const STAGES = [
 export default function Dashboard() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const [selectedMonth, setSelectedMonth] = useState(() => format(new Date(), 'yyyy-MM'))
-  const monthOptions = useMemo(() => buildMonthOptions(new Date()), [])
-  const period = useMemo(() => monthYearOfValue(selectedMonth), [selectedMonth])
+  const today = todayLocal()
+  const periodDefault = useMemo(() => presetToPeriod('este-mes', today), [today])
+  const periodConfig = useMemo(
+    () => ({ default: periodDefault, options: PANEL_PERIOD_OPTIONS }),
+    [periodDefault],
+  )
+  const filter = useFilterParams(NO_FIELDS, NO_DEFAULTS, periodConfig)
+  const picked = filter.period ?? periodDefault
+  /* "Personalizado" ainda sem data não recorta nada: os números seguem o
+     padrão até o primeiro dia ser escolhido. */
+  const period = picked.k === 'custom' && !picked.from ? periodDefault : picked
 
   const {
     comparison,
@@ -97,14 +108,18 @@ export default function Dashboard() {
 
   const go = (page: string) => () => navigate(createPageUrl(page))
 
-  /* "vs nov" — a referência curta do delta de cada KPI. */
-  const ref = `vs ${comparison.previousMonthShort}`
-  const moneySubtitle = comparison.inProgress
-    ? `Até ${comparison.cutoffLabel} · comparado ao mesmo período de ${comparison.previousMonthName}`
-    : `Mês inteiro · comparado a ${comparison.previousMonthName} inteiro`
-  const commercialSubtitle = comparison.inProgress
-    ? `${comparison.periodLabel} · vs mesmo período de ${comparison.previousMonthName}`
-    : `${comparison.periodLabel} · vs ${comparison.previousMonthName} inteiro`
+  /* "vs nov" / "vs. os 7 dias anteriores" — a referência curta do delta de
+     cada KPI (a regra de comparação mora em `comparisonWindow`). */
+  const ref = comparison.reference
+  const isMonth = comparison.kind === 'month'
+  const moneyScope = !isMonth
+    ? comparison.rangeLabel
+    : comparison.inProgress
+      ? `Até ${comparison.cutoffLabel}`
+      : 'Mês inteiro'
+  const moneySubtitle = `${moneyScope} · ${comparison.comparedLong}`
+  const commercialSubtitle = `${comparison.periodLabel} · ${comparison.comparedTo}`
+  const scopeWord = isMonth ? 'do mês' : 'do período'
   const inProgressMonth = cashFlow.find((point) => point.inProgress)
 
   const stageTotal = projectStages.notStarted + projectStages.inProgress + projectStages.completed
@@ -113,7 +128,7 @@ export default function Dashboard() {
 
   return (
     <div>
-      {/* Cabeçalho: título à esquerda, seletor de mês à direita a partir de lg. */}
+      {/* Cabeçalho: título à esquerda, o período à direita a partir de lg. */}
       <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div>
           <h1 className="m-0 text-2xl font-bold leading-8 tracking-tight text-foreground">
@@ -121,29 +136,17 @@ export default function Dashboard() {
           </h1>
           <p className="mt-1 text-muted-foreground">Visão executiva consolidada</p>
         </div>
-        <div className="flex shrink-0 flex-wrap gap-2">
-          <Select value={selectedMonth} onValueChange={setSelectedMonth}>
-            <div className="relative inline-flex basis-full items-center sm:basis-auto">
-              <Calendar
-                className="pointer-events-none absolute left-3 z-10 size-4 text-faint"
-                aria-hidden="true"
-              />
-              <SelectTrigger
-                aria-label="Período"
-                data-tour="overview-month"
-                className="h-9 w-full rounded-md border-input bg-card pr-2.5 pl-9 text-foreground shadow-none sm:w-52 [&>svg]:text-faint [&>svg]:opacity-100"
-              >
-                <SelectValue />
-              </SelectTrigger>
-            </div>
-            <SelectContent>
-              {monthOptions.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        <div className="flex shrink-0 flex-wrap gap-2 max-sm:flex-col max-sm:items-stretch">
+          <FilterBar label="Período da Visão Geral">
+            <PeriodPicker
+              value={picked}
+              onChange={filter.setPeriod}
+              options={PANEL_PERIOD_OPTIONS}
+              dateBy="por vencimento e fechamento"
+              today={today}
+              dataTour="overview-period"
+            />
+          </FilterBar>
         </div>
       </div>
 
@@ -207,7 +210,7 @@ export default function Dashboard() {
             <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
               <h2 id="h-money" className="flex items-center gap-2 text-base font-semibold">
                 <Wallet className="size-[1.125rem] shrink-0 text-soft" aria-hidden="true" />
-                Dinheiro do mês
+                Dinheiro {scopeWord}
               </h2>
               <p className="text-[0.75rem] text-muted-foreground">{moneySubtitle}</p>
             </div>
@@ -278,7 +281,7 @@ export default function Dashboard() {
               )}
               {inProgressMonth ? (
                 <p className="mt-2 text-[0.75rem] text-muted-foreground">
-                  * {inProgressMonth.full.split(' ')[0]} em andamento, até {comparison.cutoffLabel}.
+                  * {inProgressMonth.full.split(' ')[0]} em andamento, até {comparison.todayLabel}.
                 </p>
               ) : null}
             </div>
@@ -295,7 +298,7 @@ export default function Dashboard() {
                 <div>
                   <h2 id="h-com" className={CARD_TITLE}>
                     <Briefcase className={CARD_TITLE_ICON} aria-hidden="true" />
-                    Comercial do mês
+                    Comercial {scopeWord}
                   </h2>
                   <p className={CARD_SUB}>{commercialSubtitle}</p>
                 </div>

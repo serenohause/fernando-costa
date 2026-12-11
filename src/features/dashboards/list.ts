@@ -13,7 +13,7 @@ import { isOverdue as isActivityOverdue } from '@/features/activities/list'
 import { monthRange, summarizeFinancial } from '@/features/financial/hooks'
 import type { MonthYear, PayableRow, ReceivableRow } from '@/features/financial/types'
 import { isExpectedCloseOverdue } from '@/features/pipeline/filters'
-import { closedContractsBetween, closedNegotiationsBetween } from './overview'
+import { closedContractsBetween, closedNegotiationsBetween, type DateRange } from './overview'
 import { isProjectBlocked, productivityPercent } from './executive'
 import type { NegotiationRow } from '@/features/pipeline/types'
 import type { ProjectProgress, ProjectRow, TaskRow } from '@/features/projects/types'
@@ -189,6 +189,12 @@ export function overviewFinancial(
   }
 }
 
+/* O recorte das contas "do período": um mês do seletor antigo (`MonthYear`) ou
+   o intervalo do PeriodPicker, já resolvido em datas. */
+function windowOf(period: MonthYear | DateRange): DateRange {
+  return 'year' in period ? monthRange(period) : period
+}
+
 /*
   "Contratos Fechados (Mês)" (Dashboard.jsx:191-207): contrato APROVADO com data
   de assinatura dentro do mês escolhido.
@@ -206,12 +212,12 @@ export function overviewFinancial(
 */
 export function closedContractsIn(
   contracts: ContractRow[],
-  period: MonthYear,
+  period: MonthYear | DateRange,
 ): ClosedContracts {
   /* A regra mora em `closedContractsBetween` (overview.ts) desde o redesenho da
      Visão Geral, que precisa dela também para o "mesmo período do mês
      anterior". Uma definição de "contrato fechado", não duas. */
-  return closedContractsBetween(contracts, monthRange(period))
+  return closedContractsBetween(contracts, windowOf(period))
 }
 
 /*
@@ -762,9 +768,9 @@ export function funnelMetrics(
 */
 export function closingMetrics(
   negotiations: NegotiationRow[],
-  period: MonthYear,
+  period: MonthYear | DateRange,
 ): ClosingMetrics {
-  const { from, to } = monthRange(period)
+  const { from, to } = windowOf(period)
 
   /* O recorte mora em `closedNegotiationsBetween` (overview.ts): a Visão Geral
      usa a mesma régua para a conversão do mês e do período anterior. */
@@ -849,10 +855,10 @@ const STALLED_DAYS = 30
 
 export function velocityMetrics(
   negotiations: NegotiationRow[],
-  period: MonthYear,
+  period: MonthYear | DateRange,
   now: Date = new Date(),
 ): VelocityMetrics {
-  const { from, to } = monthRange(period)
+  const { from, to } = windowOf(period)
 
   /*
     `funnel_entry_date != null` É DO ORIGINAL, e não defesa nova: ele filtra

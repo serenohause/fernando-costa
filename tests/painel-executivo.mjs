@@ -55,6 +55,13 @@ caso('J2  comparação: mesmo período de novembro', ['2026-11-01', '2026-11-10'
 caso('J3  fim do dia de corte em ISO', new Date(2026, 11, 10, 23, 59, 59, 999).toISOString(), dez.current.endIso)
 const nov = activityWindows({ year: 2026, month: 10 }, hoje)
 caso('J4  mês passado: corte no último dia', ['2026-11-30', '30/11', '2026-10-31'], [nov.current.to, nov.current.cutoffLabel, nov.previous.to])
+const esteMes = activityWindows({ k: 'month', y: 2026, m: 12 }, hoje)
+caso('J5  Este mês (Period) = mês corrente de sempre', [dez.current.from, dez.current.to, dez.previous.to], [esteMes.current.from, esteMes.current.to, esteMes.previous.to])
+const d7 = activityWindows({ k: 'd7' }, hoje)
+caso('J6  Últimos 7 dias: fotografia hoje, base nos 7 anteriores', ['2026-12-04', '2026-12-10', '2026-11-27', '2026-12-03', true], [d7.current.from, d7.current.to, d7.previous.from, d7.previous.to, d7.comparison.inProgress])
+const custom = activityWindows({ k: 'custom', from: '2026-11-16', to: '2026-11-22' }, hoje)
+caso('J7  Personalizado fechado: fotografia no fim dele', ['2026-11-22', '22/11', false, '2026-11-15'], [custom.current.to, custom.current.cutoffLabel, custom.comparison.inProgress, custom.previous.to])
+caso('J8  F1 lido na fotografia de 22/11: atrasada', true, lateAt({ status: 'in_progress', start_date: '2026-11-01', end_date: '2026-11-20', completed_at: null }, custom.current))
 
 console.log('\nFotografia no fim do período\n')
 const a = (o) => ({ status: 'in_progress', start_date: '2026-11-01', end_date: '2026-11-20', completed_at: null, collaborator_id: 'c1', ...o })

@@ -7,14 +7,14 @@ export const dashboardCommercialGuide: Guide = {
   menu: 'dashboard_commercial',
   page: 'DashboardComercial',
   purpose:
-    'O desempenho comercial: o funil de agora, comparado a 30 dias atrás, e o resultado do mês escolhido.',
+    'O desempenho comercial: o funil de agora, comparado a 30 dias atrás, e o resultado do período escolhido.',
   tasks: [
     {
-      title: 'Escolher o mês',
+      title: 'Escolher o período',
       steps: [
-        'Escolha o mês no seletor ao lado do título.',
-        'O mês muda só o bloco Resultado do mês: Ganhas, Perdidas, Taxa de conversão, Tempo médio de fechamento e o gráfico Ganho x perdido.',
-        'O bloco Funil agora mostra o funil de hoje e não depende do mês.',
+        'O botão de período fica ao lado do título e começa em Este mês. Escolha Hoje, Ontem, Últimos 7, 15 ou 30 dias, Este mês, Mês anterior ou Personalizado; num mês, as setas ‹ › andam um mês.',
+        'O período muda só o bloco Resultado: Ganhas, Perdidas, Taxa de conversão, Tempo médio de fechamento e o gráfico Ganho x perdido. O título do bloco diz o período, por exemplo Resultado de dezembro/2026.',
+        'O bloco Funil agora mostra o funil de hoje e não depende do período.',
       ],
     },
     {
@@ -36,25 +36,25 @@ export const dashboardCommercialGuide: Guide = {
       ],
     },
     {
-      title: 'Ver o resultado do mês',
+      title: 'Ver o resultado do período',
       steps: [
-        'Ganhas e Perdidas mostram a quantidade e o valor fechados no mês. Os dois abrem a lista ao clicar.',
+        'Ganhas e Perdidas mostram a quantidade e o valor fechados no período. Os dois abrem a lista ao clicar.',
         'Taxa de conversão é ganhas sobre finalizadas. Tempo médio de fechamento conta os dias da entrada no funil ao ganho.',
-        'No mês em andamento, a seta compara com o mesmo período do mês anterior: de 1 a 10 contra 1 a 10. Num mês passado, mês inteiro contra mês inteiro.',
-        'Sem nenhum fechamento no mês, a taxa e o tempo aparecem como "—".',
-        'Ganho x perdido mostra o valor ganho e o perdido dos últimos 6 meses. O mês em andamento leva um asterisco.',
+        'Em Este mês, a seta compara com o mesmo período do mês anterior: de 1 a 10 contra 1 a 10. Num mês passado, mês inteiro contra mês inteiro. Nos outros recortes, com o período anterior do mesmo tamanho (vs. os 7 dias anteriores, por exemplo).',
+        'Sem nenhum fechamento no período, a taxa e o tempo aparecem como "—".',
+        'Ganho x perdido mostra o valor ganho e o perdido dos 6 meses que terminam no mês do período. O mês em andamento leva um asterisco.',
       ],
     },
   ],
   links: [
     { key: 'pipeline', why: 'Onde as negociações andam no funil.' },
-    { key: 'dashboard_overview', why: 'As negociações paradas e os contratos fechados no mês, ao lado do financeiro.' },
+    { key: 'dashboard_overview', why: 'As negociações paradas e os contratos fechados no período, ao lado do financeiro.' },
   ],
   tour: [
     {
-      target: 'commercial-month',
-      title: 'Escolher o mês',
-      body: 'O mês muda só o Resultado do mês. O Funil agora não depende dele.',
+      target: 'commercial-period',
+      title: 'Escolher o período',
+      body: 'Começa em Este mês. O período muda só o Resultado. O Funil agora não depende dele.',
     },
     {
       target: 'commercial-funnel',
@@ -78,13 +78,13 @@ export const dashboardCommercialGuide: Guide = {
     },
     {
       target: 'commercial-result',
-      title: 'Resultado do mês',
-      body: 'Ganhas, perdidas, Taxa de conversão e Tempo médio de fechamento do mês escolhido, comparados ao mesmo período do mês anterior.',
+      title: 'Resultado do período',
+      body: 'Ganhas, perdidas, Taxa de conversão e Tempo médio de fechamento do período escolhido, comparados ao período anterior (em Este mês, ao mesmo período do mês anterior).',
     },
     {
       target: 'commercial-history',
       title: 'Ganho x perdido',
-      body: 'O valor ganho e o perdido em cada um dos últimos 6 meses.',
+      body: 'O valor ganho e o perdido em cada um dos 6 meses que terminam no mês do período.',
     },
   ],
 }

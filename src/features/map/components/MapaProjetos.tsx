@@ -11,13 +11,24 @@ import {
   Mountain,
   Satellite,
   Save,
-  Search,
   X,
 } from 'lucide-react'
+import { z } from 'zod'
 import { toast } from 'sonner'
 import ErrorState from '@/components/shared/ErrorState'
 import LoadingPage from '@/components/shared/LoadingPage'
 import PageHeader from '@/components/shared/PageHeader'
+import {
+  ActiveFilterChips,
+  FilterBar,
+  FilterEmptyState,
+  FiltersPopover,
+  Highlight,
+  SearchInput,
+  useFilterParams,
+  type ActiveFilter,
+  type FilterField,
+} from '@/components/shared/filter-bar'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -32,18 +43,11 @@ import { Button } from '@/components/ui/button'
 import ClientLink from '@/features/crm/components/ClientLink'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { useMenuPermissions } from '@/features/auth/hooks'
 import { useClients } from '@/features/crm/hooks'
-import type { ClientListRow } from '@/features/crm/types'
 import { useProjects } from '@/features/projects/hooks'
 import { useDebouncedValue } from '@/lib/use-debounced-value'
+import { describeActiveFilters, searchBit } from '@/lib/filter-text'
 import { zoomForPlace } from '../geocoding'
 import {
   describeDatabaseError,
@@ -160,7 +164,34 @@ import PropertySummaryModal from './PropertySummaryModal'
   NÃO EXISTE FILTRO POR TIPO DE TERRENO. Os cinco filtros são cliente, nome,
   status, cidade e finalidade; `terreno_tipo` só decide se o bloco de loteamento
   aparece.
+
+  ────────────────────────────────────────────────────────────────────────────
+  O PADRÃO DE FILTRO (prototypes/filtros.html) substituiu o cartão "Filtros" da
+  coluna da esquerda:
+
+  - BUSCA na linha do título, em cliente, projeto e endereço — juntou a "Busca
+    por Cliente (CRM)" com sugestões e o campo "Nome do Projeto", que eram dois
+    campos para a mesma pergunta. Roda no banco (`useMapProperties`). Com isso
+    saiu também o cartão azul do cliente escolhido: ele só existia para mostrar
+    e desfazer a escolha da sugestão, e a busca agora mostra o próprio valor.
+  - SEM PERÍODO: pino não tem data que alguém procure.
+  - FILTROS: Status, Cidade e Finalidade, com a contagem entre parênteses de
+    cada opção, como no original (sobre TODAS as propriedades). Cidade e
+    finalidade no banco; status aqui (`filterMapProperties`, o motivo está lá).
+    Chips removíveis embaixo. Tudo na URL.
+  - A BUSCA DE LOCALIZAÇÃO (Google Places) NÃO É FILTRO: ela não recorta pino
+    nenhum, move o mapa até um lugar. Fica onde estava, no topo da coluna da
+    lista, com o destaque azul — é ferramenta do mapa. Sobre o mapa ela
+    disputaria o canto com os botões de camada e com a barra de ajuste de pino.
 */
+const FILTER_SCHEMA = z.object({
+  q: z.string(),
+  status: z.string().min(1),
+  cidade: z.string().min(1),
+  finalidade: z.string().min(1),
+})
+
+const FILTER_DEFAULTS = { q: '', status: '', cidade: '', finalidade: '' }
 
 /*
   O gerente de modal do original (:143-145), com o dado de cada um junto.
@@ -223,15 +254,11 @@ type MapModal =
   | { type: 'DELETE'; property: EnrichedMapProperty }
 
 export default function MapaProjetos() {
-  const [searchTerm, setSearchTerm] = useState('')
-  const [statusFilter, setStatusFilter] = useState('all')
-  const [cityFilter, setCityFilter] = useState('all')
-  const [purposeFilter, setPurposeFilter] = useState('all')
-
-  /* Busca por cliente (CRM) */
-  const [clientSearchTerm, setClientSearchTerm] = useState('')
-  const [selectedClient, setSelectedClient] = useState<ClientListRow | null>(null)
-  const [showClientSuggestions, setShowClientSuggestions] = useState(false)
+  const filter = useFilterParams(FILTER_SCHEMA, FILTER_DEFAULTS)
+  const searchTerm = filter.values.q.trim()
+  const statusFilter = filter.values.status || 'all'
+  const cityFilter = filter.values.cidade || 'all'
+  const purposeFilter = filter.values.finalidade || 'all'
 
   const [selectedProperty, setSelectedProperty] = useState<EnrichedMapProperty | null>(null)
   const [editingPin, setEditingPin] = useState<EnrichedMapProperty | null>(null)
@@ -272,17 +299,16 @@ export default function MapaProjetos() {
   const chaveDoMapa = env.VITE_GOOGLE_MAPS_API_KEY
 
   /*
-    Cliente, cidade e finalidade viram WHERE (types.ts, `MapPropertyFilters`); o
-    nome e o status continuam sendo peneirados no navegador, por
-    `filterMapProperties`.
+    Busca, cidade e finalidade viram WHERE (types.ts, `MapPropertyFilters`); o
+    status continua sendo peneirado no navegador, por `filterMapProperties`.
   */
   const filters = useMemo<MapPropertyFilters>(
     () => ({
-      clientId: selectedClient?.id ?? null,
+      search: searchTerm,
       city: cityFilter,
       purpose: purposeFilter,
     }),
-    [selectedClient, cityFilter, purposeFilter],
+    [searchTerm, cityFilter, purposeFilter],
   )
 
   const propertiesQuery = useMapProperties(filters)
@@ -312,8 +338,8 @@ export default function MapaProjetos() {
     existe.
   */
   const filteredProperties = useMemo(
-    () => filterMapProperties(properties, { search: searchTerm, statusLabel: statusFilter }),
-    [properties, searchTerm, statusFilter],
+    () => filterMapProperties(properties, { statusLabel: statusFilter }),
+    [properties, statusFilter],
   )
 
   const facets = facetsQuery.data
@@ -339,7 +365,7 @@ export default function MapaProjetos() {
   useEffect(() => {
     if (filteredProperties.length === 0) return
 
-    if (selectedClient || cityFilter !== 'all' || purposeFilter !== 'all') {
+    if (cityFilter !== 'all' || purposeFilter !== 'all') {
       if (filteredProperties.length === 1) {
         const property = filteredProperties[0]
         applyView([property.lat, property.lng], 16, null)
@@ -355,7 +381,81 @@ export default function MapaProjetos() {
         applyView(centroDoConjunto(filteredProperties), null, 'propriedades')
       }
     }
-  }, [searchTerm, selectedClient, cityFilter, purposeFilter, filteredProperties, applyView])
+  }, [searchTerm, cityFilter, purposeFilter, filteredProperties, applyView])
+
+  /* ── Filtros (popover) ─────────────────────────────────────────────────── */
+
+  const facetOptions = (list: { value: string; count: number }[] | undefined) =>
+    (list ?? []).map((option) => ({ value: option.value, label: `${option.value} (${option.count})` }))
+
+  const clearPopoverFilters = () => filter.set({ status: '', cidade: '', finalidade: '' })
+
+  const filterFields: FilterField[] = [
+    {
+      type: 'select',
+      key: 'status',
+      label: 'Status (do Projeto)',
+      all: 'Todos',
+      options: facetOptions(facets?.statuses),
+      value: filter.values.status,
+      onChange: (status) => filter.set({ status }),
+    },
+    {
+      type: 'select',
+      key: 'cidade',
+      label: 'Cidade (pins geocodificados)',
+      all: 'Todas',
+      options: facetOptions(facets?.cities),
+      value: filter.values.cidade,
+      onChange: (cidade) => filter.set({ cidade }),
+    },
+    {
+      type: 'select',
+      key: 'finalidade',
+      label: 'Finalidade do Projeto',
+      all: 'Todas',
+      options: facetOptions(facets?.purposes),
+      value: filter.values.finalidade,
+      onChange: (finalidade) => filter.set({ finalidade }),
+    },
+  ]
+
+  const activeFilters: ActiveFilter[] = [
+    ...(filter.values.status
+      ? [{ key: 'status', label: 'Status', value: filter.values.status, onRemove: () => filter.set({ status: '' }) }]
+      : []),
+    ...(filter.values.cidade
+      ? [{ key: 'cidade', label: 'Cidade', value: filter.values.cidade, onRemove: () => filter.set({ cidade: '' }) }]
+      : []),
+    ...(filter.values.finalidade
+      ? [
+          {
+            key: 'finalidade',
+            label: 'Finalidade',
+            value: filter.values.finalidade,
+            onRemove: () => filter.set({ finalidade: '' }),
+          },
+        ]
+      : []),
+  ]
+
+  const mapFilterBar = (
+    <FilterBar label="Filtrar Mapa de Projetos">
+      <SearchInput
+        value={filter.values.q}
+        onChange={(q) => filter.set({ q })}
+        searchIn="cliente, projeto, endereço"
+        dataTour="map-search"
+      />
+      <FiltersPopover
+        fields={filterFields}
+        title="Mapa de Projetos"
+        resultCount={filteredProperties.length}
+        onClear={clearPopoverFilters}
+        dataTour="map-filters"
+      />
+    </FilterBar>
+  )
 
   /* ── Pino: ajustar localização ─────────────────────────────────────────── */
 
@@ -624,37 +724,6 @@ export default function MapaProjetos() {
     chosenPlaceLabel.current = null
   }
 
-  /* ── Busca por cliente (CRM) ───────────────────────────────────────────── */
-
-  const clientSuggestions = useMemo(() => {
-    if (clientSearchTerm.length < 2) return []
-
-    const term = clientSearchTerm.toLowerCase()
-    return clients.filter((client) => client.name.toLowerCase().includes(term)).slice(0, 5)
-  }, [clientSearchTerm, clients])
-
-  const handleSelectClient = (client: ClientListRow) => {
-    setSelectedClient(client)
-    setClientSearchTerm(client.name)
-    setShowClientSuggestions(false)
-
-    /* A contagem é sobre a lista que está em mãos, como no original (:708) — a
-       consulta com o filtro novo ainda nem saiu. */
-    const clientProperties = properties.filter((property) => property.client_id === client.id)
-
-    if (clientProperties.length > 0) {
-      toast.success(`${clientProperties.length} propriedade(s) encontrada(s)`)
-    } else {
-      toast.info('Este cliente não possui propriedades no mapa')
-    }
-  }
-
-  const handleClearClient = () => {
-    setSelectedClient(null)
-    setClientSearchTerm('')
-    setShowClientSuggestions(false)
-  }
-
   /* ── Formulários ───────────────────────────────────────────────────────── */
 
   const createFormValues = useMemo<MapPropertyFormValues | null>(
@@ -669,7 +738,7 @@ export default function MapaProjetos() {
 
   /* ── Os três estados ───────────────────────────────────────────────────── */
 
-  if (propertiesQuery.isLoading || projectsQuery.isLoading) {
+  if ((propertiesQuery.isLoading && !propertiesQuery.data) || projectsQuery.isLoading) {
     return <LoadingPage />
   }
 
@@ -699,7 +768,10 @@ export default function MapaProjetos() {
       <PageHeader
         title="Mapa de Projetos"
         subtitle="Visualize a localização de todos os projetos no mapa"
+        tools={mapFilterBar}
       />
+
+      <ActiveFilterChips items={activeFilters} onClear={clearPopoverFilters} />
 
       {canEdit && (
         <div className="flex gap-3 mb-4">
@@ -807,161 +879,10 @@ export default function MapaProjetos() {
             </div>
           </Card>
 
-          {/* Filtros */}
-          <Card className="p-4 space-y-4" data-tour="map-filters">
-            {/* Busca por Cliente (CRM) */}
-            <div className="relative">
-              <label className="text-sm font-medium text-soft mb-2 block">
-                <Search className="w-4 h-4 inline mr-2" />
-                Buscar por Cliente
-              </label>
-              <div className="relative">
-                <Input
-                  placeholder="Digite o nome do cliente..."
-                  value={clientSearchTerm}
-                  onChange={(e) => {
-                    setClientSearchTerm(e.target.value)
-                    setShowClientSuggestions(true)
-                  }}
-                  onFocus={() => clientSuggestions.length > 0 && setShowClientSuggestions(true)}
-                  className={
-                    selectedClient
-                      ? 'border-green-300 dark:border-green-800 bg-green-50 dark:bg-green-950/40'
-                      : ''
-                  }
-                />
-                {clientSearchTerm && (
-                  <button
-                    onClick={handleClearClient}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-faint hover:text-soft"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
-
-              {showClientSuggestions && clientSuggestions.length > 0 && (
-                <div className="absolute z-1001 w-full mt-1 bg-popover border border-border rounded-lg shadow-lg max-h-48 overflow-auto">
-                  {clientSuggestions.map((client) => (
-                    <button
-                      key={client.id}
-                      onClick={() => handleSelectClient(client)}
-                      className="w-full text-left px-4 py-2 hover:bg-elevated border-b border-border last:border-b-0"
-                    >
-                      <p className="text-sm font-medium text-foreground">{client.name}</p>
-                      {(client.address_city || client.email) && (
-                        <p className="text-xs text-muted-foreground">
-                          {client.address_city && client.address_state
-                            ? `${client.address_city}/${client.address_state}`
-                            : ''}
-                          {client.email && ` • ${client.email}`}
-                        </p>
-                      )}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Busca por nome de projeto */}
-            <div>
-              <label className="text-sm font-medium text-soft mb-2 block">Nome do Projeto</label>
-              <Input
-                placeholder="Filtrar por nome..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-              />
-            </div>
-
-            <div>
-              <label className="text-sm font-medium text-soft mb-2 block">Status (do Projeto)</label>
-              <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todos</SelectItem>
-                  {(facets?.statuses ?? []).map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.value} ({option.count})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div>
-              <label className="text-sm font-medium text-soft mb-2 block">
-                Cidade (pins geocodificados)
-              </label>
-              <Select value={cityFilter} onValueChange={setCityFilter}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todas</SelectItem>
-                  {(facets?.cities ?? []).map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.value} ({option.count})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div>
-              <label className="text-sm font-medium text-soft mb-2 block">
-                Finalidade do Projeto
-              </label>
-              <Select value={purposeFilter} onValueChange={setPurposeFilter}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todas</SelectItem>
-                  {(facets?.purposes ?? []).map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.value} ({option.count})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </Card>
-
-          {/* Card rápido do cliente selecionado */}
-          {selectedClient && filteredProperties.length > 0 && (
-            <Card className="p-4 bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-900">
-              <div className="flex items-start justify-between mb-2">
-                <div className="flex-1">
-                  <h3 className="font-semibold text-foreground">{selectedClient.name}</h3>
-                  <p className="text-xs text-soft mt-1">
-                    {selectedClient.address_city &&
-                      selectedClient.address_state &&
-                      `${selectedClient.address_city}, ${selectedClient.address_state}`}
-                  </p>
-                </div>
-                <button
-                  onClick={handleClearClient}
-                  className="p-1 hover:bg-card/50 rounded-lg transition-colors"
-                >
-                  <X className="w-4 h-4 text-soft" />
-                </button>
-              </div>
-              <div className="flex items-center gap-2 text-sm text-soft">
-                <MapPin className="w-4 h-4" />
-                <span className="font-medium">{filteredProperties.length}</span>
-                <span>propriedade{filteredProperties.length !== 1 ? 's' : ''} no mapa</span>
-              </div>
-            </Card>
-          )}
-
           {/* Lista de propriedades */}
           <Card className="flex-1 overflow-auto p-4">
             <h3 className="font-semibold mb-4 text-foreground">
-              {selectedClient
-                ? `Propriedades de ${selectedClient.name}`
-                : `${filteredProperties.length} propriedades no mapa`}
+              {`${filteredProperties.length} propriedades no mapa`}
             </h3>
 
             {/*
@@ -970,7 +891,18 @@ export default function MapaProjetos() {
               Fornecedores, e a segunda linha muda conforme exista ou não pino
               cadastrado.
             */}
-            {filteredProperties.length === 0 ? (
+            {filteredProperties.length === 0 && hasAnyProperty && !filter.isDefault ? (
+              <FilterEmptyState
+                description={describeActiveFilters([
+                  searchBit(filter.values.q),
+                  filter.values.status ? `o status ${filter.values.status}` : null,
+                  filter.values.cidade ? `a cidade ${filter.values.cidade}` : null,
+                  filter.values.finalidade ? `a finalidade ${filter.values.finalidade}` : null,
+                ])}
+                onReset={filter.reset}
+                withPeriod={false}
+              />
+            ) : filteredProperties.length === 0 ? (
               <div className="text-center py-10">
                 <MapPin className="w-10 h-10 text-faint mx-auto mb-3" />
                 <p className="text-muted-foreground font-medium">Nenhuma propriedade encontrada</p>
@@ -993,14 +925,19 @@ export default function MapaProjetos() {
                         : 'border-border'
                     }`}
                   >
-                    <div className="font-medium text-sm text-foreground">{property.displayName}</div>
+                    <div className="font-medium text-sm text-foreground">
+                      <Highlight text={property.displayName} query={filter.values.q} />
+                    </div>
                     {property.clientName && (
                       <div className="text-xs text-muted-foreground mt-1">
                         {/* O botão da lista seleciona a propriedade no mapa; o
                             nome do cliente, dentro dele, abre o CRM. O
                             `stopPropagation` de CardLink é o que separa os
                             dois gestos. */}
-                        <ClientLink clientId={property.client_id} name={property.clientName} />
+                        <ClientLink
+                          clientId={property.client_id}
+                          name={property.clientName}
+                        />
                       </div>
                     )}
                     <div className="text-xs text-faint mt-1">{property.city}</div>

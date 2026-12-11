@@ -144,17 +144,18 @@ export type MapPinPosition = { lat: number; lng: number }
 
   Estes três viram WHERE em `useMapProperties`:
 
-  - `clientId` — igualdade em `client_id`, com índice
-    `map_properties_tenant_id_client_id_idx`. É a "Busca por Cliente (CRM)"
-    (MapaProjetos.jsx:298), que sempre escolhe UM cliente da lista de sugestões.
+  - `search` — a busca do padrão de filtro (prototypes/filtros.html): cliente,
+    projeto e endereço, sem acento. Substituiu a "Busca por Cliente (CRM)" e o
+    campo "Nome do Projeto" do original, que eram dois campos para a mesma
+    pergunta ("onde está o pino de X?").
   - `city` — igualdade, com índice `map_properties_tenant_id_city_idx` (:306).
   - `purpose` — "Finalidade do Projeto" (:307). Deixou de ser `includes()` sobre
     um array e virou recorte na tabela filha, pelo índice
     `map_property_purposes_tenant_id_purpose_idx`.
 
-  OS OUTROS DOIS CONTINUAM NO NAVEGADOR, em list.ts, e o motivo está lá: a busca
-  por texto varre nome vindo de join E endereço, e o status é a mistura de dois
-  enums diferentes resolvida depois do join. Ver `filterMapProperties`.
+  O STATUS CONTINUA NO NAVEGADOR, em list.ts: é a mistura de dois enums
+  diferentes resolvida em rótulo depois do join, e não há coluna que o contenha.
+  Ver `filterMapProperties`.
 
   NÃO EXISTE FILTRO POR TIPO DE TERRENO na tela do original, ao contrário do que
   se poderia supor pela simetria com finalidade: `terreno_tipo` só é lido para
@@ -163,7 +164,7 @@ export type MapPinPosition = { lat: number; lng: number }
   recorte aqui.
 */
 export type MapPropertyFilters = {
-  clientId: string | null
+  search: string
   city: string | 'all'
   purpose: string | 'all'
 }

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { z } from 'zod'
 import { Clock, Lock, Mail, MoreVertical, Pencil, Trash2, UserCircle, UserCog } from 'lucide-react'
 import { toast } from 'sonner'
 import PageHeader from '@/components/shared/PageHeader'
@@ -6,6 +7,14 @@ import DataTable, { type Column } from '@/components/shared/DataTable'
 import EmptyState from '@/components/shared/EmptyState'
 import ErrorState from '@/components/shared/ErrorState'
 import StatusBadge from '@/components/shared/StatusBadge'
+import {
+  FilterBar,
+  FilterEmptyState,
+  Highlight,
+  SearchInput,
+  StatusChips,
+  useFilterParams,
+} from '@/components/shared/filter-bar'
 import AvatarPicture from '@/features/profile/components/AvatarPicture'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
@@ -29,12 +38,13 @@ import { useCurrentCollaborator } from '@/features/auth/hooks'
 import AcessarComoDialog from '@/features/impersonation/components/AcessarComoDialog'
 import { acessarComoDisponivel } from '@/features/impersonation/hooks'
 import { COLLABORATOR_AREA, COLLABORATOR_ROLE, COLLABORATOR_STATUS, labelOf } from '@/lib/enums'
+import { describeActiveFilters, searchBit } from '@/lib/filter-text'
 import AcessoNegado from './AcessoNegado'
 import CollaboratorForm, { type CollaboratorFormValues } from './CollaboratorForm'
 import PermissoesManager from './PermissoesManager'
 import {
   describeDatabaseError,
-  useCollaborators,
+  useCollaboratorList,
   useCreateCollaborator,
   useDefinirSenhaProvisoria,
   useDeleteCollaborator,
@@ -49,7 +59,32 @@ import type { Collaborator, CollaboratorInput } from '../types'
   O primeiro é o papel de plataforma do base44 e não tem equivalente aqui
   (migration 0012), então sobra o Diretor. A RLS é quem manda: mesmo que este
   guarda falhasse, escrever em `collaborators` sem ser Diretor é negado no banco.
+
+  O PADRÃO DE FILTRO (prototypes/filtros.html): busca por nome e função, no
+  banco (`useCollaboratorList`); sem período (cadastro não tem data que a
+  pessoa procure) e sem "Filtros" (nenhum campo sobra que valha um popover:
+  função já é buscável e status são os chips). Chips pelos três status do
+  cadastro, que são os do banco (`collaborator_status`): Ativos, Férias,
+  Afastados — não existe "Inativo"; quem saiu fica Afastado. "Todos" é o padrão,
+  porque é o que a tela sempre mostrou. Tudo na URL.
 */
+const STATUS_PARAMS = ['todos', 'active', 'vacation', 'on_leave'] as const
+type StatusParam = (typeof STATUS_PARAMS)[number]
+
+const STATUS_LABEL: Record<StatusParam, string> = {
+  todos: 'Todos',
+  active: 'Ativos',
+  vacation: 'Férias',
+  on_leave: 'Afastados',
+}
+
+const FILTER_SCHEMA = z.object({
+  q: z.string(),
+  status: z.enum(STATUS_PARAMS),
+})
+
+const FILTER_DEFAULTS = { q: '', status: 'todos' as string }
+
 export default function Collaborators() {
   const [formOpen, setFormOpen] = useState(false)
   const [editingCollaborator, setEditingCollaborator] = useState<Collaborator | null>(null)
@@ -70,8 +105,24 @@ export default function Collaborators() {
   const currentCollaborator = currentCollaboratorQuery.data ?? null
   const isDirector = currentCollaborator?.role === 'director'
 
-  const collaboratorsQuery = useCollaborators()
-  const collaborators = collaboratorsQuery.data ?? []
+  const filter = useFilterParams(FILTER_SCHEMA, FILTER_DEFAULTS)
+  const search = filter.values.q
+  const statusParam = filter.values.status as StatusParam
+
+  const collaboratorsQuery = useCollaboratorList(search)
+  const allRows = useMemo(() => collaboratorsQuery.data ?? [], [collaboratorsQuery.data])
+  const collaborators = useMemo(
+    () => (statusParam === 'todos' ? allRows : allRows.filter((c) => c.status === statusParam)),
+    [allRows, statusParam],
+  )
+  const counts = useMemo(
+    () => ({
+      active: allRows.filter((c) => c.status === 'active').length,
+      vacation: allRows.filter((c) => c.status === 'vacation').length,
+      on_leave: allRows.filter((c) => c.status === 'on_leave').length,
+    }),
+    [allRows],
+  )
 
   /* As linhas que levam os `data-tour` do tour guiado: a primeira, e a primeira
      com o selo sem login. */
@@ -221,8 +272,12 @@ export default function Collaborators() {
             initialClassName="text-violet-600"
           />
           <div>
-            <p className="font-medium text-foreground">{row.name}</p>
-            <p className="text-sm text-muted-foreground">{labelOf(COLLABORATOR_ROLE, row.role)}</p>
+            <p className="font-medium text-foreground">
+              <Highlight text={row.name} query={search} />
+            </p>
+            <p className="text-sm text-muted-foreground">
+              <Highlight text={labelOf(COLLABORATOR_ROLE, row.role)} query={search} />
+            </p>
             {row.area && (
               <p className="text-xs text-faint">{labelOf(COLLABORATOR_AREA, row.area)}</p>
             )}
@@ -391,6 +446,29 @@ export default function Collaborators() {
         actionLabel="Novo Membro"
         actionTour="team-new"
         onAction={handleCreateClick}
+        tools={
+          <FilterBar label="Filtrar Equipe">
+            <SearchInput
+              value={search}
+              onChange={(q) => filter.set({ q })}
+              searchIn="nome, função"
+              dataTour="team-search"
+            />
+          </FilterBar>
+        }
+      />
+
+      <StatusChips
+        dataTour="team-status"
+        value={statusParam}
+        onChange={(status) => filter.set({ status })}
+        noun={['pessoa', 'pessoas']}
+        chips={[
+          { key: 'todos', label: 'Todos', count: allRows.length },
+          { key: 'active', label: 'Ativos', tone: 'emerald', count: counts.active },
+          { key: 'vacation', label: 'Férias', tone: 'neutral', count: counts.vacation },
+          { key: 'on_leave', label: 'Afastados', tone: 'neutral', count: counts.on_leave },
+        ]}
       />
 
       {collaboratorsQuery.isError ? (
@@ -401,6 +479,15 @@ export default function Collaborators() {
           onRetry={() => {
             void collaboratorsQuery.refetch()
           }}
+        />
+      ) : collaborators.length === 0 && !collaboratorsQuery.isLoading && !filter.isDefault ? (
+        <FilterEmptyState
+          description={describeActiveFilters([
+            searchBit(search),
+            statusParam !== 'todos' ? `o status ${STATUS_LABEL[statusParam]}` : null,
+          ])}
+          onReset={filter.reset}
+          withPeriod={false}
         />
       ) : collaborators.length === 0 && !collaboratorsQuery.isLoading ? (
         <EmptyState

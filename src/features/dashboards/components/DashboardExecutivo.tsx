@@ -3,37 +3,36 @@ import { useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
-  Calendar,
   CalendarX,
   CircleAlert,
   CircleCheck,
   Flame,
-  FolderKanban,
   Layers,
   OctagonX,
   Siren,
   Target,
   UserRoundSearch,
   Users,
-  type LucideIcon,
 } from "lucide-react";
-import { format } from "date-fns";
+import { z } from "zod";
 import ErrorState from "@/components/shared/ErrorState";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+  ActiveFilterChips,
+  FilterBar,
+  FiltersPopover,
+  PeriodPicker,
+  useFilterParams,
+  type ActiveFilter,
+  type FilterField,
+} from "@/components/shared/filter-bar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMenuPermissions } from "@/features/auth/hooks";
 import { useActivityReadScope } from "@/features/activities/hooks";
 import { usePhaseLabel } from "@/features/kanban/hooks";
 import { COLLABORATOR_ROLE, labelOf } from "@/lib/enums";
 import { createPageUrl } from "@/lib/page-url";
+import { presetToPeriod, todayLocal } from "@/lib/period";
 import { cn } from "@/lib/utils";
-import type { MonthYear } from "@/features/financial/types";
 import {
   atRiskProjects,
   awaitingClientProjects,
@@ -44,12 +43,7 @@ import {
 } from "../executive-projects";
 import { useExecutiveDashboard } from "../hooks";
 import { OPERATIONAL_ROLES } from "../list";
-import {
-  computeDelta,
-  monthOptions as buildMonthOptions,
-  plural,
-  type Delta,
-} from "../overview";
+import { computeDelta, plural, type Delta } from "../overview";
 import type { CollaboratorLoad, ExecutiveFilters } from "../types";
 import AttentionTile, { type AttentionStatus } from "./AttentionTile";
 import CollaboratorProjectsDialog from "./CollaboratorProjectsDialog";
@@ -79,14 +73,14 @@ import { TipRow, TipTitle, usePanelTip } from "./PanelTip";
   Geral.
 */
 
-/* O valor que o Radix exige no lugar de "todos" (Select não aceita item de
-   valor vazio). Mesmo sentinel de Tasks.tsx. */
-const ALL = "all";
-
-function monthYearOfValue(value: string): MonthYear {
-  const [year, month] = value.split("-");
-  return { year: Number(year), month: Number(month) - 1 };
-}
+/*
+  O RECORTE E OS FILTROS (padrão de filtro, prototypes/filtros.html): o
+  PeriodPicker dos painéis — sem busca, sem "Todo o período" e sem "Próximos",
+  padrão "Este mês" — e Projeto e Colaborador dentro de "Filtros". Tudo na URL.
+*/
+const PANEL_PERIOD_OPTIONS = { future: false, all: false };
+const FILTER_SCHEMA = z.object({ projeto: z.guid(), colaborador: z.guid() });
+const FILTER_DEFAULTS = { projeto: "", colaborador: "" };
 
 /*
   ═══ O RÓTULO DIZ DE QUEM É O NÚMERO ═══
@@ -119,12 +113,21 @@ export default function DashboardExecutivo() {
   const queryClient = useQueryClient();
   const phaseLabel = usePhaseLabel();
 
-  const [selectedMonth, setSelectedMonth] = useState(() =>
-    format(new Date(), "yyyy-MM"),
+  const today = todayLocal();
+  const periodDefault = useMemo(
+    () => presetToPeriod("este-mes", today),
+    [today],
   );
-  const monthOptions = useMemo(() => buildMonthOptions(new Date()), []);
-  const [projectFilter, setProjectFilter] = useState<string>(ALL);
-  const [collaboratorFilter, setCollaboratorFilter] = useState<string>(ALL);
+  const periodConfig = useMemo(
+    () => ({ default: periodDefault, options: PANEL_PERIOD_OPTIONS }),
+    [periodDefault],
+  );
+  const filter = useFilterParams(FILTER_SCHEMA, FILTER_DEFAULTS, periodConfig);
+  const picked = filter.period ?? periodDefault;
+  /* "Personalizado" ainda sem data não recorta: segue o padrão até o primeiro
+     dia ser escolhido. */
+  const period =
+    picked.k === "custom" && !picked.from ? periodDefault : picked;
   const [selectedCollaborator, setSelectedCollaborator] =
     useState<CollaboratorLoad | null>(null);
   const [drilldown, setDrilldown] = useState<ExecutiveDrilldown | null>(null);
@@ -135,11 +138,11 @@ export default function DashboardExecutivo() {
   /* Memoizado porque `scopeProjects` recorta a lista a partir dele. */
   const filters = useMemo<ExecutiveFilters>(
     () => ({
-      period: monthYearOfValue(selectedMonth),
-      projectId: projectFilter === ALL ? null : projectFilter,
-      collaboratorId: collaboratorFilter === ALL ? null : collaboratorFilter,
+      period,
+      projectId: filter.values.projeto || null,
+      collaboratorId: filter.values.colaborador || null,
     }),
-    [selectedMonth, projectFilter, collaboratorFilter],
+    [period, filter.values.projeto, filter.values.colaborador],
   );
 
   const {
@@ -177,14 +180,78 @@ export default function DashboardExecutivo() {
       OPERATIONAL_ROLES.includes(collaborator.role),
   );
 
+  const projectOptions = allProjects.map((project) => ({
+    value: project.id,
+    label: project.name,
+  }));
+  const collaboratorOptions = operationalCollaborators.map((collaborator) => ({
+    value: collaborator.id,
+    label: collaborator.name,
+  }));
+  const projectName =
+    projectOptions.find((o) => o.value === filter.values.projeto)?.label ?? "";
+  const collaboratorName =
+    collaboratorOptions.find((o) => o.value === filter.values.colaborador)
+      ?.label ?? "";
+  const clearPopoverFilters = () =>
+    filter.set({ projeto: "", colaborador: "" });
+
+  const filterFields: FilterField[] = [
+    {
+      type: "combo",
+      key: "projeto",
+      label: "Projeto",
+      all: "Todos projetos",
+      /* Os projetos ativos SEM o recorte da própria barra: filtrar por um
+         projeto não pode esvaziar a lista de opções. */
+      options: projectOptions,
+      value: filter.values.projeto,
+      onChange: (projeto) => filter.set({ projeto }),
+      emptyText: "Nenhum projeto com esse nome",
+    },
+    {
+      type: "select",
+      key: "colaborador",
+      label: "Colaborador",
+      all: "Todos colaboradores",
+      options: collaboratorOptions,
+      value: filter.values.colaborador,
+      onChange: (colaborador) => filter.set({ colaborador }),
+    },
+  ];
+
+  const activeFilters: ActiveFilter[] = [
+    ...(filter.values.projeto
+      ? [
+          {
+            key: "projeto",
+            label: "Projeto",
+            value: projectName,
+            onRemove: () => filter.set({ projeto: "" }),
+          },
+        ]
+      : []),
+    ...(filter.values.colaborador
+      ? [
+          {
+            key: "colaborador",
+            label: "Colaborador",
+            value: collaboratorName,
+            onRemove: () => filter.set({ colaborador: "" }),
+          },
+        ]
+      : []),
+  ];
+
   /*
-    A LEGENDA DO PERÍODO. No mês corrente o microcopy é o do protótipo, sem
-    acréscimo: a fotografia é "agora". Num mês passado, o que é fotografia diz
-    o dia dela ("em 30/11"), para ninguém ler o retrato de novembro como o de hoje.
+    A LEGENDA DO PERÍODO. Em recorte que chega a hoje o microcopy é o do
+    protótipo, sem acréscimo: a fotografia é "agora". Num recorte que já
+    terminou, o que é fotografia diz o dia dela ("em 30/11"), para ninguém ler
+    o retrato de novembro como o de hoje.
   */
   const { comparison, current } = windows;
   const asOf = comparison.inProgress ? "" : ` em ${current.cutoffLabel}`;
-  const ref = `vs ${comparison.previousMonthShort}`;
+  const ref = comparison.reference;
 
   const maxOpen = Math.max(0, ...capacity.map((row) => row.open));
   const maxPhase = Math.max(0, ...phases.bars.map((bar) => bar.count));
@@ -192,7 +259,7 @@ export default function DashboardExecutivo() {
 
   return (
     <div>
-      {/* Cabeçalho: título à esquerda, os três filtros à direita a partir de lg. */}
+      {/* Cabeçalho: título à esquerda, período e Filtros à direita a partir de lg. */}
       <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div>
           <h1 className="m-0 text-2xl font-bold leading-8 tracking-tight text-foreground">
@@ -202,47 +269,28 @@ export default function DashboardExecutivo() {
             Consolidação em tempo real de projetos, fluxo e atividades
           </p>
         </div>
-        <div
-          data-tour="executive-filters"
-          className="flex shrink-0 flex-wrap gap-2"
-        >
-          <FilterSelect
-            icon={Calendar}
-            label="Período"
-            value={selectedMonth}
-            onValueChange={setSelectedMonth}
-            options={monthOptions}
-          />
-          <FilterSelect
-            icon={FolderKanban}
-            label="Projeto"
-            value={projectFilter}
-            onValueChange={setProjectFilter}
-            options={[
-              { value: ALL, label: "Todos projetos" },
-              /* Os projetos ativos SEM o recorte da própria barra: filtrar por
-                 um projeto não pode esvaziar a lista de opções. */
-              ...allProjects.map((project) => ({
-                value: project.id,
-                label: project.name,
-              })),
-            ]}
-          />
-          <FilterSelect
-            icon={Users}
-            label="Colaborador"
-            value={collaboratorFilter}
-            onValueChange={setCollaboratorFilter}
-            options={[
-              { value: ALL, label: "Todos colaboradores" },
-              ...operationalCollaborators.map((collaborator) => ({
-                value: collaborator.id,
-                label: collaborator.name,
-              })),
-            ]}
-          />
+        <div className="flex shrink-0 flex-wrap gap-2 max-sm:flex-col max-sm:items-stretch">
+          <FilterBar label="Filtrar Painel Executivo">
+            <PeriodPicker
+              value={picked}
+              onChange={filter.setPeriod}
+              options={PANEL_PERIOD_OPTIONS}
+              dateBy="por data da atividade"
+              today={today}
+              dataTour="executive-period"
+            />
+            <FiltersPopover
+              fields={filterFields}
+              title="Painel Executivo"
+              resultCount={projects.length}
+              onClear={clearPopoverFilters}
+              dataTour="executive-filters"
+            />
+          </FilterBar>
         </div>
       </div>
+
+      <ActiveFilterChips items={activeFilters} onClear={clearPopoverFilters} />
 
       {/*
         ERRO É ESTADO DA TELA INTEIRA, como na Visão Geral: "0 atrasadas" e
@@ -908,44 +956,6 @@ const TH =
   "border-b px-3 py-2 text-left text-[0.75rem] font-medium whitespace-nowrap text-muted-foreground";
 const TD =
   "border-b p-3 align-top group-last/row:border-b-0 group-hover/row:bg-elevated max-md:block max-md:border-0 max-md:p-0 max-md:group-hover/row:bg-transparent";
-
-function FilterSelect({
-  icon: Icon,
-  label,
-  value,
-  onValueChange,
-  options,
-}: {
-  icon: LucideIcon;
-  label: string;
-  value: string;
-  onValueChange: (value: string) => void;
-  options: { value: string; label: string }[];
-}) {
-  return (
-    <Select value={value} onValueChange={onValueChange}>
-      <div className="relative inline-flex basis-full items-center sm:basis-auto">
-        <Icon
-          className="pointer-events-none absolute left-3 z-10 size-4 text-faint"
-          aria-hidden="true"
-        />
-        <SelectTrigger
-          aria-label={label}
-          className="h-9 w-full rounded-md border-input bg-card pr-2.5 pl-9 text-foreground shadow-none sm:w-52 [&>span]:truncate [&>svg]:text-faint [&>svg]:opacity-100"
-        >
-          <SelectValue />
-        </SelectTrigger>
-      </div>
-      <SelectContent>
-        {options.map((option) => (
-          <SelectItem key={option.value} value={option.value}>
-            {option.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-}
 
 function SummaryButton({
   onClick,

@@ -1,19 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { z } from 'zod'
 import { CheckSquare } from 'lucide-react'
 import { toast } from 'sonner'
 import PageHeader from '@/components/shared/PageHeader'
 import EmptyState from '@/components/shared/EmptyState'
 import ErrorState from '@/components/shared/ErrorState'
 import { useNavigation } from '@/components/shared/useNavigation'
+import {
+  ActiveFilterChips,
+  FilterBar,
+  FilterEmptyState,
+  FiltersPopover,
+  PeriodPicker,
+  SearchInput,
+  useFilterParams,
+  type ActiveFilter,
+  type FilterField,
+} from '@/components/shared/filter-bar'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { describeActiveFilters, periodBit, searchBit } from '@/lib/filter-text'
+import { rangeOf, type Period } from '@/lib/period'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -39,7 +46,8 @@ import {
   useProjects,
   useSeedTaskChecklist,
   useSetTaskOperationalTag,
-  useTasks,
+  useTaskBoard,
+  type TaskBoardFilters,
   useSetChecklistReviewMark,
   useToggleChecklistItem,
   useUpdateTask,
@@ -95,6 +103,32 @@ import type { TaskChecklistItem, TaskInput, TaskRow } from '../types'
 
   `null` NÃO É FALHA: é tarefa sem projeto, que não tem diário para escrever.
 */
+/*
+  O PADRÃO DE FILTRO (prototypes/filtros.html) substituiu os dois selects soltos
+  (Responsável e Projeto) acima do quadro:
+
+  - Busca em tarefa e projeto; período por PRAZO (`due_date`), padrão "Todo o
+    período", com Próximos 7/30; Filtros: Responsável e Projeto. Tudo na URL —
+    inclusive `?projeto=<id>`, o link que "Detalhes do Projeto" (Minhas
+    Atividades) sempre mandou e que até aqui esta tela ignorava.
+  - SEM chips de status: as colunas do quadro já são o status.
+  - O recorte roda no BANCO (`useTaskBoard`). Arrastar, o detalhe do cartão e
+    `?focus=` seguem iguais: o palpite otimista escreve também no quadro
+    filtrado, e `?focus` é outro parâmetro, que o filtro não toca.
+  - Tarefa sem prazo sai quando há período, como em toda tela de prazo.
+*/
+const FILTER_SCHEMA = z.object({
+  q: z.string(),
+  responsavel: z.guid(),
+  projeto: z.guid(),
+})
+
+const FILTER_DEFAULTS = { q: '', responsavel: '', projeto: '' }
+
+const PERIOD_DEFAULT: Period = { k: 'all' }
+const PERIOD_OPTIONS = { future: true, all: true }
+const PERIOD_CONFIG = { default: PERIOD_DEFAULT, options: PERIOD_OPTIONS }
+
 function warnFailedEvent(event: RecordedDiaryEvent | null) {
   if (event?.outcome !== 'failed') return
   toast.warning('A tarefa foi salva, mas o evento não entrou na Timeline do projeto.')
@@ -107,8 +141,9 @@ export default function Tasks() {
     open: false,
     task: null,
   })
-  const [responsibleFilter, setResponsibleFilter] = useState('all')
-  const [projectFilter, setProjectFilter] = useState('all')
+  const filter = useFilterParams(FILTER_SCHEMA, FILTER_DEFAULTS, PERIOD_CONFIG)
+  const today = filter.today
+  const period = filter.period ?? PERIOD_DEFAULT
 
   const { saveOrigin } = useNavigation()
   const { canEdit, isDirector } = useMenuPermissions('project_flow')
@@ -117,7 +152,16 @@ export default function Tasks() {
     saveOrigin()
   }, [saveOrigin])
 
-  const tasksQuery = useTasks()
+  const boardFilters = useMemo<TaskBoardFilters>(
+    () => ({
+      search: filter.values.q.trim(),
+      range: rangeOf(period, today),
+      responsibleId: filter.values.responsavel,
+      projectId: filter.values.projeto,
+    }),
+    [filter.values.q, period, today, filter.values.responsavel, filter.values.projeto],
+  )
+  const tasksQuery = useTaskBoard(boardFilters)
   const projectsQuery = useProjects()
   const progressQuery = useProjectProgress()
   const collaboratorsQuery = useCollaborators()
@@ -181,16 +225,6 @@ export default function Tasks() {
        render. O `attempted` impediria a gravação repetida, mas o efeito não
        deve depender dele para não disparar. */
   }, [tasks, canEdit, boardQuery.data, roomsQuery.data])
-
-  const filteredTasks = useMemo(
-    () =>
-      tasks.filter((task) => {
-        if (responsibleFilter !== 'all' && task.responsible_id !== responsibleFilter) return false
-        if (projectFilter !== 'all' && task.project_id !== projectFilter) return false
-        return true
-      }),
-    [tasks, responsibleFilter, projectFilter],
-  )
 
   const formInitialData = useMemo<TaskFormValues | null>(
     () => (editing ? toFormValues(editing) : null),
@@ -325,6 +359,54 @@ export default function Tasks() {
     (collaborator) => collaborator.status === 'active',
   )
 
+  const responsibleOptions = activeCollaborators.map((c) => ({ value: c.id, label: c.name }))
+  /* Só projeto visível, como no original (Tasks.jsx:82 e 263). O recorte é da
+     consulta de projetos. */
+  const projectOptions = projects.map((p) => ({ value: p.id, label: p.name }))
+  const responsibleName =
+    responsibleOptions.find((o) => o.value === filter.values.responsavel)?.label ?? ''
+  const projectName = projectOptions.find((o) => o.value === filter.values.projeto)?.label ?? ''
+
+  const clearPopoverFilters = () => filter.set({ responsavel: '', projeto: '' })
+
+  const filterFields: FilterField[] = [
+    {
+      type: 'select',
+      key: 'responsavel',
+      label: 'Responsável',
+      all: 'Todos os responsáveis',
+      options: responsibleOptions,
+      value: filter.values.responsavel,
+      onChange: (responsavel) => filter.set({ responsavel }),
+    },
+    {
+      type: 'combo',
+      key: 'projeto',
+      label: 'Projeto',
+      all: 'Todos os projetos',
+      options: projectOptions,
+      value: filter.values.projeto,
+      onChange: (projeto) => filter.set({ projeto }),
+      emptyText: 'Nenhum projeto com esse nome',
+    },
+  ]
+
+  const activeFilters: ActiveFilter[] = [
+    ...(filter.values.responsavel
+      ? [
+          {
+            key: 'responsavel',
+            label: 'Responsável',
+            value: responsibleName,
+            onRemove: () => filter.set({ responsavel: '' }),
+          },
+        ]
+      : []),
+    ...(filter.values.projeto
+      ? [{ key: 'projeto', label: 'Projeto', value: projectName, onRemove: () => filter.set({ projeto: '' }) }]
+      : []),
+  ]
+
   const isLoading =
     tasksQuery.isLoading || projectsQuery.isLoading || progressQuery.isLoading
   const isError = tasksQuery.isError || projectsQuery.isError || progressQuery.isError
@@ -349,42 +431,34 @@ export default function Tasks() {
               }
             : undefined
         }
+        tools={
+          <FilterBar label="Filtrar Fluxo do Projeto">
+            <SearchInput
+              value={filter.values.q}
+              onChange={(q) => filter.set({ q })}
+              searchIn="tarefa, projeto"
+              dataTour="flow-search"
+            />
+            <PeriodPicker
+              value={period}
+              onChange={filter.setPeriod}
+              options={PERIOD_OPTIONS}
+              dateBy="por prazo"
+              today={today}
+              dataTour="flow-period"
+            />
+            <FiltersPopover
+              fields={filterFields}
+              title="Fluxo do Projeto"
+              resultCount={tasks.length}
+              onClear={clearPopoverFilters}
+              dataTour="flow-filters"
+            />
+          </FilterBar>
+        }
       />
 
-      <div
-        className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 mb-6"
-        data-tour="flow-filters"
-      >
-        <Select value={responsibleFilter} onValueChange={setResponsibleFilter}>
-          <SelectTrigger className="w-full sm:w-48 bg-card">
-            <SelectValue placeholder="Responsável" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Todos os responsáveis</SelectItem>
-            {activeCollaborators.map((collaborator) => (
-              <SelectItem key={collaborator.id} value={collaborator.id}>
-                {collaborator.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        <Select value={projectFilter} onValueChange={setProjectFilter}>
-          <SelectTrigger className="w-full sm:w-48 bg-card">
-            <SelectValue placeholder="Projeto" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Todos os projetos</SelectItem>
-            {/* Só projeto visível, como no original (Tasks.jsx:82 e 263, que
-                filtram duas vezes a mesma coisa). O recorte agora é da consulta. */}
-            {projects.map((project) => (
-              <SelectItem key={project.id} value={project.id}>
-                {project.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      <ActiveFilterChips items={activeFilters} onClear={clearPopoverFilters} />
 
       {/*
         Três estados explícitos. O original só distingue dois — quadro vazio e
@@ -414,6 +488,16 @@ export default function Tasks() {
             </Card>
           ))}
         </div>
+      ) : tasks.length === 0 && !filter.isDefault ? (
+        <FilterEmptyState
+          description={describeActiveFilters([
+            searchBit(filter.values.q),
+            periodBit(period, today),
+            responsibleName ? `responsável ${responsibleName}` : null,
+            projectName ? `projeto ${projectName}` : null,
+          ])}
+          onReset={filter.reset}
+        />
       ) : tasks.length === 0 ? (
         <EmptyState
           icon={CheckSquare}
@@ -424,7 +508,7 @@ export default function Tasks() {
         />
       ) : (
         <TaskKanban
-          tasks={filteredTasks}
+          tasks={tasks}
           projects={projects}
           progressByProject={progressQuery.data ?? new Map()}
           collaborators={collaborators}

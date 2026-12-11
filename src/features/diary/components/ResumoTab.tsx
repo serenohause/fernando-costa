@@ -19,7 +19,6 @@ import {
   Clock,
   FileDown,
   FileText,
-  Filter,
   HardHat,
   Image,
   RefreshCw,
@@ -30,7 +29,8 @@ import {
 import { Badge } from '@/components/ui/badge'
 import ClientLink from '@/features/crm/components/ClientLink'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { PeriodPicker } from '@/components/shared/filter-bar'
+import { rangeOf, todayLocal, type Period } from '@/lib/period'
 import ErrorState from '@/components/shared/ErrorState'
 import { AXIS_TICK_FILL } from '@/features/dashboards/chart-theme'
 import { formatDateBR } from '@/lib/format'
@@ -138,6 +138,9 @@ function SectionTitle({ children }: { children: string }) {
 const CHART_TOOLTIP_FIX =
   'dark:[&_.recharts-default-tooltip]:!border-border dark:[&_.recharts-default-tooltip]:!bg-card'
 
+const RESUMO_PERIOD_DEFAULT: Period = { k: 'all' }
+const RESUMO_PERIOD_OPTIONS = { future: false, all: true }
+
 export default function ResumoTab({
   project,
   entries,
@@ -160,7 +163,17 @@ export default function ResumoTab({
   onSwitchTab: (tab: 'timeline') => void
 }) {
   const phaseLabel = usePhaseLabel()
-  const [period, setPeriod] = useState<DiaryPeriod>({ from: '', to: '' })
+  /*
+    O PERÍODO DO PADRÃO DE FILTRO (prototypes/filtros.html) no lugar dos dois
+    campos De/Até. O recorte continua o mesmo (`isInPeriod`, resumo.ts): o que
+    tem data fora sai, o que não tem data fica. "Todo o período" é o padrão,
+    que é o "sem filtro" de antes; sem os "Próximos", porque o resumo olha o
+    que já aconteceu. Estado da gaveta, não da URL (ver ProjectDiaryDrawer).
+  */
+  const today = todayLocal()
+  const [periodPick, setPeriodPick] = useState<Period>(RESUMO_PERIOD_DEFAULT)
+  const range = rangeOf(periodPick, today)
+  const period: DiaryPeriod = range ? { from: range.from, to: range.to } : { from: '', to: '' }
   const [reportOpen, setReportOpen] = useState(false)
 
   const summary = useMemo(
@@ -217,46 +230,21 @@ export default function ResumoTab({
   return (
     <div className="space-y-6">
       {/* ── Filtro de período ── */}
-      <div className="bg-elevated border border-border rounded-xl p-3">
-        <div className="flex items-center gap-2 mb-2">
-          <Filter className="w-3.5 h-3.5 text-muted-foreground" />
-          <span className="text-xs font-medium text-soft">Filtrar por período</span>
-          {filtered && (
-            <button
-              onClick={() => setPeriod({ from: '', to: '' })}
-              className="ml-auto flex items-center gap-1 text-xs text-faint hover:text-soft transition-colors"
-            >
-              <X className="w-3 h-3" /> Limpar filtros
-            </button>
-          )}
-        </div>
-        <div className="flex gap-2">
-          <div className="flex-1">
-            <label className="text-[10px] text-muted-foreground block mb-1">De</label>
-            <Input
-              type="date"
-              value={period.from}
-              onChange={(event) =>
-                setPeriod((current) => ({ ...current, from: event.target.value }))
-              }
-              className="h-7 text-xs"
-            />
-          </div>
-          <div className="flex-1">
-            <label className="text-[10px] text-muted-foreground block mb-1">Até</label>
-            <Input
-              type="date"
-              value={period.to}
-              onChange={(event) => setPeriod((current) => ({ ...current, to: event.target.value }))}
-              className="h-7 text-xs"
-            />
-          </div>
-        </div>
+      <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 max-sm:flex-col max-sm:items-stretch">
         {filtered && (
-          <p className="text-[10px] text-amber-600 dark:text-amber-400 mt-2">
+          <p className="mr-auto text-[10px] text-amber-600 dark:text-amber-400">
             ⚠️ Indicadores refletem somente o período filtrado.
           </p>
         )}
+        <div role="search" aria-label="Período do resumo">
+          <PeriodPicker
+            value={periodPick}
+            onChange={setPeriodPick}
+            options={RESUMO_PERIOD_OPTIONS}
+            dateBy="por data do registro"
+            today={today}
+          />
+        </div>
       </div>
 
       {/* ── Info do projeto ── */}
