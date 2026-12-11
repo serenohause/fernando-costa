@@ -3,6 +3,7 @@ import type { LucideIcon } from 'lucide-react'
 import { motion } from 'motion/react'
 import { Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import CountLine, { type CountState } from './CountLine'
 
 /* Porta de projeto-original/src/components/shared/PageHeader.jsx. */
 export default function PageHeader({
@@ -13,9 +14,15 @@ export default function PageHeader({
   icon: Icon,
   actionTour,
   tools,
+  count,
 }: {
   title: string
   subtitle?: string
+  /*
+    A linha de contagem (prototypes/contagens.html, padrão A): substitui o
+    subtítulo, no mesmo `<p>` e no mesmo lugar. Com ela, `subtitle` é ignorado.
+  */
+  count?: CountState
   actionLabel?: string
   onAction?: () => void
   icon?: LucideIcon
@@ -63,7 +70,11 @@ export default function PageHeader({
       >
         <div className="min-w-0 flex-[1_1_14rem]">
           <h1 className="text-2xl font-bold text-foreground tracking-tight">{title}</h1>
-          {subtitle && <p className="text-muted-foreground mt-1">{subtitle}</p>}
+          {count ? (
+            <CountLine count={count} />
+          ) : (
+            subtitle && <p className="text-muted-foreground mt-1">{subtitle}</p>
+          )}
         </div>
         <div className="flex min-w-0 flex-wrap items-center justify-end gap-2 max-sm:flex-[1_1_100%] max-sm:flex-col max-sm:items-stretch">
           {tools}
@@ -82,7 +93,11 @@ export default function PageHeader({
     >
       <div>
         <h1 className="text-2xl font-bold text-foreground tracking-tight">{title}</h1>
-        {subtitle && <p className="text-muted-foreground mt-1">{subtitle}</p>}
+        {count ? (
+          <CountLine count={count} />
+        ) : (
+          subtitle && <p className="text-muted-foreground mt-1">{subtitle}</p>
+        )}
       </div>
       {action}
     </motion.div>
