@@ -35,7 +35,9 @@ import { useActivityReadScope } from "@/features/activities/hooks";
 import { usePhaseLabel } from "@/features/kanban/hooks";
 import { COLLABORATOR_ROLE, labelOf } from "@/lib/enums";
 import { presetToPeriod, todayLocal } from "@/lib/period";
+import { privateName } from "@/lib/privacy";
 import { cn } from "@/lib/utils";
+import { Sig } from "@/components/shared/Sigilo";
 import { useExecutiveDashboard } from "../hooks";
 import { OPERATIONAL_ROLES, unassignedProjects } from "../list";
 import { computeDelta, plural, type Delta } from "../overview";
@@ -207,7 +209,7 @@ export default function DashboardExecutivo() {
 
   const projectOptions = allProjects.map((project) => ({
     value: project.id,
-    label: project.name,
+    label: privateName("project", project.id, project.name),
   }));
   const collaboratorOptions = operationalCollaborators.map((collaborator) => ({
     value: collaborator.id,
@@ -442,12 +444,12 @@ export default function DashboardExecutivo() {
                         <tr
                           key={row.project.id}
                           {...rowLink(projectRef(row.project.id), openDetail)}
-                          aria-label={`Abrir projeto ${row.project.name}`}
+                          aria-label={`Abrir projeto ${privateName("project", row.project.id, row.project.name)}`}
                           className="group/row cursor-pointer focus-visible:outline-none max-md:grid max-md:grid-cols-[1fr_auto] max-md:gap-x-3 max-md:gap-y-1 max-md:border-b max-md:py-3 max-md:last:border-b-0"
                         >
                           <td className={cn(TD, "max-md:col-start-1")}>
                             <span className="font-medium">
-                              {row.project.name}
+                              <Sig>{privateName("project", row.project.id, row.project.name)}</Sig>
                             </span>
                             <span className="block text-[0.75rem] text-muted-foreground">
                               <ClientName client={row.project.client} />
@@ -786,12 +788,12 @@ export default function DashboardExecutivo() {
                         role="listitem"
                         data-tour={index === 0 ? "executive-list" : undefined}
                         {...rowLink(projectRef(row.project.id), openDetail)}
-                        aria-label={`Abrir projeto ${row.project.name}`}
+                        aria-label={`Abrir projeto ${privateName("project", row.project.id, row.project.name)}`}
                         className="grid cursor-pointer grid-cols-[minmax(0,2.2fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(6rem,1.4fr)_2.75rem] items-center gap-4 rounded-md border-t p-2 text-[0.8125rem] first:border-t-0 hover:bg-muted focus-visible:bg-muted focus-visible:outline-none max-md:grid-cols-[1fr_2.75rem] max-md:gap-x-3 max-md:gap-y-1"
                       >
                         <span className="min-w-0">
                           <b className="block truncate text-[0.875rem] font-medium">
-                            {row.project.name}
+                            <Sig>{privateName("project", row.project.id, row.project.name)}</Sig>
                           </b>
                           <span className="block truncate text-[0.75rem] text-muted-foreground">
                             <ClientName client={row.project.client} />

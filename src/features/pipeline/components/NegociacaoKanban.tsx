@@ -13,6 +13,7 @@ import { FUNNEL_STAGE, labelOf, type FunnelStage } from '@/lib/enums'
 import { formatCurrencyBRL, formatDateBR } from '@/lib/format'
 import CardLink from '@/components/shared/CardLink'
 import { Highlight } from '@/components/shared/filter-bar/Highlight'
+import { SigHighlight } from '@/components/shared/Sigilo'
 import ClientLink from '@/features/crm/components/ClientLink'
 import type { NegotiationRow } from '../types'
 
@@ -186,7 +187,12 @@ export default function NegociacaoKanban({
                                   onClick={() => onOpen(negotiation)}
                                   className="font-bold text-foreground text-sm line-clamp-2 flex-1 pr-2"
                                 >
-                                  <Highlight text={negotiation.name} query={highlight} />
+                                  <SigHighlight
+                                    kind="negotiation"
+                                    id={negotiation.id}
+                                    text={negotiation.name}
+                                    query={highlight}
+                                  />
                                 </CardLink>
                                 {canEdit && (
                                   <span

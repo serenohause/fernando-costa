@@ -13,6 +13,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { toast } from 'sonner'
+import { privateName } from '@/lib/privacy'
 import ClientLink from '@/features/crm/components/ClientLink'
 import PageHeader from '@/components/shared/PageHeader'
 import { N, countPhrase, joinCount } from '@/components/shared/CountLine'
@@ -761,7 +762,7 @@ export default function Contracts() {
                               </p>
                               {contract.origin === 'referral' && contract.referrer_name && (
                                 <p className="text-xs text-blue-600 dark:text-blue-400 mt-1">
-                                  Indicado por {contract.referrer_name}
+                                  Indicado por {privateName('person', null, contract.referrer_name)}
                                 </p>
                               )}
                             </div>
@@ -1013,8 +1014,9 @@ export default function Contracts() {
                   <li>
                     O projeto{' '}
                     <strong>
-                      {approveDialog?.project_name?.trim() ||
-                        approveDialog?.client?.name ||
+                      {(approveDialog?.project_name?.trim() &&
+                        privateName('project', projectIdOf.get(approveDialog.id), approveDialog.project_name)) ||
+                        privateName('client', approveDialog?.client?.id, approveDialog?.client?.name) ||
                         approveDialog?.contract_number}
                     </strong>{' '}
                     em Projetos

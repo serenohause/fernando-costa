@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type LiHTMLAttributes, type ReactNode } from 'react'
-import { Table2 } from 'lucide-react'
+import { EyeOff, Table2 } from 'lucide-react'
+import { isPrivate } from '@/lib/privacy'
 import { cn } from '@/lib/utils'
 import { ChartKey } from './PanelTip'
 
@@ -28,7 +29,7 @@ export function useBoxWidth<T extends HTMLElement>() {
    (linha). `keyClassName` acrescenta o contorno da chave "Resultado". */
 export type LegendItem = { label: string; swatch: string; line?: boolean; keyClassName?: string }
 
-export function ChartLegend({ items }: { items: LegendItem[] }) {
+export function ChartLegend({ items, money = false }: { items: LegendItem[]; money?: boolean }) {
   return (
     <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-[0.75rem] text-soft">
       {items.map((item) => (
@@ -37,6 +38,13 @@ export function ChartLegend({ items }: { items: LegendItem[] }) {
           {item.label}
         </li>
       ))}
+      {/* Modo privacidade: o gráfico de dinheiro avisa que perdeu os números. */}
+      {money && isPrivate() ? (
+        <li className="inline-flex items-center gap-1 text-[0.6875rem] text-muted-foreground">
+          <EyeOff className="size-3" aria-hidden="true" />
+          Valores ocultos
+        </li>
+      ) : null}
     </ul>
   )
 }

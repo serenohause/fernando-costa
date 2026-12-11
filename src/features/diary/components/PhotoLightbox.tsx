@@ -1,3 +1,4 @@
+import { HiddenPhoto, useMasked } from '@/components/shared/Sigilo'
 import { useCallback, useEffect } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { ChevronLeft, ChevronRight, Download, ImageOff, X } from 'lucide-react'
@@ -68,6 +69,7 @@ export default function PhotoLightbox({
 
   const photo = photos[currentIndex]
   const urlQuery = useDiaryFileUrl(photo?.file_path)
+  const masked = useMasked()
 
   if (!photo) return null
 
@@ -151,7 +153,9 @@ export default function PhotoLightbox({
         className="max-w-4xl max-h-[70vh] w-full px-16"
         onClick={(event) => event.stopPropagation()}
       >
-        {urlQuery.data ? (
+        {masked ? (
+          <HiddenPhoto className="w-full rounded-lg h-[70vh]" />
+        ) : urlQuery.data ? (
           <img
             src={urlQuery.data}
             alt={photo.file_name}

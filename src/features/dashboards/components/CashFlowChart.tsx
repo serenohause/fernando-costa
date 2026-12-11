@@ -1,4 +1,5 @@
 import { useState, type KeyboardEvent, type MouseEvent } from 'react'
+import { isPrivate } from '@/lib/privacy'
 import { FICHA_ATTR, refKey, useOpenDetail, type DetailRef } from '@/components/shared/detail-window'
 import { axisTicks, formatBRL, formatBRLShort, type CashFlowPoint } from '../overview'
 import { useBoxWidth } from './chart-parts'
@@ -41,8 +42,10 @@ export default function CashFlowChart({
 
   const narrow = W < 500
   const H = narrow ? 200 : 240
-  const padL = 64
-  const padR = narrow ? 12 : 84
+  /* Modo privacidade: eixo e rótulos de fim de linha somem, e o espaço deles. */
+  const hidden = isPrivate()
+  const padL = hidden ? 0 : 64
+  const padR = narrow || hidden ? 12 : 84
   const padT = 10
   const padB = 24
   const innerW = Math.max(0, W - padL - padR)
@@ -120,7 +123,7 @@ export default function CashFlowChart({
               />
             ),
           )}
-          {ticks.map((t) => (
+          {(hidden ? [] : ticks).map((t) => (
             <text
               key={`t${t}`}
               x={padL - 8}
@@ -212,7 +215,7 @@ export default function CashFlowChart({
             )),
           )}
 
-          {!narrow
+          {!narrow && !hidden
             ? (
                 [
                   [BY_KEY.received, yrLbl - lift],

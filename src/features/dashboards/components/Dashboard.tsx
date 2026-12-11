@@ -375,7 +375,7 @@ export default function Dashboard() {
                 <p className={CARD_SUB}>{sixMonthsCaption(comparison.period)} · clique num ponto para ver as contas</p>
               </div>
               <HeadTools>
-                <ChartLegend items={CASH_LEGEND} />
+                <ChartLegend items={CASH_LEGEND} money />
                 <TableToggle pressed={cashTable} onToggle={() => setCashTable((on) => !on)} />
               </HeadTools>
             </div>

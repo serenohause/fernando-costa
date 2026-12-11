@@ -13,7 +13,10 @@ import {
   Save,
   X,
 } from 'lucide-react'
+import { Eye } from 'lucide-react'
 import { z } from 'zod'
+import { PrivacyCover } from '@/components/shared/Sigilo'
+import { isPrivate, privateName } from '@/lib/privacy'
 import { toast } from 'sonner'
 import ErrorState from '@/components/shared/ErrorState'
 import LoadingPage from '@/components/shared/LoadingPage'
@@ -255,6 +258,12 @@ type MapModal =
   | { type: 'DELETE'; property: EnrichedMapProperty }
 
 export default function MapaProjetos() {
+  /*
+    MODO PRIVACIDADE (prototypes/privacidade.html, decisão 5): o mapa cobre
+    inteiro — o pino é o endereço. "Mostrar mapa" revela só nesta visita.
+  */
+  const [mapShown, setMapShown] = useState(false)
+  const coverMap = isPrivate() && !mapShown
   const filter = useFilterParams(FILTER_SCHEMA, FILTER_DEFAULTS)
   const searchTerm = filter.values.q.trim()
   const statusFilter = filter.values.status || 'all'
@@ -947,7 +956,13 @@ export default function MapaProjetos() {
                     }`}
                   >
                     <div className="font-medium text-sm text-foreground">
-                      <Highlight text={property.displayName} query={filter.values.q} />
+                      {isPrivate() ? (
+                        <span className="text-muted-foreground">
+                          {privateName('project', property.project_id ?? property.id, property.displayName)}
+                        </span>
+                      ) : (
+                        <Highlight text={property.displayName} query={filter.values.q} />
+                      )}
                     </div>
                     {property.clientName && (
                       <div className="text-xs text-muted-foreground mt-1">
@@ -973,7 +988,7 @@ export default function MapaProjetos() {
         {/* overflow-hidden must NOT be used here — it would clip the dialog/modal z-index stacking */}
         <Card className="flex-1 relative" style={{ overflow: 'visible' }} data-tour="map-canvas">
           {/* Controles do mapa */}
-          {chaveDoMapa && (
+          {chaveDoMapa && !coverMap && (
             <div className="absolute top-4 right-4 z-1000 flex gap-2" data-tour="map-layers">
               {/*
                 O ORIGINAL PÕE `bg-white` NOS DOIS BOTÕES (:1080 e :1089),
@@ -1029,7 +1044,20 @@ export default function MapaProjetos() {
               isolation: 'isolate',
             }}
           >
-            {chaveDoMapa ? (
+            {coverMap ? (
+              <PrivacyCover
+                icon={MapIcon}
+                title="Mapa oculto"
+                text={`No modo privacidade o pino revela o endereço. ${filteredProperties.length} propriedades no mapa.`}
+                className="absolute inset-0 content-center rounded-none border-0 bg-card"
+                actions={
+                  <Button type="button" variant="outline" onClick={() => setMapShown(true)}>
+                    <Eye />
+                    Mostrar mapa
+                  </Button>
+                }
+              />
+            ) : chaveDoMapa ? (
               <MapaGoogle
                 apiKey={chaveDoMapa}
                 mapType={mapType}
