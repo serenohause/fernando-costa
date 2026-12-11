@@ -4,27 +4,27 @@ import {
   useQuery,
   useQueryClient,
   type MutateOptions,
-} from '@tanstack/react-query'
-import { useMemo } from 'react'
-import { supabase } from '@/lib/supabase'
-import { fetchAllPages, mergeById } from '@/lib/fetch-all'
-import { instantRangeOf, type DateRange } from '@/lib/period'
-import { accentInsensitivePattern } from '@/lib/search-pattern'
-import { VALUE_RANGES, type ValueRangeKey } from './filters'
-import { invokeEdgeFunction } from '@/lib/edge-functions'
+} from "@tanstack/react-query";
+import { useMemo } from "react";
+import { supabase } from "@/lib/supabase";
+import { fetchAllPages, mergeById } from "@/lib/fetch-all";
+import { instantRangeOf, type DateRange } from "@/lib/period";
+import { accentInsensitivePattern } from "@/lib/search-pattern";
+import { VALUE_RANGES, type ValueRangeKey } from "./filters";
+import { invokeEdgeFunction } from "@/lib/edge-functions";
 import {
   assertRowAffected,
   describeDatabaseError as describeError,
   WriteError,
   type DatabaseErrorMessages,
-} from '@/lib/db-errors'
-import type { TablesUpdate } from '@/lib/database.types'
-import { useCurrentCollaborator } from '@/features/auth/hooks'
-import { crmKeys } from '@/features/crm/hooks'
-import { contractKeys } from '@/features/contracts/hooks'
-import { createPageUrl } from '@/lib/page-url'
-import { intakeSubmissionSchema, negotiationInputSchema } from './schemas'
-import { rowInNegRecorte, type NegRecorteDef } from './recortes'
+} from "@/lib/db-errors";
+import type { TablesUpdate } from "@/lib/database.types";
+import { useCurrentCollaborator } from "@/features/auth/hooks";
+import { crmKeys } from "@/features/crm/hooks";
+import { contractKeys } from "@/features/contracts/hooks";
+import { createPageUrl } from "@/lib/page-url";
+import { intakeSubmissionSchema, negotiationInputSchema } from "./schemas";
+import { rowInNegRecorte, type NegRecorteDef } from "./recortes";
 import type {
   ApplicableClientColumn,
   ClientIntake,
@@ -32,41 +32,44 @@ import type {
   NegotiationInput,
   NegotiationRow,
   OpenIntakeResult,
-} from './types'
+} from "./types";
 
 export const pipelineKeys = {
-  all: ['pipeline'] as const,
-  negotiations: () => [...pipelineKeys.all, 'negotiations'] as const,
-  intakes: () => [...pipelineKeys.all, 'intakes'] as const,
+  all: ["pipeline"] as const,
+  negotiations: () => [...pipelineKeys.all, "negotiations"] as const,
+  intakes: () => [...pipelineKeys.all, "intakes"] as const,
   /*
     Fora de `all` de propósito: a abertura do link público não pertence ao cache
     do escritório e não pode ser invalidada junto com o funil. É outra sessão,
     outro usuário, e — na maior parte das vezes — outro navegador.
   */
-  publicIntake: (token: string) => ['public-intake', token] as const,
-}
+  publicIntake: (token: string) => ["public-intake", token] as const,
+};
 
 const PIPELINE_ERROR_MESSAGES: DatabaseErrorMessages = {
   /* Quem preencheu o briefing (migration 0102). */
   client_intakes_filled_by_name_length_check:
-    'O nome de quem preencheu é longo demais (máximo de 200 caracteres).',
+    "O nome de quem preencheu é longo demais (máximo de 200 caracteres).",
   /*
     "Salvar como segundo titular" grava em `client_people`, e as constraints de
     lá só estavam no mapa do CRM. Do Pipeline, qualquer recusa delas caía no
     texto genérico.
   */
-  client_people_name_not_blank_check: 'Dê um nome à pessoa.',
-  client_people_name_length_check: 'O nome é longo demais (máximo de 200 caracteres).',
+  client_people_name_not_blank_check: "Dê um nome à pessoa.",
+  client_people_name_length_check:
+    "O nome é longo demais (máximo de 200 caracteres).",
   client_people_email_format_check:
-    'O e-mail do briefing não é válido. Salve só o nome e corrija o e-mail no cadastro do cliente.',
-  client_people_tax_id_length_check: 'O CPF/CNPJ é longo demais (máximo de 30 caracteres).',
-  client_people_phone_length_check: 'O telefone é longo demais (máximo de 50 caracteres).',
+    "O e-mail do briefing não é válido. Salve só o nome e corrija o e-mail no cadastro do cliente.",
+  client_people_tax_id_length_check:
+    "O CPF/CNPJ é longo demais (máximo de 30 caracteres).",
+  client_people_phone_length_check:
+    "O telefone é longo demais (máximo de 50 caracteres).",
   negotiation_services_negotiation_id_service_type_id_key:
-    'Este serviço já está marcado nesta negociação.',
+    "Este serviço já está marcado nesta negociação.",
   negotiation_services_service_type_id_fkey:
-    'Este tipo de serviço não existe mais na configuração do escritório. Recarregue a página e escolha de novo.',
+    "Este tipo de serviço não existe mais na configuração do escritório. Recarregue a página e escolha de novo.",
   negotiation_owner_history_negotiation_id_changed_at_key:
-    'Já há uma troca de responsável registrada neste exato instante para esta negociação. Aguarde um segundo e tente de novo.',
+    "Já há uma troca de responsável registrada neste exato instante para esta negociação. Aguarde um segundo e tente de novo.",
   /*
     POR NOME DE CONSTRAINT, e estas duas existem por causa de um beco sem saída
     que chegou ao cliente.
@@ -85,35 +88,37 @@ const PIPELINE_ERROR_MESSAGES: DatabaseErrorMessages = {
     este: mapear na mão o que é para ser lido.
   */
   clients_tenant_id_tax_id_digits_key:
-    'Outro cliente deste escritório já tem este CPF/CNPJ. Provavelmente é a mesma pessoa cadastrada duas vezes — abra o cadastro que já tem o documento e una os dois antes de aplicar.',
+    "Outro cliente deste escritório já tem este CPF/CNPJ. Provavelmente é a mesma pessoa cadastrada duas vezes — abra o cadastro que já tem o documento e una os dois antes de aplicar.",
   clients_tenant_id_email_normalized_key:
-    'Outro cliente deste escritório já tem este e-mail. Confira se não é a mesma pessoa cadastrada duas vezes antes de aplicar.',
+    "Outro cliente deste escritório já tem este e-mail. Confira se não é a mesma pessoa cadastrada duas vezes antes de aplicar.",
   /*
     Telefone virou chave de deduplicação na migration 0076, e o briefing é um dos
     caminhos que esbarram nela: o cliente digita o número no formulário público e
     a conferência tenta gravá-lo num cadastro que já existe com outro dono.
   */
   clients_tenant_id_phone_digits_key:
-    'Outro cliente deste escritório já usa este telefone. Provavelmente é a mesma pessoa cadastrada duas vezes — abra o cadastro que já tem o número e una os dois antes de aplicar.',
+    "Outro cliente deste escritório já usa este telefone. Provavelmente é a mesma pessoa cadastrada duas vezes — abra o cadastro que já tem o número e una os dois antes de aplicar.",
 
-  '23503': 'O cliente ou o responsável informado não existe mais neste escritório.',
-  '23502': 'Falta um campo obrigatório: nome da negociação e responsável comercial.',
+  "23503":
+    "O cliente ou o responsável informado não existe mais neste escritório.",
+  "23502":
+    "Falta um campo obrigatório: nome da negociação e responsável comercial.",
   /*
     Os checks da migration 0022. `negotiationInputSchema` limpa os campos antes
     de gravar, então chegar aqui significa gravação vinda de outro caminho — a
     frase existe para não virar nome de constraint na tela.
   */
-  '23514':
-    'Algum campo está fora do que o sistema aceita. Confira valor, probabilidade (0 a 100) e os campos de perda.',
-}
+  "23514":
+    "Algum campo está fora do que o sistema aceita. Confira valor, probabilidade (0 a 100) e os campos de perda.",
+};
 
 export function describeDatabaseError(error: unknown): string {
-  return describeError(error, PIPELINE_ERROR_MESSAGES)
+  return describeError(error, PIPELINE_ERROR_MESSAGES);
 }
 
 function useTenantId() {
-  const { data } = useCurrentCollaborator()
-  return data?.tenant_id
+  const { data } = useCurrentCollaborator();
+  return data?.tenant_id;
 }
 
 /* ── Leitura ───────────────────────────────────────────────────────────── */
@@ -143,7 +148,7 @@ const NEGOTIATIONS_SELECT = `
   client:clients!negotiations_client_id_fkey(id, name, address_city, address_state),
   owner:collaborators!negotiations_commercial_owner_id_fkey(id, name),
   services:negotiation_services(service_type_id, type:service_types(id, key, label))
-`
+`;
 
 /*
   Leitura larga por decisão da policy `negotiations_select_active_collaborator`
@@ -164,16 +169,16 @@ export function useNegotiations() {
       fetchAllPages<NegotiationRow>(
         (from, to) =>
           supabase
-            .from('negotiations')
+            .from("negotiations")
             .select(NEGOTIATIONS_SELECT)
-            .order('created_at', { ascending: false })
-            .order('id')
+            .order("created_at", { ascending: false })
+            .order("id")
             .range(from, to) as unknown as PromiseLike<{
-            data: NegotiationRow[] | null
-            error: unknown
+            data: NegotiationRow[] | null;
+            error: unknown;
           }>,
       ),
-  })
+  });
 }
 
 /*
@@ -183,16 +188,19 @@ export function useNegotiations() {
   `recortes.ts` — o número do cartão e a soma do recorte não têm como divergir.
   Ordem: maior valor primeiro, que é a pergunta de quem clica num total.
 */
-export function useNegotiationRecorteRows(def: NegRecorteDef | null, today: string) {
-  const query = useNegotiations()
+export function useNegotiationRecorteRows(
+  def: NegRecorteDef | null,
+  today: string,
+) {
+  const query = useNegotiations();
   const data = useMemo(() => {
-    if (!def || !query.data) return undefined
-    const now = new Date()
+    if (!def || !query.data) return undefined;
+    const now = new Date();
     return query.data
       .filter((row) => rowInNegRecorte(row, def, today, now))
-      .sort((a, b) => (b.estimated_value ?? 0) - (a.estimated_value ?? 0))
-  }, [query.data, def, today])
-  return { ...query, data }
+      .sort((a, b) => (b.estimated_value ?? 0) - (a.estimated_value ?? 0));
+  }, [query.data, def, today]);
+  return { ...query, data };
 }
 
 /*
@@ -205,18 +213,18 @@ export function useNegotiationRecorteRows(def: NegRecorteDef | null, today: stri
 */
 export function useNegotiationDetail(id: string | null | undefined) {
   return useQuery({
-    queryKey: [...pipelineKeys.all, 'detail', id] as const,
+    queryKey: [...pipelineKeys.all, "detail", id] as const,
     enabled: Boolean(id),
     queryFn: async (): Promise<NegotiationRow | null> => {
       const { data, error } = await supabase
-        .from('negotiations')
+        .from("negotiations")
         .select(NEGOTIATIONS_SELECT)
-        .eq('id', id!)
-        .maybeSingle()
-      if (error) throw error
-      return (data ?? null) as unknown as NegotiationRow | null
+        .eq("id", id!)
+        .maybeSingle();
+      if (error) throw error;
+      return (data ?? null) as unknown as NegotiationRow | null;
     },
-  })
+  });
 }
 
 /*
@@ -227,55 +235,95 @@ export function useNegotiationDetail(id: string | null | undefined) {
   já existia — entram, e a ficha diz que são a data de entrada.
 */
 export type NegotiationStageEvent = {
-  id: string
-  changed_at: string
-  funnel_stage: NegotiationRow['funnel_stage']
-  previous_funnel_stage: NegotiationRow['funnel_stage'] | null
-  status: NegotiationRow['status']
-  previous_status: NegotiationRow['status'] | null
-  is_backfill: boolean
-  changed_by: { id: string; name: string } | null
-}
+  id: string;
+  changed_at: string;
+  funnel_stage: NegotiationRow["funnel_stage"];
+  previous_funnel_stage: NegotiationRow["funnel_stage"] | null;
+  status: NegotiationRow["status"];
+  previous_status: NegotiationRow["status"] | null;
+  estimated_value: number | null;
+  expected_close_date: string | null;
+  is_backfill: boolean;
+  changed_by: { id: string; name: string } | null;
+};
 
 export type NegotiationOwnerEvent = {
-  id: string
-  changed_at: string
-  previous_owner: { id: string; name: string } | null
-  new_owner: { id: string; name: string } | null
-  changed_by: { id: string; name: string } | null
-}
+  id: string;
+  changed_at: string;
+  previous_owner: { id: string; name: string } | null;
+  new_owner: { id: string; name: string } | null;
+  changed_by: { id: string; name: string } | null;
+};
+
+export type NegotiationIntakeEvent = {
+  id: string;
+  created_at: string;
+  submitted_at: string | null;
+  full_name: string | null;
+  filled_by_name: string | null;
+};
+
+export type NegotiationContractEvent = {
+  id: string;
+  contract_number: string | null;
+  created_at: string;
+  signature_date: string | null;
+};
+
+export type NegotiationHistory = {
+  stages: NegotiationStageEvent[];
+  owners: NegotiationOwnerEvent[];
+  intakes: NegotiationIntakeEvent[];
+  contracts: NegotiationContractEvent[];
+};
 
 export function useNegotiationHistory(id: string | null | undefined) {
   return useQuery({
-    queryKey: [...pipelineKeys.all, 'history', id] as const,
+    queryKey: [...pipelineKeys.all, "history", id] as const,
     enabled: Boolean(id),
-    queryFn: async (): Promise<{ stages: NegotiationStageEvent[]; owners: NegotiationOwnerEvent[] }> => {
-      const [stages, owners] = await Promise.all([
+    queryFn: async (): Promise<NegotiationHistory> => {
+      const [stages, owners, intakes, contracts] = await Promise.all([
         supabase
-          .from('negotiation_stage_history')
+          .from("negotiation_stage_history")
           .select(
-            'id, changed_at, funnel_stage, previous_funnel_stage, status, previous_status, is_backfill, changed_by:collaborators!negotiation_stage_history_changed_by_id_fkey(id, name)',
+            "id, changed_at, funnel_stage, previous_funnel_stage, status, previous_status, estimated_value, expected_close_date, is_backfill, changed_by:collaborators!negotiation_stage_history_changed_by_id_fkey(id, name)",
           )
-          .eq('negotiation_id', id!)
-          .order('changed_at', { ascending: false })
+          .eq("negotiation_id", id!)
+          .order("changed_at", { ascending: false })
+          .limit(200),
+        supabase
+          .from("negotiation_owner_history")
+          .select(
+            "id, changed_at, previous_owner:collaborators!negotiation_owner_history_previous_owner_id_fkey(id, name), new_owner:collaborators!negotiation_owner_history_new_owner_id_fkey(id, name), changed_by:collaborators!negotiation_owner_history_changed_by_id_fkey(id, name)",
+          )
+          .eq("negotiation_id", id!)
+          .order("changed_at", { ascending: false })
           .limit(100),
         supabase
-          .from('negotiation_owner_history')
-          .select(
-            'id, changed_at, previous_owner:collaborators!negotiation_owner_history_previous_owner_id_fkey(id, name), new_owner:collaborators!negotiation_owner_history_new_owner_id_fkey(id, name), changed_by:collaborators!negotiation_owner_history_changed_by_id_fkey(id, name)',
-          )
-          .eq('negotiation_id', id!)
-          .order('changed_at', { ascending: false })
-          .limit(100),
-      ])
-      if (stages.error) throw stages.error
-      if (owners.error) throw owners.error
+          .from("client_intakes")
+          .select("id, created_at, submitted_at, full_name, filled_by_name")
+          .eq("negotiation_id", id!)
+          .order("created_at", { ascending: false })
+          .limit(20),
+        supabase
+          .from("contracts")
+          .select("id, contract_number, created_at, signature_date")
+          .eq("negotiation_id", id!)
+          .order("created_at", { ascending: false })
+          .limit(20),
+      ]);
+      if (stages.error) throw stages.error;
+      if (owners.error) throw owners.error;
+      if (intakes.error) throw intakes.error;
+      if (contracts.error) throw contracts.error;
       return {
         stages: (stages.data ?? []) as unknown as NegotiationStageEvent[],
         owners: (owners.data ?? []) as unknown as NegotiationOwnerEvent[],
-      }
+        intakes: (intakes.data ?? []) as NegotiationIntakeEvent[],
+        contracts: (contracts.data ?? []) as NegotiationContractEvent[],
+      };
     },
-  })
+  });
 }
 
 /*
@@ -297,60 +345,90 @@ export function useNegotiationHistory(id: string | null | undefined) {
   `or` de outra tabela no PostgREST.
 */
 export type NegotiationListFilters = {
-  range: DateRange | null
-  search: string
-  ownerId: string
-  origin: string
-  valueRange: string
-}
+  range: DateRange | null;
+  search: string;
+  ownerId: string;
+  origin: string;
+  valueRange: string;
+};
 
-export function useNegotiationMatches(filters: NegotiationListFilters, enabled: boolean) {
+export function useNegotiationMatches(
+  filters: NegotiationListFilters,
+  enabled: boolean,
+) {
   return useQuery({
-    queryKey: [...pipelineKeys.all, 'matches', filters] as const,
+    queryKey: [...pipelineKeys.all, "matches", filters] as const,
     enabled,
     placeholderData: keepPreviousData,
     queryFn: async (): Promise<Set<string>> => {
-      const pattern = filters.search ? accentInsensitivePattern(filters.search) : ''
-      const range = filters.valueRange ? VALUE_RANGES[filters.valueRange as ValueRangeKey] : null
+      const pattern = filters.search
+        ? accentInsensitivePattern(filters.search)
+        : "";
+      const range = filters.valueRange
+        ? VALUE_RANGES[filters.valueRange as ValueRangeKey]
+        : null;
 
-      const read = (by: 'own' | 'client' | 'owner' | null) =>
+      const read = (by: "own" | "client" | "owner" | null) =>
         fetchAllPages<{ id: string }>((from, to) => {
           const embeds = [
-            by === 'client' ? 'client:clients!negotiations_client_id_fkey!inner(id)' : null,
-            by === 'owner' ? 'owner:collaborators!negotiations_commercial_owner_id_fkey!inner(id)' : null,
-          ].filter(Boolean)
-          let query = supabase.from('negotiations').select(['id', ...embeds].join(', '))
+            by === "client"
+              ? "client:clients!negotiations_client_id_fkey!inner(id)"
+              : null,
+            by === "owner"
+              ? "owner:collaborators!negotiations_commercial_owner_id_fkey!inner(id)"
+              : null,
+          ].filter(Boolean);
+          let query = supabase
+            .from("negotiations")
+            .select(["id", ...embeds].join(", "));
           if (filters.range) {
-            const { from: start, to: end } = filters.range
-            const { gte, lt } = instantRangeOf(filters.range)
+            const { from: start, to: end } = filters.range;
+            const { gte, lt } = instantRangeOf(filters.range);
             query = query.or(
               `and(funnel_entry_date.gte.${start},funnel_entry_date.lte.${end}),` +
                 `and(funnel_entry_date.is.null,created_at.gte."${gte}",created_at.lt."${lt}")`,
-            )
+            );
           }
-          if (filters.ownerId) query = query.eq('commercial_owner_id', filters.ownerId)
+          if (filters.ownerId)
+            query = query.eq("commercial_owner_id", filters.ownerId);
           if (filters.origin) {
-            query = query.eq('origin', filters.origin as NegotiationRow['origin'] & string)
+            query = query.eq(
+              "origin",
+              filters.origin as NegotiationRow["origin"] & string,
+            );
           }
           if (range) {
-            if (range.gt !== null) query = query.gt('estimated_value', range.gt)
-            if (range.lte !== null) query = query.lte('estimated_value', range.lte)
+            if (range.gt !== null)
+              query = query.gt("estimated_value", range.gt);
+            if (range.lte !== null)
+              query = query.lte("estimated_value", range.lte);
           }
-          if (by === 'own') query = query.filter('name', 'imatch', pattern)
-          if (by === 'client') query = query.filter('client.name', 'imatch', pattern)
-          if (by === 'owner') query = query.filter('owner.name', 'imatch', pattern)
+          if (by === "own") query = query.filter("name", "imatch", pattern);
+          if (by === "client")
+            query = query.filter("client.name", "imatch", pattern);
+          if (by === "owner")
+            query = query.filter("owner.name", "imatch", pattern);
           return query
-            .order('created_at', { ascending: false })
-            .order('id')
-            .range(from, to) as unknown as PromiseLike<{ data: { id: string }[] | null; error: unknown }>
-        })
+            .order("created_at", { ascending: false })
+            .order("id")
+            .range(from, to) as unknown as PromiseLike<{
+            data: { id: string }[] | null;
+            error: unknown;
+          }>;
+        });
 
       const rows = pattern
-        ? mergeById(...(await Promise.all([read('own'), read('client'), read('owner')])))
-        : await read(null)
-      return new Set(rows.map((row) => row.id))
+        ? mergeById(
+            ...(await Promise.all([
+              read("own"),
+              read("client"),
+              read("owner"),
+            ])),
+          )
+        : await read(null);
+      return new Set(rows.map((row) => row.id));
     },
-  })
+  });
 }
 
 /*
@@ -372,13 +450,13 @@ export function useClientIntakes() {
     queryKey: pipelineKeys.intakes(),
     queryFn: async (): Promise<ClientIntake[]> => {
       const { data, error } = await supabase
-        .from('client_intakes')
-        .select('*')
-        .order('created_at', { ascending: false })
-      if (error) throw error
-      return data ?? []
+        .from("client_intakes")
+        .select("*")
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data ?? [];
     },
-  })
+  });
 }
 
 /*
@@ -391,7 +469,7 @@ export function useClientIntakes() {
   exibe, que é esta.
 */
 export function intakeLinkFor(token: string): string {
-  return `${window.location.origin}${createPageUrl('FormularioCliente')}?token=${token}`
+  return `${window.location.origin}${createPageUrl("FormularioCliente")}?token=${token}`;
 }
 
 /* ── Escrita ───────────────────────────────────────────────────────────── */
@@ -410,39 +488,39 @@ async function syncServices(
   desired: string[],
 ): Promise<void> {
   const { data: existingRows, error: readError } = await supabase
-    .from('negotiation_services')
-    .select('id, service_type_id')
-    .eq('negotiation_id', negotiationId)
+    .from("negotiation_services")
+    .select("id, service_type_id")
+    .eq("negotiation_id", negotiationId);
 
-  if (readError) throw readError
+  if (readError) throw readError;
 
-  const existing = existingRows ?? []
-  const wanted = new Set(desired)
+  const existing = existingRows ?? [];
+  const wanted = new Set(desired);
 
-  const toRemove = existing.filter((row) => !wanted.has(row.service_type_id))
-  const present = new Set(existing.map((row) => row.service_type_id))
-  const toAdd = desired.filter((service) => !present.has(service))
+  const toRemove = existing.filter((row) => !wanted.has(row.service_type_id));
+  const present = new Set(existing.map((row) => row.service_type_id));
+  const toAdd = desired.filter((service) => !present.has(service));
 
   if (toRemove.length > 0) {
     const { error } = await supabase
-      .from('negotiation_services')
+      .from("negotiation_services")
       .delete()
       .in(
-        'id',
+        "id",
         toRemove.map((row) => row.id),
-      )
-    if (error) throw error
+      );
+    if (error) throw error;
   }
 
   if (toAdd.length > 0) {
-    const { error } = await supabase.from('negotiation_services').insert(
+    const { error } = await supabase.from("negotiation_services").insert(
       toAdd.map((service) => ({
         tenant_id: tenantId,
         negotiation_id: negotiationId,
         service_type_id: service,
       })),
-    )
-    if (error) throw error
+    );
+    if (error) throw error;
   }
 }
 
@@ -459,65 +537,67 @@ async function syncServices(
   secundário deste módulo.
 */
 async function recordOwnerChange(args: {
-  tenantId: string
-  negotiationId: string
-  previousOwnerId: string | null
-  newOwnerId: string
-  changedById: string | null
+  tenantId: string;
+  negotiationId: string;
+  previousOwnerId: string | null;
+  newOwnerId: string;
+  changedById: string | null;
 }): Promise<void> {
-  if (args.previousOwnerId === args.newOwnerId) return
+  if (args.previousOwnerId === args.newOwnerId) return;
 
-  const { error } = await supabase.from('negotiation_owner_history').insert({
+  const { error } = await supabase.from("negotiation_owner_history").insert({
     tenant_id: args.tenantId,
     negotiation_id: args.negotiationId,
     previous_owner_id: args.previousOwnerId,
     new_owner_id: args.newOwnerId,
     changed_by_id: args.changedById,
-  })
+  });
 
-  if (error) console.error('[pipeline] falha ao registrar troca de responsável:', error)
+  if (error)
+    console.error("[pipeline] falha ao registrar troca de responsável:", error);
 }
 
 export function useCreateNegotiation() {
-  const queryClient = useQueryClient()
-  const tenantId = useTenantId()
-  const { data: collaborator } = useCurrentCollaborator()
+  const queryClient = useQueryClient();
+  const tenantId = useTenantId();
+  const { data: collaborator } = useCurrentCollaborator();
 
   return useMutation({
     mutationFn: async (input: NegotiationInput) => {
-      if (!tenantId) throw new WriteError('Escritório não identificado na sua sessão.')
+      if (!tenantId)
+        throw new WriteError("Escritório não identificado na sua sessão.");
 
-      const parsed = negotiationInputSchema.parse(input)
-      const { services, ...columns } = parsed
+      const parsed = negotiationInputSchema.parse(input);
+      const { services, ...columns } = parsed;
 
       const { data, error } = await supabase
-        .from('negotiations')
+        .from("negotiations")
         .insert({ ...columns, tenant_id: tenantId })
-        .select('id')
-        .single()
+        .select("id")
+        .single();
 
-      if (error) throw error
+      if (error) throw error;
 
-      await syncServices(data.id, tenantId, services)
+      await syncServices(data.id, tenantId, services);
       await recordOwnerChange({
         tenantId,
         negotiationId: data.id,
         previousOwnerId: null,
         newOwnerId: columns.commercial_owner_id,
         changedById: collaborator?.id ?? null,
-      })
+      });
 
-      return data.id
+      return data.id;
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: pipelineKeys.all })
+      void queryClient.invalidateQueries({ queryKey: pipelineKeys.all });
     },
-  })
+  });
 }
 
 export function useUpdateNegotiation() {
-  const queryClient = useQueryClient()
-  const { data: collaborator } = useCurrentCollaborator()
+  const queryClient = useQueryClient();
+  const { data: collaborator } = useCurrentCollaborator();
 
   return useMutation({
     mutationFn: async ({
@@ -525,20 +605,20 @@ export function useUpdateNegotiation() {
       input,
       previousOwnerId,
     }: {
-      id: string
-      input: NegotiationInput
-      previousOwnerId: string | null
+      id: string;
+      input: NegotiationInput;
+      previousOwnerId: string | null;
     }) => {
-      const parsed = negotiationInputSchema.parse(input)
-      const { services, ...columns } = parsed
+      const parsed = negotiationInputSchema.parse(input);
+      const { services, ...columns } = parsed;
 
       const { data, error } = await supabase
-        .from('negotiations')
+        .from("negotiations")
         .update(columns)
-        .eq('id', id)
-        .select('id, tenant_id')
+        .eq("id", id)
+        .select("id, tenant_id");
 
-      if (error) throw error
+      if (error) throw error;
 
       /*
         `negotiations_update_pipeline_editor` filtra por USING: sem can_edit no
@@ -548,31 +628,31 @@ export function useUpdateNegotiation() {
       */
       assertRowAffected(
         data,
-        'Nenhuma negociação foi alterada. É preciso permissão de edição no Pipeline.',
-      )
+        "Nenhuma negociação foi alterada. É preciso permissão de edição no Pipeline.",
+      );
 
-      const row = data![0]
-      await syncServices(id, row.tenant_id, services)
+      const row = data![0];
+      await syncServices(id, row.tenant_id, services);
       await recordOwnerChange({
         tenantId: row.tenant_id,
         negotiationId: id,
         previousOwnerId,
         newOwnerId: columns.commercial_owner_id,
         changedById: collaborator?.id ?? null,
-      })
+      });
 
-      return id
+      return id;
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: pipelineKeys.all })
+      void queryClient.invalidateQueries({ queryKey: pipelineKeys.all });
     },
-  })
+  });
 }
 
 type MoveNegotiationStage = {
-  id: string
-  funnelStage: NegotiationRow['funnel_stage']
-}
+  id: string;
+  funnelStage: NegotiationRow["funnel_stage"];
+};
 
 /*
   O arrastar do quadro. É um UPDATE de `funnel_stage` e nada mais.
@@ -583,30 +663,37 @@ type MoveNegotiationStage = {
   o mesmo efeito visível e não desfaz edição alheia.
 */
 export function useMoveNegotiationStage() {
-  const queryClient = useQueryClient()
+  const queryClient = useQueryClient();
 
-  const setStage = (id: string, funnelStage: NegotiationRow['funnel_stage']) => {
-    queryClient.setQueryData<NegotiationRow[]>(pipelineKeys.negotiations(), (current) =>
-      current?.map((negotiation) =>
-        negotiation.id === id ? { ...negotiation, funnel_stage: funnelStage } : negotiation,
-      ),
-    )
-  }
+  const setStage = (
+    id: string,
+    funnelStage: NegotiationRow["funnel_stage"],
+  ) => {
+    queryClient.setQueryData<NegotiationRow[]>(
+      pipelineKeys.negotiations(),
+      (current) =>
+        current?.map((negotiation) =>
+          negotiation.id === id
+            ? { ...negotiation, funnel_stage: funnelStage }
+            : negotiation,
+        ),
+    );
+  };
 
   const mutation = useMutation({
     mutationFn: async ({ id, funnelStage }: MoveNegotiationStage) => {
       const { data, error } = await supabase
-        .from('negotiations')
+        .from("negotiations")
         .update({ funnel_stage: funnelStage })
-        .eq('id', id)
-        .select('id')
+        .eq("id", id)
+        .select("id");
 
-      if (error) throw error
+      if (error) throw error;
       assertRowAffected(
         data,
-        'A negociação não foi movida. É preciso permissão de edição no Pipeline.',
-      )
-      return id
+        "A negociação não foi movida. É preciso permissão de edição no Pipeline.",
+      );
+      return id;
     },
     /*
       `onSettled`, e não `onSuccess`: o cache passa a carregar um palpite. Buscar
@@ -614,9 +701,11 @@ export function useMoveNegotiationStage() {
       tem, e não no que este navegador supôs.
     */
     onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: pipelineKeys.negotiations() })
+      void queryClient.invalidateQueries({
+        queryKey: pipelineKeys.negotiations(),
+      });
     },
-  })
+  });
 
   /*
     A ETAPA MUDA NA MESMA BATIDA DO GESTO, antes de qualquer `await`, e o
@@ -647,46 +736,49 @@ export function useMoveNegotiationStage() {
     /* Refetch já em voo pousaria DEPOIS e reescreveria o cache com a etapa
        antiga — a mesma piscada, agora intermitente. Sem `await`: esperar aqui
        devolveria o atraso que este trecho existe para eliminar. */
-    void queryClient.cancelQueries({ queryKey: pipelineKeys.negotiations() })
+    void queryClient.cancelQueries({ queryKey: pipelineKeys.negotiations() });
 
     /* O desfazer mora nesta chamada, e não em `onMutate`. Cada arraste guarda a
        sua própria lista de antes — dois arrastes seguidos não disputam um
        estado compartilhado. */
-    const previous = queryClient.getQueryData<NegotiationRow[]>(pipelineKeys.negotiations())
-    setStage(variables.id, variables.funnelStage)
+    const previous = queryClient.getQueryData<NegotiationRow[]>(
+      pipelineKeys.negotiations(),
+    );
+    setStage(variables.id, variables.funnelStage);
 
     mutation.mutate(variables, {
       ...options,
       onError: (error, failed, onMutateResult, context) => {
-        if (previous) queryClient.setQueryData(pipelineKeys.negotiations(), previous)
-        options?.onError?.(error, failed, onMutateResult, context)
+        if (previous)
+          queryClient.setQueryData(pipelineKeys.negotiations(), previous);
+        options?.onError?.(error, failed, onMutateResult, context);
       },
-    })
-  }
+    });
+  };
 }
 
 export function useDeleteNegotiation() {
-  const queryClient = useQueryClient()
+  const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: async (id: string) => {
       const { data, error } = await supabase
-        .from('negotiations')
+        .from("negotiations")
         .delete()
-        .eq('id', id)
-        .select('id')
+        .eq("id", id)
+        .select("id");
 
-      if (error) throw error
+      if (error) throw error;
       assertRowAffected(
         data,
-        'Nenhuma negociação foi excluída. É preciso permissão de edição no Pipeline.',
-      )
-      return id
+        "Nenhuma negociação foi excluída. É preciso permissão de edição no Pipeline.",
+      );
+      return id;
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: pipelineKeys.all })
+      void queryClient.invalidateQueries({ queryKey: pipelineKeys.all });
     },
-  })
+  });
 }
 
 /*
@@ -696,29 +788,29 @@ export function useDeleteNegotiation() {
   massa pela metade deixa a tela dizendo "12 excluídas" com 5 ainda na lista.
 */
 export function useDeleteLostNegotiations() {
-  const queryClient = useQueryClient()
+  const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: async (ids: string[]) => {
-      if (ids.length === 0) return 0
+      if (ids.length === 0) return 0;
 
       const { data, error } = await supabase
-        .from('negotiations')
+        .from("negotiations")
         .delete()
-        .in('id', ids)
-        .select('id')
+        .in("id", ids)
+        .select("id");
 
-      if (error) throw error
+      if (error) throw error;
       assertRowAffected(
         data,
-        'Nenhuma negociação foi excluída. É preciso permissão de edição no Pipeline.',
-      )
-      return data!.length
+        "Nenhuma negociação foi excluída. É preciso permissão de edição no Pipeline.",
+      );
+      return data!.length;
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: pipelineKeys.all })
+      void queryClient.invalidateQueries({ queryKey: pipelineKeys.all });
     },
-  })
+  });
 }
 
 /*
@@ -745,7 +837,7 @@ export function useDeleteLostNegotiations() {
   quando a tabela existir.
 */
 export type MarkWonResult = {
-  link: string
+  link: string;
   /*
     O necessário para DESFAZER, e a razão de existir está no gesto: soltar o
     cartão na coluna Fechamento passou a encerrar o negócio, e um arraste errado
@@ -761,66 +853,67 @@ export type MarkWonResult = {
     então o valor anterior é sempre nulo. Guardar o que estava lá faz o desfazer
     não depender dessa coincidência continuar verdadeira.
   */
-  intakeId: string
-  negotiationId: string
-  previousStatus: NegotiationRow['status']
-  previousStage: NegotiationRow['funnel_stage']
-  previousClosedAt: string | null
-}
+  intakeId: string;
+  negotiationId: string;
+  previousStatus: NegotiationRow["status"];
+  previousStage: NegotiationRow["funnel_stage"];
+  previousClosedAt: string | null;
+};
 
 type MarkWonVariables = {
-  negotiation: NegotiationRow
+  negotiation: NegotiationRow;
   /*
     A etapa entra no MESMO UPDATE do status quando o gesto foi arrastar até
     Fechamento. Duas gravações soltas deixariam a negociação encerrada numa etapa
     que não é a que a pessoa escolheu, se a segunda falhasse.
   */
-  funnelStage?: NegotiationRow['funnel_stage']
-}
+  funnelStage?: NegotiationRow["funnel_stage"];
+};
 
 export function useMarkNegotiationWon() {
-  const queryClient = useQueryClient()
-  const tenantId = useTenantId()
+  const queryClient = useQueryClient();
+  const tenantId = useTenantId();
 
   const mutation = useMutation({
     mutationFn: async ({
       negotiation,
       funnelStage,
     }: MarkWonVariables): Promise<MarkWonResult> => {
-      if (!tenantId) throw new WriteError('Escritório não identificado na sua sessão.')
+      if (!tenantId)
+        throw new WriteError("Escritório não identificado na sua sessão.");
       if (!negotiation.client_id) {
-        throw new WriteError('Vincule um cliente antes de marcar como ganha')
+        throw new WriteError("Vincule um cliente antes de marcar como ganha");
       }
 
-      const today = new Date().toISOString().slice(0, 10)
+      const today = new Date().toISOString().slice(0, 10);
 
       const { data, error } = await supabase
-        .from('negotiations')
+        .from("negotiations")
         .update({
-          status: 'won',
+          status: "won",
           closed_at: today,
           ...(funnelStage ? { funnel_stage: funnelStage } : {}),
         })
-        .eq('id', negotiation.id)
-        .select('id')
+        .eq("id", negotiation.id)
+        .select("id");
 
-      if (error) throw error
+      if (error) throw error;
       assertRowAffected(
         data,
-        'A negociação não foi alterada. É preciso permissão de edição no Pipeline.',
-      )
+        "A negociação não foi alterada. É preciso permissão de edição no Pipeline.",
+      );
 
       const { data: intake, error: intakeError } = await supabase
-        .from('client_intakes')
+        .from("client_intakes")
         .insert({
           tenant_id: tenantId,
           negotiation_id: negotiation.id,
           client_id: negotiation.client_id,
         })
-        .select('id, token')
-        .single()
+        .select("id, token")
+        .single();
 
-      if (intakeError) throw intakeError
+      if (intakeError) throw intakeError;
 
       return {
         link: intakeLinkFor(intake.token),
@@ -829,12 +922,12 @@ export function useMarkNegotiationWon() {
         previousStatus: negotiation.status,
         previousStage: negotiation.funnel_stage,
         previousClosedAt: negotiation.closed_at,
-      }
+      };
     },
     onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: pipelineKeys.all })
+      void queryClient.invalidateQueries({ queryKey: pipelineKeys.all });
     },
-  })
+  });
 
   /*
     O CARTÃO SAI DO QUADRO NA MESMA BATIDA DO GESTO, antes de qualquer `await`.
@@ -845,31 +938,39 @@ export function useMarkNegotiationWon() {
     Fechamento devolveria o cartão à coluna de origem, ele ficaria lá durante o
     UPDATE e a criação do briefing, e só então desapareceria.
   */
-  return (variables: MarkWonVariables, options?: MutateOptions<MarkWonResult, Error, MarkWonVariables>) => {
-    void queryClient.cancelQueries({ queryKey: pipelineKeys.negotiations() })
+  return (
+    variables: MarkWonVariables,
+    options?: MutateOptions<MarkWonResult, Error, MarkWonVariables>,
+  ) => {
+    void queryClient.cancelQueries({ queryKey: pipelineKeys.negotiations() });
 
-    const previous = queryClient.getQueryData<NegotiationRow[]>(pipelineKeys.negotiations())
-    queryClient.setQueryData<NegotiationRow[]>(pipelineKeys.negotiations(), (current) =>
-      current?.map((row) =>
-        row.id === variables.negotiation.id
-          ? {
-              ...row,
-              status: 'won',
-              closed_at: new Date().toISOString().slice(0, 10),
-              funnel_stage: variables.funnelStage ?? row.funnel_stage,
-            }
-          : row,
-      ),
-    )
+    const previous = queryClient.getQueryData<NegotiationRow[]>(
+      pipelineKeys.negotiations(),
+    );
+    queryClient.setQueryData<NegotiationRow[]>(
+      pipelineKeys.negotiations(),
+      (current) =>
+        current?.map((row) =>
+          row.id === variables.negotiation.id
+            ? {
+                ...row,
+                status: "won",
+                closed_at: new Date().toISOString().slice(0, 10),
+                funnel_stage: variables.funnelStage ?? row.funnel_stage,
+              }
+            : row,
+        ),
+    );
 
     mutation.mutate(variables, {
       ...options,
       onError: (error, failed, onMutateResult, context) => {
-        if (previous) queryClient.setQueryData(pipelineKeys.negotiations(), previous)
-        options?.onError?.(error, failed, onMutateResult, context)
+        if (previous)
+          queryClient.setQueryData(pipelineKeys.negotiations(), previous);
+        options?.onError?.(error, failed, onMutateResult, context);
       },
-    })
-  }
+    });
+  };
 }
 
 /*
@@ -887,38 +988,38 @@ export function useMarkNegotiationWon() {
   este desfazer existe para não produzir.
 */
 export function useUndoMarkNegotiationWon() {
-  const queryClient = useQueryClient()
+  const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: async (result: MarkWonResult) => {
       const { error: intakeError } = await supabase
-        .from('client_intakes')
+        .from("client_intakes")
         .delete()
-        .eq('id', result.intakeId)
+        .eq("id", result.intakeId);
 
-      if (intakeError) throw intakeError
+      if (intakeError) throw intakeError;
 
       const { data, error } = await supabase
-        .from('negotiations')
+        .from("negotiations")
         .update({
           status: result.previousStatus,
           funnel_stage: result.previousStage,
           closed_at: result.previousClosedAt,
         })
-        .eq('id', result.negotiationId)
-        .select('id')
+        .eq("id", result.negotiationId)
+        .select("id");
 
-      if (error) throw error
+      if (error) throw error;
       assertRowAffected(
         data,
-        'A negociação não foi devolvida. É preciso permissão de edição no Pipeline.',
-      )
-      return result.negotiationId
+        "A negociação não foi devolvida. É preciso permissão de edição no Pipeline.",
+      );
+      return result.negotiationId;
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: pipelineKeys.all })
+      void queryClient.invalidateQueries({ queryKey: pipelineKeys.all });
     },
-  })
+  });
 }
 
 /*
@@ -940,11 +1041,11 @@ export function useUndoMarkNegotiationWon() {
   aquela migration existe para não produzir.
 */
 export type GenerateContractOutcome = {
-  outcome: 'created' | 'already_exists' | 'not_requested'
-  contractId: string | null
-  contractNumber: string | null
-  clientSnapshot: boolean | null
-}
+  outcome: "created" | "already_exists" | "not_requested";
+  contractId: string | null;
+  contractNumber: string | null;
+  clientSnapshot: boolean | null;
+};
 
 /*
   A função levanta P0001 com mensagem estável, e não com nome de constraint —
@@ -952,41 +1053,46 @@ export type GenerateContractOutcome = {
   não alcança: para ela P0001 é erro não mapeado e vira a frase genérica.
 */
 const CONTRACT_ERROR_MESSAGES: Record<string, string> = {
-  not_authorized: 'É preciso permissão de edição no Pipeline para gerar o contrato.',
-  negotiation_not_found: 'A negociação deste briefing não existe mais neste escritório.',
-  negotiation_lost: 'Esta negociação está marcada como Perdida. Reabra-a antes de gerar o contrato.',
-  client_required: 'Vincule um cliente à negociação antes de gerar o contrato.',
+  not_authorized:
+    "É preciso permissão de edição no Pipeline para gerar o contrato.",
+  negotiation_not_found:
+    "A negociação deste briefing não existe mais neste escritório.",
+  negotiation_lost:
+    "Esta negociação está marcada como Perdida. Reabra-a antes de gerar o contrato.",
+  client_required: "Vincule um cliente à negociação antes de gerar o contrato.",
   contract_number_conflict:
-    'Não foi possível achar um número livre para o contrato. Confira a numeração em Contratos & Propostas.',
-}
+    "Não foi possível achar um número livre para o contrato. Confira a numeração em Contratos & Propostas.",
+};
 
 export function describeContractError(error: unknown): string {
-  const message = (error as { message?: string } | null)?.message ?? ''
+  const message = (error as { message?: string } | null)?.message ?? "";
   for (const [chave, frase] of Object.entries(CONTRACT_ERROR_MESSAGES)) {
-    if (message.includes(chave)) return frase
+    if (message.includes(chave)) return frase;
   }
-  return describeDatabaseError(error)
+  return describeDatabaseError(error);
 }
 
 export function useGenerateContractFromBriefing() {
-  const queryClient = useQueryClient()
+  const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (negotiationId: string): Promise<GenerateContractOutcome> => {
-      const { data, error } = await supabase.rpc('mark_negotiation_won', {
+    mutationFn: async (
+      negotiationId: string,
+    ): Promise<GenerateContractOutcome> => {
+      const { data, error } = await supabase.rpc("mark_negotiation_won", {
         p_negotiation_id: negotiationId,
-      })
+      });
 
-      if (error) throw error
-      return data as unknown as GenerateContractOutcome
+      if (error) throw error;
+      return data as unknown as GenerateContractOutcome;
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: pipelineKeys.all })
+      void queryClient.invalidateQueries({ queryKey: pipelineKeys.all });
       /* O contrato nasceu em outro módulo: a lista de Contratos & Propostas
          precisa relê-lo, senão ele só aparece no próximo carregamento da tela. */
-      void queryClient.invalidateQueries({ queryKey: contractKeys.all })
+      void queryClient.invalidateQueries({ queryKey: contractKeys.all });
     },
-  })
+  });
 }
 
 /*
@@ -1006,7 +1112,7 @@ export function useGenerateContractFromBriefing() {
   errado.
 */
 export function useApplyBriefingField() {
-  const queryClient = useQueryClient()
+  const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: async ({
@@ -1014,9 +1120,9 @@ export function useApplyBriefingField() {
       column,
       value,
     }: {
-      clientId: string
-      column: ApplicableClientColumn
-      value: string
+      clientId: string;
+      column: ApplicableClientColumn;
+      value: string;
     }) => {
       /*
         A coluna é dinâmica, mas nunca livre: `ApplicableClientColumn` é uma
@@ -1025,27 +1131,27 @@ export function useApplyBriefingField() {
         tempo de execução. O `as` existe só porque índice computado apaga o tipo
         do objeto literal.
       */
-      const patch = { [column]: value } as TablesUpdate<'clients'>
+      const patch = { [column]: value } as TablesUpdate<"clients">;
 
       const { data, error } = await supabase
-        .from('clients')
+        .from("clients")
         .update(patch)
-        .eq('id', clientId)
-        .select('id')
+        .eq("id", clientId)
+        .select("id");
 
-      if (error) throw error
+      if (error) throw error;
       assertRowAffected(
         data,
-        'O cadastro não foi alterado. É preciso permissão de edição no CRM.',
-      )
-      return column
+        "O cadastro não foi alterado. É preciso permissão de edição no CRM.",
+      );
+      return column;
     },
     onSuccess: () => {
       /* O cadastro mudou: a comparação e as telas do CRM precisam relê-lo. */
-      void queryClient.invalidateQueries({ queryKey: crmKeys.all })
-      void queryClient.invalidateQueries({ queryKey: pipelineKeys.intakes() })
+      void queryClient.invalidateQueries({ queryKey: crmKeys.all });
+      void queryClient.invalidateQueries({ queryKey: pipelineKeys.intakes() });
     },
-  })
+  });
 }
 
 /* ── Formulário público (sem sessão) ───────────────────────────────────── */
@@ -1064,7 +1170,7 @@ export function useOpenClientIntake(token: string) {
   return useQuery({
     queryKey: pipelineKeys.publicIntake(token),
     /* Sem token na URL a tela mostra "Link Inválido" sem consultar nada. */
-    enabled: token !== '',
+    enabled: token !== "",
     retry: false,
     /* Abrir o link é um efeito no servidor (marca acesso, e pode marcar como
        expirado). Não se repete a cada foco de janela. */
@@ -1072,23 +1178,23 @@ export function useOpenClientIntake(token: string) {
     staleTime: Infinity,
     queryFn: (): Promise<OpenIntakeResult> =>
       invokeEdgeFunction<{
-        outcome: OpenIntakeResult['outcome']
-        clientName: string | null
-        expiresAt: string | null
-      }>('open-client-intake', { token }),
-  })
+        outcome: OpenIntakeResult["outcome"];
+        clientName: string | null;
+        expiresAt: string | null;
+      }>("open-client-intake", { token }),
+  });
 }
 
 export function useSubmitClientIntake(token: string) {
-  const queryClient = useQueryClient()
+  const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: async (briefing: IntakeBriefing) => {
-      const parsed = intakeSubmissionSchema.parse(briefing)
-      await invokeEdgeFunction<{ status: string }>('submit-client-intake', {
+      const parsed = intakeSubmissionSchema.parse(briefing);
+      await invokeEdgeFunction<{ status: string }>("submit-client-intake", {
         token,
         briefing: parsed,
-      })
+      });
     },
     onSuccess: () => {
       /*
@@ -1096,9 +1202,11 @@ export function useSubmitClientIntake(token: string) {
         o servidor, e a resposta da reabertura é `already_submitted` — que é
         exatamente a tela "Dados Enviados com Sucesso" do original.
       */
-      void queryClient.invalidateQueries({ queryKey: pipelineKeys.publicIntake(token) })
+      void queryClient.invalidateQueries({
+        queryKey: pipelineKeys.publicIntake(token),
+      });
     },
-  })
+  });
 }
 
 /*
@@ -1113,30 +1221,36 @@ export function useSubmitClientIntake(token: string) {
   (`client_intakes_update_pipeline_editor`), e não a do CRM como o "Aplicar".
 */
 export function useDismissBriefingField() {
-  const queryClient = useQueryClient()
+  const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ intake, column }: { intake: ClientIntake; column: ApplicableClientColumn }) => {
-      const atuais = intake.dismissed_fields ?? []
-      if (atuais.includes(column)) return column
+    mutationFn: async ({
+      intake,
+      column,
+    }: {
+      intake: ClientIntake;
+      column: ApplicableClientColumn;
+    }) => {
+      const atuais = intake.dismissed_fields ?? [];
+      if (atuais.includes(column)) return column;
 
       const { data, error } = await supabase
-        .from('client_intakes')
+        .from("client_intakes")
         .update({ dismissed_fields: [...atuais, column] })
-        .eq('id', intake.id)
-        .select('id')
+        .eq("id", intake.id)
+        .select("id");
 
-      if (error) throw error
+      if (error) throw error;
       assertRowAffected(
         data,
-        'A diferença não foi dispensada. É preciso permissão de edição no Pipeline.',
-      )
-      return column
+        "A diferença não foi dispensada. É preciso permissão de edição no Pipeline.",
+      );
+      return column;
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: pipelineKeys.intakes() })
+      void queryClient.invalidateQueries({ queryKey: pipelineKeys.intakes() });
     },
-  })
+  });
 }
 
 /*
@@ -1151,7 +1265,7 @@ export function useDismissBriefingField() {
   a policy confere isso de novo.
 */
 export function useSaveIntakePerson() {
-  const queryClient = useQueryClient()
+  const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: async ({
@@ -1163,15 +1277,16 @@ export function useSaveIntakePerson() {
          entra só com o nome. */
       withPersonalData,
     }: {
-      intake: ClientIntake
-      name: string
-      relationship: string
-      withPersonalData: boolean
+      intake: ClientIntake;
+      name: string;
+      relationship: string;
+      withPersonalData: boolean;
     }) => {
-      if (!intake.client_id) throw new WriteError('Este briefing não está ligado a um cliente.')
+      if (!intake.client_id)
+        throw new WriteError("Este briefing não está ligado a um cliente.");
 
       const { data, error } = await supabase
-        .from('client_people')
+        .from("client_people")
         .insert({
           tenant_id: intake.tenant_id,
           client_id: intake.client_id,
@@ -1182,8 +1297,8 @@ export function useSaveIntakePerson() {
           email: withPersonalData ? intake.email : null,
           phone: withPersonalData ? intake.phone : null,
         })
-        .select('id')
-        .single()
+        .select("id")
+        .single();
 
       /*
         A PESSOA JÁ ESTAR LÁ NÃO É FALHA. O caso real: a equipe já tinha posto o
@@ -1193,14 +1308,17 @@ export function useSaveIntakePerson() {
         cadastro") já está feito. Devolver erro mandava avisar o suporte por um
         dado que não faltava.
       */
-      if (error?.code === '23505' && error.message.includes('client_people_client_id_name_key')) {
-        return { id: null, alreadySaved: true }
+      if (
+        error?.code === "23505" &&
+        error.message.includes("client_people_client_id_name_key")
+      ) {
+        return { id: null, alreadySaved: true };
       }
-      if (error) throw error
-      return { id: data.id, alreadySaved: false }
+      if (error) throw error;
+      return { id: data.id, alreadySaved: false };
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: crmKeys.all })
+      void queryClient.invalidateQueries({ queryKey: crmKeys.all });
     },
-  })
+  });
 }
