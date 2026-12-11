@@ -126,7 +126,9 @@ select pg_temp.rec('1.3','o cartao do Fluxo nasce com numero e NOME DO PROJETO n
     select t.title||'|'||t.phase||'|'||t.priority from public.tasks t
     join public.projects p on p.id=t.project_id where p.contract_id = %L $q$, (select contrato from ids))));
 
-select pg_temp.rec('1.4','o contrato ficou Aprovado','approved',
+/* 0147: aprovar cria o projeto em desenvolvimento, e o contrato com projeto
+   aberto fica Em execução. */
+select pg_temp.rec('1.4','o contrato ficou Em execução (projeto aberto, 0147)','in_progress',
   pg_temp.como((select usuario from ids),(select tenant from ids), format($q$
     select status::text from public.contracts where id = %L $q$, (select contrato from ids))));
 
