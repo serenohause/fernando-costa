@@ -26,7 +26,7 @@ import type { NegotiationRow } from '@/features/pipeline/types'
 import { useCommercialDashboard } from '../hooks'
 import { commercialDrilldown } from '../list'
 import { deltaOrNoBase, NO_BASE, type WonLostPoint } from '../commercial'
-import { formatBRL, formatBRLShort, type Delta } from '../overview'
+import { formatBRL, formatBRLShort, resultTitle, sixMonthsCaption, type Delta } from '../overview'
 import type { CommercialDrilldown } from '../types'
 import DeltaText from './DeltaText'
 import GroupedBarChart, { type BarSeries } from './GroupedBarChart'
@@ -205,6 +205,7 @@ export default function DashboardComercial() {
               value={picked}
               onChange={filter.setPeriod}
               options={PANEL_PERIOD_OPTIONS}
+              maxMonth={{ y: Number(today.slice(0, 4)), m: Number(today.slice(5, 7)) }}
               dateBy="por data de fechamento"
               today={today}
               dataTour="commercial-period"
@@ -528,7 +529,7 @@ export default function DashboardComercial() {
             <ZoneHead
               id="z-b"
               icon={<Award className={ZONE_ICON} aria-hidden="true" />}
-              title={<span>Resultado de {periodShort}</span>}
+              title={<span>{resultTitle(period, comparison)}</span>}
               subtitle={resultSubtitle}
             />
             <div className={STACK}>
@@ -591,7 +592,7 @@ export default function DashboardComercial() {
                       <ChartColumn className={CARD_TITLE_ICON} aria-hidden="true" />
                       Ganho x perdido
                     </h2>
-                    <p className={CARD_SUB}>Valor por mês, últimos 6 meses</p>
+                    <p className={CARD_SUB}>Valor por mês, {sixMonthsCaption(comparison.period).replace(/^Ú/, 'ú')}</p>
                   </div>
                   <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-[0.75rem] text-soft">
                     {WON_LOST_SERIES.map((s) => (

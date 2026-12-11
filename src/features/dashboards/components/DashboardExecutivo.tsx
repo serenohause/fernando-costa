@@ -275,6 +275,7 @@ export default function DashboardExecutivo() {
               value={picked}
               onChange={filter.setPeriod}
               options={PANEL_PERIOD_OPTIONS}
+              maxMonth={{ y: Number(today.slice(0, 4)), m: Number(today.slice(5, 7)) }}
               dateBy="por data da atividade"
               today={today}
               dataTour="executive-period"

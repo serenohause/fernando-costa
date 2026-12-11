@@ -23,6 +23,8 @@ import {
   cashFlowSeries,
   closedContractsBetween,
   comparisonWindow,
+  resultTitle,
+  sixMonthsCaption,
   computeDelta,
   conversionBetween,
   formatBRL,
@@ -145,6 +147,18 @@ caso('S3  mês em andamento no tooltip', 'Dezembro 2026 (até 10/12)', serie[5].
 caso('S4  seletor: 12 meses, do atual para trás', [12, 'Dezembro 2026', 'Janeiro 2026'], (() => { const o = monthOptions(hoje); return [o.length, o[0].label, o[11].label] })())
 caso('S5  chave do mês', ['2026-12', '2027-01'], [monthKey({ year: 2026, month: 11 }), monthKey({ year: 2027, month: 0 })])
 caso('S6  seis meses de uma lista só, pelo mês do vencimento', [['2026-11', 2], ['2026-12', 1]], (() => { const g = groupByDueMonth([{ due_date: '2026-11-30' }, { due_date: '2026-12-01' }, { due_date: '2026-11-01' }, { due_date: null }]); return [...g.entries()].map(([k, v]) => [k, v.length]) })())
+
+caso('T1  título do resultado', ['Resultado de dezembro/2026', 'Resultado de hoje', 'Resultado dos últimos 7 dias', 'Resultado de 04/12 a 10/12'], [
+  resultTitle({ k: 'month', y: 2026, m: 12 }, P({ k: 'month', y: 2026, m: 12 })),
+  resultTitle({ k: 'hoje' }, P({ k: 'hoje' })),
+  resultTitle({ k: 'd7' }, P({ k: 'd7' })),
+  resultTitle({ k: 'custom', from: '2026-12-04', to: '2026-12-10' }, P({ k: 'custom', from: '2026-12-04', to: '2026-12-10' })),
+])
+caso('T2  legenda dos 6 meses', ['Últimos 6 meses', '6 meses até novembro', '6 meses até novembro/2025'], [
+  sixMonthsCaption({ year: 2026, month: 11 }, hoje),
+  sixMonthsCaption({ year: 2026, month: 10 }, hoje),
+  sixMonthsCaption({ year: 2025, month: 10 }, hoje),
+])
 
 caso('W1  dia da semana curto, com acento', ['sáb', 'qua', 'dom'], [12, 16, 13].map((d) => weekdayShort(new Date(2026, 11, d))))
 

@@ -28,6 +28,7 @@ import {
   formatBRL,
   formatBRLShort,
   plural,
+  sixMonthsCaption,
   weekdayShort,
   type Delta,
 } from '../overview'
@@ -142,6 +143,7 @@ export default function Dashboard() {
               value={picked}
               onChange={filter.setPeriod}
               options={PANEL_PERIOD_OPTIONS}
+              maxMonth={{ y: Number(today.slice(0, 4)), m: Number(today.slice(5, 7)) }}
               dateBy="por vencimento e fechamento"
               today={today}
               dataTour="overview-period"
@@ -260,7 +262,7 @@ export default function Dashboard() {
                   <ChartColumn className={CARD_TITLE_ICON} aria-hidden="true" />
                   Fluxo de caixa
                 </h2>
-                <p className={CARD_SUB}>Últimos 6 meses</p>
+                <p className={CARD_SUB}>{sixMonthsCaption(comparison.period)}</p>
               </div>
               <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-[0.75rem] text-soft">
                 <li className="inline-flex items-center gap-1.5">

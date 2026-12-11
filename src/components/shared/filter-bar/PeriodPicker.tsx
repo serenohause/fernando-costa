@@ -45,6 +45,7 @@ export function PeriodPicker({
   dateBy,
   today,
   dataTour,
+  maxMonth,
 }: {
   value: Period
   onChange: (next: Period) => void
@@ -53,6 +54,9 @@ export function PeriodPicker({
   dateBy: string
   today: string
   dataTour?: string
+  /* Até onde a seta › anda (painéis: o mês de hoje — não há resultado de mês
+     futuro). Sem isto, as setas andam livres, como em telas de vencimento. */
+  maxMonth?: { y: number; m: number }
 }) {
   const [open, setOpen] = useState(false)
   const [cal, setCal] = useState(() => calendarStart(value, today))
@@ -69,8 +73,12 @@ export function PeriodPicker({
     setOpen(next)
   }
 
+  const atMax =
+    value.k === 'month' && maxMonth != null && value.y * 12 + value.m >= maxMonth.y * 12 + maxMonth.m
+
   const step = (dir: -1 | 1) => {
     if (value.k !== 'month') return
+    if (dir > 0 && atMax) return
     onChange(stepMonth(value, dir))
   }
 
@@ -95,8 +103,9 @@ export function PeriodPicker({
         aria-label={label}
         title={label}
         onClick={() => step(dir)}
+        disabled={dir > 0 && atMax}
         className={cn(
-          'inline-flex w-[2.125rem] shrink-0 items-center justify-center bg-transparent text-soft hover:bg-accent hover:text-foreground',
+          'inline-flex w-[2.125rem] shrink-0 items-center justify-center bg-transparent text-soft hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40',
           dir < 0
             ? 'rounded-l-[calc(var(--radius)-3px)] border-r border-input'
             : 'rounded-r-[calc(var(--radius)-3px)] border-l border-input',

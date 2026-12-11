@@ -529,3 +529,30 @@ export function groupByDueMonth<T extends { due_date: string | null }>(rows: T[]
   }
   return out
 }
+
+/*
+  O TÍTULO DO BLOCO "RESULTADO" DO COMERCIAL, em português de gente:
+  "Resultado de dezembro/2026", "Resultado de hoje", "Resultado dos últimos 7
+  dias", "Resultado de 04/12 a 10/12". Decisão do usuário em 2026-12-11 (o
+  literal "Resultado de últimos 7 dias" soava errado).
+*/
+export function resultTitle(period: Period, window: ComparisonWindow): string {
+  if (period.k === 'd7' || period.k === 'd15' || period.k === 'd30') {
+    return `Resultado dos ${window.periodName}`
+  }
+  if (period.k === 'custom') return `Resultado de ${window.rangeLabel}`
+  return `Resultado de ${window.periodName}`
+}
+
+/*
+  A LEGENDA DOS GRÁFICOS DE 6 MESES: "Últimos 6 meses" quando a série termina
+  no mês de hoje; "6 meses até novembro" (ou "até novembro/2025", em outro ano)
+  quando o recorte escolhido termina num mês passado. Decisão do usuário em
+  2026-12-11.
+*/
+export function sixMonthsCaption(end: MonthYear, now: Date = new Date()): string {
+  if (end.year === now.getFullYear() && end.month === now.getMonth()) return 'Últimos 6 meses'
+  const date = new Date(end.year, end.month, 1)
+  const name = format(date, end.year === now.getFullYear() ? 'MMMM' : 'MMMM/yyyy', { locale: ptBR })
+  return `6 meses até ${name}`
+}
