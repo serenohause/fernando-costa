@@ -124,6 +124,28 @@ export function useContracts() {
 }
 
 /*
+  UM contrato, para a ficha dele (janela de detalhe). Mesma linha da lista,
+  sob `contractKeys.all`: toda escrita do módulo (editar, aprovar, gerar
+  parcelas) já invalida esse prefixo, e a ficha se atualiza por baixo do
+  diálogo.
+*/
+export function useContractDetail(id: string | null | undefined) {
+  return useQuery({
+    queryKey: [...contractKeys.all, 'detail', id] as const,
+    enabled: Boolean(id),
+    queryFn: async (): Promise<ContractRow | null> => {
+      const { data, error } = await supabase
+        .from('contracts')
+        .select(CONTRACTS_SELECT)
+        .eq('id', id!)
+        .maybeSingle()
+      if (error) throw error
+      return (data ?? null) as unknown as ContractRow | null
+    },
+  })
+}
+
+/*
   O RECORTE DO PADRÃO DE FILTRO (prototypes/filtros.html) NO BANCO: busca (nº,
   cliente, projeto — sem acento), período por assinatura (ou criação) e
   Responsável. Devolve só os IDS que batem.

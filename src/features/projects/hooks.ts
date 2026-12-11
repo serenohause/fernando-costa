@@ -1788,7 +1788,11 @@ export type ProjectRowSummary = {
   progress_percent: number
 }
 
-async function readProjectSummaries(filter: { ids?: string[]; clientId?: string }): Promise<ProjectRowSummary[]> {
+async function readProjectSummaries(filter: {
+  ids?: string[]
+  clientId?: string
+  contractId?: string
+}): Promise<ProjectRowSummary[]> {
   let query = supabase
     .from('projects')
     .select(
@@ -1796,6 +1800,7 @@ async function readProjectSummaries(filter: { ids?: string[]; clientId?: string 
     )
   if (filter.ids) query = query.in('id', filter.ids)
   if (filter.clientId) query = query.eq('client_id', filter.clientId)
+  if (filter.contractId) query = query.eq('contract_id', filter.contractId)
   const { data, error } = await query.order('created_at', { ascending: false }).limit(LIST_LIMIT)
   if (error) throw error
   const rows = (data ?? []) as unknown as Omit<ProjectRowSummary, 'progress_percent'>[]
@@ -1825,6 +1830,17 @@ export function useClientProjectSummaries(clientId: string | null | undefined) {
     queryKey: [...projectKeys.all, 'by-client', clientId] as const,
     enabled: Boolean(clientId),
     queryFn: () => readProjectSummaries({ clientId: clientId! }),
+  })
+}
+
+/* O projeto que aponta para o contrato: a ligação é `projects.contract_id`
+   (MÓDULO 5), e o contrato não sabe dele. Pode não haver nenhum (proposta
+   ainda não aprovada). */
+export function useContractProjectSummaries(contractId: string | null | undefined) {
+  return useQuery({
+    queryKey: [...projectKeys.all, 'by-contract', contractId] as const,
+    enabled: Boolean(contractId),
+    queryFn: () => readProjectSummaries({ contractId: contractId! }),
   })
 }
 
