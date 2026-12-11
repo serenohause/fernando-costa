@@ -225,8 +225,10 @@ export function FilteredSection<T>({
             <span
               aria-live="polite"
               className={cn(
-                'min-w-0 text-xs whitespace-nowrap tabular-nums',
-                plainCount ? 'truncate' : 'flex items-center gap-2 self-center',
+                'min-w-0 text-xs tabular-nums',
+                /* O `aside` da seção (crachá + texto, na ficha do contrato)
+                   quebra linha como na Section; a contagem simples, não. */
+                plainCount ? 'truncate whitespace-nowrap' : 'flex flex-wrap items-center gap-x-2 gap-y-1',
                 filter.isDefault ? 'text-muted-foreground' : 'font-medium text-foreground',
               )}
             >
