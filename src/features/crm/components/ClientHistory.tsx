@@ -1,4 +1,4 @@
-import { Activity, DollarSign, FolderKanban, TrendingUp, type LucideIcon } from 'lucide-react'
+import { Activity, ChevronRight, DollarSign, FolderKanban, TrendingUp, type LucideIcon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
 import { ClickableStat, EntityLink, useOpenDetail, type DetailRef } from '@/components/shared/detail-window'
@@ -8,7 +8,6 @@ import ErrorState from '@/components/shared/ErrorState'
 import StatusBadge from '@/components/shared/StatusBadge'
 import { PROJECT_STATUS, labelOf } from '@/lib/enums'
 import { formatCurrencyBRL, formatDateBR } from '@/lib/format'
-import { cn } from '@/lib/utils'
 import { useClientHistory, type ClientHistory as ClientHistoryData } from '../hooks'
 
 /*
@@ -85,9 +84,17 @@ function Indicator({
 }) {
   const clickable = Boolean(to || onActivate)
   const body = (
-    <span className={cn('flex items-start justify-between gap-3', clickable && 'pr-6')}>
+    <span className="flex items-start justify-between gap-3">
       <span className="block min-w-0">
-        <span className="block text-sm text-muted-foreground mb-1">{label}</span>
+        <span className="flex items-center gap-1 text-sm text-muted-foreground mb-1">
+          {label}
+          {clickable ? (
+            <ChevronRight
+              className="size-3.5 shrink-0 text-faint group-hover:text-foreground"
+              aria-hidden="true"
+            />
+          ) : null}
+        </span>
         {children}
         {hint && <span className="block text-xs text-faint mt-1">{hint}</span>}
       </span>
@@ -100,11 +107,11 @@ function Indicator({
   const classes =
     'block rounded-xl border bg-card p-4 text-card-foreground shadow-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
   return to ? (
-    <ClickableStat to={to} label={actionLabel ?? label} className={classes}>
+    <ClickableStat to={to} label={actionLabel ?? label} className={classes} cornerChevron={false}>
       {body}
     </ClickableStat>
   ) : (
-    <ClickableStat onClick={onActivate!} label={actionLabel ?? label} className={classes}>
+    <ClickableStat onClick={onActivate!} label={actionLabel ?? label} className={classes} cornerChevron={false}>
       {body}
     </ClickableStat>
   )

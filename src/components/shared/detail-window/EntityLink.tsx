@@ -110,11 +110,15 @@ export function ClickableStat({
   label,
   className,
   children,
+  cornerChevron = true,
 }: {
   /* O que o leitor de tela anuncia ("Recebido R$ 3.850: ver as parcelas…"). */
   label: string
   className?: string
   children: ReactNode
+  /* Falso quando o canto já tem dono (ícone do cartão): quem usa põe o chevron
+     ao lado do rótulo, como no mini-KPI da Visão Geral. */
+  cornerChevron?: boolean
 } & ({ to: DetailRef; onClick?: never } | { to?: never; onClick: () => void })) {
   const openDetail = useOpenDetail()
   return (
@@ -128,10 +132,12 @@ export function ClickableStat({
         className,
       )}
     >
-      <ChevronRight
-        className="absolute top-4 right-4 size-4 text-faint group-hover:text-foreground"
-        aria-hidden="true"
-      />
+      {cornerChevron ? (
+        <ChevronRight
+          className="absolute top-4 right-4 size-4 text-faint group-hover:text-foreground"
+          aria-hidden="true"
+        />
+      ) : null}
       {children}
     </button>
   )
