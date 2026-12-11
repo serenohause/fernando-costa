@@ -40,6 +40,7 @@ import { createPageUrl } from "@/lib/page-url";
 import { presetToPeriod, todayLocal } from "@/lib/period";
 import { cn } from "@/lib/utils";
 import { useOverviewDashboard } from "../hooks";
+import { NO_BASE, deltaOrNoBase, resultRecortePeriod } from "../commercial";
 import {
   comparisonRecortePeriod,
   computeDelta,
@@ -101,8 +102,9 @@ import { ChartKey, TipHint, TipRow, TipTitle, usePanelTip } from "./PanelTip";
   de destino; cada ponto do fluxo de caixa é o mês do PAGAMENTO e abre o mesmo
   recorte daquele mês. O Vencendo no mês é tudo o que VENCE no período
   (`todas.<período>`). A Conversão (ganhas ÷ fechadas pela data de
-  fechamento, `closingMetrics` sobre o mesmo período) abre a BASE dela,
-  `negociacoes.fechadas.<período>`: as ganhas e as perdidas, com o crachá de
+  fechamento, `resultBetween` sobre a janela do Painel Comercial — até hoje
+  no mês em andamento; "—" quando nada fechou) abre a BASE dela,
+  `negociacoes.fechadas.<resultRecortePeriod>`: as ganhas e as perdidas, com o crachá de
   cada uma. "Negociações paradas +30 dias" abre `negociacoes.paradas.30`, a
   régua de `velocityMetrics`.
 
@@ -208,8 +210,14 @@ export default function Dashboard() {
     stalledDays: STALLED_DEFAULT,
     ownerId: null,
   };
+  /* A Conversão abre a MESMA janela que ela contou (`comparison.current`,
+     até hoje no mês em andamento), como no Painel Comercial. */
   const conversionRef = recorte(
-    serializeNegRecorte({ ...negBase, kind: "fechadas" }),
+    serializeNegRecorte({
+      ...negBase,
+      period: resultRecortePeriod(comparison),
+      kind: "fechadas",
+    }),
   );
   const stalledRef = recorte(
     serializeNegRecorte({
@@ -506,14 +514,22 @@ export default function Dashboard() {
                     />
                     <MiniKpi
                       label="Conversão"
-                      value={`${Math.round(commercial.conversion.value)}%`}
-                      delta={computeDelta(
-                        commercial.conversion.value,
-                        commercial.conversion.previous,
-                        { kind: "pp" },
-                      )}
+                      value={
+                        commercial.conversion.value == null
+                          ? "—"
+                          : `${commercial.conversion.value}%`
+                      }
+                      delta={
+                        commercial.conversion.value == null
+                          ? NO_BASE
+                          : deltaOrNoBase(
+                              commercial.conversion.value,
+                              commercial.conversion.previous,
+                              { kind: "pp" },
+                            )
+                      }
                       to={conversionRef}
-                      hint={`Conversão ${Math.round(commercial.conversion.value)}%: ver as negociações ganhas e perdidas em ${inPeriod}`}
+                      hint={`Conversão ${commercial.conversion.value == null ? "sem fechamento" : `${commercial.conversion.value}%`}: ver as negociações ganhas e perdidas em ${inPeriod}`}
                     />
                   </div>
                 )}

@@ -32,7 +32,7 @@ import {
   stageConversion,
   wonLostSeries,
 } from '../src/features/dashboards/commercial.ts'
-import { comparisonRecortePeriod, comparisonWindow, computeDelta, monthKeyPeriod } from '../src/features/dashboards/overview.ts'
+import { comparisonWindow, computeDelta, monthKeyPeriod } from '../src/features/dashboards/overview.ts'
 import { STALLED_DEFAULT, daysStalled, rowInNegRecorte, serializeNegRecorte, parseNegRecorte } from '../src/features/pipeline/recortes.ts'
 import { differenceInDays, parseISO } from 'date-fns'
 
@@ -284,13 +284,14 @@ caso('T13 cada barra de Ganho x perdido = a janela do mês',
   serieT.map((pt) => [pt.won, pt.lost]),
   serieT.map((pt) => [soma(janela(cut('ganhas', { period: monthKeyPeriod(pt.key) }))), soma(janela(cut('perdidas', { period: monthKeyPeriod(pt.key) })))]))
 
-/* Visão Geral: a Conversão do mês é `closingMetrics` sobre `currentFull`, e
-   abre `fechadas.<comparisonRecortePeriod>`. */
+/* Visão Geral: a Conversão do mês é a do Comercial — `resultBetween` sobre
+   `current` (até hoje no mês em andamento) — e abre
+   `fechadas.<resultRecortePeriod>`. */
 const wGeral = comparisonWindow({ k: 'month', y: 2026, m: 12 }, hoje)
-const pGeral = comparisonRecortePeriod(wGeral)
+const pGeral = resultRecortePeriod(wGeral)
 const fechadasGeral = janela(cut('fechadas', { period: pGeral }))
-const rGeral = resultBetween(funilT, wGeral.currentFull)
-caso('T14 Visão Geral: Conversão = ganhas ÷ janela fechadas do mês inteiro',
+const rGeral = resultBetween(funilT, wGeral.current)
+caso('T14 Visão Geral: Conversão = ganhas ÷ janela fechadas até hoje (a do Comercial)',
   [rGeral.won.count + rGeral.lost.count, rGeral.conversion],
   [fechadasGeral.length, Math.round((fechadasGeral.filter((n) => n.status === 'won').length / fechadasGeral.length) * 100)])
 

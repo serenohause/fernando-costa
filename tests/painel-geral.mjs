@@ -130,7 +130,7 @@ const negs = [
   { status: 'active', closed_at: null },
 ]
 caso('C2  conversão = ganhas ÷ (ganhas + perdidas)', (1 / 3) * 100, conversionBetween(negs, { from: '2026-11-01', to: '2026-11-10' }))
-caso('C3  nada fechou: 0', 0, conversionBetween(negs, { from: '2026-10-01', to: '2026-10-31' }))
+caso('C3  nada fechou: null (a tela escreve "—")', null, conversionBetween(negs, { from: '2026-10-01', to: '2026-10-31' }))
 
 console.log('\nDelta\n')
 caso('D1  +20% (protótipo: 38.400 vs 31.900)', { direction: 'up', good: true, text: '20%' }, computeDelta(38400, 31900))

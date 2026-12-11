@@ -19,7 +19,6 @@ import {
   activeFlowProjects,
   activityMetrics,
   closedContractsIn,
-  closingMetrics,
   countProjectStages,
   EXECUTIVE_PHASES_FALLBACK,
   flowTasks,
@@ -56,7 +55,6 @@ import {
   cashFlowSeries,
   closedContractsBetween,
   comparisonWindow,
-  conversionBetween,
   groupByPaymentMonth,
   monthBounds,
   monthKey,
@@ -593,9 +591,9 @@ export function useOverdueReceivablesTotal() {
     repartida pelo mês do PAGAMENTO (`groupByPaymentMonth`): cada barra é o
     recorte `recebido.<mês>`/`pago.<mês>` que ela abre. Os seis meses terminam
     no mês em que o recorte termina.
-  - COMERCIAL DO MÊS → `closedContractsIn` (contratos) e `closingMetrics`
-    (conversão), as duas regras de sempre; o período anterior passa pelas mesmas
-    regras via `closedContractsBetween`/`conversionBetween`.
+  - COMERCIAL DO MÊS → `closedContractsIn` (contratos) e `resultBetween`
+    (conversão, a mesma conta e a mesma janela do Painel Comercial); o período
+    anterior passa pelas mesmas regras.
   - PROJETOS POR ETAPA → `countProjectStages`. PRÓXIMAS ENTREGAS →
     `upcomingDeliveries`.
 
@@ -711,6 +709,14 @@ export function useOverviewDashboard(period: Period) {
     }),
   )
 
+  /*
+    A CONVERSÃO É A DO PAINEL COMERCIAL, conta por conta: `resultBetween` sobre
+    `comparison.current` (no mês em andamento, até hoje — a mesma janela da
+    base, que vem cortada no mesmo dia) e `null` quando nada fechou, que a tela
+    escreve "—". Antes o número usava o mês inteiro contra uma base cortada no
+    dia, e mostrava 0% num mês sem fechamento enquanto o Comercial mostrava "—".
+  */
+  const { from: currentFrom, to: currentTo } = comparison.current
   const commercial = useMemo(() => {
     const closed = closedContractsIn(contracts, currentFull)
     const previousClosed = closedContractsBetween(contracts, previousRange)
@@ -718,11 +724,11 @@ export function useOverviewDashboard(period: Period) {
       contractsCount: { value: closed.count, previous: previousClosed.count },
       contractsValue: { value: closed.value, previous: previousClosed.value },
       conversion: {
-        value: closingMetrics(negotiations, currentFull).conversionRate,
-        previous: conversionBetween(negotiations, previousRange),
+        value: resultBetween(negotiations, { from: currentFrom, to: currentTo }).conversion,
+        previous: resultBetween(negotiations, previousRange).conversion,
       },
     }
-  }, [contracts, negotiations, currentFull, previousRange])
+  }, [contracts, negotiations, currentFull, previousRange, currentFrom, currentTo])
 
   const activeProjects = useMemo(() => activeFlowProjects(projects), [projects])
   const atRiskCount = useMemo(() => {

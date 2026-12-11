@@ -338,15 +338,15 @@ export function closedNegotiationsBetween(
 }
 
 /*
-  A taxa de conversão do painel Comercial: ganhas ÷ finalizadas (ganhas +
-  perdidas) no intervalo. 0 quando nada fechou — a mesma regra de
-  `closingMetrics`.
+  A taxa de conversão: ganhas ÷ finalizadas (ganhas + perdidas) no intervalo.
+  `null` quando nada fechou — 0% diria "perdemos tudo" (a regra de
+  `resultBetween`, commercial.ts, que os dois painéis mostram).
 */
-export function conversionBetween(negotiations: NegotiationRow[], range: DateRange): number {
+export function conversionBetween(negotiations: NegotiationRow[], range: DateRange): number | null {
   const won = closedNegotiationsBetween(negotiations, 'won', range).length
   const lost = closedNegotiationsBetween(negotiations, 'lost', range).length
   const finished = won + lost
-  return finished > 0 ? (won / finished) * 100 : 0
+  return finished > 0 ? (won / finished) * 100 : null
 }
 
 /* ═══ Fluxo de caixa ═════════════════════════════════════════════════════ */
