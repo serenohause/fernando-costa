@@ -54,7 +54,7 @@ import { FUNNEL_STAGE, LEAD_ORIGIN, LOSS_REASON, labelOf, optionsOf, type LeadOr
 import { formatCurrencyBRL, formatDateBR } from '@/lib/format'
 import { describeActiveFilters, periodBit, searchBit } from '@/lib/filter-text'
 import { periodLabel, rangeOf, type Period } from '@/lib/period'
-import { VALUE_RANGES, type ValueRangeKey } from '../filters'
+import { VALUE_RANGES, inNegotiationPeriod, type ValueRangeKey } from '../filters'
 import {
   describeDatabaseError,
   useClientIntakes,
@@ -110,9 +110,11 @@ import type { NegotiationInput, NegotiationRow } from '../types'
     as mesmas cinco contas de PipelineHeader, então não foi portado.
 
   O PADRÃO DE FILTRO (prototypes/filtros.html) substituiu a busca solta e as
-  abas: busca em negociação, cliente e responsável; período por entrada no funil
-  (`funnel_entry_date`, ou a criação na linha importada sem ela), padrão "Todo o
-  período"; Filtros com Responsável, Origem e Faixa de valor (as faixas do
+  abas: busca em negociação, cliente e responsável; período, padrão "Todo o
+  período", que recorta a ativa pela ENTRADA NO FUNIL (`funnel_entry_date`, ou a
+  criação na linha importada sem ela) e a ganha e a perdida pelo FECHAMENTO
+  (`closed_at`) — ver `negotiationPeriodDay`; a legenda do seletor diz qual
+  data vale na visão aberta; Filtros com Responsável, Origem e Faixa de valor (as faixas do
   PipelineFilters do original, que nunca foi montado — ver `VALUE_RANGES`); e
   chips Funil / Ativas / Ganhas / Perdidas no lugar das quatro abas, com Funil
   sendo o quadro. Tudo na URL.
@@ -182,24 +184,23 @@ export default function Negociacoes() {
 
   const listFilters = useMemo<NegotiationListFilters>(
     () => ({
-      range: rangeOf(period, today),
       search: search.trim(),
       ownerId: filter.values.responsavel,
       origin: filter.values.origem,
       valueRange: filter.values.valor,
     }),
-    [period, today, search, filter.values.responsavel, filter.values.origem, filter.values.valor],
+    [search, filter.values.responsavel, filter.values.origem, filter.values.valor],
   )
-  const narrows = Boolean(
-    listFilters.range ||
-      listFilters.search ||
-      listFilters.ownerId ||
-      listFilters.origin ||
-      listFilters.valueRange,
+  const range = useMemo(() => rangeOf(period, today), [period, today])
+  /* Os filtros que rodam no banco (`useNegotiationMatches`); o período é
+     aplicado sobre a lista, pela data de cada status. */
+  const matchesInDb = Boolean(
+    listFilters.search || listFilters.ownerId || listFilters.origin || listFilters.valueRange,
   )
+  const narrows = matchesInDb || Boolean(range)
 
   const negotiationsQuery = useNegotiations()
-  const matchesQuery = useNegotiationMatches(listFilters, narrows)
+  const matchesQuery = useNegotiationMatches(listFilters, matchesInDb)
   const intakesQuery = useClientIntakes()
   const clientsQuery = useClients('')
   const collaboratorsQuery = useCollaborators()
@@ -360,12 +361,17 @@ export default function Negociacoes() {
     })
   }
 
-  /* O recorte de busca, período e Filtros — sem o chip. */
-  const visible = useMemo(() => {
-    if (!narrows) return negotiations
+  /* O recorte de busca e Filtros, sem período e sem o chip. */
+  const matched = useMemo(() => {
+    if (!matchesInDb) return negotiations
     const ids = matchesQuery.data
     return ids ? negotiations.filter((negotiation) => ids.has(negotiation.id)) : []
-  }, [negotiations, narrows, matchesQuery.data])
+  }, [negotiations, matchesInDb, matchesQuery.data])
+  /* + o período, pela data de cada status. É o que a lista e os cartões contam. */
+  const visible = useMemo(
+    () => (range ? matched.filter((negotiation) => inNegotiationPeriod(negotiation, range)) : matched),
+    [matched, range],
+  )
   const activeNegotiations = visible.filter((n) => n.status === 'active')
   const wonNegotiations = visible.filter((n) => n.status === 'won')
   const lostNegotiations = visible.filter((n) => n.status === 'lost')
@@ -798,10 +804,10 @@ export default function Negociacoes() {
   const hasNegotiations = negotiations.length > 0
   const listError = negotiationsQuery.isError
     ? negotiationsQuery
-    : narrows && matchesQuery.isError
+    : matchesInDb && matchesQuery.isError
       ? matchesQuery
       : null
-  const isListLoading = negotiationsQuery.isLoading || (narrows && matchesQuery.isLoading)
+  const isListLoading = negotiationsQuery.isLoading || (matchesInDb && matchesQuery.isLoading)
 
   const openCreateForm = () => {
     setEditing(null)
@@ -839,7 +845,11 @@ export default function Negociacoes() {
               value={period}
               onChange={filter.setPeriod}
               options={PERIOD_OPTIONS}
-              dateBy="por entrada no funil"
+              dateBy={
+                statusParam === 'ganhas' || statusParam === 'perdidas'
+                  ? 'por data de fechamento'
+                  : 'por entrada no funil'
+              }
               today={today}
               dataTour="pipeline-period"
             />

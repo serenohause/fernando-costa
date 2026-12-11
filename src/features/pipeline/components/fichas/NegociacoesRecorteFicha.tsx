@@ -155,7 +155,7 @@ function Conteudo({ def, rows, today }: { def: NegRecorteDef; rows: NegotiationR
   const owner = useOwnerName(def)
   const title = negRecorteTitle(def, today, owner)
   const total = rows.reduce((acc, row) => acc + (row.estimated_value ?? 0), 0)
-  const screen = negRecorteScreen(def)
+  const screen = negRecorteScreen(def, today)
   const mixed = def.kind === 'fechadas'
   const now = useMemo(() => new Date(), [])
   const filter = useListFilter('lista', rows, filterConfig(def, now))

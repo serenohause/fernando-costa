@@ -1,11 +1,45 @@
+import type { DateRange } from '../../lib/period.ts'
+import { localDay } from '../../lib/recorte-period.ts'
 import type { NegotiationRow } from './types'
 
 /*
   Regras do funil que não tocam no Supabase, fora do componente.
 
   A busca e os filtros da tela saíram daqui com o padrão de filtro
-  (prototypes/filtros.html): rodam no banco, em `useNegotiationMatches`.
+  (prototypes/filtros.html): rodam no banco, em `useNegotiationMatches`. O
+  PERÍODO fica aqui, porque a data que ele recorta depende do status da linha
+  (`negotiationPeriodDay`).
 */
+
+/*
+  A DATA QUE O PERÍODO DO PIPELINE RECORTA, por status.
+
+  - Ativa: a ENTRADA NO FUNIL (`funnel_entry_date`; na linha importada sem ela,
+    o dia local de `created_at`, a regra da 0141).
+  - Ganha e Perdida: o FECHAMENTO (`closed_at`). "Ganhas em novembro" é o que
+    fechou em novembro, e não o que entrou no funil em novembro — é a mesma
+    régua dos recortes (`recortes.ts`) e do Painel Comercial. Decisão do
+    usuário na revisão de somas: antes a aba Ganhas de "Mês anterior" mostrava
+    1 negociação (R$ 127.500) onde 14 (R$ 2.953.000) tinham fechado no mês.
+
+  `closed_at` é coluna `date`: compara como texto, sem `new Date` (meia-noite
+  UTC viraria o dia anterior em Goiânia).
+*/
+export function negotiationPeriodDay(
+  row: Pick<NegotiationRow, 'status' | 'funnel_entry_date' | 'created_at' | 'closed_at'>,
+): string | null {
+  if (row.status === 'won' || row.status === 'lost') return row.closed_at?.slice(0, 10) ?? null
+  return row.funnel_entry_date?.slice(0, 10) || localDay(row.created_at)
+}
+
+export function inNegotiationPeriod(
+  row: Pick<NegotiationRow, 'status' | 'funnel_entry_date' | 'created_at' | 'closed_at'>,
+  range: DateRange | null,
+): boolean {
+  if (!range) return true
+  const day = negotiationPeriodDay(row)
+  return Boolean(day && day >= range.from && day <= range.to)
+}
 
 /*
   "Previsão de fechamento vencida" — a régua do crachá vermelho do quadro

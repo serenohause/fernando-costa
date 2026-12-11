@@ -1,5 +1,5 @@
 import { FUNNEL_STAGE, type FunnelStage } from '../../lib/enums.ts'
-import type { Period } from '../../lib/period.ts'
+import { periodToParams, type Period } from '../../lib/period.ts'
 import { inRange, isPeriodToken, parsePeriodToken, periodPhrase, periodSubtitle, periodToken } from '../../lib/recorte-period.ts'
 
 /*
@@ -210,17 +210,20 @@ export function negRecorteLabel(def: NegRecorteDef): string {
 }
 
 /*
-  "VER NO PIPELINE" com o filtro mais próximo que a tela entende. O período do
-  Pipeline é por ENTRADA NO FUNIL, e o do recorte de ganhas/perdidas é por
-  FECHAMENTO — não há equivalente, então o link leva só o status (e o
-  responsável). O número da tela pode diferir do recorte; o texto do botão não
-  promete o contrário.
+  "VER NO PIPELINE" com o filtro mais próximo que a tela entende. Nas visões
+  Ganhas e Perdidas o período do Pipeline também é por FECHAMENTO (revisão de
+  somas), então o link de ganhas/perdidas leva o status, o PERÍODO e o
+  responsável, e a tela mostra o mesmo número. "Fechadas" (ganhas + perdidas)
+  não tem visão própria: vai sem status nem período.
 */
-export function negRecorteScreen(def: NegRecorteDef): { label: string; href: string } {
+export function negRecorteScreen(def: NegRecorteDef, today: string): { label: string; href: string } {
   const params = new URLSearchParams()
   if (def.kind === 'ganhas') params.set('status', 'ganhas')
   else if (def.kind === 'perdidas') params.set('status', 'perdidas')
   else if (def.kind === 'ativas' || def.kind === 'paradas' || def.kind === 'risco') params.set('status', 'ativas')
+  if ((def.kind === 'ganhas' || def.kind === 'perdidas') && def.period.k !== 'all') {
+    for (const [key, value] of Object.entries(periodToParams(def.period, today))) params.set(key, value)
+  }
   if (def.ownerId) params.set('responsavel', def.ownerId)
   const query = params.toString()
   return { label: 'Ver no Pipeline', href: `/Negociacoes${query ? `?${query}` : ''}` }

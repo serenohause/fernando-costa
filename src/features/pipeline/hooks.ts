@@ -8,7 +8,6 @@ import {
 import { useMemo } from "react";
 import { supabase } from "@/lib/supabase";
 import { fetchAllPages, mergeById } from "@/lib/fetch-all";
-import { instantRangeOf, type DateRange } from "@/lib/period";
 import { accentInsensitivePattern } from "@/lib/search-pattern";
 import { VALUE_RANGES, type ValueRangeKey } from "./filters";
 import { invokeEdgeFunction } from "@/lib/edge-functions";
@@ -328,24 +327,23 @@ export function useNegotiationHistory(id: string | null | undefined) {
 
 /*
   O RECORTE DO PADRÃO DE FILTRO (prototypes/filtros.html) NO BANCO: busca
-  (negociação, cliente, responsável — sem acento), período por entrada no funil,
-  Responsável, Origem e Faixa de valor. Devolve só os IDS que batem — mesmo
+  (negociação, cliente, responsável — sem acento), Responsável, Origem e Faixa
+  de valor. Devolve só os IDS que batem — mesmo
   desenho de `useContractMatches`, pelo mesmo motivo: o arraste do quadro e o
   "marcar como ganha" fazem atualização otimista em `pipelineKeys.negotiations()`,
   e a tela desenha a partir dela. O banco decide QUEM entra; a lista completa
   decide a ETAPA e o STATUS, inclusive o otimista.
 
-  O PERÍODO é `funnel_entry_date`, a data de negócio "entrou no funil" que o
-  formulário mostra e que a 0141 já usa para o histórico de etapas. A linha
-  importada sem ela (0064) cai para `created_at`, no dia local — a mesma regra
-  da 0141.
+  O PERÍODO NÃO ENTRA AQUI: a data que ele recorta depende do status (entrada
+  no funil para a ativa, fechamento para a ganha e a perdida), e o status que
+  vale é o da lista em memória, inclusive o otimista. Ele é aplicado sobre a
+  lista, em `inNegotiationPeriod` (filters.ts).
 
   A BUSCA são três leituras juntas sem repetir (nome da negociação, nome do
   cliente, nome do responsável): o filtro num embed `!inner` não se combina com
   `or` de outra tabela no PostgREST.
 */
 export type NegotiationListFilters = {
-  range: DateRange | null;
   search: string;
   ownerId: string;
   origin: string;
@@ -381,14 +379,6 @@ export function useNegotiationMatches(
           let query = supabase
             .from("negotiations")
             .select(["id", ...embeds].join(", "));
-          if (filters.range) {
-            const { from: start, to: end } = filters.range;
-            const { gte, lt } = instantRangeOf(filters.range);
-            query = query.or(
-              `and(funnel_entry_date.gte.${start},funnel_entry_date.lte.${end}),` +
-                `and(funnel_entry_date.is.null,created_at.gte."${gte}",created_at.lt."${lt}")`,
-            );
-          }
           if (filters.ownerId)
             query = query.eq("commercial_owner_id", filters.ownerId);
           if (filters.origin) {

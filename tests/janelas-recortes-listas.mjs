@@ -87,7 +87,9 @@ caso('N16 títulos', ['Negociações ativas', 'Ganhas nos últimos 30 dias', 'Ga
 caso('N17 migalha curta', ['Ativas', 'Ganhas', 'Fechamento'], ['negociacoes.ativas', 'negociacoes.ganhas', 'negociacoes.etapa.closing'].map((id) => negRecorteTitle(parseNegRecorte(id), TODAY).crumb))
 caso('N18 responsável no título', 'Negociações ativas · Ana', negRecorteTitle(parseNegRecorte('negociacoes.ativas.resp.c1'), TODAY, 'Ana').title)
 caso('N19 subtítulo por fechamento', 'Dezembro 2026 · por data de fechamento', negRecorteSubtitle(parseNegRecorte('negociacoes.ganhas.2026-12'), TODAY))
-caso('N20 Ver no Pipeline', ['/Negociacoes?status=ativas', '/Negociacoes?status=ganhas&responsavel=c1', '/Negociacoes'], ['negociacoes.paradas', 'negociacoes.ganhas.d30.resp.c1', 'negociacoes.etapa.closing'].map((id) => negRecorteScreen(parseNegRecorte(id)).href))
+caso('N20 Ver no Pipeline (ganhas/perdidas levam o período: a tela também recorta por fechamento)',
+  ['/Negociacoes?status=ativas', '/Negociacoes?status=ganhas&periodo=30d&responsavel=c1', '/Negociacoes', '/Negociacoes?status=ganhas&periodo=mes-anterior', '/Negociacoes?status=perdidas&mes=2026-10', '/Negociacoes?status=ganhas', '/Negociacoes'],
+  ['negociacoes.paradas', 'negociacoes.ganhas.d30.resp.c1', 'negociacoes.etapa.closing', 'negociacoes.ganhas.2026-11', 'negociacoes.perdidas.2026-10', 'negociacoes.ganhas.todo', 'negociacoes.fechadas.2026-11'].map((id) => negRecorteScreen(parseNegRecorte(id), TODAY).href))
 
 console.log('\nNegociações: em risco (Painel Comercial)\n')
 caso('N21 risco: id, ida e volta e inválido', ['risco', 'negociacoes.risco', 'negociacoes.risco.resp.c1', null],
@@ -98,7 +100,7 @@ caso('N23 risco: leitura UTC — a previsão de HOJE já conta ao meio-dia', tru
   rowInNegRecorte(neg({ expected_close_date: '2026-12-11' }), parseNegRecorte('negociacoes.risco'), TODAY, NOW))
 caso('N24 risco: só ativa', false, rowInNegRecorte(neg({ status: 'won', expected_close_date: '2026-12-01' }), parseNegRecorte('negociacoes.risco'), TODAY, NOW))
 caso('N25 risco: textos e saída', ['Negociações em risco', 'Em risco', 'Ativas com a previsão de fechamento vencida', '/Negociacoes?status=ativas'],
-  (() => { const d = parseNegRecorte('negociacoes.risco'); const t = negRecorteTitle(d, TODAY); return [t.title, t.crumb, negRecorteSubtitle(d, TODAY), negRecorteScreen(d).href] })())
+  (() => { const d = parseNegRecorte('negociacoes.risco'); const t = negRecorteTitle(d, TODAY); return [t.title, t.crumb, negRecorteSubtitle(d, TODAY), negRecorteScreen(d, TODAY).href] })())
 caso('N26 paradas.30: título', 'Paradas há mais de 30 dias', negRecorteTitle(parseNegRecorte('negociacoes.paradas.30'), TODAY).title)
 
 console.log('\nAtividades: id\n')
