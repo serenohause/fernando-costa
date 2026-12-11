@@ -14,6 +14,8 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import ClientLink from '@/features/crm/components/ClientLink'
+import { EntityLink } from '@/components/shared/detail-window'
+import { useMenuPermissions } from '@/features/auth/hooks'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import {
@@ -147,6 +149,7 @@ export default function BudgetChecklistDetail({
   canEdit: boolean
 }) {
   const [selectedItem, setSelectedItem] = useState<BudgetChecklistItemRow | null>(null)
+  const { canView: canViewProjects } = useMenuPermissions('projects')
   const [itemDrawerOpen, setItemDrawerOpen] = useState(false)
   const [addItemOpen, setAddItemOpen] = useState(false)
   const [editingItem, setEditingItem] = useState<BudgetChecklistItemRow | null>(null)
@@ -264,7 +267,14 @@ export default function BudgetChecklistDetail({
             o mapa de quatro é o SELECT, que oferece opção.
           */}
           <p className="text-muted-foreground text-sm mt-0.5">
-            {checklist.project?.name || 'Sem projeto'} ·{' '}
+            {checklist.project?.name ? (
+              <EntityLink to={{ kind: 'projeto', id: checklist.project.id }} enabled={canViewProjects}>
+                {checklist.project.name}
+              </EntityLink>
+            ) : (
+              'Sem projeto'
+            )}{' '}
+            ·{' '}
             {checklist.project_phase
               ? labelOf(PROJECT_PHASE, checklist.project_phase)
               : 'Fase não definida'}

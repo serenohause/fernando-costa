@@ -36,6 +36,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import ClientLink from '@/features/crm/components/ClientLink'
+import { EntityLink } from '@/components/shared/detail-window'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -186,6 +187,7 @@ export default function BudgetChecklists() {
   )
 
   const { canEdit } = useMenuPermissions('client_budget')
+  const { canView: canViewProjects } = useMenuPermissions('projects')
 
   const checklistsQuery = useBudgetChecklists(filters)
   const hasAnyQuery = useHasAnyBudgetChecklists()
@@ -418,7 +420,12 @@ export default function BudgetChecklists() {
                     </p>
                     <p className="text-sm text-muted-foreground mt-0.5">
                       {checklist.project?.name ? (
-                        <Highlight text={checklist.project.name} query={search} />
+                        <EntityLink
+                          to={{ kind: 'projeto', id: checklist.project.id }}
+                          enabled={canViewProjects}
+                        >
+                          <Highlight text={checklist.project.name} query={search} />
+                        </EntityLink>
                       ) : (
                         'Sem projeto vinculado'
                       )}
