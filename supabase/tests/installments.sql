@@ -470,6 +470,48 @@ select pg_temp.val('5.3', 'e sem data de pagamento', '0', format($q$
    where contract_id = %L and payment_date is not null
 $q$, (select ct_128k from ids)));
 
+-- 6. Plano travado depois da geracao (0146) ------------------------------------
+--
+-- Como postgres, que passa por cima da RLS mas NAO do gatilho: o que se prova
+-- aqui e a trava do banco, nao a permissao de quem edita.
+
+create or replace function pg_temp.msg(p_caso text, p_desc text, p_expected text, p_sql text)
+returns void language plpgsql as $$
+declare v_out text; v_msg text;
+begin
+  begin
+    execute p_sql;
+    v_out := 'OK';
+  exception when others then
+    get stacked diagnostics v_msg = message_text;
+    v_out := 'ERR:' || v_msg;
+  end;
+  insert into res (caso, descricao, expected, observed) values (p_caso, p_desc, p_expected, v_out);
+end;
+$$;
+
+select pg_temp.msg('6.1', 'com parcelas geradas, o valor total nao muda',
+  'ERR:contract_installments_locked', format($q$
+  update public.contracts set total_value = total_value + 1000 where id = %L
+$q$, (select ct_128k from ids)));
+
+select pg_temp.msg('6.2', 'nem o numero de parcelas',
+  'ERR:contract_installments_locked', format($q$
+  update public.contracts set installment_count = installment_count + 1 where id = %L
+$q$, (select ct_128k from ids)));
+
+select pg_temp.msg('6.3', 'regravar o MESMO valor passa (formulario manda o campo inteiro)',
+  'OK', format($q$
+  update public.contracts set total_value = total_value, installment_count = installment_count,
+         notes = 'editado depois das parcelas' where id = %L
+$q$, (select ct_128k from ids)));
+
+select pg_temp.val('6.4', 'CONTROLE: a soma das parcelas continua igual ao total', 'true', format($q$
+  select (sum(r.value) = c.total_value)::text
+    from public.contracts c join public.accounts_receivable r on r.contract_id = c.id
+   where c.id = %L group by c.total_value
+$q$, (select ct_128k from ids)));
+
 select case when observed = expected then 'PASS' else 'FAIL' end as status,
        caso, descricao, expected, observed
 from res order by seq;

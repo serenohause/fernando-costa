@@ -102,6 +102,16 @@ export function describeDatabaseError(
   if (constraint && messages[constraint]) return messages[constraint]
 
   const code = (error as Partial<PostgrestError> | null)?.code
+
+  /*
+    P0001 COM CHAVE ESTÁVEL: gatilho e função levantam `raise exception
+    'chave_do_erro'`, e a chave é a mensagem inteira. Mesmo degrau da
+    constraint — a feature sobrepõe só as chaves que conhece. Ex.:
+    `contract_installments_locked` (migration 0146).
+  */
+  const raised = (error as Partial<PostgrestError> | null)?.message
+  if (code === 'P0001' && typeof raised === 'string' && messages[raised]) return messages[raised]
+
   const mapped = code ? (messages[code] ?? DEFAULT_MESSAGES[code]) : undefined
   if (mapped) return mapped
 
