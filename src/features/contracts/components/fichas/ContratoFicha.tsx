@@ -1,0 +1,227 @@
+import { useState } from 'react'
+import { FolderOpen, ListPlus, Pencil, User } from 'lucide-react'
+import StatusBadge from '@/components/shared/StatusBadge'
+import {
+  DescText,
+  EmptyLine,
+  EntityLink,
+  EntityList,
+  Field,
+  Fields,
+  FooterButton,
+  MetaItem,
+  Money,
+  NoteBox,
+  ProgressBar,
+  Section,
+  WindowBody,
+  WindowFooter,
+  WindowHeader,
+  WindowQuery,
+  type DetailLabel,
+} from '@/components/shared/detail-window'
+import { useMenuPermissions } from '@/features/auth/hooks'
+import { useReceivablesOf } from '@/features/financial/hooks'
+import { ReceivableEntityRow } from '@/features/financial/components/fichas/rows'
+import { useContractProjectSummaries } from '@/features/projects/hooks'
+import ProjectEntityRow from '@/features/projects/components/fichas/ProjectEntityRow'
+import {
+  BILLING_TYPE,
+  CONTRACT_STATUS,
+  CONTRACT_TYPE,
+  INSTALLMENT_FREQUENCY,
+  LEAD_ORIGIN,
+  labelOf,
+} from '@/lib/enums'
+import { formatCurrencyWhole, formatDateBR } from '@/lib/format'
+import { todayLocal } from '@/lib/period'
+import { useContractDetail } from '../../hooks'
+import type { ContractRow } from '../../types'
+import EditarContrato from '../EditarContrato'
+import GerarParcelasDialog from '../GerarParcelasDialog'
+import { useAprovarProposta } from '../useAprovarProposta'
+
+/*
+  FICHA DO CONTRATO (prototypes/janelas.html, `vContrato`).
+
+  Resumo · Parcelas (as geradas, cada uma abrindo a ficha da parcela; ou a nota
+  de que ainda não foram geradas) · Projeto vinculado · Observações. Rodapé:
+  Editar (ContractForm), Aprovar Proposta (só em negociação) e Gerar Parcelas
+  (só sem parcelas geradas) — os mesmos gestos e a mesma condição do menu da
+  lista de Contratos, para quem edita o menu `contracts`.
+
+  O PROJETO VINCULADO é quem aponta para o contrato (`projects.contract_id`). O
+  contrato pode não ter nenhum (proposta ainda não aprovada): aí a seção diz
+  isso, na frase que o protótipo usa para o caso inverso na ficha do projeto.
+*/
+export function useContratoLabel(id: string): DetailLabel | null {
+  const { data } = useContractDetail(id)
+  if (!data) return null
+  const name = `Contrato ${data.contract_number}`
+  return { crumb: name, title: name }
+}
+
+function parcelamento(contract: ContractRow) {
+  const n = contract.installment_count
+  if (!n || !contract.first_due_date) return null
+  return (
+    <>
+      {`${n}× ${formatCurrencyWhole(Number(contract.total_value) / n)}`}
+      {contract.installment_frequency ? (
+        <small>· {labelOf(INSTALLMENT_FREQUENCY, contract.installment_frequency)}</small>
+      ) : null}
+    </>
+  )
+}
+
+function Parcelas({ contract }: { contract: ContractRow }) {
+  const today = todayLocal()
+  const rowsQuery = useReceivablesOf({ contractId: contract.id })
+
+  if (!contract.installments_generated) {
+    const n = contract.installment_count
+    const total = Number(contract.total_value)
+    return (
+      <Section title="Parcelas" aside={<StatusBadge tone="amber" status="Pendentes" />}>
+        <NoteBox>
+          As parcelas deste contrato ainda não foram geradas.
+          {n && contract.first_due_date
+            ? ` Gerar Parcelas cria ${n} recebíveis de ${formatCurrencyWhole(total / n)}, o primeiro em ${formatDateBR(contract.first_due_date)}.`
+            : ' Gerar Parcelas pede o número de parcelas e o primeiro vencimento.'}
+        </NoteBox>
+      </Section>
+    )
+  }
+
+  const rows = rowsQuery.data ?? []
+  const total = Number(contract.total_value)
+  const got = rows.filter((row) => row.status === 'paid').reduce((acc, row) => acc + Number(row.value), 0)
+  const label = `${formatCurrencyWhole(got)} de ${formatCurrencyWhole(total)} recebidos`
+
+  return (
+    <Section
+      title="Parcelas geradas"
+      aside={
+        <>
+          <StatusBadge tone="emerald" status="Geradas" />
+          <span>{label}</span>
+        </>
+      }
+    >
+      <div className="mb-3">
+        <ProgressBar thin percent={total > 0 ? (got / total) * 100 : 0} label={label} />
+      </div>
+      {rowsQuery.isLoading ? (
+        <EmptyLine>Carregando parcelas…</EmptyLine>
+      ) : rowsQuery.isError ? (
+        <EmptyLine>Não foi possível carregar as parcelas.</EmptyLine>
+      ) : rows.length === 0 ? (
+        <EmptyLine>Nenhuma parcela deste contrato em Recebíveis.</EmptyLine>
+      ) : (
+        <EntityList>
+          {rows.map((row, i) => (
+            <ReceivableEntityRow key={row.id} row={row} today={today} dateBy="due" showClient={false} showStatus first={i === 0} />
+          ))}
+        </EntityList>
+      )}
+    </Section>
+  )
+}
+
+function Conteudo({ contract }: { contract: ContractRow }) {
+  const { canEdit } = useMenuPermissions('contracts')
+  const projectsQuery = useContractProjectSummaries(contract.id)
+  const { aprovar, pendente: aprovando } = useAprovarProposta()
+  const [editando, setEditando] = useState(false)
+  const [gerando, setGerando] = useState(false)
+  const projects = projectsQuery.data ?? []
+  const project = projects[0] ?? null
+
+  return (
+    <>
+      <WindowHeader
+        title={`Contrato ${contract.contract_number}`}
+        meta={
+          <>
+            <StatusBadge status={labelOf(CONTRACT_STATUS, contract.status)} />
+            {contract.client ? (
+              <MetaItem icon={User}>
+                <EntityLink to={{ kind: 'cliente', id: contract.client.id }}>{contract.client.name}</EntityLink>
+              </MetaItem>
+            ) : null}
+            {project ? (
+              <MetaItem icon={FolderOpen}>
+                <EntityLink to={{ kind: 'projeto', id: project.id }}>{project.name}</EntityLink>
+              </MetaItem>
+            ) : null}
+          </>
+        }
+      />
+      <WindowBody>
+        <Section title="Resumo">
+          <Fields>
+            <Field label="Valor total">
+              <Money large>{formatCurrencyWhole(contract.total_value)}</Money>
+            </Field>
+            <Field label="Tipo de contrato">{labelOf(CONTRACT_TYPE, contract.contract_type)}</Field>
+            <Field label="Forma de cobrança">
+              {contract.billing_type ? labelOf(BILLING_TYPE, contract.billing_type) : null}
+            </Field>
+            <Field label="Parcelamento">{parcelamento(contract)}</Field>
+            <Field label="1º vencimento">{contract.first_due_date ? formatDateBR(contract.first_due_date) : null}</Field>
+            <Field label="Assinatura">{contract.signature_date ? formatDateBR(contract.signature_date) : null}</Field>
+            <Field label="Início">{contract.start_date ? formatDateBR(contract.start_date) : null}</Field>
+            <Field label="Origem">{contract.origin ? labelOf(LEAD_ORIGIN, contract.origin) : null}</Field>
+            <Field label="Indicação">{contract.referrer_name?.trim() || null}</Field>
+          </Fields>
+        </Section>
+        <Parcelas contract={contract} />
+        <Section title="Projeto vinculado">
+          {projects.length > 0 ? (
+            <EntityList card>
+              {projects.map((p, i) => (
+                <ProjectEntityRow key={p.id} project={p} first={i === 0} />
+              ))}
+            </EntityList>
+          ) : projectsQuery.isLoading ? (
+            <EmptyLine>Carregando projeto…</EmptyLine>
+          ) : (
+            <EmptyLine>Sem projeto vinculado.</EmptyLine>
+          )}
+        </Section>
+        {contract.notes?.trim() ? (
+          <Section title="Observações">
+            <DescText>{contract.notes}</DescText>
+          </Section>
+        ) : null}
+      </WindowBody>
+      {canEdit ? (
+        <WindowFooter>
+          <FooterButton onClick={() => setEditando(true)}>
+            <Pencil aria-hidden="true" />
+            Editar
+          </FooterButton>
+          {contract.status === 'negotiating' ? (
+            <FooterButton onClick={() => aprovar(contract.id)} disabled={aprovando}>
+              Aprovar Proposta
+            </FooterButton>
+          ) : null}
+          {!contract.installments_generated ? (
+            <FooterButton primary onClick={() => setGerando(true)}>
+              <ListPlus aria-hidden="true" />
+              Gerar Parcelas
+            </FooterButton>
+          ) : null}
+        </WindowFooter>
+      ) : null}
+
+      {editando ? <EditarContrato contract={contract} onClose={() => setEditando(false)} /> : null}
+      <GerarParcelasDialog contract={gerando ? contract : null} onClose={() => setGerando(false)} />
+    </>
+  )
+}
+
+export default function ContratoFicha({ id }: { id: string }) {
+  const query = useContractDetail(id)
+  return <WindowQuery query={query}>{(contract) => <Conteudo contract={contract} />}</WindowQuery>
+}

@@ -49,11 +49,9 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { useMenuPermissions } from '@/features/auth/hooks'
-import { cobrancaQueAindaPodeSerPaga } from '@/features/asaas/baixa-manual'
 import { useCobrancasPorParcela } from '@/features/asaas/cobranca'
 import { LinhaDaCobranca } from '@/features/asaas/components/CobrancaSituacao'
 import PainelDaCobranca from '@/features/asaas/components/PainelDaCobranca'
-import type { AsaasLiveCharge } from '@/features/asaas/types'
 import { useClients } from '@/features/crm/hooks'
 import { useContracts } from '@/features/contracts/hooks'
 import { useProjects } from '@/features/projects/hooks'
@@ -70,11 +68,11 @@ import {
   useCreateReceivableInstallments,
   useDeleteReceivable,
   useHasAnyReceivables,
-  useMarkReceivablePaid,
   useReceivableList,
   useUpdateReceivable,
 } from '../hooks'
 import { exportReceivablesPDF } from '../receivable-pdf'
+import { useBaixaDeParcela } from './BaixaDeParcela'
 import AccountReceivableForm, {
   toFormValues,
   type ReceivableFormValues,
@@ -165,9 +163,13 @@ const FILTER_SCHEMA = z.object({
   q: z.string(),
   projeto: z.guid(),
   status: z.enum(STATUS_PARAMS),
+  /* `?por=pagamento`: o período recorta pela data de PAGAMENTO (o link "Ver na
+     tela" do recorte "Recebido" da janela de detalhe). Sem o parâmetro,
+     vencimento. */
+  por: z.enum(['pagamento']),
 })
 
-const FILTER_DEFAULTS = { q: '', projeto: '', status: 'all' as string }
+const FILTER_DEFAULTS = { q: '', projeto: '', status: 'all' as string, por: '' as string }
 
 const PERIOD_OPTIONS = { future: true, all: true }
 
@@ -178,16 +180,6 @@ export default function AccountsReceivable() {
     open: boolean
     account: ReceivableRow | null
   }>({ open: false, account: null })
-  /*
-    A parcela que tem cobrança aberta no Asaas e cuja baixa manual está
-    esperando confirmação, junto com a cobrança que provocou a pergunta. As duas
-    guardadas, e não só o id da parcela: o diálogo precisa das duas depois de a
-    lista se atualizar embaixo dele.
-  */
-  const [cobrancaAberta, setCobrancaAberta] = useState<{
-    account: ReceivableRow
-    cobranca: AsaasLiveCharge
-  } | null>(null)
   /*
     O PAINEL DA COBRANÇA: qual parcela e se está aberto, separados de propósito.
 
@@ -211,9 +203,15 @@ export default function AccountsReceivable() {
   const statusParam = filter.values.status as StatusParam
   const statusFilter = STATUS_OF[statusParam]
 
+  const porPagamento = filter.values.por === 'pagamento'
   const listFilters = useMemo(
-    () => ({ range: rangeOf(period, today), search: filter.values.q.trim(), projectId: filter.values.projeto }),
-    [period, today, filter.values.q, filter.values.projeto],
+    () => ({
+      range: rangeOf(period, today),
+      search: filter.values.q.trim(),
+      projectId: filter.values.projeto,
+      dateBy: porPagamento ? ('payment' as const) : ('due' as const),
+    }),
+    [period, today, filter.values.q, filter.values.projeto, porPagamento],
   )
   const receivablesQuery = useReceivableList(listFilters)
   const hasAnyQuery = useHasAnyReceivables()
@@ -235,7 +233,9 @@ export default function AccountsReceivable() {
   const createInstallmentsMutation = useCreateReceivableInstallments()
   const updateMutation = useUpdateReceivable()
   const deleteMutation = useDeleteReceivable()
-  const markPaidMutation = useMarkReceivablePaid()
+  /* "Marcar como Pago" com a pergunta da cobrança aberta no Asaas
+     (BaixaDeParcela.tsx, que a ficha da parcela também usa). */
+  const baixa = useBaixaDeParcela()
 
   /*
     A ordem já vem do hook: vencimento crescente, desempate por criação
@@ -367,32 +367,7 @@ export default function AccountsReceivable() {
     })
   }
 
-  const baixarParcela = (account: ReceivableRow) => {
-    markPaidMutation.mutate(account.id, {
-      onSuccess: () => toast.success('Marcado como pago!'),
-      onError: (error) => toast.error('Erro ao marcar como pago: ' + describeDatabaseError(error)),
-    })
-  }
-
-  /*
-    O BURACO QUE ESTA RAMIFICAÇÃO TAPA: baixar a parcela aqui não cancela a
-    cobrança no Asaas, e o link continua na mão do cliente. Sem o aviso, o
-    escritório fecha a parcela e o cliente paga de novo pelo link.
-
-    SÓ PERGUNTA QUANDO HÁ MOTIVO. Parcela sem cobrança, ou com cobrança que o
-    cliente já não consegue pagar, continua baixando no clique como sempre fez.
-    O segundo caso não é teórico: enquanto o aviso de pagamento não está
-    registrado, a baixa manual de uma cobrança JÁ PAGA é justamente o caminho
-    certo, e mandar cancelar ali seria conselho errado.
-  */
-  const markAsPaid = (account: ReceivableRow) => {
-    const cobranca = cobrancaQueAindaPodeSerPaga(cobrancasQuery.data, account.id)
-    if (cobranca !== null) {
-      setCobrancaAberta({ account, cobranca })
-      return
-    }
-    baixarParcela(account)
-  }
+  const markAsPaid = baixa.marcar
 
   const handleExportPDF = () => {
     exportReceivablesPDF({
@@ -601,7 +576,7 @@ export default function AccountsReceivable() {
               value={period}
               onChange={filter.setPeriod}
               options={PERIOD_OPTIONS}
-              dateBy="por vencimento"
+              dateBy={porPagamento ? 'por pagamento' : 'por vencimento'}
               today={today}
               dataTour="receivables-period"
             />
@@ -652,8 +627,8 @@ export default function AccountsReceivable() {
       />
 
       <ActiveFilterChips
-        items={
-          filter.values.projeto
+        items={[
+          ...(filter.values.projeto
             ? [
                 {
                   key: 'projeto',
@@ -662,9 +637,12 @@ export default function AccountsReceivable() {
                   onRemove: () => filter.set({ projeto: '' }),
                 },
               ]
-            : []
-        }
-        onClear={() => filter.set({ projeto: '' })}
+            : []),
+          ...(porPagamento
+            ? [{ key: 'por', label: 'Período', value: 'por pagamento', onRemove: () => filter.set({ por: '' }) }]
+            : []),
+        ]}
+        onClear={() => filter.set({ projeto: '', por: '' })}
       />
 
       {/* Stats */}
@@ -726,6 +704,7 @@ export default function AccountsReceivable() {
           description={describeActiveFilters([
             searchBit(filter.values.q),
             periodBit(period, today),
+            porPagamento && period.k !== 'all' ? 'a data de pagamento' : null,
             projectName ? `projeto ${projectName}` : null,
             statusParam !== 'all' ? `o status ${statusLabel[statusParam]}` : null,
           ])}
@@ -794,47 +773,7 @@ export default function AccountsReceivable() {
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* A frase é a do protótipo aprovado, palavra por palavra. O botão
-          continua esmeralda, como o resto do caminho de pagamento: o aviso é
-          sobre o que fazer antes, não sobre a ação ser perigosa. */}
-      <AlertDialog
-        open={cobrancaAberta !== null}
-        onOpenChange={(open) => {
-          if (!open) setCobrancaAberta(null)
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Marcar como pago?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Esta parcela tem cobrança em aberto no Asaas. Marcar como paga aqui não cancela a
-              cobrança, e o cliente continua conseguindo pagar pelo link. Cancele a cobrança no
-              painel do Asaas antes de confirmar.
-              {/* O identificador não está no protótipo: entrou por decisão do
-                  usuário em 03/11/2026, porque a frase manda cancelar a cobrança
-                  e sem ele não diz qual é. `font-mono` porque é código para
-                  comparar caractere a caractere do outro lado, e `select-all`
-                  para o clique pegar o valor inteiro. */}
-              <span className="block pt-3 font-mono text-xs text-foreground select-all">
-                {cobrancaAberta?.cobranca.asaas_payment_id}
-              </span>
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                const alvo = cobrancaAberta
-                setCobrancaAberta(null)
-                if (alvo !== null) baixarParcela(alvo.account)
-              }}
-              className="bg-emerald-600 text-white hover:bg-emerald-700"
-            >
-              Marcar como pago
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {baixa.dialogo}
     </div>
   )
 }

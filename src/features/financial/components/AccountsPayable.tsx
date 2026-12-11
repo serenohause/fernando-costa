@@ -180,9 +180,18 @@ const FILTER_SCHEMA = z.object({
   projeto: z.guid(),
   recorrentes: z.boolean(),
   status: z.enum(STATUS_PARAMS),
+  /* `?por=pagamento`: o período recorta pela data de PAGAMENTO (o link "Ver na
+     tela" do recorte "Pago" da janela de detalhe). Sem o parâmetro, vencimento. */
+  por: z.enum(['pagamento']),
 })
 
-const FILTER_DEFAULTS = { q: '', projeto: '', recorrentes: false as boolean, status: 'all' as string }
+const FILTER_DEFAULTS = {
+  q: '',
+  projeto: '',
+  recorrentes: false as boolean,
+  status: 'all' as string,
+  por: '' as string,
+}
 
 const PERIOD_OPTIONS = { future: true, all: true }
 
@@ -248,14 +257,16 @@ export default function AccountsPayable() {
   const statusParam = filter.values.status as StatusParam
   const statusFilter = STATUS_OF[statusParam]
 
+  const porPagamento = filter.values.por === 'pagamento'
   const listFilters = useMemo(
     () => ({
       range: rangeOf(period, today),
       search: filter.values.q.trim(),
       projectId: filter.values.projeto,
       recurringOnly: filter.values.recorrentes,
+      dateBy: porPagamento ? ('payment' as const) : ('due' as const),
     }),
-    [period, today, filter.values.q, filter.values.projeto, filter.values.recorrentes],
+    [period, today, filter.values.q, filter.values.projeto, filter.values.recorrentes, porPagamento],
   )
 
   const payablesQuery = usePayableList(listFilters)
@@ -325,6 +336,9 @@ export default function AccountsPayable() {
       : []),
     ...(filter.values.recorrentes
       ? [{ key: 'recorrentes', label: 'Recorrentes', onRemove: () => filter.set({ recorrentes: false }) }]
+      : []),
+    ...(porPagamento
+      ? [{ key: 'por', label: 'Período', value: 'por pagamento', onRemove: () => filter.set({ por: '' }) }]
       : []),
   ]
 
@@ -671,7 +685,7 @@ export default function AccountsPayable() {
               value={period}
               onChange={filter.setPeriod}
               options={PERIOD_OPTIONS}
-              dateBy="por vencimento"
+              dateBy={porPagamento ? 'por pagamento' : 'por vencimento'}
               today={today}
               dataTour="payables-period"
             />
@@ -721,7 +735,10 @@ export default function AccountsPayable() {
         }
       />
 
-      <ActiveFilterChips items={activeFilters} onClear={clearPopoverFilters} />
+      <ActiveFilterChips
+        items={activeFilters}
+        onClear={() => filter.set({ projeto: '', recorrentes: false, por: '' })}
+      />
 
       {/* Stats */}
       <div data-tour="payables-stats" className="grid grid-cols-2 md:grid-cols-4 gap-4 max-sm:gap-3 mb-6">
@@ -780,6 +797,7 @@ export default function AccountsPayable() {
           description={describeActiveFilters([
             searchBit(filter.values.q),
             periodBit(period, today),
+            porPagamento && period.k !== 'all' ? 'a data de pagamento' : null,
             projectName ? `projeto ${projectName}` : null,
             filter.values.recorrentes ? 'só recorrentes' : null,
             statusParam !== 'all' ? `o status ${STATUS_LABEL[statusParam]}` : null,

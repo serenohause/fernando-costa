@@ -50,11 +50,14 @@ import {
     created_at, created_by                "Emitida por ... em ...";
     synced_at                             o instante do último aviso do Asaas,
                                           que é o que a faixa da seção 14 data.
+    invoice_number, credit_date           "fatura nº" e "Crédito na conta" do
+                                          histórico de cobrança da ficha da
+                                          parcela (prototypes/janelas.html).
 
   Fora: `environment`, `external_reference`, `original_value`, `interest_value`,
-  `original_due_date`, `credit_date`, `estimated_credit_date`, `invoice_number`,
-  `transaction_receipt_url`, `asaas_installment_*`. Nenhuma delas aparece no
-  capítulo 2 do protótipo, e coluna lida sem ser mostrada é peso sem leitor.
+  `original_due_date`, `estimated_credit_date`, `transaction_receipt_url`,
+  `asaas_installment_*`. Nenhuma delas aparece nos protótipos, e coluna lida sem
+  ser mostrada é peso sem leitor.
 */
 export type CobrancaDaParcela = Pick<
   Tables<'asaas_charges'>,
@@ -75,6 +78,10 @@ export type CobrancaDaParcela = Pick<
   | 'deleted'
   | 'created_at'
   | 'synced_at'
+  /* O número da fatura e o dia do crédito, que a linha do tempo da ficha da
+     parcela mostra (prototypes/janelas.html, "Histórico de cobrança"). */
+  | 'invoice_number'
+  | 'credit_date'
 > & {
   /* Quem clicou em "Gerar cobrança", pelo nome ATUAL do cadastro. A FK é
      composta `(created_by_id, tenant_id)`, então o embed vai pelo nome da
@@ -101,6 +108,8 @@ const COBRANCAS_SELECT = `
   deleted,
   created_at,
   synced_at,
+  invoice_number,
+  credit_date,
   created_by:collaborators!asaas_charges_created_by_fkey(id, name)
 `
 

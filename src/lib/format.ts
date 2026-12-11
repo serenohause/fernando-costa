@@ -76,3 +76,30 @@ export function normalizeText(value: string | null | undefined): string {
     .toLowerCase()
     .trim()
 }
+
+/*
+  O DINHEIRO DA JANELA DE DETALHE (prototypes/janelas.html): "R$ 4.500",
+  "R$ 36.000" — sem centavos, como os cartões de total. A diferença em relação
+  ao protótipo é UMA, e é de dado: valor com centavos (uma parcela de
+  R$ 1.333,33) mostra os centavos, porque arredondar dinheiro numa ficha de
+  cobrança faz o número da ficha discordar do da lista.
+*/
+export function formatCurrencyWhole(value: number | null | undefined): string {
+  const v = value ?? 0
+  return formatCurrencyBRL(v, { withCents: Math.round(v * 100) % 100 !== 0 })
+}
+
+/* "05/12" e "sex" — a coluna de data das linhas da janela. Sem fuso: a coluna
+   é `date` e a string chega AAAA-MM-DD. */
+export function formatDayMonth(value: string | null | undefined): string {
+  if (!value) return ''
+  return `${value.slice(8, 10)}/${value.slice(5, 7)}`
+}
+
+const WEEKDAY_SHORT = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
+
+export function weekdayShortBR(value: string | null | undefined): string {
+  if (!value) return ''
+  const day = new Date(Date.UTC(Number(value.slice(0, 4)), Number(value.slice(5, 7)) - 1, Number(value.slice(8, 10))))
+  return WEEKDAY_SHORT[day.getUTCDay()]
+}

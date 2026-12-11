@@ -1,0 +1,215 @@
+import { useState } from 'react'
+import { ArrowUpRight, MapPin, Pencil, Users } from 'lucide-react'
+import {
+  EmptyLine,
+  EntityLink,
+  EntityList,
+  Field,
+  Fields,
+  FooterButton,
+  MetaItem,
+  MutedText,
+  People,
+  Person,
+  Pill,
+  Section,
+  WindowBody,
+  WindowFooter,
+  WindowHeader,
+  WindowQuery,
+  initialsOf,
+  useDetailWindow,
+  type DetailLabel,
+} from '@/components/shared/detail-window'
+import { Badge } from '@/components/ui/badge'
+import { useMenuPermissions } from '@/features/auth/hooks'
+import { useClientContracts } from '@/features/contracts/hooks'
+import ContractEntityRow from '@/features/contracts/components/fichas/ContractEntityRow'
+import { useClientProjectSummaries } from '@/features/projects/hooks'
+import ProjectEntityRow from '@/features/projects/components/fichas/ProjectEntityRow'
+import { LEAD_SOURCE, labelOf } from '@/lib/enums'
+import { formatDateBR } from '@/lib/format'
+import { createPageUrl } from '@/lib/page-url'
+import { useClient, useClientPeople } from '../../hooks'
+import { relationshipLabel } from '../../people'
+import type { Client } from '../../types'
+import EditarCliente from '../EditarCliente'
+import { clientKindText } from './ClientEntityRow'
+
+/*
+  FICHA DO CLIENTE — RESUMIDA (prototypes/janelas.html, `vCliente`).
+
+  Dados principais · Pessoas · Projetos · Contratos, cada projeto e contrato
+  abrindo a própria ficha na mesma janela. A página inteira do cliente continua
+  sendo a /ClientDetail: o rodapé leva até ela. Editar é o ClientForm de hoje,
+  para quem edita o menu `crm` (a regra da página do cliente).
+
+  "CIDADE" é a do endereço do cadastro (`address_city`/`address_state`), a mesma
+  que a página do cliente mostra.
+*/
+export function useClienteLabel(id: string): DetailLabel | null {
+  const { data } = useClient(id)
+  return data ? { crumb: data.name, title: data.name } : null
+}
+
+function cidade(client: Client): string | null {
+  const parts = [client.address_city, client.address_state].filter(Boolean)
+  return parts.length ? parts.join(' / ') : null
+}
+
+function Pessoas({ clientId }: { clientId: string }) {
+  const peopleQuery = useClientPeople(clientId)
+  const people = peopleQuery.data ?? []
+  return (
+    <Section title="Pessoas" aside={people.length || undefined}>
+      {peopleQuery.isLoading ? (
+        <EmptyLine>Carregando pessoas…</EmptyLine>
+      ) : peopleQuery.isError ? (
+        <EmptyLine>Não foi possível carregar as pessoas.</EmptyLine>
+      ) : people.length ? (
+        <People>
+          {people.map((person) => (
+            <Person
+              key={person.id}
+              initials={initialsOf(person.name)}
+              name={
+                <>
+                  {person.name}
+                  {person.is_contract_signer ? (
+                    <>
+                      {' '}
+                      <Badge
+                        variant="outline"
+                        className="inline-flex border-border bg-elevated px-1.5 py-0 align-middle text-[0.6875rem] font-medium text-soft"
+                      >
+                        Assina o contrato
+                      </Badge>
+                    </>
+                  ) : null}
+                </>
+              }
+              role={[relationshipLabel(person.relationship), person.phone].filter(Boolean).join(' · ')}
+            />
+          ))}
+        </People>
+      ) : (
+        <EmptyLine icon={Users}>Nenhuma pessoa cadastrada além do titular.</EmptyLine>
+      )}
+    </Section>
+  )
+}
+
+function Projetos({ clientId }: { clientId: string }) {
+  const query = useClientProjectSummaries(clientId)
+  const rows = query.data ?? []
+  return (
+    <Section title="Projetos" aside={rows.length || undefined}>
+      {query.isLoading ? (
+        <EmptyLine>Carregando projetos…</EmptyLine>
+      ) : query.isError ? (
+        <EmptyLine>Não foi possível carregar os projetos.</EmptyLine>
+      ) : rows.length ? (
+        <EntityList>
+          {rows.map((project, i) => (
+            <ProjectEntityRow key={project.id} project={project} card={false} first={i === 0} />
+          ))}
+        </EntityList>
+      ) : (
+        <EmptyLine>Nenhum projeto.</EmptyLine>
+      )}
+    </Section>
+  )
+}
+
+function Contratos({ clientId }: { clientId: string }) {
+  const query = useClientContracts(clientId)
+  const rows = query.data ?? []
+  return (
+    <Section title="Contratos" aside={rows.length || undefined}>
+      {query.isLoading ? (
+        <EmptyLine>Carregando contratos…</EmptyLine>
+      ) : query.isError ? (
+        <EmptyLine>Não foi possível carregar os contratos.</EmptyLine>
+      ) : rows.length ? (
+        <EntityList>
+          {rows.map((contract, i) => (
+            <ContractEntityRow key={contract.id} contract={contract} card={false} first={i === 0} />
+          ))}
+        </EntityList>
+      ) : (
+        <EmptyLine>Nenhum contrato.</EmptyLine>
+      )}
+    </Section>
+  )
+}
+
+function Conteudo({ client }: { client: Client }) {
+  const { canEdit } = useMenuPermissions('crm')
+  const { goTo } = useDetailWindow()
+  const [editando, setEditando] = useState(false)
+  const kind = clientKindText(client.client_type)
+  const place = cidade(client)
+  const company = client.client_type === 'company'
+
+  return (
+    <>
+      <WindowHeader
+        title={client.name}
+        meta={
+          <>
+            {kind ? <Pill>{kind}</Pill> : null}
+            {client.company_trade_name?.trim() ? <MutedText>{client.company_trade_name}</MutedText> : null}
+            {place ? <MetaItem icon={MapPin}>{place}</MetaItem> : null}
+            <MutedText>Cliente desde {formatDateBR(client.created_at)}</MutedText>
+          </>
+        }
+      />
+      <WindowBody>
+        <Section title="Dados principais">
+          <Fields>
+            <Field label="Telefone">{client.phone || null}</Field>
+            <Field label="E-mail" wideMobile>
+              {client.email || null}
+            </Field>
+            <Field label={company ? 'CNPJ' : 'CPF'}>{client.tax_id || null}</Field>
+            <Field label="Cidade">{place}</Field>
+            <Field label="Origem">{client.lead_source ? labelOf(LEAD_SOURCE, client.lead_source) : null}</Field>
+            <Field label="Indicado por">
+              {client.referrer_name?.trim() ? (
+                client.referrer_client_id ? (
+                  <EntityLink to={{ kind: 'cliente', id: client.referrer_client_id }}>
+                    {client.referrer_name}
+                  </EntityLink>
+                ) : (
+                  client.referrer_name
+                )
+              ) : null}
+            </Field>
+          </Fields>
+        </Section>
+        <Pessoas clientId={client.id} />
+        <Projetos clientId={client.id} />
+        <Contratos clientId={client.id} />
+      </WindowBody>
+      <WindowFooter>
+        {canEdit ? (
+          <FooterButton onClick={() => setEditando(true)}>
+            <Pencil aria-hidden="true" />
+            Editar
+          </FooterButton>
+        ) : null}
+        <FooterButton primary onClick={() => goTo(createPageUrl('ClientDetail') + `?id=${client.id}`)}>
+          Abrir página do cliente
+          <ArrowUpRight aria-hidden="true" />
+        </FooterButton>
+      </WindowFooter>
+
+      {editando ? <EditarCliente client={client} onClose={() => setEditando(false)} /> : null}
+    </>
+  )
+}
+
+export default function ClienteFicha({ id }: { id: string }) {
+  const query = useClient(id)
+  return <WindowQuery query={query}>{(client) => <Conteudo client={client} />}</WindowQuery>
+}

@@ -1770,3 +1770,194 @@ export function useTaskEvents(taskId: string | null) {
   })
 }
 
+/* ── Janela de detalhe (prototypes/janelas.html) ───────────────────────── */
+
+/*
+  A FICHA DO PROJETO lê UM projeto, com o que ela desenha: os dois
+  responsáveis, o cliente, o contrato vinculado com o que a linha dele mostra
+  (tipo, parcelamento, valor, status) e o progresso da view `project_progress`.
+
+  As chaves ficam DENTRO de `projectKeys.all`: toda escrita do módulo já
+  invalida esse prefixo, então editar o projeto por cima da ficha atualiza a
+  ficha. Leitura sem `visible_in_list`: a ficha abre o projeto que alguém
+  apontou, inclusive o que a lista ainda não mostra.
+*/
+export type ProjectContractRef = {
+  id: string
+  contract_number: string
+  contract_type: string
+  installment_count: number | null
+  total_value: number
+  status: string
+  installments_generated: boolean
+}
+
+export type ProjectDetail = Omit<ProjectRow, 'contract' | 'client'> & {
+  contract: ProjectContractRef | null
+  client: (PersonRef & { client_type: string | null; phone: string }) | null
+  progress: ProjectProgress | null
+}
+
+const PROJECT_DETAIL_SELECT = `
+  *,
+  client:clients!projects_client_id_fkey(id, name, client_type, phone),
+  commercial_responsible:collaborators!projects_commercial_responsible_id_fkey(id, name),
+  operational_responsible:collaborators!projects_operational_responsible_id_fkey(id, name),
+  contract:contracts!projects_contract_id_fkey(id, contract_number, contract_type, installment_count, total_value, status, installments_generated)
+`
+
+export function useProjectDetail(id: string | null | undefined) {
+  return useQuery({
+    queryKey: [...projectKeys.all, 'detail', id] as const,
+    enabled: Boolean(id),
+    queryFn: async (): Promise<ProjectDetail | null> => {
+      const [projectResult, progressResult] = await Promise.all([
+        supabase.from('projects').select(PROJECT_DETAIL_SELECT).eq('id', id!).maybeSingle(),
+        supabase
+          .from('project_progress')
+          .select(
+            'project_id, progress_percent, phase_percent, tasks_total, tasks_completed, required_items_total, required_items_completed',
+          )
+          .eq('project_id', id!)
+          .maybeSingle(),
+      ])
+      if (projectResult.error) throw projectResult.error
+      if (progressResult.error) throw progressResult.error
+      if (!projectResult.data) return null
+      return {
+        ...(projectResult.data as unknown as ProjectDetail),
+        progress: progressResult.data ?? null,
+      }
+    },
+  })
+}
+
+/*
+  Os projetos com o que a LINHA de projeto de uma ficha mostra (fase,
+  progresso, responsável operacional, status) — por id ou por cliente. A ficha
+  da parcela pede um; a do cliente, todos os dele.
+*/
+export type ProjectRowSummary = {
+  id: string
+  name: string
+  status: string
+  current_phase: string
+  client_id: string | null
+  operational_responsible: PersonRef | null
+  progress_percent: number
+}
+
+async function readProjectSummaries(filter: {
+  ids?: string[]
+  clientId?: string
+  contractId?: string
+}): Promise<ProjectRowSummary[]> {
+  let query = supabase
+    .from('projects')
+    .select(
+      'id, name, status, current_phase, client_id, operational_responsible:collaborators!projects_operational_responsible_id_fkey(id, name)',
+    )
+  if (filter.ids) query = query.in('id', filter.ids)
+  if (filter.clientId) query = query.eq('client_id', filter.clientId)
+  if (filter.contractId) query = query.eq('contract_id', filter.contractId)
+  const { data, error } = await query.order('created_at', { ascending: false }).limit(LIST_LIMIT)
+  if (error) throw error
+  const rows = (data ?? []) as unknown as Omit<ProjectRowSummary, 'progress_percent'>[]
+  if (rows.length === 0) return []
+  const progress = await supabase
+    .from('project_progress')
+    .select('project_id, progress_percent')
+    .in(
+      'project_id',
+      rows.map((row) => row.id),
+    )
+  if (progress.error) throw progress.error
+  const byId = new Map((progress.data ?? []).map((row) => [row.project_id, row.progress_percent ?? 0]))
+  return rows.map((row) => ({ ...row, progress_percent: byId.get(row.id) ?? 0 }))
+}
+
+export function useProjectSummary(id: string | null | undefined) {
+  return useQuery({
+    queryKey: [...projectKeys.all, 'summary', id] as const,
+    enabled: Boolean(id),
+    queryFn: async (): Promise<ProjectRowSummary | null> => (await readProjectSummaries({ ids: [id!] }))[0] ?? null,
+  })
+}
+
+export function useClientProjectSummaries(clientId: string | null | undefined) {
+  return useQuery({
+    queryKey: [...projectKeys.all, 'by-client', clientId] as const,
+    enabled: Boolean(clientId),
+    queryFn: () => readProjectSummaries({ clientId: clientId! }),
+  })
+}
+
+/* O projeto que aponta para o contrato: a ligação é `projects.contract_id`
+   (MÓDULO 5), e o contrato não sabe dele. Pode não haver nenhum (proposta
+   ainda não aprovada). */
+export function useContractProjectSummaries(contractId: string | null | undefined) {
+  return useQuery({
+    queryKey: [...projectKeys.all, 'by-contract', contractId] as const,
+    enabled: Boolean(contractId),
+    queryFn: () => readProjectSummaries({ contractId: contractId! }),
+  })
+}
+
+/*
+  As tarefas do Fluxo de UM projeto, por início e prazo, com o responsável. A
+  ficha do projeto só lista; abrir a tarefa é outro nível.
+*/
+export type ProjectTaskRow = {
+  id: string
+  title: string
+  phase: string
+  status: string
+  due_date: string | null
+  start_date: string | null
+  responsible: PersonRef | null
+}
+
+export function useProjectTasks(projectId: string | null | undefined) {
+  return useQuery({
+    queryKey: [...projectKeys.tasks(), 'by-project', projectId] as const,
+    enabled: Boolean(projectId),
+    queryFn: async (): Promise<ProjectTaskRow[]> => {
+      const { data, error } = await supabase
+        .from('tasks')
+        .select('id, title, phase, status, due_date, start_date, responsible:collaborators!tasks_responsible_id_fkey(id, name)')
+        .eq('project_id', projectId!)
+        .order('start_date', { ascending: true, nullsFirst: false })
+        .order('due_date', { ascending: true, nullsFirst: false })
+        .order('created_at', { ascending: true })
+        .limit(LIST_LIMIT)
+      if (error) throw error
+      return (data ?? []) as unknown as ProjectTaskRow[]
+    },
+  })
+}
+
+/* Uma tarefa, só o que o cabeçalho da ficha provisória mostra. */
+export type TaskSummary = {
+  id: string
+  title: string
+  phase: string
+  status: string
+  project: PersonRef | null
+}
+
+export function useTaskSummary(id: string | null | undefined) {
+  return useQuery({
+    queryKey: [...projectKeys.tasks(), 'summary', id] as const,
+    enabled: Boolean(id),
+    queryFn: async (): Promise<TaskSummary | null> => {
+      const { data, error } = await supabase
+        .from('tasks')
+        .select('id, title, phase, status, project:projects!tasks_project_id_fkey(id, name)')
+        .eq('id', id!)
+        .maybeSingle()
+      if (error) throw error
+      return (data ?? null) as unknown as TaskSummary | null
+    },
+  })
+}
+

@@ -9,7 +9,6 @@ import {
   List,
   MoreVertical,
   Pencil,
-  Plus,
   Receipt,
   Trash2,
 } from 'lucide-react'
@@ -37,9 +36,6 @@ import { useFocusParam } from '@/components/shared/useFocusParam'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { Checkbox } from '@/components/ui/checkbox'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   DropdownMenu,
@@ -58,31 +54,17 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import { useMenuPermissions } from '@/features/auth/hooks'
 import { useClients } from '@/features/crm/hooks'
 import { useCollaborators } from '@/features/team/hooks'
-import { useGenerateContractInstallments } from '@/features/financial/hooks'
-import {
-  describeInstallmentPlan,
-  describeInstallmentValue,
-  splitInstallments,
-} from '@/features/financial/installments'
-import { CONTRACT_STATUS, CONTRACT_TYPE, INSTALLMENT_FREQUENCY, labelOf, type ContractStatus } from '@/lib/enums'
-import { formatCurrencyBRL, formatDateBR } from '@/lib/format'
+import { CONTRACT_STATUS, CONTRACT_TYPE, labelOf, type ContractStatus } from '@/lib/enums'
+import { formatCurrencyBRL } from '@/lib/format'
 import { describeActiveFilters, periodBit, searchBit } from '@/lib/filter-text'
 import { rangeOf, todayLocal, type Period } from '@/lib/period'
 import { sortContracts } from '../list'
 import {
   describeContractFunctionError,
   describeDatabaseError,
-  useApproveContract,
   useChangeContractStatus,
   useContractMatches,
   useContracts,
@@ -95,8 +77,9 @@ import {
   type ContractListFilters,
 } from '../hooks'
 import ContractKanban from './ContractKanban'
+import GerarParcelasDialog from './GerarParcelasDialog'
+import { useAprovarProposta } from './useAprovarProposta'
 import ContractForm, {
-  toContractInput,
   toFormValues,
   type ContractFormValues,
 } from './ContractForm'
@@ -249,20 +232,7 @@ export default function Contracts() {
     open: false,
     contract: null,
   })
-  const [installmentsDialog, setInstallmentsDialog] = useState<{
-    open: boolean
-    contract: ContractRow | null
-  }>({ open: false, contract: null })
-  /* Os dois campos do diálogo quando o contrato ainda não tem plano salvo, com
-     os mesmos valores iniciais do original (Contracts.jsx:49-50). */
-  const [installmentsCount, setInstallmentsCount] = useState(4)
-  const [firstDueDate, setFirstDueDate] = useState('')
-  /*
-    BONIFICAÇÃO: serviço entregue sem cobrança (migration 0095). Só aparece
-    quando o contrato vale zero — é a única situação em que o banco a aceita, e
-    oferecê-la fora dela seria oferecer um caminho que sempre falha.
-  */
-  const [complimentary, setComplimentary] = useState(false)
+  const [installmentsDialog, setInstallmentsDialog] = useState<ContractRow | null>(null)
 
   const { saveOrigin } = useNavigation()
   const { canEdit } = useMenuPermissions('contracts')
@@ -404,10 +374,8 @@ export default function Contracts() {
 
   const createMutation = useCreateContract()
   const updateMutation = useUpdateContract()
-  const approveMutation = useApproveContract()
   const deleteMutation = useDeleteContract()
   const reorderContracts = useReorderContracts()
-  const generateInstallmentsMutation = useGenerateContractInstallments()
 
   /*
     Referência estável de propósito: ContractForm reinicia o formulário quando
@@ -448,28 +416,8 @@ export default function Contracts() {
     })
   }
 
-  /*
-    Aprovar cria o projeto e o cartão do Fluxo, e o aviso precisa dizer isso: o
-    gesto agora tem efeito em duas telas que a pessoa não está olhando.
-  */
-  const handleApprove = (contract: ContractRow) => {
-    approveMutation.mutate(contract.id, {
-      onSuccess: (result) => {
-        if (result.outcome === 'created') {
-          toast.success(
-            `Contrato aprovado. Projeto "${result.projectName}" criado em Projetos` +
-              (result.taskCreated ? ', com o cartão no Fluxo do Projeto.' : '.'),
-          )
-        } else {
-          toast.success(
-            `Contrato aprovado. O projeto "${result.projectName}" já existia e foi atualizado` +
-              (result.taskCreated ? ', e o cartão do Fluxo foi criado.' : '.'),
-          )
-        }
-      },
-      onError: (error) => toast.error('Erro ao aprovar: ' + describeContractFunctionError(error)),
-    })
-  }
+  const { aprovar } = useAprovarProposta()
+  const handleApprove = (contract: ContractRow) => aprovar(contract.id)
 
   /*
     O DIÁLOGO CONTA ANTES DE APAGAR.
@@ -518,106 +466,8 @@ export default function Contracts() {
     )
   }
 
-  /* Abrir o diálogo devolve os campos ao estado inicial, e fechar também: o
-     número digitado para um contrato não segue para o próximo. O original zera
-     `firstDueDate` depois de gerar (Contracts.jsx:715). */
-  const openInstallmentsDialog = (contract: ContractRow) => {
-    setInstallmentsCount(4)
-    setFirstDueDate('')
-    setComplimentary(false)
-    setInstallmentsDialog({ open: true, contract })
-  }
-
-  const closeInstallmentsDialog = () => {
-    setInstallmentsCount(4)
-    setFirstDueDate('')
-    /* Some junto com o diálogo, e isso não é higiene: bonificação marcada que
-       sobrevivesse ao fechamento seria aplicada ao PRÓXIMO contrato aberto. */
-    setComplimentary(false)
-    setInstallmentsDialog({ open: false, contract: null })
-  }
-
-  /*
-    A recusa por permissão CHEGA AQUI COMO ERRO, e é mostrada como tal.
-
-    `generate_contract_installments` é SECURITY DEFINER e confere
-    `can_edit_menu('receivables')` por dentro (migration 0044): quem enxerga esta
-    tela pelo menu `contracts` pode não poder gerar parcela nenhuma. Engolir esse
-    erro — ou fechar o diálogo como se tivesse dado certo — deixaria a pessoa
-    esperando parcelas que não existem. Por isso o diálogo fica ABERTO quando
-    falha: a mensagem aparece e a ação continua ao alcance.
-
-    `planWasJustSaved` MUDA A MENSAGEM DE ERRO, e essa distinção é o ponto:
-    quando o plano acabou de ser gravado no contrato e a geração falhou, o
-    contrato ficou com o parcelamento salvo e SEM parcelas. É estado recuperável
-    — reabrir "Gerar Parcelas" agora cai no ramo da caixa esmeralda e tenta de
-    novo — mas só se a mensagem disser isso. "Erro ao gerar parcelas", sozinho,
-    esconde que metade do gesto já foi gravada, e a pessoa não tem como saber que
-    o contrato mudou.
-  */
-  const generateInstallments = (contract: ContractRow, planWasJustSaved: boolean) => {
-    generateInstallmentsMutation.mutate({ contractId: contract.id, complimentary }, {
-      onSuccess: (result) => {
-        closeInstallmentsDialog()
-        toast.success(`${result.installmentCount} parcelas geradas com sucesso!`)
-      },
-      onError: (error) =>
-        toast.error(
-          planWasJustSaved
-            ? 'O parcelamento foi salvo no contrato, mas as parcelas NÃO foram geradas: ' +
-                describeDatabaseError(error) +
-                ' Abra "Gerar Parcelas" de novo para tentar outra vez.'
-            : 'Erro ao gerar parcelas: ' + describeDatabaseError(error),
-        ),
-    })
-  }
-
-  /*
-    DOIS PASSOS quando o contrato ainda não tem plano salvo, nesta ordem: GRAVAR o
-    plano no contrato e só então gerar as parcelas (migration 0044). Se a gravação
-    falhar, a função NÃO é chamada — parcelas emitidas a partir de números que o
-    contrato não conhece são exatamente o que o original produz.
-
-    A gravação passa pelo mesmo `useUpdateContract` do formulário, com as mesmas
-    colunas (`toContractInput`), para que salvar o plano por aqui não apague nada
-    do que estava gravado.
-  */
-  const confirmGenerateInstallments = () => {
-    /* A linha da lista, não a congelada no clique — ver `installmentsContract`. */
-    const target = installmentsContract
-    if (!target) return
-
-    if (hasInstallmentPlan) {
-      generateInstallments(target, false)
-      return
-    }
-
-    /* A frase é a do original (Contracts.jsx:673). */
-    if (!firstDueDate) {
-      toast.error('Informe a data de vencimento da primeira parcela')
-      return
-    }
-
-    updateMutation.mutate(
-      {
-        id: target.id,
-        input: {
-          ...toContractInput(toFormValues(target)),
-          installment_count: installmentsCount,
-          first_due_date: firstDueDate,
-          /* Mensal quando o contrato não diz outra coisa, como no original
-             (Contracts.jsx:670) — o diálogo não pergunta periodicidade, e o
-             banco exige os três campos ou nenhum (migration 0029). */
-          installment_frequency: 'monthly',
-        },
-      },
-      {
-        onSuccess: () => generateInstallments(target, true),
-        onError: (error) =>
-          toast.error('Erro ao salvar o parcelamento no contrato: ' + describeDatabaseError(error)),
-      },
-    )
-  }
+  /* O diálogo (e o que ele grava) mora em GerarParcelasDialog, o mesmo da
+     ficha do contrato. */
 
   /*
     A ordem gravada é a da lista COMPLETA, não a da filtrada.
@@ -664,26 +514,9 @@ export default function Contracts() {
     campos vazios de um plano que já está salvo. O congelado fica como reserva,
     para o contrato que sumiu da lista entre o clique e o render.
   */
-  const installmentsContract = installmentsDialog.contract
-    ? (contracts.find((contract) => contract.id === installmentsDialog.contract?.id) ??
-      installmentsDialog.contract)
+  const installmentsContract = installmentsDialog
+    ? (contracts.find((contract) => contract.id === installmentsDialog.id) ?? installmentsDialog)
     : null
-  /* A condição do original (Contracts.jsx:1052) é quantidade E primeiro
-     vencimento. A periodicidade não entra porque o check
-     `contracts_installment_plan_all_or_none_check` (0029) já a amarra às outras
-     duas — ou os três campos estão preenchidos, ou nenhum está. */
-  const installmentCount = installmentsContract?.installment_count ?? null
-  const hasInstallmentPlan =
-    installmentCount != null && installmentsContract?.first_due_date != null
-
-  /* As duas prévias fazem a conta do BANCO, e não a divisão simples do original.
-     O porquê está em src/features/financial/installments.ts. */
-  /* Zero EXATO, e não "valor faltando": contrato sem valor preenchido chega
-     como nulo e continua caindo na recusa de sempre, com a frase de sempre. */
-  const isZeroValueContract = Number(installmentsContract?.total_value) === 0
-
-  const savedPlanSplit = splitInstallments(installmentsContract?.total_value, installmentCount)
-  const typedPlanSplit = splitInstallments(installmentsContract?.total_value, installmentsCount)
 
   return (
     <div>
@@ -969,7 +802,7 @@ export default function Contracts() {
                                     */}
                                     {!contract.installments_generated && (
                                       <DropdownMenuItem
-                                        onClick={() => openInstallmentsDialog(contract)}
+                                        onClick={() => setInstallmentsDialog(contract)}
                                       >
                                         <Receipt className="w-4 h-4 mr-2" />
                                         Gerar Parcelas
@@ -1009,153 +842,10 @@ export default function Contracts() {
         clients={clientsQuery.data ?? []}
       />
 
-      {/* Generate Installments Dialog */}
-      <Dialog
-        open={installmentsDialog.open}
-        onOpenChange={(open) => {
-          if (open) return
-          closeInstallmentsDialog()
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Gerar Parcelas</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4 py-4">
-            <p className="text-sm text-soft">
-              Contrato: <strong>{installmentsContract?.contract_number}</strong>
-            </p>
-            <p className="text-sm text-soft">
-              Valor total: <strong>{formatCurrencyBRL(installmentsContract?.total_value)}</strong>
-            </p>
-
-            {/*
-              O CHECKBOX SÓ EXISTE NO CONTRATO DE VALOR ZERO, e a razão é a
-              mesma pela qual o banco recusa o contrário: bonificação num
-              contrato COM valor geraria todas as parcelas valendo zero e
-              ligaria a bandeira de "geradas", apagando a cobrança inteira sem
-              erro nenhum. A guarda de verdade é `complimentary_requires_zero_total`
-              (migration 0095); aqui a tela só evita oferecer o gesto.
-
-              E o inverso também: contrato de valor zero SEM esta marca continua
-              recusado, porque zero por esquecimento e zero por decisão precisam
-              ser coisas diferentes.
-            */}
-            {isZeroValueContract && (
-              <div className="rounded-lg border border-amber-300 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 p-3 space-y-2">
-                <div className="flex items-start gap-3">
-                  <Checkbox
-                    id="installments_complimentary"
-                    checked={complimentary}
-                    onCheckedChange={(checked) => setComplimentary(checked === true)}
-                    className="mt-0.5"
-                  />
-                  <div>
-                    <Label
-                      htmlFor="installments_complimentary"
-                      className="text-sm font-medium text-amber-800 dark:text-amber-300"
-                    >
-                      Bonificação
-                    </Label>
-                    <p className="text-xs text-amber-700 dark:text-amber-400 mt-1">
-                      Este contrato vale R$ 0,00. Marque para registrar que o serviço foi entregue
-                      sem cobrança — a parcela entra zerada e já quitada, e não vai para a lista de
-                      atrasados.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {hasInstallmentPlan ? (
-              <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 rounded-lg">
-                <p className="text-sm text-emerald-800 dark:text-emerald-300 font-medium mb-1">
-                  Configuração salva no contrato:
-                </p>
-                {/*
-                  A conta é a de `generate_contract_installments` (migration
-                  0044), e não a divisão simples do original: centavos inteiros
-                  com o resto na PRIMEIRA parcela. Quando a primeira difere das
-                  demais, a linha diz as duas — divergência consciente,
-                  explicada em src/features/financial/installments.ts.
-                */}
-                <p className="text-sm text-emerald-700 dark:text-emerald-400">
-                  • {describeInstallmentPlan(savedPlanSplit)}
-                </p>
-                <p className="text-sm text-emerald-700 dark:text-emerald-400">
-                  • Primeiro vencimento: {formatDateBR(installmentsContract?.first_due_date)}
-                </p>
-                <p className="text-sm text-emerald-700 dark:text-emerald-400">
-                  • Periodicidade:{' '}
-                  {labelOf(INSTALLMENT_FREQUENCY, installmentsContract?.installment_frequency)}
-                </p>
-              </div>
-            ) : (
-              /*
-                Os campos do original (Contracts.jsx:1068-1093), com o mesmo
-                layout e o mesmo microcopy. A frase sob a data continua sendo a de
-                lá: os campos do formulário do contrato são o que fica valendo
-                como padrão para as próximas vezes — o que se digita aqui vale
-                para ESTA geração, e é gravado no contrato junto com ela.
-              */
-              <>
-                <div className="space-y-2">
-                  <Label htmlFor="installments_count">Número de parcelas</Label>
-                  <Input
-                    id="installments_count"
-                    type="number"
-                    min="1"
-                    max="24"
-                    value={installmentsCount}
-                    onChange={(e) =>
-                      setInstallmentsCount(Number.parseInt(e.target.value, 10) || 1)
-                    }
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="installments_first_due_date">
-                    Data de vencimento da 1ª parcela
-                  </Label>
-                  <Input
-                    id="installments_first_due_date"
-                    type="date"
-                    value={firstDueDate}
-                    onChange={(e) => setFirstDueDate(e.target.value)}
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    Configure estes campos no formulário do contrato para salvar como padrão
-                  </p>
-                </div>
-                <p className="text-sm text-muted-foreground">
-                  Valor por parcela: {describeInstallmentValue(typedPlanSplit)}
-                </p>
-              </>
-            )}
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={closeInstallmentsDialog}>
-              Cancelar
-            </Button>
-            {/* Desabilitado só enquanto uma das duas escritas está em curso —
-                gravar o plano é a primeira delas. */}
-            <Button
-              onClick={confirmGenerateInstallments}
-              /* Contrato de valor zero sem a marca é recusado pelo banco. Barrar
-                 aqui troca uma mensagem de erro por um caminho que se explica
-                 sozinho — o texto do checkbox está logo acima. */
-              disabled={
-                updateMutation.isPending ||
-                generateInstallmentsMutation.isPending ||
-                (isZeroValueContract && !complimentary)
-              }
-              className="bg-primary text-primary-foreground hover:bg-primary/90"
-            >
-              <Plus className="w-4 h-4 mr-2" />
-              {complimentary ? 'Registrar Bonificação' : 'Gerar Parcelas'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <GerarParcelasDialog
+        contract={installmentsContract}
+        onClose={() => setInstallmentsDialog(null)}
+      />
 
       <AlertDialog
         open={deleteDialog.open}
