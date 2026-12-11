@@ -164,12 +164,12 @@ export default function ClientDetail() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex min-w-0 items-center gap-4">
           <Button variant="ghost" size="icon" onClick={backToList}>
             <ArrowLeft className="w-5 h-5" />
           </Button>
-          <div>
+          <div className="min-w-0">
             <h1 className="text-2xl font-bold text-foreground">{client.name}</h1>
             {/* A linha de contagem (prototypes/contagens.html): desde quando é
                 cliente, quantos projetos e quanto já foi recebido. Sem filtro,
@@ -196,7 +196,7 @@ export default function ClientDetail() {
             escrita nunca existiu no banco. Aqui ele segue o mesmo `canEdit` que
             governa a listagem — prometer "Editar Cliente" a quem o banco recusa
             é o pior dos dois mundos. */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/*
             LEVAR O CLIENTE PARA O FUNIL, sem sair da tela dele.
 
