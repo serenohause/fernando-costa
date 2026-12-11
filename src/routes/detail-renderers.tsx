@@ -1,0 +1,66 @@
+import {
+  BookOpen,
+  FileText,
+  FolderKanban,
+  ListFilter,
+  Receipt,
+  ReceiptText,
+  SquareCheckBig,
+  UserRound,
+} from 'lucide-react'
+import { WindowError, type DetailRenderers } from '@/components/shared/detail-window'
+import DiarioExterno, { useDiarioLabel } from '@/features/projects/components/fichas/DiarioExterno'
+import TarefaFicha, { useTarefaLabel } from '@/features/projects/components/fichas/TarefaFicha'
+
+/*
+  O MAPA DOS TIPOS DA JANELA DE DETALHE — cada feature entrega a sua ficha, e é
+  AQUI que elas se encontram.
+
+  Por que na camada de rotas, e não registradas por cada feature num mapa
+  global: o host mora em `components/shared` e as fichas importam
+  `components/shared` (EntityLink, as peças da janela). Se o host importasse as
+  fichas, seria ciclo; se cada feature se registrasse sozinha num objeto global,
+  o registro dependeria de algum arquivo ter sido importado antes da primeira
+  janela abrir — e esquecer um não quebra a compilação, só deixa a janela vazia.
+  Aqui o `Record<DetailKind, …>` obriga um renderizador por tipo, e quem importa
+  todas as features já é a camada de rotas.
+
+  Tipo, ícone, largura e substantivo são os do protótipo (TYPES, janelas.html).
+*/
+
+const nada = () => null
+function Pendente() {
+  return <WindowError onRetry={() => undefined} />
+}
+
+export const DETAIL_RENDERERS: DetailRenderers = {
+  recorte: { word: 'Recorte', icon: ListFilter, size: 'recorte', noun: 'a lista', useLabel: nada, View: Pendente },
+  parcela: { word: 'Parcela', icon: Receipt, size: 'ficha', noun: 'a parcela', useLabel: nada, View: Pendente },
+  'conta-pagar': {
+    word: 'Conta a pagar',
+    icon: ReceiptText,
+    size: 'ficha',
+    noun: 'a conta',
+    useLabel: nada,
+    View: Pendente,
+  },
+  contrato: { word: 'Contrato', icon: FileText, size: 'ficha', noun: 'o contrato', useLabel: nada, View: Pendente },
+  projeto: { word: 'Projeto', icon: FolderKanban, size: 'ficha', noun: 'o projeto', useLabel: nada, View: Pendente },
+  cliente: { word: 'Cliente', icon: UserRound, size: 'ficha', noun: 'o cliente', useLabel: nada, View: Pendente },
+  tarefa: {
+    word: 'Tarefa',
+    icon: SquareCheckBig,
+    size: 'ficha',
+    noun: 'a tarefa',
+    useLabel: useTarefaLabel,
+    View: TarefaFicha,
+  },
+  diario: {
+    word: 'Diário do Projeto',
+    icon: BookOpen,
+    size: 'diario',
+    noun: 'o diário',
+    useLabel: useDiarioLabel,
+    External: DiarioExterno,
+  },
+}

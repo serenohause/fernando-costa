@@ -100,11 +100,18 @@ const statusStyles: Record<string, string> = {
   Mentoria: STATE_STYLES.cyan,
 }
 
-export default function StatusBadge({ status }: { status: string }) {
-  const style = statusStyles[status] || STATE_STYLES.neutral
+export type StatusBadgeTone = keyof typeof STATE_STYLES
+
+/*
+  `tone` escolhe a família direto, para rótulo que não é status de entidade e
+  não mora no mapa acima ("Geradas", "Pendentes", a situação da cobrança no
+  Asaas — janelas.html). Sem ele, vale o mapa, como sempre.
+*/
+export default function StatusBadge({ status, tone }: { status: string; tone?: StatusBadgeTone }) {
+  const style = (tone ? STATE_STYLES[tone] : statusStyles[status]) || STATE_STYLES.neutral
 
   return (
-    <Badge variant="outline" className={`${style} font-medium`}>
+    <Badge variant="outline" data-badge="" className={`${style} font-medium`}>
       {status}
     </Badge>
   )
