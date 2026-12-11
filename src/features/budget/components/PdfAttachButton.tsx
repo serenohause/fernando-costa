@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { ExternalLink, FileText, Loader2, RefreshCw, Upload, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Progress } from '@/components/ui/progress'
+import { Meter } from '@/components/ui/meter'
 import { describeDatabaseError, useBudgetFileUrl } from '../hooks'
 import { describeRejectedFile } from '../files'
 import type { BudgetFileRef } from '../types'
@@ -201,7 +201,7 @@ export default function PdfAttachButton({
           <span>Enviando PDF...</span>
           <span className="ml-auto text-xs">{progress}%</span>
         </div>
-        <Progress value={progress} className="h-1.5" />
+        <Meter value={progress} size={6} label="Enviando PDF" />
       </div>
     )
   }
