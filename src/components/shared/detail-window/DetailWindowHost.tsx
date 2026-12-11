@@ -191,6 +191,17 @@ export default function DetailWindowHost() {
                   event.preventDefault()
                   requestAnimationFrame(focusTitle)
                 }}
+                /*
+                  ESC DENTRO DE UM CAMPO EM EDIÇÃO FECHA SÓ O CAMPO. O Radix escuta
+                  o Esc no `document`, e o `stopPropagation` do React não o segura:
+                  apertar Esc no "adicionar objetivo" da tarefa fecharia a janela
+                  e jogaria fora o que estava sendo escrito. Campo de edição no
+                  lugar leva `data-inline-edit`.
+                */
+                onEscapeKeyDown={(event) => {
+                  const target = event.target as HTMLElement | null
+                  if (target?.closest('[data-inline-edit]')) event.preventDefault()
+                }}
                 onCloseAutoFocus={(event) => {
                   event.preventDefault()
                   const opener = openerRef.current

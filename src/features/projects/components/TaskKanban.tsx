@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router'
 import { DragDropContext, Draggable, Droppable, type DropResult } from '@hello-pangea/dnd'
 import {
   AlertCircle,
@@ -7,15 +6,12 @@ import {
   Calendar,
   CheckSquare,
   Home,
-  Hourglass,
   MoreVertical,
-  Tag,
   Pencil,
   RotateCcw,
   Trash2,
   User,
   X,
-  type LucideIcon,
 } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import { Badge } from '@/components/ui/badge'
@@ -33,10 +29,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useFocusParam } from '@/components/shared/useFocusParam'
 import { useMenuPermissions } from '@/features/auth/hooks'
-import { createPageUrl } from '@/lib/page-url'
 import type { Collaborator } from '@/features/team/types'
-import ProjectDiaryDrawer from '@/features/diary/components/ProjectDiaryDrawer'
-import TaskDetailDialog from './TaskDetailDialog'
+import { useOpenDetail } from '@/components/shared/detail-window'
 import AvatarPicture from '@/features/profile/components/AvatarPicture'
 import { buildChecklistSources } from '../checklist-templates'
 import { useProjectRooms } from '../hooks'
@@ -45,17 +39,13 @@ import { useKanbanBoard, useOperationalTags } from '@/features/kanban/hooks'
 import KanbanColumnEditDialog from '@/features/settings/components/KanbanColumnEditDialog'
 import { orderedPhaseKeys, phaseLabelIn } from '@/features/kanban/board'
 import { columnHeaderClass, tagStyleOf } from '@/features/kanban/types'
-import type { ReviewMarkTemplate } from '@/features/kanban/review-marks'
-import type { DiaryProject } from '@/features/diary/types'
 import {
   COLLABORATOR_ROLE,
   OPERATIONAL_TAG,
   PROJECT_PHASE,
-  TASK_PRIORITY,
   labelOf,
   type PhaseKey,
   type ProjectPhase,
-  type TaskPriority,
 } from '@/lib/enums'
 import {
   moveTaskToPhase,
@@ -65,10 +55,8 @@ import {
 } from '../flow'
 import { isTaskOverdue } from '../list'
 import { operationalCandidates } from './TaskForm'
+import { currentChecklist, tagIconOf } from '../task-card-style'
 import type {
-  ProjectProgress,
-  ProjectRow,
-  TaskChecklistItem,
   TaskPhaseMove,
   TaskRow,
 } from '../types'
@@ -87,7 +75,7 @@ import type {
   visualmente possível"). Lá ele traz selo de progresso, prioridade, etapa,
   responsável, prazo, horas e o checklist retrátil; aqui ficam título, projeto e
   uma linha de rodapé (prazo ou status, checklist em "3/7", iniciais do
-  responsável), e o resto abre num clique, em TaskDetailDialog.
+  responsável), e o resto abre num clique, na ficha da tarefa (TaskCard).
 
   QUATRO TRADUÇÕES OBRIGATÓRIAS, e nenhuma é escolha de layout:
 
@@ -258,32 +246,6 @@ const DEFAULT_COLUMNS: Column[] = [
   cheia, não fundo de contraste, e se leem igual nos dois temas.
 */
 /*
-  O ÍCONE DE CADA STATUS continua no código, e é a única parte dele que continua.
-  Nome e cor viraram cadastro na migration 0097; ícone não, porque escolher um
-  ícone numa lista de centenas é uma tela inteira, e o pedido foi nome e cor.
-
-  Os dois de fábrica mantêm os ícones da versão nova. O status que o escritório
-  criar recebe `Tag` — genérico de propósito: um ícone emprestado de outro status
-  diria uma coisa errada sobre ele.
-*/
-const TAG_ICONS: Record<string, LucideIcon> = {
-  in_review: RotateCcw,
-  awaiting_client: Hourglass,
-}
-
-const tagIconOf = (key: string): LucideIcon => TAG_ICONS[key] ?? Tag
-
-/* As iniciais do responsável no rodapé do cartão vêm de `../initials`, que o
-   detalhe da tarefa também usa. */
-
-const PRIORITY_STYLES: Record<TaskPriority, string> = {
-  high: 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400 border-rose-200 dark:border-rose-900',
-  medium:
-    'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-900',
-  low: 'bg-elevated text-soft border-border',
-}
-
-/*
   Os estilos de barra de rolagem do original (linhas 126-170), com uma tradução:
   lá o polegar é `rgba(148, 163, 184, ...)` — slate-400 fixo, que some no tema
   escuro. Aqui é o próprio token de texto secundário com a mesma opacidade.
@@ -336,43 +298,6 @@ const SCROLLBAR_STYLES = `
 
 type BlockAlert = { fromPhase: PhaseKey; toPhase: PhaseKey; pending: string[] }
 
-/*
-  O QUE A GAVETA DO DIÁRIO PRECISA SABER DO PROJETO, montado a partir do que a
-  tela já tem em mãos.
-
-  `useProjects()` só traz projeto `visible_in_list`, e uma tarefa pode apontar
-  para um que ficou de fora — o mesmo caso que a versão nova trata caindo para
-  `{ id, name }` (TaskKanban.jsx:513-516). Quando o projeto está na lista, o
-  cabeçalho mostra cliente, responsável operacional, etapa e início; quando não
-  está, mostra o nome que veio com a tarefa e nada mais.
-*/
-function diaryProjectOf(task: TaskRow, projects: ProjectRow[]): DiaryProject | null {
-  if (!task.project_id) return null
-
-  const project = projects.find((candidate) => candidate.id === task.project_id)
-  if (!project) {
-    return {
-      id: task.project_id,
-      name: task.project?.name ?? '',
-      client: null,
-      responsible: null,
-      current_phase: null,
-      start_date: null,
-    }
-  }
-
-  return {
-    id: project.id,
-    name: project.name,
-    client: project.client,
-    responsible: project.operational_responsible,
-    current_phase: project.current_phase,
-    start_date: project.start_date,
-    /* O painel "Informações do Projeto" da aba Resumo mostra o status. Sem esta
-       linha o campo existe no tipo e chega vazio na tela. */
-    status: project.status,
-  }
-}
 
 /*
   A ALTURA DO QUADRO VEM DA CORRENTE DE FLEX, NÃO DE UMA CONTA SOBRE A JANELA.
@@ -407,23 +332,16 @@ function diaryProjectOf(task: TaskRow, projects: ProjectRow[]): DiaryProject | n
 
 export default function TaskKanban({
   tasks,
-  projects,
-  progressByProject,
   collaborators,
   canEdit,
   canDelete,
   onEdit,
   onDelete,
   onMove,
-  onToggleChecklistItem,
-  onSetReviewMark,
   onChangeResponsible,
   onSetOperationalTag,
 }: {
   tasks: TaskRow[]
-  /* Só para o cabeçalho da gaveta do Diário do Projeto — ver `diaryProjectOf`. */
-  projects: ProjectRow[]
-  progressByProject: Map<string, ProjectProgress>
   collaborators: Collaborator[]
   /*
     Não existe no original, onde qualquer pessoa que abre a tela arrasta. Aqui a
@@ -436,35 +354,15 @@ export default function TaskKanban({
   onEdit: (task: TaskRow) => void
   onDelete: (task: TaskRow) => void
   onMove: (move: TaskPhaseMove, projectId: string | null) => void
-  onToggleChecklistItem: (item: TaskChecklistItem) => void
-  /* A revisão do ambiente (0131). `null` desmarca. */
-  onSetReviewMark: (item: TaskChecklistItem, mark: ReviewMarkTemplate | null) => void
   onChangeResponsible: (task: TaskRow, collaboratorId: string) => void
   /* `null` é "Sem status" — a ausência de tag é o caso normal (migration 0074),
      e não um terceiro valor. */
   onSetOperationalTag: (task: TaskRow, tag: string | null) => void
 }) {
-  /*
-    A TAREFA ABERTA NO DETALHE, guardada por id e não por objeto: o diálogo lê a
-    tarefa do array vivo, e marcar um item do checklist (toggle otimista) ou
-    trocar o responsável aparece nele na hora. Com a tarefa copiada no clique, o
-    modal mostraria o estado de antes.
-  */
-  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
   const [blockAlert, setBlockAlert] = useState<BlockAlert | null>(null)
-  /*
-    A gaveta do Diário do Projeto, aberta pelo menu do cartão. Guarda o projeto
-    montado e se a TAREFA que abriu está em Em Obra — a obra pode estar
-    acontecendo numa tarefa antes de a fase do projeto acompanhar, e é isso que
-    o `_isEmObra` da versão nova carrega (TaskKanban.jsx:513).
-  */
-  const [diary, setDiary] = useState<{
-    project: DiaryProject
-    underConstruction: boolean
-  } | null>(null)
-
-  const navigate = useNavigate()
-  const { canView: canViewProjects } = useMenuPermissions('projects')
+  /* O cartão abre a ficha `tarefa` na janela de detalhe (TarefaFicha), e o
+     Diário, o nível `diario` — os dois moram na URL (`?ficha=`). */
+  const openDetail = useOpenDetail()
   /* Chegada da busca global: `?focus=<id>` rola até a tarefa e a destaca. */
   const { registerFocusRef, focusClassName } = useFocusParam()
 
@@ -571,42 +469,11 @@ export default function TaskKanban({
     onMove(outcome.move, task.project_id)
   }
 
-  const progressOf = (projectId: string) =>
-    progressByProject.get(projectId)?.progress_percent ?? 0
-
   /* A regra saiu daqui para `../list` no módulo 10, sem mudar de comportamento:
      o Painel Executivo conta "projeto em risco" com ela, e duas cópias da mesma
      expressão são duas chances de o crachá do cartão e o número do painel
      discordarem. */
   const isOverdue = (task: TaskRow) => isTaskOverdue(task)
-
-  /* Os itens da etapa em que a tarefa está, na ordem gravada. `display_order` é
-     anulável, e o original ordena do mesmo jeito (`(a.ordem || 0)`). */
-  const currentChecklist = (task: TaskRow): TaskChecklistItem[] =>
-    task.checklist
-      .filter((item) => item.phase === task.phase)
-      .sort((a, b) => (a.display_order ?? 0) - (b.display_order ?? 0))
-
-  /*
-    A tarefa selecionada sai do array VIVO. Se ela sumir (excluída, ou filtrada
-    fora da tela), vira nulo e o diálogo fecha sozinho em vez de mostrar dado
-    velho.
-  */
-  const selectedTask = selectedTaskId
-    ? (tasks.find((candidate) => candidate.id === selectedTaskId) ?? null)
-    : null
-
-  /* A oferta de status é a da ETAPA em que a tarefa está, a mesma do ⋮. */
-  const selectedTagOptions = selectedTask
-    ? operationalTagOptions(columns.find((column) => column.id === selectedTask.phase)).map(
-        (key) => ({
-          key,
-          label: tagLabelOf(key),
-          dotClass: tagStyleOf(tagColorOf(key)).dot,
-          activeClass: tagStyleOf(tagColorOf(key)).menuActive,
-        }),
-      )
-    : []
 
   return (
     <>
@@ -765,7 +632,7 @@ export default function TaskKanban({
                                         teclado — espaço é da biblioteca, que o usa
                                         para levantar o cartão.
                                       */
-                                      onClick={() => setSelectedTaskId(task.id)}
+                                      onClick={() => openDetail({ kind: 'tarefa', id: task.id })}
                                       onKeyDown={(event) => {
                                         if (event.key !== 'Enter') return
                                         /*
@@ -773,13 +640,11 @@ export default function TaskKanban({
                                           funcionar. Sem ele, a MESMA tecla abria o
                                           detalhe no keydown e, logo em seguida, sua
                                           ação padrão acionava o primeiro botão que
-                                          o diálogo focava (o link do projeto) —
-                                          fechando o modal e navegando para
-                                          Projetos. Parecia que o Enter não fazia
-                                          nada.
+                                          a janela focava. Parecia que o Enter não
+                                          fazia nada.
                                         */
                                         event.preventDefault()
-                                        setSelectedTaskId(task.id)
+                                        openDetail({ kind: 'tarefa', id: task.id })
                                       }}
                                       aria-label={`Abrir detalhes de ${task.title}`}
                                       data-tour={task.id === firstTaskId ? 'flow-card' : undefined}
@@ -796,7 +661,7 @@ export default function TaskKanban({
                                         projeto e UMA linha de rodapé.
 
                                         O que saiu foi para o detalhe
-                                        (TaskDetailDialog): a etapa por extenso (a
+                                        (TaskCard): a etapa por extenso (a
                                         coluna já diz qual é), a prioridade por
                                         extenso (fica só o ponto vermelho da alta,
                                         que é a que muda o que se faz primeiro), as
@@ -856,18 +721,15 @@ export default function TaskKanban({
                                                   colado em "Editar". */}
                                               {task.project_id && (
                                                 <DropdownMenuItem
-                                                  onClick={() => {
-                                                    const diaryProject = diaryProjectOf(
-                                                      task,
-                                                      projects,
-                                                    )
-                                                    if (!diaryProject) return
-                                                    setDiary({
-                                                      project: diaryProject,
-                                                      underConstruction:
-                                                        task.phase === 'under_construction',
+                                                  onClick={() =>
+                                                    openDetail({
+                                                      kind: 'diario',
+                                                      id:
+                                                        task.phase === 'under_construction'
+                                                          ? `${task.project_id}:obra`
+                                                          : task.project_id!,
                                                     })
-                                                  }}
+                                                  }
                                                 >
                                                   <BookOpen className="w-4 h-4 mr-2" />
                                                   Diário do Projeto
@@ -1104,88 +966,6 @@ export default function TaskKanban({
         editing={editingColumn}
       />
 
-      <TaskDetailDialog
-        task={selectedTask}
-        onOpenChange={(open) => {
-          if (!open) setSelectedTaskId(null)
-        }}
-        phaseLabel={selectedTask ? phaseLabel(selectedTask.phase) : ''}
-        priorityLabel={
-          selectedTask ? labelOf(TASK_PRIORITY, selectedTask.priority as TaskPriority) : ''
-        }
-        priorityClass={
-          selectedTask ? PRIORITY_STYLES[selectedTask.priority as TaskPriority] : ''
-        }
-        progress={selectedTask?.project_id ? progressOf(selectedTask.project_id) : null}
-        checklist={selectedTask ? currentChecklist(selectedTask) : []}
-        /* Os botões de revisão são da ETAPA em que a tarefa está (0131), e não
-           da tarefa: trocar de etapa troca os botões, e etapa sem botão nenhum
-           deixa o ambiente só com o check. */
-        reviewMarks={
-          boardColumns.find((column) => column.key === selectedTask?.phase)?.reviewMarks ?? []
-        }
-        tag={
-          selectedTask?.operational_tag
-            ? {
-                label: tagLabelOf(selectedTask.operational_tag),
-                badgeClass: tagStyleOf(tagColorOf(selectedTask.operational_tag)).badge,
-                Icon: tagIconOf(selectedTask.operational_tag),
-              }
-            : null
-        }
-        tagOptions={selectedTagOptions}
-        responsibles={responsibles}
-        isOverdue={selectedTask ? isOverdue(selectedTask) : false}
-        canEdit={canEdit}
-        canDelete={canDelete}
-        canViewProjects={canViewProjects}
-        /*
-          Editar, excluir e diário FECHAM o detalhe antes: cada um abre a sua
-          própria camada (formulário, confirmação, gaveta), e empilhar modal
-          sobre modal deixaria dois fundos escuros e dois "fechar".
-        */
-        onEdit={() => {
-          if (!selectedTask) return
-          setSelectedTaskId(null)
-          onEdit(selectedTask)
-        }}
-        onDelete={() => {
-          if (!selectedTask) return
-          setSelectedTaskId(null)
-          onDelete(selectedTask)
-        }}
-        onToggleChecklistItem={onToggleChecklistItem}
-        onSetReviewMark={onSetReviewMark}
-        onChangeResponsible={(collaboratorId) => {
-          if (selectedTask) onChangeResponsible(selectedTask, collaboratorId)
-        }}
-        onSetOperationalTag={(tag) => {
-          if (selectedTask) onSetOperationalTag(selectedTask, tag)
-        }}
-        onOpenDiary={() => {
-          if (!selectedTask) return
-          const diaryProject = diaryProjectOf(selectedTask, projects)
-          if (!diaryProject) return
-          setSelectedTaskId(null)
-          setDiary({
-            project: diaryProject,
-            underConstruction: selectedTask.phase === 'under_construction',
-          })
-        }}
-        onOpenProject={() => {
-          if (!selectedTask?.project_id) return
-          setSelectedTaskId(null)
-          navigate(createPageUrl('Projects') + `?focus=${selectedTask.project_id}`)
-        }}
-      />
-
-      {/* A gaveta do Diário do Projeto, como na versão nova (TaskKanban.jsx:758). */}
-      <ProjectDiaryDrawer
-        open={diary !== null}
-        onClose={() => setDiary(null)}
-        project={diary?.project ?? null}
-        underConstruction={diary?.underConstruction ?? false}
-      />
     </>
   )
 }

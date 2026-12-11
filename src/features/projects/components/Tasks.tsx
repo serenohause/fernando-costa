@@ -37,7 +37,6 @@ import { useCollaborators } from '@/features/team/hooks'
 import { buildChecklistSources, missingItemsForTask } from '../checklist-templates'
 import {
   describeTaskError,
-  useChangeTaskResponsible,
   useCreateTask,
   useDeleteTask,
   useMoveTaskPhase,
@@ -45,17 +44,14 @@ import {
   useProjectRooms,
   useProjects,
   useSeedTaskChecklist,
-  useSetTaskOperationalTag,
   useTaskBoard,
   type TaskBoardFilters,
-  useSetChecklistReviewMark,
-  useToggleChecklistItem,
   useUpdateTask,
 } from '../hooks'
-import type { RecordedDiaryEvent } from '@/features/diary/hooks'
 import TaskKanban from './TaskKanban'
+import { useTaskCardActions, warnFailedEvent } from './useTaskCardActions'
 import TaskForm, { toFormValues, type TaskFormValues } from './TaskForm'
-import type { TaskChecklistItem, TaskInput, TaskRow } from '../types'
+import type { TaskInput, TaskRow } from '../types'
 
 /*
   Porta de projeto-original/src/pages/Tasks.jsx.
@@ -88,22 +84,6 @@ import type { TaskChecklistItem, TaskInput, TaskRow } from '../types'
     banco — do contrário a tela prometeria um botão que a RLS recusa.
 */
 /*
-  O EVENTO AUTOMÁTICO QUE NÃO ENTROU, DITO EM VOZ ALTA.
-
-  Gêmeo do `warnFailedEvent` das abas de obra (ObraTab.tsx), e existe pelo mesmo
-  motivo: na versão nova a gravação do evento falha em silêncio
-  (`console.error` e segue, diaryAutoEvents.js:32-35), e o resultado é um diário
-  com buracos que ninguém percebe — justamente o que este módulo existe para não
-  ter.
-
-  A TAREFA JÁ MUDOU quando isto acontece: o evento é o passo seguinte ao UPDATE
-  que o banco confirmou, e não dá para desfazer o que já foi gravado. Falhar aqui
-  não pode derrubar o gesto de quem arrastou o cartão; o que resta é dizer o que
-  ficou de fora.
-
-  `null` NÃO É FALHA: é tarefa sem projeto, que não tem diário para escrever.
-*/
-/*
   O PADRÃO DE FILTRO (prototypes/filtros.html) substituiu os dois selects soltos
   (Responsável e Projeto) acima do quadro:
 
@@ -128,11 +108,6 @@ const FILTER_DEFAULTS = { q: '', responsavel: '', projeto: '' }
 const PERIOD_DEFAULT: Period = { k: 'all' }
 const PERIOD_OPTIONS = { future: true, all: true }
 const PERIOD_CONFIG = { default: PERIOD_DEFAULT, options: PERIOD_OPTIONS }
-
-function warnFailedEvent(event: RecordedDiaryEvent | null) {
-  if (event?.outcome !== 'failed') return
-  toast.warning('A tarefa foi salva, mas o evento não entrou na Timeline do projeto.')
-}
 
 export default function Tasks() {
   const [formOpen, setFormOpen] = useState(false)
@@ -174,10 +149,6 @@ export default function Tasks() {
   const updateMutation = useUpdateTask()
   const deleteMutation = useDeleteTask()
   const moveTaskPhase = useMoveTaskPhase()
-  const toggleChecklistItem = useToggleChecklistItem()
-  const setReviewMark = useSetChecklistReviewMark()
-  const changeTaskResponsible = useChangeTaskResponsible()
-  const setOperationalTag = useSetTaskOperationalTag()
   const seedMutation = useSeedTaskChecklist()
   /* O modelo de objetivos de cada etapa vem do quadro (0099). A mesma chave de
      cache do TaskKanban: é uma consulta só. */
@@ -284,76 +255,10 @@ export default function Tasks() {
     )
   }
 
-  /*
-    O NOME DO NOVO RESPONSÁVEL SAI DAQUI, e não do hook: o menu do cartão manda o
-    id, e quem tem a lista de colaboradores é esta tela. O hook precisa do nome
-    para o TEXTO do evento de diário ("Responsável alterado: X → Y"); a coluna
-    gravada continua sendo só `responsible_id`.
-  */
-  const handleChangeResponsible = (task: TaskRow, collaboratorId: string) => {
-    const collaborator = collaborators.find((candidate) => candidate.id === collaboratorId)
-    if (!collaborator) return
-
-    changeTaskResponsible(
-      {
-        task,
-        responsible: {
-          id: collaborator.id,
-          name: collaborator.name,
-          avatar_path: collaborator.avatar_path,
-        },
-      },
-      {
-        onSuccess: (result) => {
-          toast.success('Responsável alterado!')
-          warnFailedEvent(result.event)
-        },
-        onError: (error) =>
-          toast.error('Erro ao alterar responsável: ' + describeTaskError(error)),
-      },
-    )
-  }
-
-  /*
-    "Status operacional" do menu do cartão. A tela NÃO confere em que fase a
-    tarefa está: quem oferece a tag é o menu (`operationalTagOptions`, flow.ts) e
-    quem autoriza a escrita é a RLS do Fluxo do Projeto. Repetir o recorte aqui
-    seria uma terceira cópia da mesma lista.
-  */
-  const handleSetOperationalTag = (task: TaskRow, tag: string | null) => {
-    setOperationalTag(
-      { task, tag },
-      {
-        onSuccess: (result) => warnFailedEvent(result.event),
-        onError: (error) =>
-          toast.error('Erro ao alterar o status operacional: ' + describeTaskError(error)),
-      },
-    )
-  }
-
-  /* A revisão do ambiente (0131). `null` desmarca; marcar NÃO conclui o
-     objetivo, por decisão do escritório — ver o cabeçalho da migration. */
-  const handleSetReviewMark = (
-    item: TaskChecklistItem,
-    mark: { label: string; color: string } | null,
-  ) => {
-    setReviewMark(
-      { id: item.id, mark },
-      {
-        onError: (error) =>
-          toast.error('Erro ao marcar a revisão: ' + describeTaskError(error)),
-      },
-    )
-  }
-
-  const handleToggleChecklistItem = (item: TaskChecklistItem) => {
-    toggleChecklistItem(
-      { id: item.id, isCompleted: !item.is_completed },
-      {
-        onError: (error) => toast.error('Erro ao atualizar o item: ' + describeTaskError(error)),
-      },
-    )
-  }
+  const {
+    changeResponsible: handleChangeResponsible,
+    setOperationalTag: handleSetOperationalTag,
+  } = useTaskCardActions(collaborators)
 
   const activeCollaborators = collaborators.filter(
     (collaborator) => collaborator.status === 'active',
@@ -509,8 +414,6 @@ export default function Tasks() {
       ) : (
         <TaskKanban
           tasks={tasks}
-          projects={projects}
-          progressByProject={progressQuery.data ?? new Map()}
           collaborators={collaborators}
           canEdit={canEdit}
           canDelete={canEdit && isDirector}
@@ -528,8 +431,6 @@ export default function Tasks() {
               },
             )
           }
-          onToggleChecklistItem={handleToggleChecklistItem}
-          onSetReviewMark={handleSetReviewMark}
           onChangeResponsible={handleChangeResponsible}
           onSetOperationalTag={handleSetOperationalTag}
         />

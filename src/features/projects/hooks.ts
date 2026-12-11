@@ -124,7 +124,7 @@ const TASKS_ERROR_MESSAGES: DatabaseErrorMessages = {
   task_checklist_items_task_id_title_key:
     'Esta tarefa já tem um item de checklist com este título. Renomeie um dos dois para eles não se confundirem na conferência.',
   /* As três abaixo existem desde que o detalhe da tarefa passou a editar no
-     lugar (TaskDetailDialog): título, prazo e objetivo são gravados campo a
+     lugar (TaskCard): título, prazo e objetivo são gravados campo a
      campo, sem passar pelo schema do formulário que barrava antes. */
   task_checklist_items_title_not_blank_check: 'Escreva o objetivo antes de adicionar.',
   task_checklist_item_assignees_pkey: 'Esta pessoa já responde por este objetivo.',
@@ -685,6 +685,9 @@ function optimisticTaskWrite<TData, TVariables>(
     const previous = [
       ...queryClient.getQueriesData<TaskRow[]>({ queryKey: projectKeys.tasks(), exact: true }),
       ...queryClient.getQueriesData<TaskRow[]>({ queryKey: [...projectKeys.tasks(), 'board'] }),
+      /* A ficha da tarefa na janela (`useTaskDetail`) guarda a linha como lista
+         de uma, justamente para o mesmo palpite valer para ela. */
+      ...queryClient.getQueriesData<TaskRow[]>({ queryKey: [...projectKeys.tasks(), 'detail'] }),
     ]
     for (const [key, data] of previous) {
       if (data) queryClient.setQueryData<TaskRow[]>(key, patch(data, variables))
@@ -1979,3 +1982,28 @@ export function useTaskSummary(id: string | null | undefined) {
   })
 }
 
+
+/*
+  A TAREFA INTEIRA PARA A FICHA DA JANELA (o cartão do antigo TaskDetailDialog).
+
+  Guardada como LISTA DE UMA linha, debaixo de `projectKeys.tasks()`: assim o
+  palpite otimista de cada escrita do cartão (`optimisticTaskWrite`) a alcança
+  com o mesmo `patch` das listas, e o check do objetivo marca na hora também
+  aqui. Toda escrita que invalida `tasks()` relê esta junto.
+*/
+export function useTaskDetail(id: string | null | undefined) {
+  return useQuery({
+    queryKey: [...projectKeys.tasks(), 'detail', id] as const,
+    enabled: Boolean(id),
+    queryFn: async (): Promise<TaskRow[]> => {
+      const { data, error } = await supabase
+        .from('tasks')
+        .select(TASKS_SELECT)
+        .eq('id', id!)
+        .maybeSingle()
+      if (error) throw error
+      return data ? [data as unknown as TaskRow] : []
+    },
+    select: (rows) => rows[0] ?? null,
+  })
+}

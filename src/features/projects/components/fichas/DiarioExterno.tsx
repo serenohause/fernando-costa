@@ -14,12 +14,13 @@ import { useProjectDetail } from '../../hooks'
   `External` (src/components/shared/detail-window/types.ts).
 */
 export function useDiarioLabel(id: string): DetailLabel | null {
-  const { data } = useProjectDetail(id)
+  const { data } = useProjectDetail(id.split(':')[0])
   return data ? { crumb: 'Diário', title: data.name } : null
 }
 
 export default function DiarioExterno({ id, onClose }: DetailExternalProps) {
-  const { data } = useProjectDetail(id)
+  const [projectId, tab] = id.split(':')
+  const { data } = useProjectDetail(projectId)
 
   const project: DiaryProject | null = data
     ? {
@@ -33,5 +34,12 @@ export default function DiarioExterno({ id, onClose }: DetailExternalProps) {
       }
     : null
 
-  return <ProjectDiaryDrawer open={project !== null} onClose={onClose} project={project} />
+  return (
+    <ProjectDiaryDrawer
+      open={project !== null}
+      onClose={onClose}
+      project={project}
+      underConstruction={tab === 'obra'}
+    />
+  )
 }
