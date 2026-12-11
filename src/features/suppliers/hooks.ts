@@ -158,18 +158,19 @@ export function useSupplierDetail(id: string | null | undefined) {
   sem resultado, o vazio pede mudar o filtro. O original decide isso olhando a
   lista completa (Fornecedores.jsx:200), que aqui já vem recortada.
 
-  `head: true`: a contagem viaja no cabeçalho e nenhuma linha desce.
+  `head: true`: a contagem viaja no cabeçalho e nenhuma linha desce. O número
+  (e não só "algum") é o "de M" da linha de contagem (prototypes/contagens.html).
 */
-export function useHasAnySuppliers() {
+export function useSupplierCount() {
   return useQuery({
-    queryKey: [...supplierKeys.all, 'any'],
-    queryFn: async (): Promise<boolean> => {
+    queryKey: [...supplierKeys.all, 'count'],
+    queryFn: async (): Promise<number> => {
       const { count, error } = await supabase
         .from('suppliers')
         .select('id', { count: 'exact', head: true })
 
       if (error) throw error
-      return (count ?? 0) > 0
+      return count ?? 0
     },
   })
 }

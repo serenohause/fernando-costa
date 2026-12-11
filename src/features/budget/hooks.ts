@@ -155,17 +155,21 @@ export function useBudgetChecklists(filters: BudgetFilters) {
   nenhum o vazio pede criar o primeiro; com checklists e filtro sem resultado, o
   vazio pede mudar o filtro. O original decide olhando a lista completa
   (OrcamentoCliente.jsx:183), que aqui já vem recortada.
+
+  O número (e não só "algum") é o "de M" da linha de contagem
+  (prototypes/contagens.html): com o chip de status, a contagem é dele.
 */
-export function useHasAnyBudgetChecklists() {
+export function useBudgetChecklistCount(status: BudgetChecklistStatus | null = null, enabled = true) {
   return useQuery({
-    queryKey: [...budgetKeys.checklists(), 'any'],
-    queryFn: async (): Promise<boolean> => {
-      const { count, error } = await supabase
-        .from('budget_checklists')
-        .select('id', { count: 'exact', head: true })
+    queryKey: [...budgetKeys.checklists(), 'count', status],
+    enabled,
+    queryFn: async (): Promise<number> => {
+      let query = supabase.from('budget_checklists').select('id', { count: 'exact', head: true })
+      if (status) query = query.eq('status', status)
+      const { count, error } = await query
 
       if (error) throw error
-      return (count ?? 0) > 0
+      return count ?? 0
     },
   })
 }

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import PageHeader from '@/components/shared/PageHeader'
+import { countPhrase } from '@/components/shared/CountLine'
 import DataTable, { type Column } from '@/components/shared/DataTable'
 import EmptyState from '@/components/shared/EmptyState'
 import ErrorState from '@/components/shared/ErrorState'
@@ -68,7 +69,7 @@ import {
   useCreateReceivable,
   useCreateReceivableInstallments,
   useDeleteReceivable,
-  useHasAnyReceivables,
+  useReceivableCount,
   useReceivableList,
   useUpdateReceivable,
 } from '../hooks'
@@ -176,6 +177,15 @@ const DATE_BASIS = [
 const STATUS_PARAMS = ['all', 'atraso', 'previsto', 'recebido'] as const
 type StatusParam = (typeof STATUS_PARAMS)[number]
 
+/* A linha de contagem: o chip muda a frase, e não ganha "de M". Conta, não
+   soma — os cartões de total logo abaixo já dizem o valor. */
+const STATUS_NOUN: Record<StatusParam, readonly [string, string]> = {
+  all: ['conta a receber', 'contas a receber'],
+  atraso: ['conta em atraso', 'contas em atraso'],
+  previsto: ['conta prevista', 'contas previstas'],
+  recebido: ['conta recebida', 'contas recebidas'],
+}
+
 const STATUS_OF: Record<StatusParam, FinancialStatusFilter> = {
   all: 'all',
   atraso: 'overdue',
@@ -259,7 +269,18 @@ export default function AccountsReceivable() {
     [period, today, filter.values.q, filter.values.projeto, porPagamento],
   )
   const receivablesQuery = useReceivableList(listFilters)
-  const hasAnyQuery = useHasAnyReceivables()
+  const hasAnyQuery = useReceivableCount()
+
+  /*
+    O "DE M" DA LINHA DE CONTAGEM (prototypes/contagens.html): busca e Filtros
+    estreitam; período (com a data de referência) e chip não. M é contado no
+    banco com o mesmo período e o mesmo chip, sem busca e sem Filtros.
+  */
+  const narrowed = Boolean(listFilters.search || listFilters.projectId)
+  const totalQuery = useReceivableCount(
+    { range: listFilters.range, dateBy: listFilters.dateBy, status: statusFilter },
+    narrowed,
+  )
 
   /*
     AS COBRANÇAS VIVAS DO ASAAS, indexadas pela parcela, e UMA consulta para dois
@@ -604,13 +625,17 @@ export default function AccountsReceivable() {
     },
   ]
 
-  const hasAny = hasAnyQuery.data ?? false
+  const hasAny = (hasAnyQuery.data ?? 0) > 0
 
   return (
     <div>
       <PageHeader
         title="Recebíveis"
-        subtitle="Gerencie suas receitas e recebimentos"
+        count={{
+          loading: receivablesQuery.isLoading || (narrowed && totalQuery.isLoading),
+          error: receivablesQuery.isError || (narrowed && totalQuery.isError),
+          line: countPhrase(visibleRows.length, narrowed ? totalQuery.data : null, STATUS_NOUN[statusParam]),
+        }}
         actionTour="receivables-new"
         actionLabel={canEdit ? 'Novo Recebível' : undefined}
         onAction={
@@ -746,7 +771,7 @@ export default function AccountsReceivable() {
         Quatro estados explícitos, e DOIS vazios diferentes.
 
         Escritório sem nenhuma conta pede cadastro (EmptyState, decidido por
-        `useHasAnyReceivables`); escritório com contas, mas nenhuma no recorte,
+        `useReceivableCount`); escritório com contas, mas nenhuma no recorte,
         pede outro filtro (FilterEmptyState, protótipo item 7), com a frase do
         que está valendo e "Limpar filtros", que volta tudo ao padrão.
 

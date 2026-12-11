@@ -4,6 +4,7 @@ import { Store } from 'lucide-react'
 import { toast } from 'sonner'
 import ErrorState from '@/components/shared/ErrorState'
 import PageHeader from '@/components/shared/PageHeader'
+import { countPhrase } from '@/components/shared/CountLine'
 import {
   ActiveFilterChips,
   FilterBar,
@@ -33,7 +34,7 @@ import { describeActiveFilters, searchBit } from '@/lib/filter-text'
 import {
   describeDatabaseError,
   useCreateSupplier,
-  useHasAnySuppliers,
+  useSupplierCount,
   useSuppliers,
   useUpdateSupplier,
 } from '../hooks'
@@ -135,7 +136,7 @@ export default function Suppliers() {
   const { registerFocusRef, focusClassName } = useFocusParam()
 
   const suppliersQuery = useSuppliers(filters, search)
-  const hasAnyQuery = useHasAnySuppliers()
+  const hasAnyQuery = useSupplierCount()
 
   const createMutation = useCreateSupplier()
   const updateMutation = useUpdateSupplier()
@@ -244,7 +245,17 @@ export default function Suppliers() {
     <div>
       <PageHeader
         title="Fornecedores"
-        subtitle="Gerencie parceiros e fornecedores do escritório"
+        /* A linha de contagem (prototypes/contagens.html): busca e Filtros
+           estreitam, e M é o cadastro inteiro (`useSupplierCount`). */
+        count={{
+          loading: suppliersQuery.isLoading || (!filter.isDefault && hasAnyQuery.isLoading),
+          error: suppliersQuery.isError || (!filter.isDefault && hasAnyQuery.isError),
+          line: countPhrase(
+            filteredSuppliers.length,
+            filter.isDefault ? null : hasAnyQuery.data,
+            ['fornecedor', 'fornecedores'],
+          ),
+        }}
         actionLabel={canEdit ? 'Novo Fornecedor' : undefined}
         onAction={
           canEdit
@@ -296,7 +307,7 @@ export default function Suppliers() {
             <div key={index} className="h-16 bg-muted rounded-xl animate-pulse" />
           ))}
         </div>
-      ) : filteredSuppliers.length === 0 && (hasAnyQuery.data === false || filter.isDefault) ? (
+      ) : filteredSuppliers.length === 0 && (hasAnyQuery.data === 0 || filter.isDefault) ? (
         /*
           A caixa do original, com o mesmo ícone e a mesma geometria, para o
           escritório sem fornecedor nenhum: não há filtro para ajustar. Com
