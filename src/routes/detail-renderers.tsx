@@ -8,10 +8,11 @@ import {
   SquareCheckBig,
   UserRound,
 } from 'lucide-react'
-import { WindowError, type DetailRenderers } from '@/components/shared/detail-window'
+import { type DetailRenderers } from '@/components/shared/detail-window'
 import ContratoFicha, { useContratoLabel } from '@/features/contracts/components/fichas/ContratoFicha'
 import ClienteFicha, { useClienteLabel } from '@/features/crm/components/fichas/ClienteFicha'
 import ContaPagarFicha, { useContaPagarLabel } from '@/features/financial/components/fichas/ContaPagarFicha'
+import RecorteFicha, { useRecorteLabel } from '@/features/financial/components/fichas/RecorteFicha'
 import ParcelaFicha, { useParcelaLabel } from '@/features/financial/components/fichas/ParcelaFicha'
 import DiarioExterno, { useDiarioLabel } from '@/features/projects/components/fichas/DiarioExterno'
 import ProjetoFicha, { useProjetoLabel } from '@/features/projects/components/fichas/ProjetoFicha'
@@ -33,13 +34,15 @@ import TarefaFicha, { useTarefaLabel } from '@/features/projects/components/fich
   Tipo, ícone, largura e substantivo são os do protótipo (TYPES, janelas.html).
 */
 
-const nada = () => null
-function Pendente() {
-  return <WindowError onRetry={() => undefined} />
-}
-
 export const DETAIL_RENDERERS: DetailRenderers = {
-  recorte: { word: 'Recorte', icon: ListFilter, size: 'recorte', noun: 'a lista', useLabel: nada, View: Pendente },
+  recorte: {
+    word: 'Recorte',
+    icon: ListFilter,
+    size: 'recorte',
+    noun: 'a lista',
+    useLabel: useRecorteLabel,
+    View: RecorteFicha,
+  },
   parcela: {
     word: 'Parcela',
     icon: Receipt,

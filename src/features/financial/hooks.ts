@@ -35,6 +35,8 @@ import type {
   ReceivableRow,
 } from './types'
 import { compareReceivables } from './status'
+import { serializeRecorte, type RecorteDef } from './recortes'
+import { rangeOf } from '@/lib/period'
 
 export const financialKeys = {
   all: ['financial'] as const,
@@ -1420,5 +1422,57 @@ export function useReceivablesOf(by: { contractId?: string | null; projectId?: s
             .order('id')
             .range(from, to) as unknown as PromiseLike<{ data: ReceivableRow[] | null; error: unknown }>,
       ),
+  })
+}
+
+/*
+  AS LINHAS DE UM RECORTE FINANCEIRO (janela de detalhe, `recorte:<id>`).
+
+  O recorte no BANCO, com a mesma regra de `rowInRecorte` (recortes.ts):
+  status pela view (`paid`; `is_overdue`; nem pago nem vencido), o período pela
+  data de PAGAMENTO em "Recebido"/"Pago" e pelo VENCIMENTO nos outros, e o
+  projeto quando houver. Em ordem da data que o recorte conta.
+
+  O intervalo é o do FILTRO, e não o visível: "Recebido" do mês corrente não
+  tem pagamento no futuro, e "Previsto" não tem linha vencida antes de hoje —
+  o status já corta isso.
+
+  Chave dentro de `receivables()`/`payables()`: dar baixa numa parcela aberta
+  a partir do recorte tira a linha dele.
+*/
+export function useRecorteRows<S extends RecorteDef['side']>(
+  def: (RecorteDef & { side: S }) | null,
+  today: string,
+) {
+  const side = def?.side ?? 'receber'
+  return useQuery({
+    queryKey: [
+      ...(side === 'receber' ? financialKeys.receivables() : financialKeys.payables()),
+      'recorte',
+      def ? serializeRecorte(def, today) : null,
+      today,
+    ] as const,
+    enabled: def !== null,
+    queryFn: async (): Promise<S extends 'receber' ? ReceivableRow[] : PayableRow[]> => {
+      const d = def!
+      const view = d.side === 'receber' ? 'accounts_receivable_status' : 'accounts_payable_status'
+      const select = d.side === 'receber' ? RECEIVABLES_SELECT : PAYABLES_SELECT
+      const column = d.dateBy === 'payment' ? 'payment_date' : 'due_date'
+      const range = rangeOf(d.period, today)
+      const rows = await fetchAllPages<ReceivableRow | PayableRow>((from, to) => {
+        let query = supabase.from(view).select(select)
+        if (d.status === 'paid') query = query.eq('status', 'paid')
+        else if (d.status === 'overdue') query = query.eq('is_overdue', true)
+        else query = query.neq('status', 'paid').eq('is_overdue', false)
+        if (range) query = query.gte(column, range.from).lte(column, range.to)
+        if (d.projectId) query = query.eq('project_id', d.projectId)
+        return query
+          .order(column)
+          .order('due_date')
+          .order('id')
+          .range(from, to) as unknown as PromiseLike<{ data: (ReceivableRow | PayableRow)[] | null; error: unknown }>
+      })
+      return rows as S extends 'receber' ? ReceivableRow[] : PayableRow[]
+    },
   })
 }

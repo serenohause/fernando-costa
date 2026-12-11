@@ -357,7 +357,7 @@ export function EntityRow({
         {lead}
         <span
           className={cn(
-            'flex flex-col items-end gap-0.5 text-right text-sm font-semibold whitespace-nowrap tabular-nums [&_[data-badge]]:font-semibold',
+            'flex flex-col items-end gap-0.5 text-right text-sm/[1.5] font-semibold whitespace-nowrap tabular-nums [&_[data-badge]]:font-semibold',
             hasBadge &&
               'max-sm:col-start-1 max-sm:row-start-2 max-sm:-mt-1 max-sm:flex-row max-sm:items-center max-sm:justify-start max-sm:gap-2',
             hasBadge && (hasDate ? 'max-sm:pl-[3.25rem]' : 'max-sm:pl-11'),
@@ -413,8 +413,8 @@ export function DateLead({ day, weekday, title, meta }: { day: string; weekday: 
 function LeadText({ title, meta }: { title: ReactNode; meta: ReactNode }) {
   return (
     <span className="min-w-0">
-      <span className="block truncate text-sm font-medium [&_button]:relative [&_button]:z-[1]">{title}</span>
-      <span className="block truncate text-xs text-muted-foreground">{meta}</span>
+      <span className="block truncate text-sm/[1.5] font-medium [&_button]:relative [&_button]:z-[1]">{title}</span>
+      <span className="block truncate text-xs/[1.5] text-muted-foreground">{meta}</span>
     </span>
   )
 }
