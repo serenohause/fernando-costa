@@ -29,6 +29,7 @@ import {
   type ActiveFilter,
   type FilterField,
 } from "@/components/shared/filter-bar";
+import { InfoTip, TipLabel, type DicaId } from "@/components/shared/info-tip";
 import { Meter } from "@/components/ui/meter";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useActivityReadScope } from "@/features/activities/hooks";
@@ -348,6 +349,7 @@ export default function DashboardExecutivo() {
               <AttentionTile
                 status={levelOf(operational.atRisk, "warn")}
                 label="Em risco"
+                dica="ex-risco"
                 value={operational.atRisk}
                 sub={`de ${operational.totalProjects} projetos ativos`}
                 hint="Ver lista"
@@ -356,6 +358,7 @@ export default function DashboardExecutivo() {
               <AttentionTile
                 status={levelOf(operational.blocked, "crit")}
                 label="Bloqueados"
+                dica="ex-bloqueados"
                 value={operational.blocked}
                 sub={plural(operational.blocked, "projeto", "projetos")}
                 hint="Ver lista"
@@ -364,6 +367,7 @@ export default function DashboardExecutivo() {
               <AttentionTile
                 status={levelOf(operational.awaitingClient, "warn")}
                 label="Aguardando cliente"
+                dica="ex-aguardando"
                 value={operational.awaitingClient}
                 sub={plural(operational.awaitingClient, "projeto", "projetos")}
                 hint="Ver lista"
@@ -372,6 +376,7 @@ export default function DashboardExecutivo() {
               <AttentionTile
                 status={levelOf(activity.overdue, "crit")}
                 label={labels.lateTile}
+                dica="ex-atrasadas"
                 value={activity.overdue}
                 sub={`prazo vencido${asOf}`}
                 hint="Ver lista"
@@ -380,6 +385,7 @@ export default function DashboardExecutivo() {
               <AttentionTile
                 status={levelOf(unassigned, "warn")}
                 label="Sem responsável"
+                dica="ex-sem-resp"
                 value={unassigned}
                 sub="definir no Fluxo"
                 hint="Ver lista"
@@ -398,7 +404,7 @@ export default function DashboardExecutivo() {
               <div>
                 <h2 id="h-need" className={CARD_TITLE}>
                   <Siren className={CARD_TITLE_ICON} aria-hidden="true" />
-                  Precisa de atenção{" "}
+                  <TipLabel dica="ex-atencao">Precisa de atenção</TipLabel>
                   <span className="font-normal text-muted-foreground tabular-nums">
                     · {attention.length}
                   </span>
@@ -428,7 +434,12 @@ export default function DashboardExecutivo() {
                           {label}
                         </th>
                       ))}
-                      <th className={cn(TH, "text-right")}>Parado há</th>
+                      <th className={cn(TH, "text-right")}>
+                        <span className="inline-flex items-center gap-1">
+                          <InfoTip dica="ex-parado-ha" size="sm" />
+                          Parado há
+                        </span>
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="max-md:block">
@@ -524,7 +535,7 @@ export default function DashboardExecutivo() {
                 <div>
                   <h2 id="h-cap" className={CARD_TITLE}>
                     <Users className={CARD_TITLE_ICON} aria-hidden="true" />
-                    Capacidade do time
+                    <TipLabel dica="ex-capacidade">Capacidade do time</TipLabel>
                   </h2>
                   <p className={CARD_SUB}>
                     {labels.capacitySub}
@@ -665,7 +676,7 @@ export default function DashboardExecutivo() {
                 <div>
                   <h2 id="h-phase" className={CARD_TITLE}>
                     <Layers className={CARD_TITLE_ICON} aria-hidden="true" />
-                    Distribuição por fase
+                    <TipLabel dica="ex-fases">Distribuição por fase</TipLabel>
                   </h2>
                   <p className={CARD_SUB}>Projetos ativos por fase atual</p>
                 </div>
@@ -734,7 +745,7 @@ export default function DashboardExecutivo() {
               <div>
                 <h2 id="h-prog" className={CARD_TITLE}>
                   <Target className={CARD_TITLE_ICON} aria-hidden="true" />
-                  Progresso dos projetos
+                  <TipLabel dica="ex-progresso">Progresso dos projetos</TipLabel>
                 </h2>
                 <p className={CARD_SUB}>Menor progresso primeiro</p>
               </div>
@@ -838,6 +849,7 @@ export default function DashboardExecutivo() {
               <>
                 <ProdItem
                   label="Em andamento"
+                  dica="ex-prod-andamento"
                   value={activity.inProgress}
                   delta={computeDelta(
                     activity.inProgress,
@@ -847,6 +859,7 @@ export default function DashboardExecutivo() {
                 />
                 <ProdItem
                   label="Concluídas"
+                  dica="ex-prod-concluidas"
                   value={activity.completed}
                   delta={computeDelta(
                     activity.completed,
@@ -856,6 +869,7 @@ export default function DashboardExecutivo() {
                 />
                 <ProdItem
                   label="Produtividade"
+                  dica="ex-prod-pct"
                   value={`${activity.productivity}%`}
                   delta={computeDelta(
                     activity.productivity,
@@ -971,18 +985,20 @@ function SummaryButton({
 
 function ProdItem({
   label,
+  dica,
   value,
   delta,
   reference,
 }: {
   label: string;
+  dica: DicaId;
   value: ReactNode;
   delta: Delta;
   reference?: string;
 }) {
   return (
     <span className="flex items-baseline gap-2 text-[0.8125rem] text-muted-foreground">
-      {label}{" "}
+      <TipLabel dica={dica}>{label}</TipLabel>{" "}
       <b className="text-[1.125rem] text-foreground tabular-nums">{value}</b>
       <span className="inline-flex items-baseline gap-2 text-[0.75rem]">
         <DeltaText delta={delta} reference={reference} />

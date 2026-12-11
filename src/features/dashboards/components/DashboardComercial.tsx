@@ -22,6 +22,7 @@ import {
   type DetailRef,
 } from '@/components/shared/detail-window'
 import { FilterBar, PeriodPicker, useFilterParams } from '@/components/shared/filter-bar'
+import { InfoTip, TipLabel } from '@/components/shared/info-tip'
 import { Skeleton } from '@/components/ui/skeleton'
 import ClientLink from '@/features/crm/components/ClientLink'
 import {
@@ -252,7 +253,7 @@ export default function DashboardComercial() {
               >
                 <Kpi
                   loading={loading.funnel}
-                  label="Negociações ativas"
+                  label={<TipLabel dica="cm-ativas">Negociações ativas</TipLabel>}
                   value={funnel.activeCount}
                   delta={deltaOrNoBase(funnel.activeCount, previousFunnel?.active ?? null, { kind: 'abs' })}
                   reference={REF_30}
@@ -262,7 +263,7 @@ export default function DashboardComercial() {
                 <Kpi
                   loading={loading.funnel}
                   hero
-                  label="Valor em negociação"
+                  label={<TipLabel dica="cm-valor">Valor em negociação</TipLabel>}
                   value={formatBRL(funnel.totalValue)}
                   delta={deltaOrNoBase(funnel.totalValue, previousFunnel?.value ?? null)}
                   reference={REF_30}
@@ -271,7 +272,7 @@ export default function DashboardComercial() {
                 />
                 <Kpi
                   loading={loading.funnel}
-                  label="Ticket médio"
+                  label={<TipLabel dica="cm-ticket">Ticket médio</TipLabel>}
                   value={formatBRL(funnel.averageTicket)}
                   delta={deltaOrNoBase(funnel.averageTicket, previousFunnel?.ticket ?? null)}
                   reference={REF_30}
@@ -283,7 +284,7 @@ export default function DashboardComercial() {
                   className="max-lg:col-span-2"
                   label={
                     <>
-                      Em risco{' '}
+                      <TipLabel dica="cm-risco">Em risco</TipLabel>{' '}
                       <span
                         className={cn(
                           'inline-flex items-center gap-1 text-[0.6875rem] font-semibold tracking-wider uppercase',
@@ -325,7 +326,7 @@ export default function DashboardComercial() {
                   <div>
                     <h2 id="h-funnel" className={CARD_TITLE}>
                       <Filter className={CARD_TITLE_ICON} aria-hidden="true" />
-                      Funil por etapa
+                      <TipLabel dica="cm-funil">Funil por etapa</TipLabel>
                     </h2>
                     <p className={CARD_SUB}>
                       Quantidade e valor em cada etapa; entre as barras, quanto avança para a etapa
@@ -436,7 +437,7 @@ export default function DashboardComercial() {
                   <div>
                     <h2 id="h-stalled" className={CARD_TITLE}>
                       <Hourglass className={CARD_TITLE_ICON} aria-hidden="true" />
-                      Negociações paradas +30 dias{' '}
+                      <TipLabel dica="cm-paradas">Negociações paradas +30 dias</TipLabel>
                       <span className="font-normal text-muted-foreground tabular-nums">
                         ·{' '}
                         {loading.negotiations ? (
@@ -475,7 +476,12 @@ export default function DashboardComercial() {
                           <th className={TH}>Cliente</th>
                           <th className={TH}>Responsável</th>
                           <th className={TH}>Etapa</th>
-                          <th className={cn(TH, 'text-right')}>Parada há</th>
+                          <th className={cn(TH, 'text-right')}>
+                            <span className="inline-flex items-center gap-1">
+                              <InfoTip dica="cm-parada-ha" size="sm" />
+                              Parada há
+                            </span>
+                          </th>
                           <th className={cn(TH, 'text-right')}>Valor</th>
                         </tr>
                       </thead>
@@ -565,7 +571,7 @@ export default function DashboardComercial() {
               <div data-tour="commercial-result" className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
                 <Kpi
                   loading={loading.negotiations}
-                  label="Ganhas"
+                  label={<TipLabel dica="cm-ganhas">Ganhas</TipLabel>}
                   value={
                     <>
                       {result.won.count}
@@ -579,7 +585,7 @@ export default function DashboardComercial() {
                 />
                 <Kpi
                   loading={loading.negotiations}
-                  label="Perdidas"
+                  label={<TipLabel dica="cm-perdidas">Perdidas</TipLabel>}
                   value={
                     <>
                       {result.lost.count}
@@ -593,7 +599,7 @@ export default function DashboardComercial() {
                 />
                 <Kpi
                   loading={loading.negotiations}
-                  label="Taxa de conversão"
+                  label={<TipLabel dica="cm-conversao">Taxa de conversão</TipLabel>}
                   value={result.conversion == null ? '—' : `${result.conversion}%`}
                   delta={conversionDelta}
                   reference={refPrev}
@@ -602,7 +608,7 @@ export default function DashboardComercial() {
                 />
                 <Kpi
                   loading={loading.negotiations}
-                  label="Tempo médio de fechamento"
+                  label={<TipLabel dica="cm-tempo">Tempo médio de fechamento</TipLabel>}
                   value={
                     result.closeDays == null ? (
                       '—'
@@ -625,7 +631,7 @@ export default function DashboardComercial() {
                   <div>
                     <h2 id="h-hist" className={CARD_TITLE}>
                       <ChartColumn className={CARD_TITLE_ICON} aria-hidden="true" />
-                      Ganho x perdido
+                      <TipLabel dica="cm-ganho-perdido">Ganho x perdido</TipLabel>
                     </h2>
                     <p className={CARD_SUB}>
                       Valor por mês, {sixMonthsCaption(comparison.period).replace(/^Ú/, 'ú')} · ganho

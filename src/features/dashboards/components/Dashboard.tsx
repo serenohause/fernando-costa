@@ -24,7 +24,7 @@ import {
   type DetailRef,
 } from '@/components/shared/detail-window'
 import { FilterBar, PeriodPicker, useFilterParams } from '@/components/shared/filter-bar'
-import { TipLabel, type DicaId } from '@/components/shared/info-tip'
+import { InfoTip, TipLabel, type DicaId } from '@/components/shared/info-tip'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useMenuPermissions } from '@/features/auth/hooks'
 import { recorteId } from '@/features/financial/recortes'
@@ -288,6 +288,7 @@ export default function Dashboard() {
                 value={attention.overdueCount}
                 sub={`${formatBRLShort(attention.overdueValue)} a receber`}
                 hint="Ver recebíveis em atraso"
+                dica="vg-atraso"
                 to={recorte('atraso')}
                 dataTour="overview-overdue"
               />
@@ -297,6 +298,7 @@ export default function Dashboard() {
                 value={attention.atRiskCount}
                 sub={`de ${attention.activeProjectsCount} ativos`}
                 hint="Ver os projetos em risco"
+                dica="vg-risco"
                 to={recorte('projetos.risco')}
               />
               <AttentionTile
@@ -305,6 +307,7 @@ export default function Dashboard() {
                 value={attention.stalledCount}
                 sub={`${formatBRLShort(attention.stalledValue)} parados`}
                 hint="Ver as negociações paradas"
+                dica="vg-paradas"
                 to={stalledRef}
               />
             </>
@@ -322,7 +325,7 @@ export default function Dashboard() {
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-[1fr_1fr_1fr_1.35fr] lg:gap-4">
               <Kpi
                 loading={loading.money}
-                label="Recebido"
+                label={<TipLabel dica="vg-recebido">Recebido</TipLabel>}
                 value={formatBRL(money.received.value)}
                 delta={computeDelta(money.received.value, money.received.previous)}
                 reference={ref}
@@ -331,7 +334,7 @@ export default function Dashboard() {
               />
               <Kpi
                 loading={loading.money}
-                label={dueLabel}
+                label={<TipLabel dica="vg-vencendo">{dueLabel}</TipLabel>}
                 value={formatBRL(money.forecast.value)}
                 delta={computeDelta(money.forecast.value, money.forecast.previous)}
                 reference={ref}
@@ -341,7 +344,7 @@ export default function Dashboard() {
               <Kpi
                 loading={loading.money}
                 className="max-lg:col-span-2"
-                label="Pago"
+                label={<TipLabel dica="vg-pago">Pago</TipLabel>}
                 value={formatBRL(money.paid.value)}
                 delta={computeDelta(money.paid.value, money.paid.previous, {
                   goodWhen: 'down',
@@ -355,7 +358,11 @@ export default function Dashboard() {
                 hero
                 label={
                   <>
-                    Resultado <span className="font-normal">(recebido − pago)</span>
+                    Resultado{' '}
+                    <span className="whitespace-nowrap">
+                      <span className="font-normal">(recebido − pago)</span>
+                      <InfoTip dica="vg-resultado" label="Resultado (recebido − pago)" className="ml-1.5" />
+                    </span>
                   </>
                 }
                 value={formatBRL(money.result.value)}
@@ -371,7 +378,7 @@ export default function Dashboard() {
               <div>
                 <h2 id="h-cash" className={CARD_TITLE}>
                   <ChartLine className={CARD_TITLE_ICON} aria-hidden="true" />
-                  Fluxo de caixa
+                  <TipLabel dica="vg-fluxo">Fluxo de caixa</TipLabel>
                 </h2>
                 <p className={CARD_SUB}>{sixMonthsCaption(comparison.period)} · clique num ponto para ver as contas</p>
               </div>
@@ -429,6 +436,7 @@ export default function Dashboard() {
                         kind: 'abs',
                       })}
                       to={closedRef}
+                      dica="vg-contratos"
                       hint={`Contratos fechados ${commercial.contractsCount.value}: ver os contratos fechados em ${inPeriod}`}
                     />
                     <MiniKpi
@@ -436,6 +444,7 @@ export default function Dashboard() {
                       value={formatBRLShort(commercial.contractsValue.value)}
                       delta={computeDelta(commercial.contractsValue.value, commercial.contractsValue.previous)}
                       to={closedRef}
+                      dica="vg-valor-fechado"
                       hint={`Valor fechado ${formatBRL(commercial.contractsValue.value)}: ver os contratos fechados em ${inPeriod}`}
                     />
                     <MiniKpi
@@ -447,6 +456,7 @@ export default function Dashboard() {
                           : deltaOrNoBase(commercial.conversion.value, commercial.conversion.previous, { kind: 'pp' })
                       }
                       to={conversionRef}
+                      dica="vg-conversao"
                       hint={`Conversão ${commercial.conversion.value == null ? 'sem fechamento' : `${commercial.conversion.value}%`}: ver as negociações ganhas e perdidas em ${inPeriod}`}
                     />
                   </div>
@@ -460,7 +470,7 @@ export default function Dashboard() {
                 <div>
                   <h2 id="h-stage" className={CARD_TITLE}>
                     <FolderKanban className={CARD_TITLE_ICON} aria-hidden="true" />
-                    Projetos por etapa{' '}
+                    <TipLabel dica="vg-etapas">Projetos por etapa</TipLabel>
                     <span className="font-normal text-muted-foreground tabular-nums">· {stageTotal}</span>
                   </h2>
                   <p className={CARD_SUB}>Cada projeto em uma etapa só</p>
@@ -548,7 +558,7 @@ export default function Dashboard() {
               <div>
                 <h2 id="h-del" className={CARD_TITLE}>
                   <Clock className={CARD_TITLE_ICON} aria-hidden="true" />
-                  Próximas entregas · 15 dias{' '}
+                  <TipLabel dica="vg-entregas">Próximas entregas · 15 dias</TipLabel>
                   <span className="font-normal text-muted-foreground tabular-nums">· {upcomingDeliveriesCount}</span>
                 </h2>
               </div>
