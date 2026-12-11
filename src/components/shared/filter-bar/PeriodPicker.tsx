@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Calendar, Check, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
@@ -37,6 +37,11 @@ import { FilterPanel, PanelCaption } from './FilterPanel'
 
   Escolher um preset aplica e fecha; no Personalizado cada dia escolhido já
   aplica (o padrão é aplicar imediato), e "Pronto" só fecha.
+
+  `header`: um seletor no TOPO do painel, acima da legenda — a peça é genérica
+  e quem chama diz o que vai ali. No financeiro é "Vencimento | Pagamento"
+  (`DateBasisSwitch`), que troca a data que o período recorta; a legenda logo
+  abaixo ("Período por vencimento") acompanha pelo `dateBy`.
 */
 export function PeriodPicker({
   value,
@@ -46,6 +51,7 @@ export function PeriodPicker({
   today,
   dataTour,
   maxMonth,
+  header,
 }: {
   value: Period
   onChange: (next: Period) => void
@@ -57,6 +63,8 @@ export function PeriodPicker({
   /* Até onde a seta › anda (painéis: o mês de hoje — não há resultado de mês
      futuro). Sem isto, as setas andam livres, como em telas de vencimento. */
   maxMonth?: { y: number; m: number }
+  /* O seletor do topo do painel (ver o cabeçalho). */
+  header?: ReactNode
 }) {
   const [open, setOpen] = useState(false)
   const [cal, setCal] = useState(() => calendarStart(value, today))
@@ -162,6 +170,9 @@ export function PeriodPicker({
         {(mobile) => (
           <>
             <div className="min-w-0">
+              {header ? (
+                <div className="px-3 pt-3 pb-0.5 max-sm:px-4 max-sm:pt-2 max-sm:pb-1">{header}</div>
+              ) : null}
               <PanelCaption mobile={mobile}>Período {dateBy}</PanelCaption>
               {value.k === 'month' && !presetKeyOf(value, today) ? (
                 <p className="m-0 px-3 pb-1.5 text-xs text-muted-foreground">

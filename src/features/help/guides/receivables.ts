@@ -13,11 +13,12 @@ export const receivablesGuide: Guide = {
       title: 'Ver o que entra no mês',
       steps: [
         'A tela abre no mês atual, pela data de vencimento. Use as setas ao lado de Este mês para andar mês a mês.',
+        'Para recortar pela data de pagamento, abra o período e escolha Pagamento no topo; Vencimento volta ao padrão.',
         'Clique no período para escolher outro recorte: Hoje, Próximos 7 dias, Próximos 30 dias, Últimos 7, 15 ou 30 dias, Mês anterior, Todo o período ou Personalizado, com as datas De e Até.',
         'No campo Buscar, digite o nome do cliente ou do projeto. Não precisa de acento.',
         'Em Filtros, escolha um Projeto. Os filtros escolhidos aparecem embaixo dos botões de status; clique no × para tirar um.',
         'Filtre pelos botões Todos, Em atraso, Previsto e Recebido. O número de cada botão conta as contas do recorte.',
-        'Os cartões Total, Recebido, Previsto e Em atraso somam só o que está na lista.',
+        'Os cartões Total, Recebido, Previsto e Em atraso somam só o que está na lista. Clique num cartão para ver as contas que ele soma.',
         'Exportar PDF gera o relatório do que está na tela. O endereço da página guarda os filtros: copie e envie para abrir a mesma lista.',
       ],
     },
@@ -46,7 +47,7 @@ export const receivablesGuide: Guide = {
       title: 'Gerar a cobrança no Asaas',
       edit: true,
       steps: [
-        'Clique na linha da conta, ou em Gerar cobrança no menu de três pontos.',
+        'Clique na linha da conta e, na janela da parcela, em Gerar cobrança. Ou use Gerar cobrança no menu de três pontos.',
         'No painel, clique em Gerar cobrança no Asaas.',
         'Clique em Copiar link e envie ao cliente. Na página do link ele paga por PIX, boleto ou cartão.',
       ],
@@ -56,7 +57,7 @@ export const receivablesGuide: Guide = {
       title: 'Acompanhar a cobrança',
       steps: [
         'Na coluna Status, a segunda linha mostra a situação da cobrança, como Aguardando pagamento, Cobrança vencida no Asaas ou Baixado pelo aviso do Asaas.',
-        'Clique na linha da conta para abrir o painel da cobrança, com o link de pagamento para copiar.',
+        'Clique na linha da conta e, na janela da parcela, em Ver cobrança: o painel da cobrança traz o link de pagamento para copiar.',
         'Quando o cliente paga, o Asaas avisa e a parcela vira paga sozinha. Se o painel mostrar que o aviso de pagamento não está registrado, a baixa é manual, por Marcar como Pago.',
         'Para cancelar ou alterar a cobrança, use o painel do Asaas. Esta tela emite e acompanha, mas não altera.',
       ],
@@ -83,7 +84,7 @@ export const receivablesGuide: Guide = {
     {
       target: 'receivables-period',
       title: 'O período',
-      body: 'A lista mostra as contas com vencimento no período. As setas andam mês a mês; clique no período para escolher outro recorte.',
+      body: 'A lista mostra as contas com vencimento no período. As setas andam mês a mês; clique no período para escolher outro recorte, ou Pagamento no topo para recortar pela data de pagamento.',
     },
     {
       target: 'receivables-filters',
@@ -103,12 +104,12 @@ export const receivablesGuide: Guide = {
     {
       target: 'receivables-stats',
       title: 'Os totais',
-      body: 'Total, Recebido, Previsto e Em atraso somam só o que está na lista.',
+      body: 'Total, Recebido, Previsto e Em atraso somam só o que está na lista. Clique num cartão para ver as contas.',
     },
     {
       target: 'receivables-row',
       title: 'Acompanhar a cobrança',
-      body: 'Clique na linha para abrir o painel da cobrança no Asaas, com o link de pagamento para copiar.',
+      body: 'Clique na linha para abrir a parcela; Ver cobrança, no rodapé dela, abre o painel da cobrança no Asaas.',
     },
     {
       target: 'receivables-menu',

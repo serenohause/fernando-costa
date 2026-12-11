@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { subMonths } from 'date-fns'
-import { useQueries, useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { useCurrentCollaborator } from '@/features/auth/hooks'
 import { useCollaborators } from '@/features/team/hooks'
@@ -10,7 +10,10 @@ import { useProjectProgress, useProjects, useTasks } from '@/features/projects/h
 import { payableListQueryOptions, receivableListQueryOptions } from '@/features/financial/hooks'
 import { useKanbanBoard } from '@/features/kanban/hooks'
 import { FUNNEL_STAGE, PROJECT_PHASE, type FunnelStage, type PhaseKey } from '@/lib/enums'
-import type { Period } from '@/lib/period'
+import { presetToPeriod, rangeOf, todayLocal, type Period } from '@/lib/period'
+import type { ContractRow } from '@/features/contracts/types'
+import type { ProjectRowSummary } from '@/features/projects/hooks'
+import type { ProjectRow } from '@/features/projects/types'
 import {
   activeFlowProjects,
   activityMetrics,
@@ -58,6 +61,21 @@ import {
   paidUntil,
 } from './overview'
 import { activityWindows, attentionRows, lateAt, phaseBars, teamCapacity, type ActivityWindow } from './executive'
+import {
+  atRiskProjects,
+  awaitingClientProjects,
+  blockedProjects,
+  projectsAbove,
+  projectsBelow,
+  projectsInPhase,
+} from './executive-projects'
+import {
+  contractClosedIn,
+  projectStageOf,
+  type ContratosRecorte,
+  type ProjectStageKey,
+  type ProjetosRecorte,
+} from './recortes'
 import type {
   ActivityCounts,
   DashboardActivity,
@@ -1193,5 +1211,167 @@ export function useHomeDashboardTarget(): {
     target,
     isLoading: collaboratorQuery.isLoading,
     isError: Boolean(collaboratorQuery.error),
+  }
+}
+
+/* ── Recortes de projetos e de contratos (janela de detalhe) ───────────── */
+
+/*
+  O formato que a janela pede (`WindowQuery`): carregando, erro, os dados e o
+  "Tentar de novo". Os recortes abaixo cruzam várias leituras, então o
+  "Tentar de novo" pede de novo as que estão na tela.
+*/
+type RecorteQuery<T> = {
+  isLoading: boolean
+  isError: boolean
+  data: T | undefined
+  refetch: () => unknown
+}
+
+export type ProjetosRecorteData = {
+  rows: ProjectRowSummary[]
+  projectName: string | null
+  collaboratorName: string | null
+}
+
+function summaryOf(
+  project: ProjectRow,
+  progressPercent: number,
+  responsible: { id: string; name: string } | null,
+): ProjectRowSummary {
+  return {
+    id: project.id,
+    name: project.name,
+    status: project.status,
+    current_phase: project.current_phase,
+    client_id: project.client_id,
+    operational_responsible: responsible,
+    progress_percent: progressPercent,
+  }
+}
+
+/*
+  OS RECORTES DO PAINEL EXECUTIVO (e o "Projetos em risco" da Visão Geral, que
+  é o "Em risco" dele sem filtro): o MESMO `useExecutiveDashboard`, com os
+  filtros que vieram no id, e a MESMA função que o cartão usou para contar
+  (executive-projects.ts). Vindo do painel, tudo já está no cache.
+
+  O período só pesa em "Atividades atrasadas" (a fotografia no fim dele); nos
+  outros, projeto é estado atual e o período fica no padrão do painel.
+
+  Responsável é o do Fluxo do Projeto, o mesmo das tabelas do painel.
+*/
+export function useExecutiveProjectsRecorte(
+  def: Exclude<ProjetosRecorte, { k: 'etapa' }>,
+): RecorteQuery<ProjetosRecorteData> {
+  const queryClient = useQueryClient()
+  const today = todayLocal()
+  const periodKey = def.k === 'atividades' ? JSON.stringify(def.period) : today
+  const filters = useMemo(
+    () => ({
+      period: def.k === 'atividades' ? (JSON.parse(periodKey) as Period) : presetToPeriod('este-mes', today),
+      projectId: def.scopeProjectId,
+      collaboratorId: def.collaboratorId,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [periodKey, def.scopeProjectId, def.collaboratorId],
+  )
+  const dash = useExecutiveDashboard(filters)
+
+  const projects = (() => {
+    switch (def.k) {
+      case 'risco':
+        return atRiskProjects(dash.projects, dash.atRiskIds)
+      case 'bloqueados':
+        return blockedProjects(dash.projects, dash.progressByProject)
+      case 'aguardando':
+        return awaitingClientProjects(dash.projects, dash.awaitingClientIds)
+      case 'atividades':
+        return dash.lateActivityProjects
+      case 'fase':
+        return projectsInPhase(dash.projects, def.phase as never)
+      case 'progresso':
+        if (def.band === 'abaixo30') return projectsBelow(dash.progress.sorted, 30)
+        if (def.band === 'acima80') return projectsAbove(dash.progress.sorted, 80)
+        return dash.progress.sorted.map((row) => row.project)
+    }
+  })()
+
+  const rows = projects.map((project) =>
+    summaryOf(
+      project,
+      dash.progressByProject.get(project.id)?.progress_percent ?? 0,
+      dash.responsibleByProject.get(project.id) ?? null,
+    ),
+  )
+
+  return {
+    isLoading: dash.isLoading,
+    isError: dash.isError,
+    data: dash.isLoading
+      ? undefined
+      : {
+          rows,
+          projectName: dash.allProjects.find((p) => p.id === def.scopeProjectId)?.name ?? null,
+          collaboratorName: dash.collaborators.find((c) => c.id === def.collaboratorId)?.name ?? null,
+        },
+    refetch: () => queryClient.refetchQueries({ type: 'active' }),
+  }
+}
+
+/*
+  "PROJETOS POR ETAPA" da Visão Geral: a lista de `useProjects` (todos os
+  projetos visíveis no fluxo, não só os ativos — como o bloco conta) cortada
+  pela escada de `projectStageOf`, em ordem de nome. Progresso da view
+  `project_progress`; responsável operacional do cadastro.
+*/
+export function useStageProjectsRecorte(stage: ProjectStageKey): RecorteQuery<ProjetosRecorteData> {
+  const queryClient = useQueryClient()
+  const projectsQuery = useProjects()
+  const progressQuery = useProjectProgress()
+  const isLoading = projectsQuery.isLoading || progressQuery.isLoading
+  const data = useMemo(() => {
+    if (!projectsQuery.data) return undefined
+    const progress = progressQuery.data ?? new Map()
+    const rows = projectsQuery.data
+      .filter((project) => projectStageOf(project) === stage)
+      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+      .map((project) =>
+        summaryOf(project, progress.get(project.id)?.progress_percent ?? 0, project.operational_responsible),
+      )
+    return { rows, projectName: null, collaboratorName: null }
+  }, [projectsQuery.data, progressQuery.data, stage])
+
+  return {
+    isLoading,
+    isError: projectsQuery.isError || progressQuery.isError,
+    data: isLoading ? undefined : data,
+    refetch: () => queryClient.refetchQueries({ type: 'active' }),
+  }
+}
+
+/*
+  "CONTRATOS FECHADOS" / "VALOR FECHADO" da Visão Geral: aprovados com
+  assinatura no período — `contractClosedIn`, a regra de
+  `closedContractsBetween`. A janela do período é a mesma do bloco (o mês
+  inteiro num recorte de mês). Assinatura mais recente primeiro.
+*/
+export function useClosedContractsRecorte(def: ContratosRecorte): RecorteQuery<ContractRow[]> {
+  const contractsQuery = useContracts()
+  const today = todayLocal()
+  const range = rangeOf(def.period, today)
+  const from = range?.from ?? ''
+  const to = range?.to ?? ''
+  const data = useMemo(() => {
+    if (!contractsQuery.data || !from) return undefined
+    return contractsQuery.data
+      .filter((contract) => contractClosedIn(contract, { from, to }))
+      .sort((a, b) => (b.signature_date ?? '').localeCompare(a.signature_date ?? ''))
+  }, [contractsQuery.data, from, to])
+  return {
+    isLoading: contractsQuery.isLoading,
+    isError: contractsQuery.isError || (!contractsQuery.isLoading && !from),
+    data,
+    refetch: () => contractsQuery.refetch(),
   }
 }

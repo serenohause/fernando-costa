@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { ChevronRight, CircleAlert, CircleCheck, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { FICHA_ATTR, refKey, useOpenDetail, type DetailRef } from '@/components/shared/detail-window'
 import { cn } from '@/lib/utils'
 
 /*
@@ -13,6 +14,11 @@ import { cn } from '@/lib/utils'
   (`onClick` ausente), o ladrilho vira bloco estático e perde o chevron — um
   chevron que não leva a lugar nenhum promete uma porta que a barra lateral
   dela não tem. Mesmo critério de ClientLink.tsx.
+
+  `to` ABRE A JANELA DE DETALHE (o recorte por trás do número, prototypes/
+  janelas.html) no lugar de navegar: a janela sempre tem destino, e o que a
+  pessoa pode ler quem decide é a RLS. Marca `data-ficha` para o foco voltar ao
+  ladrilho quando a janela fecha.
 */
 export type AttentionStatus = 'crit' | 'warn' | 'ok'
 
@@ -45,6 +51,7 @@ export default function AttentionTile({
   sub,
   hint,
   onClick,
+  to,
   dataTour,
 }: {
   status: AttentionStatus
@@ -54,9 +61,12 @@ export default function AttentionTile({
   sub?: ReactNode
   hint: string
   onClick?: () => void
+  to?: DetailRef
   dataTour?: string
 }) {
+  const openDetail = useOpenDetail()
   const s = STATUS[status]
+  const open = to ? () => openDetail(to) : onClick
   const content = (
     <>
       <span className={cn('flex size-9 items-center justify-center rounded-md border', s.tile)}>
@@ -90,7 +100,7 @@ export default function AttentionTile({
   const base =
     '[line-height:normal] relative grid w-full grid-cols-[auto_1fr_auto] items-center gap-3 rounded-xl border bg-card py-3 pr-3 pl-3.5 text-left text-inherit'
 
-  if (!onClick) {
+  if (!open) {
     return (
       <div className={base} data-tour={dataTour}>
         {content}
@@ -102,8 +112,9 @@ export default function AttentionTile({
     <button
       type="button"
       title={hint}
-      onClick={onClick}
+      onClick={open}
       data-tour={dataTour}
+      {...(to ? { [FICHA_ATTR]: refKey(to) } : {})}
       className={cn(
         base,
         'group cursor-pointer transition-[background-color,border-color] duration-150 hover:border-faint hover:bg-elevated focus-visible:shadow-[0_0_0_1px_var(--color-ring)] focus-visible:outline-none',

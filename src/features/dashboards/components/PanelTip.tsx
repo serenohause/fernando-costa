@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { MousePointerClick } from 'lucide-react'
 
 /*
   O TOOLTIP DOS PAINÉIS (`.tip` de prototypes/paineis.html): um só por gráfico,
@@ -94,4 +95,14 @@ export function TipRow({
 
 export function TipSeparator() {
   return <div className="my-1 border-t" />
+}
+
+/* A dica de clique no pé do balão (`.tip__hint` de prototypes/janelas.html). */
+export function TipHint({ children }: { children: ReactNode }) {
+  return (
+    <p className="mt-1.5 mb-0 flex items-center gap-1 text-muted-foreground">
+      <MousePointerClick className="size-3 min-w-0 shrink-0" aria-hidden="true" />
+      {children}
+    </p>
+  )
 }

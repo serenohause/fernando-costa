@@ -6,6 +6,7 @@ import {
   Briefcase,
   CalendarCheck,
   ChartColumn,
+  ChevronRight,
   Clock,
   FolderKanban,
   Hourglass,
@@ -15,27 +16,39 @@ import {
 import { format, parseISO } from 'date-fns'
 import { z } from 'zod'
 import ErrorState from '@/components/shared/ErrorState'
+import {
+  ClickableStat,
+  EntityLink,
+  FICHA_ATTR,
+  refKey,
+  useOpenDetail,
+  type DetailRef,
+} from '@/components/shared/detail-window'
 import { FilterBar, PeriodPicker, useFilterParams } from '@/components/shared/filter-bar'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useMenuPermissions } from '@/features/auth/hooks'
+import { recorteId } from '@/features/financial/recortes'
 import { TASK_PRIORITY, labelOf, type TaskPriority } from '@/lib/enums'
 import { createPageUrl } from '@/lib/page-url'
 import { presetToPeriod, todayLocal } from '@/lib/period'
 import { cn } from '@/lib/utils'
 import { useOverviewDashboard } from '../hooks'
 import {
+  comparisonRecortePeriod,
   computeDelta,
   formatBRL,
   formatBRLShort,
+  monthKeyPeriod,
   plural,
   sixMonthsCaption,
   weekdayShort,
   type Delta,
 } from '../overview'
+import { serializeContratosRecorte, type ProjectStageKey } from '../recortes'
 import AttentionTile, { type AttentionStatus } from './AttentionTile'
 import CashFlowChart from './CashFlowChart'
 import DeltaText from './DeltaText'
-import { TipRow, usePanelTip } from './PanelTip'
+import { TipHint, TipRow, usePanelTip } from './PanelTip'
 
 /*
   "VISÃO GERAL" — o redesenho aprovado em prototypes/paineis.html (tela #geral),
@@ -51,10 +64,28 @@ import { TipRow, usePanelTip } from './PanelTip'
   novas de overview.ts e as antigas de list.ts, cada uma com a decisão escrita
   ao lado.
 
-  PERMISSÃO: esta tela não escreve nada. Os ladrilhos e os links do rodapé dos
-  cartões só viram porta quando a pessoa tem o menu da tela de destino — a mesma
-  coerência com a barra lateral de ClientLink.tsx. O bloco financeiro tem
-  LEITURA LARGA por decisão registrada na migration 0042.
+  PERMISSÃO: esta tela não escreve nada. Os links do rodapé dos cartões (e o
+  ladrilho de negociações, que ainda navega) só viram porta quando a pessoa tem
+  o menu da tela de destino — a mesma coerência com a barra lateral de
+  ClientLink.tsx. O bloco financeiro tem LEITURA LARGA por decisão registrada na
+  migration 0042.
+
+  OS NÚMEROS ABREM A JANELA DE DETALHE (prototypes/janelas.html): cada número
+  com uma lista por trás abre o RECORTE dela, na mesma régua que o contou —
+  "Contas em atraso" (`atraso`), "Projetos em risco" (`projetos.risco`), o
+  Recebido, o Previsto e o Pago do período, cada barra do fluxo de caixa, os
+  contratos fechados e cada etapa de projeto; a entrega abre a ficha da tarefa.
+  A janela sempre tem destino, e o que a pessoa lê nela a RLS decide.
+
+  A RÉGUA É A DO PAINEL, que soma as listas POR VENCIMENTO: o Recebido do mês é
+  a parcela paga que vence no mês (`recebido.<mês>.venc`), o Previsto é tudo o
+  que vence no mês (`todas.<mês>`) e cada barra é o mês do vencimento. Um
+  recorte por data de pagamento somaria outro número.
+
+  O QUE NÃO CLICA: "Resultado" é conta (recebido − pago), não lista — regra do
+  protótipo. "Conversão" e "Negociações paradas" dependem da ficha de
+  negociação, que ainda não existe: a conversão fica sem clique e o ladrilho
+  continua levando ao Painel Comercial.
 */
 
 /*
@@ -67,11 +98,18 @@ const NO_FIELDS = z.object({})
 const NO_DEFAULTS = {}
 
 /* As três etapas, com as séries do protótipo: slate, sky e indigo. */
-const STAGES = [
-  { key: 'notStarted', label: 'Não iniciado', swatch: 'bg-chart-slate' },
-  { key: 'inProgress', label: 'Em andamento', swatch: 'bg-chart-sky' },
-  { key: 'completed', label: 'Finalizado', swatch: 'bg-chart-indigo' },
-] as const
+const STAGES: {
+  key: 'notStarted' | 'inProgress' | 'completed'
+  label: string
+  swatch: string
+  recorte: ProjectStageKey
+}[] = [
+  { key: 'notStarted', label: 'Não iniciado', swatch: 'bg-chart-slate', recorte: 'nao-iniciado' },
+  { key: 'inProgress', label: 'Em andamento', swatch: 'bg-chart-sky', recorte: 'andamento' },
+  { key: 'completed', label: 'Finalizado', swatch: 'bg-chart-indigo', recorte: 'finalizado' },
+]
+
+const recorte = (id: string): DetailRef => ({ kind: 'recorte', id })
 
 export default function Dashboard() {
   const navigate = useNavigate()
@@ -102,12 +140,27 @@ export default function Dashboard() {
     error,
   } = useOverviewDashboard(period)
 
-  const canReceivables = useMenuPermissions('receivables').canView
   const canExecutive = useMenuPermissions('dashboard_executive').canView
   const canCommercial = useMenuPermissions('dashboard_commercial').canView
-  const canFlow = useMenuPermissions('project_flow').canView
+  const openDetail = useOpenDetail()
 
   const go = (page: string) => () => navigate(createPageUrl(page))
+
+  /* Os recortes do período escolhido, na régua das listas do painel (ver o
+     cabeçalho): o mês inteiro, por vencimento. */
+  const cut = comparisonRecortePeriod(comparison)
+  const receivedRef = recorte(recorteId({ side: 'receber', status: 'paid', dateBy: 'due', period: cut }, today))
+  const forecastRef = recorte(recorteId({ side: 'receber', status: 'all', period: cut }, today))
+  const paidRef = recorte(recorteId({ side: 'pagar', status: 'paid', dateBy: 'due', period: cut }, today))
+  const closedRef = recorte(serializeContratosRecorte({ k: 'fechados', period: cut }, today))
+  const cashRef = (key: string, series: 'received' | 'paid') =>
+    recorte(
+      recorteId(
+        { side: series === 'received' ? 'receber' : 'pagar', status: 'paid', dateBy: 'due', period: monthKeyPeriod(key) },
+        today,
+      ),
+    )
+  const inPeriod = comparison.periodName
 
   /* "vs nov" / "vs. os 7 dias anteriores" — a referência curta do delta de
      cada KPI (a regra de comparação mora em `comparisonWindow`). */
@@ -182,7 +235,7 @@ export default function Dashboard() {
                   value={attention.overdueCount}
                   sub={`${formatBRLShort(attention.overdueValue)} a receber`}
                   hint="Ver recebíveis em atraso"
-                  onClick={canReceivables ? go('AccountsReceivable') : undefined}
+                  to={recorte('atraso')}
                   dataTour="overview-overdue"
                 />
                 <AttentionTile
@@ -191,8 +244,8 @@ export default function Dashboard() {
                   label="Projetos em risco"
                   value={attention.atRiskCount}
                   sub={`de ${attention.activeProjectsCount} ativos`}
-                  hint="Ver no Painel Executivo"
-                  onClick={canExecutive ? go('DashboardExecutivo') : undefined}
+                  hint="Ver os projetos em risco"
+                  to={recorte('projetos.risco')}
                 />
                 <AttentionTile
                   status={attentionStatus(attention.stalledCount, 'warn')}
@@ -223,6 +276,8 @@ export default function Dashboard() {
                 value={formatBRL(money.received.value)}
                 delta={computeDelta(money.received.value, money.received.previous)}
                 reference={ref}
+                to={receivedRef}
+                hint={`Recebido ${formatBRL(money.received.value)}: ver as parcelas recebidas que vencem em ${inPeriod}`}
               />
               <Kpi
                 loading={loading.money}
@@ -230,6 +285,8 @@ export default function Dashboard() {
                 value={formatBRL(money.forecast.value)}
                 delta={computeDelta(money.forecast.value, money.forecast.previous)}
                 reference={ref}
+                to={forecastRef}
+                hint={`Previsto ${formatBRL(money.forecast.value)}: ver as parcelas que vencem em ${inPeriod}`}
               />
               <Kpi
                 loading={loading.money}
@@ -238,6 +295,8 @@ export default function Dashboard() {
                 value={formatBRL(money.paid.value)}
                 delta={computeDelta(money.paid.value, money.paid.previous, { goodWhen: 'down' })}
                 reference={ref}
+                to={paidRef}
+                hint={`Pago ${formatBRL(money.paid.value)}: ver as contas pagas que vencem em ${inPeriod}`}
               />
               <Kpi
                 loading={loading.money}
@@ -262,7 +321,9 @@ export default function Dashboard() {
                   <ChartColumn className={CARD_TITLE_ICON} aria-hidden="true" />
                   Fluxo de caixa
                 </h2>
-                <p className={CARD_SUB}>{sixMonthsCaption(comparison.period)}</p>
+                <p className={CARD_SUB}>
+                  {sixMonthsCaption(comparison.period)} · clique numa barra para ver as contas
+                </p>
               </div>
               <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-[0.75rem] text-soft">
                 <li className="inline-flex items-center gap-1.5">
@@ -279,7 +340,7 @@ export default function Dashboard() {
               {loading.cashFlow ? (
                 <Skeleton className="h-[240px] w-full max-[500px]:h-[200px]" />
               ) : (
-                <CashFlowChart data={cashFlow} />
+                <CashFlowChart data={cashFlow} open={(point, series) => cashRef(point.key, series)} />
               )}
               {inProgressMonth ? (
                 <p className="mt-2 text-[0.75rem] text-muted-foreground">
@@ -318,6 +379,8 @@ export default function Dashboard() {
                         commercial.contractsCount.previous,
                         { kind: 'abs' },
                       )}
+                      to={closedRef}
+                      hint={`Contratos fechados ${commercial.contractsCount.value}: ver os contratos fechados em ${inPeriod}`}
                     />
                     <MiniKpi
                       label="Valor fechado"
@@ -326,6 +389,8 @@ export default function Dashboard() {
                         commercial.contractsValue.value,
                         commercial.contractsValue.previous,
                       )}
+                      to={closedRef}
+                      hint={`Valor fechado ${formatBRL(commercial.contractsValue.value)}: ver os contratos fechados em ${inPeriod}`}
                     />
                     <MiniKpi
                       label="Conversão"
@@ -366,6 +431,9 @@ export default function Dashboard() {
                   <Skeleton className="h-[4.5rem] w-full" />
                 ) : (
                   <>
+                    {/* Cada segmento e cada número da legenda abrem o recorte
+                        da etapa. O segmento é estreito (12px): é a legenda que
+                        leva o foco do teclado, e o segmento é atalho de mouse. */}
                     <div
                       className="mt-1 mb-4 flex h-3 gap-[2px] [&>span:first-child]:rounded-l-[4px] [&>span:last-child]:rounded-r-[4px]"
                       role="img"
@@ -377,34 +445,53 @@ export default function Dashboard() {
                         STAGES.filter((s) => projectStages[s.key] > 0).map((s) => (
                           <span
                             key={s.key}
-                            className={cn('block h-full', s.swatch)}
+                            className={cn('block h-full cursor-pointer hover:opacity-80', s.swatch)}
                             style={{ flex: projectStages[s.key] }}
+                            onClick={() => openDetail(recorte(`projetos.etapa.${s.recorte}`))}
                             {...bindStageTip(() => (
-                              <TipRow
-                                swatch={s.swatch}
-                                label={s.label}
-                                value={`${projectStages[s.key]} de ${stageTotal}`}
-                              />
+                              <>
+                                <TipRow
+                                  swatch={s.swatch}
+                                  label={s.label}
+                                  value={`${projectStages[s.key]} de ${stageTotal}`}
+                                />
+                                <TipHint>Clique para ver os projetos</TipHint>
+                              </>
                             ))}
                           />
                         ))
                       )}
                     </div>
                     <ul className="m-0 grid list-none grid-cols-3 gap-3 p-0">
-                      {STAGES.map((s) => (
-                        <li key={s.key} className="flex flex-col gap-0.5">
-                          <span className="inline-flex items-center gap-1.5 text-[0.75rem] text-soft">
-                            <span className={cn('size-2.5 shrink-0 rounded-[2px]', s.swatch)} />
-                            {s.label}
-                          </span>
-                          <strong className="text-[1.25rem] font-bold tabular-nums">
-                            {projectStages[s.key]}
-                            <small className="ml-1 text-[0.75rem] font-medium text-muted-foreground">
-                              {stagePct(projectStages[s.key])}%
-                            </small>
-                          </strong>
-                        </li>
-                      ))}
+                      {STAGES.map((s) => {
+                        const to = recorte(`projetos.etapa.${s.recorte}`)
+                        return (
+                          <li key={s.key} className="min-w-0">
+                            <button
+                              type="button"
+                              {...{ [FICHA_ATTR]: refKey(to) }}
+                              aria-label={`${s.label}: ${plural(projectStages[s.key], 'projeto', 'projetos')}. Ver os projetos`}
+                              onClick={() => openDetail(to)}
+                              className="group -m-1.5 flex w-[calc(100%+0.75rem)] cursor-pointer flex-col gap-0.5 rounded-md border border-transparent p-1.5 text-left [font:inherit] text-inherit transition-colors hover:border-faint hover:bg-elevated focus-visible:shadow-[0_0_0_1px_var(--color-ring)] focus-visible:outline-none"
+                            >
+                              <span className="inline-flex items-center gap-1.5 text-[0.75rem] text-soft">
+                                <span className={cn('size-2.5 shrink-0 rounded-[2px]', s.swatch)} />
+                                {s.label}
+                                <ChevronRight
+                                  className="ml-auto size-3.5 shrink-0 text-faint group-hover:text-foreground"
+                                  aria-hidden="true"
+                                />
+                              </span>
+                              <strong className="text-[1.25rem] font-bold tabular-nums">
+                                {projectStages[s.key]}
+                                <small className="ml-1 text-[0.75rem] font-medium text-muted-foreground">
+                                  {stagePct(projectStages[s.key])}%
+                                </small>
+                              </strong>
+                            </button>
+                          </li>
+                        )
+                      })}
                     </ul>
                   </>
                 )}
@@ -444,29 +531,14 @@ export default function Dashboard() {
                 <ul className="m-0 list-none p-0">
                   {upcomingDeliveries.map(({ task, daysRemaining }) => {
                     const due = parseISO(task.due_date!)
-                    const open = canFlow
-                      ? () => navigate(`${createPageUrl('Tasks')}?focus=${task.id}`)
-                      : undefined
+                    /* A linha inteira abre a ficha da tarefa (botão esticado
+                       por baixo, `.hit-btn` do protótipo); o nome do projeto
+                       fica por cima e abre a ficha do projeto. */
+                    const to: DetailRef = { kind: 'tarefa', id: task.id }
                     return (
                       <li
                         key={task.id}
-                        tabIndex={open ? 0 : undefined}
-                        onClick={open}
-                        onKeyDown={
-                          open
-                            ? (event) => {
-                                if (event.key === 'Enter' || event.key === ' ') {
-                                  event.preventDefault()
-                                  open()
-                                }
-                              }
-                            : undefined
-                        }
-                        className={cn(
-                          'grid grid-cols-[auto_1fr_auto] items-center gap-3.5 rounded-md border-t px-2 py-2.5 first:border-t-0',
-                          open &&
-                            'cursor-pointer hover:bg-muted focus-visible:shadow-[0_0_0_1px_var(--color-ring)] focus-visible:outline-none',
-                        )}
+                        className="relative grid cursor-pointer grid-cols-[auto_1fr_auto] items-center gap-3.5 rounded-md border-t px-2 py-2.5 first:border-t-0 hover:bg-muted [&:has(>button[data-hit]:focus-visible)]:shadow-[0_0_0_1px_var(--color-ring)]"
                       >
                         <span className="w-11 rounded-md bg-muted py-1 text-center leading-[1.1]">
                           <b className="block text-[1rem] tabular-nums">{format(due, 'dd')}</b>
@@ -476,7 +548,16 @@ export default function Dashboard() {
                         </span>
                         <span className="min-w-0">
                           <span className="block truncate text-[0.875rem] font-medium">
-                            {task.project?.name ?? 'Sem projeto'}
+                            {task.project ? (
+                              <EntityLink
+                                to={{ kind: 'projeto', id: task.project.id }}
+                                className="relative z-[1]"
+                              >
+                                {task.project.name}
+                              </EntityLink>
+                            ) : (
+                              'Sem projeto'
+                            )}
                           </span>
                           <span className="block truncate text-[0.75rem] text-muted-foreground">
                             {task.title} · {task.responsible?.name ?? 'Sem responsável'} · Prioridade{' '}
@@ -493,6 +574,14 @@ export default function Dashboard() {
                             `em ${plural(daysRemaining, 'dia', 'dias')}`
                           )}
                         </span>
+                        <button
+                          type="button"
+                          data-hit=""
+                          {...{ [FICHA_ATTR]: refKey(to) }}
+                          aria-label={`Abrir tarefa ${task.title}`}
+                          onClick={() => openDetail(to)}
+                          className="absolute inset-0 cursor-pointer rounded-[inherit] outline-none"
+                        />
                       </li>
                     )
                   })}
@@ -543,6 +632,8 @@ function Kpi({
   hero = false,
   loading,
   className,
+  to,
+  hint,
 }: {
   label: ReactNode
   value: string
@@ -551,19 +642,24 @@ function Kpi({
   hero?: boolean
   loading: boolean
   className?: string
+  /* O recorte por trás do número (`button.kpi` do protótipo): o cartão vira
+     botão com chevron. Carregando, é cartão parado. */
+  to?: DetailRef
+  hint?: string
 }) {
-  return (
-    <div
-      className={cn(
-        CARD,
-        'flex flex-col gap-1 px-[1.125rem] py-4 lg:px-6 lg:py-5',
-        hero && 'bg-elevated max-lg:order-first max-lg:col-span-2',
-        className,
-      )}
-    >
-      <p className="m-0 flex flex-wrap items-center gap-1.5 text-[0.875rem] font-medium text-muted-foreground">
+  const classes = cn(
+    CARD,
+    'flex flex-col gap-1 px-[1.125rem] py-4 lg:px-6 lg:py-5',
+    hero && 'bg-elevated max-lg:order-first max-lg:col-span-2',
+    className,
+  )
+  /* `span` com display de bloco, e não `p`: dentro de um <button> só cabe
+     conteúdo de frase. */
+  const body = (
+    <>
+      <span className="m-0 flex flex-wrap items-center gap-1.5 text-[0.875rem] font-medium text-muted-foreground">
         {label}
-      </p>
+      </span>
       {loading ? (
         <>
           <Skeleton className={cn('w-32', hero ? 'h-10' : 'h-8')} />
@@ -571,33 +667,83 @@ function Kpi({
         </>
       ) : (
         <>
-          <p
+          <span
             className={cn(
-              'm-0 font-bold tracking-tight whitespace-nowrap text-foreground tabular-nums',
+              'm-0 block font-bold tracking-tight whitespace-nowrap text-foreground tabular-nums',
               hero ? 'text-[2rem] leading-10 lg:text-[2.25rem]' : 'text-2xl leading-8',
             )}
           >
             {value}
-          </p>
-          <p className="m-0 flex flex-wrap items-center gap-1.5 text-[0.75rem] text-muted-foreground">
+          </span>
+          <span className="m-0 flex flex-wrap items-center gap-1.5 text-[0.75rem] text-muted-foreground">
             <DeltaText delta={delta} reference={reference} />
-          </p>
+          </span>
         </>
       )}
-    </div>
+    </>
   )
+  if (to && !loading) {
+    return (
+      <ClickableStat
+        to={to}
+        label={hint ?? ''}
+        className={cn(classes, 'focus-visible:shadow-[0_0_0_1px_var(--color-ring)] focus-visible:outline-none')}
+      >
+        {body}
+      </ClickableStat>
+    )
+  }
+  return <div className={classes}>{body}</div>
 }
 
-function MiniKpi({ label, value, delta }: { label: string; value: ReactNode; delta: Delta }) {
-  return (
-    <div>
-      <p className="m-0 text-[0.75rem] text-muted-foreground">{label}</p>
-      <p className="my-0.5 text-[1.25rem] leading-7 font-bold tracking-[-0.02em] whitespace-nowrap tabular-nums">
+/*
+  O MINI-KPI do Comercial do mês. Clicável (`to`), ganha a mesma affordance do
+  KPI — fundo e borda no hover, chevron — em escala de mini: o chevron vai ao
+  lado do rótulo, e a margem negativa mantém o número no lugar de sempre.
+*/
+function MiniKpi({
+  label,
+  value,
+  delta,
+  to,
+  hint,
+}: {
+  label: string
+  value: ReactNode
+  delta: Delta
+  to?: DetailRef
+  hint?: string
+}) {
+  const openDetail = useOpenDetail()
+  const body = (
+    <>
+      <span className="m-0 flex items-center gap-1 text-[0.75rem] text-muted-foreground">
+        {label}
+        {to ? (
+          <ChevronRight
+            className="ml-auto size-3.5 shrink-0 text-faint group-hover:text-foreground"
+            aria-hidden="true"
+          />
+        ) : null}
+      </span>
+      <span className="my-0.5 block text-[1.25rem] leading-7 font-bold tracking-[-0.02em] whitespace-nowrap tabular-nums">
         {value}
-      </p>
+      </span>
       <span className="text-[0.75rem]">
         <DeltaText delta={delta} />
       </span>
-    </div>
+    </>
+  )
+  if (!to) return <div>{body}</div>
+  return (
+    <button
+      type="button"
+      {...{ [FICHA_ATTR]: refKey(to) }}
+      aria-label={hint}
+      onClick={() => openDetail(to)}
+      className="group -m-2 block w-[calc(100%+1rem)] cursor-pointer rounded-md border border-transparent p-2 text-left [font:inherit] text-inherit transition-colors hover:border-faint hover:bg-elevated focus-visible:shadow-[0_0_0_1px_var(--color-ring)] focus-visible:outline-none"
+    >
+      {body}
+    </button>
   )
 }

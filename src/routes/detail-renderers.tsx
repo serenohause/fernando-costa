@@ -12,11 +12,11 @@ import { type DetailRenderers } from '@/components/shared/detail-window'
 import ContratoFicha, { useContratoLabel } from '@/features/contracts/components/fichas/ContratoFicha'
 import ClienteFicha, { useClienteLabel } from '@/features/crm/components/fichas/ClienteFicha'
 import ContaPagarFicha, { useContaPagarLabel } from '@/features/financial/components/fichas/ContaPagarFicha'
-import RecorteFicha, { useRecorteLabel } from '@/features/financial/components/fichas/RecorteFicha'
 import ParcelaFicha, { useParcelaLabel } from '@/features/financial/components/fichas/ParcelaFicha'
 import DiarioExterno, { useDiarioLabel } from '@/features/projects/components/fichas/DiarioExterno'
 import ProjetoFicha, { useProjetoLabel } from '@/features/projects/components/fichas/ProjetoFicha'
 import TarefaFicha, { useTarefaLabel } from '@/features/projects/components/fichas/TarefaFicha'
+import AnyRecorteFicha, { useAnyRecorteLabel } from './recorte-renderer'
 
 /*
   O MAPA DOS TIPOS DA JANELA DE DETALHE — cada feature entrega a sua ficha, e é
@@ -40,8 +40,8 @@ export const DETAIL_RENDERERS: DetailRenderers = {
     icon: ListFilter,
     size: 'recorte',
     noun: 'a lista',
-    useLabel: useRecorteLabel,
-    View: RecorteFicha,
+    useLabel: useAnyRecorteLabel,
+    View: AnyRecorteFicha,
   },
   parcela: {
     word: 'Parcela',

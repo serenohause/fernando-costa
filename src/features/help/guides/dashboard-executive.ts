@@ -35,7 +35,7 @@ export const dashboardExecutiveGuide: Guide = {
         'A tabela Precisa de atenção lista os projetos em risco ou bloqueados, com fase, situação, motivo, responsável e há quantos dias estão parados.',
         'O motivo vem do sistema: itens obrigatórios pendentes, tarefas atrasadas e entrega nos próximos 3 dias.',
         'Parado há conta os dias desde a última mudança no projeto, nas tarefas ou nos objetivos dele.',
-        { t: 'Clique na linha para abrir o projeto em Projetos.', needs: 'projects' },
+        'Clique na linha para abrir o projeto numa janela. O nome do cliente abre o cliente.',
       ],
     },
     {
@@ -52,7 +52,7 @@ export const dashboardExecutiveGuide: Guide = {
       steps: [
         'Distribuição por fase mostra só as fases com projeto, da maior para a menor. As fases vazias ficam na nota embaixo. Clique numa barra para ver os projetos.',
         'Progresso dos projetos mostra o progresso médio e quantos estão abaixo de 30% ou acima de 80%. Clique nesses números para ver a lista.',
-        'A lista vem do menor progresso para o maior.',
+        'A lista vem do menor progresso para o maior. Clique num projeto para abri-lo.',
       ],
     },
     {

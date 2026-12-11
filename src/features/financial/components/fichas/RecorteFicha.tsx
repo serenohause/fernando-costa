@@ -38,7 +38,8 @@ import { PayableEntityRow, ReceivableEntityRow, plural } from './rows'
   O id (`recebido.2026-12`, `proj.atraso.<projeto>`…) é lido por
   src/features/financial/recortes.ts, que também dá o título, o subtítulo
   ("Dezembro 2026 · por data de recebimento") e o link de saída com o filtro
-  equivalente. Corpo: o total e a quantidade, e as linhas — cada uma abre a
+  equivalente. Na lista de TODAS as parcelas (`todas.*`, status misturado) a
+  linha ganha o crachá de status. Corpo: o total e a quantidade, e as linhas — cada uma abre a
   ficha da parcela ou da conta na mesma janela.
 
   O "Fluxo de caixa" do protótipo (recorte com abas Recebido/Pago) não está
@@ -51,6 +52,11 @@ function useRecorteTitle(def: RecorteDef | null) {
   return recorteTitle(def, projectQuery.data?.name)
 }
 
+/* O nome do projeto do filtro (`.p-<id>`), para o subtítulo. */
+function useScopeProjectName(def: RecorteDef): string | null {
+  return useProjectSummary(def.scopeProjectId).data?.name ?? null
+}
+
 export function useRecorteLabel(id: string): DetailLabel | null {
   return useRecorteTitle(parseRecorte(id))
 }
@@ -58,6 +64,7 @@ export function useRecorteLabel(id: string): DetailLabel | null {
 function Conteudo({ def, rows, today }: { def: RecorteDef; rows: ReceivableRow[] | PayableRow[]; today: string }) {
   const { goTo } = useDetailWindow()
   const title = useRecorteTitle(def)
+  const scopeProjectName = useScopeProjectName(def)
   const label = recorteLabel(def)
   const [one, many] = recorteNoun(def)
   const total = (rows as { value: number }[]).reduce((acc, row) => acc + Number(row.value), 0)
@@ -67,7 +74,7 @@ function Conteudo({ def, rows, today }: { def: RecorteDef; rows: ReceivableRow[]
     <>
       <WindowHeader
         title={title?.title ?? label}
-        meta={<MetaItem icon={Calendar}>{recorteSubtitle(def, today)}</MetaItem>}
+        meta={<MetaItem icon={Calendar}>{recorteSubtitle(def, today, scopeProjectName)}</MetaItem>}
       />
       <WindowBody>
         <CutSummary>
@@ -85,10 +92,23 @@ function Conteudo({ def, rows, today }: { def: RecorteDef; rows: ReceivableRow[]
           <EntityList>
             {def.side === 'receber'
               ? (rows as ReceivableRow[]).map((row, i) => (
-                  <ReceivableEntityRow key={row.id} row={row} today={today} dateBy={def.dateBy} first={i === 0} />
+                  <ReceivableEntityRow
+                    key={row.id}
+                    row={row}
+                    today={today}
+                    dateBy={def.dateBy}
+                    showStatus={def.status === 'all'}
+                    first={i === 0}
+                  />
                 ))
               : (rows as PayableRow[]).map((row, i) => (
-                  <PayableEntityRow key={row.id} row={row} dateBy={def.dateBy} first={i === 0} />
+                  <PayableEntityRow
+                    key={row.id}
+                    row={row}
+                    dateBy={def.dateBy}
+                    showStatus={def.status === 'all'}
+                    first={i === 0}
+                  />
                 ))}
           </EntityList>
         )}

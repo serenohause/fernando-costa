@@ -299,6 +299,9 @@ export type ReceivableListFilters = {
      janela de detalhe usam, e o link "Ver na tela" leva junto. Por pagamento,
      só entra o que foi pago dentro do período. */
   dateBy?: 'due' | 'payment'
+  /* O status como WHERE — só o recorte da janela de detalhe manda; as telas
+     filtram o chip em memória, sobre a lista inteira do período. */
+  status?: FinancialStatusFilter
 }
 
 export type PayableListFilters = ReceivableListFilters & { recurringOnly: boolean }
@@ -333,6 +336,7 @@ export function receivableListQueryOptions(filters: ReceivableListFilters) {
             query = query.gte(column, filters.range.from).lte(column, filters.range.to)
           }
           if (filters.projectId) query = query.eq('project_id', filters.projectId)
+          if (filters.status) query = applyStatusFilter(query, filters.status)
           if (inner) query = query.filter(`${inner}.name`, 'imatch', pattern)
           /* Vencimento crescente, desempate por criação: `compareReceivables`
              (status.ts), a mesma chave da lista mesclada da busca. */
@@ -373,6 +377,7 @@ export function payableListQueryOptions(filters: PayableListFilters) {
           if (filters.recurringOnly) {
             query = query.or('is_recurring.eq.true,recurrence_parent_id.not.is.null')
           }
+          if (filters.status) query = applyStatusFilter(query, filters.status)
           if (by === 'supplier') query = query.filter('supplier_name', 'imatch', pattern)
           if (by === 'project') query = query.filter('project.name', 'imatch', pattern)
           return query
@@ -1450,17 +1455,21 @@ export function useReceivablesOf(by: { contractId?: string | null; projectId?: s
 /*
   AS LINHAS DE UM RECORTE FINANCEIRO (janela de detalhe, `recorte:<id>`).
 
-  O recorte no BANCO, com a mesma regra de `rowInRecorte` (recortes.ts):
-  status pela view (`paid`; `is_overdue`; nem pago nem vencido), o período pela
-  data de PAGAMENTO em "Recebido"/"Pago" e pelo VENCIMENTO nos outros, e o
-  projeto quando houver. Em ordem da data que o recorte conta.
+  A MESMA CONSULTA DAS TELAS (`receivableListQueryOptions` /
+  `payableListQueryOptions`): período pela data que o recorte conta, projeto,
+  busca sem acento em cliente/fornecedor e projeto, "Recorrentes" — e o status
+  como WHERE, pela mesma regra dos chips (`applyStatusFilter`). Assim o cartão
+  que somou a lista da tela abre a janela que soma o mesmo, e a regra de
+  `rowInRecorte` (recortes.ts) continua sendo a que o teste confere.
 
   O intervalo é o do FILTRO, e não o visível: "Recebido" do mês corrente não
   tem pagamento no futuro, e "Previsto" não tem linha vencida antes de hoje —
   o status já corta isso.
 
-  Chave dentro de `receivables()`/`payables()`: dar baixa numa parcela aberta
-  a partir do recorte tira a linha dele.
+  Em ordem da data que o recorte conta. Sem `placeholderData`: trocar de recorte
+  não pode mostrar a lista do anterior. A chave fica dentro de
+  `receivables()`/`payables()`: dar baixa numa parcela aberta a partir do
+  recorte tira a linha dele.
 */
 export function useRecorteRows<S extends RecorteDef['side']>(
   def: (RecorteDef & { side: S }) | null,
@@ -1477,24 +1486,26 @@ export function useRecorteRows<S extends RecorteDef['side']>(
     enabled: def !== null,
     queryFn: async (): Promise<S extends 'receber' ? ReceivableRow[] : PayableRow[]> => {
       const d = def!
-      const view = d.side === 'receber' ? 'accounts_receivable_status' : 'accounts_payable_status'
-      const select = d.side === 'receber' ? RECEIVABLES_SELECT : PAYABLES_SELECT
+      const base = {
+        range: rangeOf(d.period, today),
+        search: d.search,
+        projectId: d.projectId ?? d.scopeProjectId ?? '',
+        dateBy: d.dateBy,
+        status: d.status === 'all' ? undefined : d.status,
+      }
+      const rows: (ReceivableRow | PayableRow)[] =
+        d.side === 'receber'
+          ? await receivableListQueryOptions(base).queryFn()
+          : await payableListQueryOptions({ ...base, recurringOnly: d.recurringOnly }).queryFn()
       const column = d.dateBy === 'payment' ? 'payment_date' : 'due_date'
-      const range = rangeOf(d.period, today)
-      const rows = await fetchAllPages<ReceivableRow | PayableRow>((from, to) => {
-        let query = supabase.from(view).select(select)
-        if (d.status === 'paid') query = query.eq('status', 'paid')
-        else if (d.status === 'overdue') query = query.eq('is_overdue', true)
-        else query = query.neq('status', 'paid').eq('is_overdue', false)
-        if (range) query = query.gte(column, range.from).lte(column, range.to)
-        if (d.projectId) query = query.eq('project_id', d.projectId)
-        return query
-          .order(column)
-          .order('due_date')
-          .order('id')
-          .range(from, to) as unknown as PromiseLike<{ data: (ReceivableRow | PayableRow)[] | null; error: unknown }>
-      })
-      return rows as S extends 'receber' ? ReceivableRow[] : PayableRow[]
+      const key = (row: ReceivableRow | PayableRow) => row[column] ?? row.due_date ?? ''
+      const sorted = [...rows].sort(
+        (a, b) =>
+          key(a).localeCompare(key(b)) ||
+          (a.due_date ?? '').localeCompare(b.due_date ?? '') ||
+          a.id.localeCompare(b.id),
+      )
+      return sorted as S extends 'receber' ? ReceivableRow[] : PayableRow[]
     },
   })
 }

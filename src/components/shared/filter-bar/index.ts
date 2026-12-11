@@ -7,6 +7,7 @@ export {
   type FilterField,
   type FilterOption,
 } from './FiltersPopover'
+export { DateBasisSwitch } from './DateBasisSwitch'
 export { PeriodPicker } from './PeriodPicker'
 export { SearchInput } from './SearchInput'
 export { StatusChips, type StatusChip, type StatusTone } from './StatusChips'
