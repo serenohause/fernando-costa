@@ -777,6 +777,18 @@
           gap: 0.75rem;
         }
       }
+      /* Painel Executivo: 5 alertas (Sem responsável entrou em 2026-12-11).
+         Tela média fica com 3 por linha; larga, os 5 numa linha. */
+      @media (min-width: 48rem) {
+        .attn--5 {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+      }
+      @media (min-width: 80rem) {
+        .attn--5 {
+          grid-template-columns: repeat(5, minmax(0, 1fr));
+        }
+      }
       .attn-item {
         position: relative;
         display: grid;
@@ -1997,6 +2009,7 @@
           blocked: 1,
           awaiting: 3,
           lateActivities: 6,
+          unassigned: 3,
           attention: [
             { name: 'Escritório Faria Lima', client: 'Construtora Pedra Alta Ltda', phase: 'Projeto Legal', status: 'Bloqueado', why: 'Aguardando parecer da prefeitura', resp: 'Rafael Antunes', days: 21 },
             { name: 'Interiores Alphaville — Beatriz', client: 'Beatriz Salgado Pinheiro', phase: 'Aprovação Condomínio', status: 'Em risco', why: '3 atividades atrasadas', resp: 'Camila Nogueira', days: 12 },
@@ -2284,11 +2297,12 @@
 
         return `${pageHead('Painel Executivo', 'Painel Executivo', 'Consolidação em tempo real de projetos, fluxo e atividades', filters)}
         <div class="stack">
-          <section aria-label="Alertas" class="attn" style="--cols:4">
+          <section aria-label="Alertas" class="attn attn--5">
             ${attnItem({ status: 'warn', icon: 'flame', label: 'Em risco', value: e.risk, sub: `de ${D.activeProjects} projetos ativos` })}
             ${attnItem({ status: 'crit', icon: 'octagon-x', label: 'Bloqueados', value: e.blocked, sub: plural(e.blocked, 'projeto', 'projetos') })}
             ${attnItem({ status: 'warn', icon: 'user-round-search', label: 'Aguardando cliente', value: e.awaiting, sub: plural(e.awaiting, 'projeto', 'projetos') })}
             ${attnItem({ status: 'crit', icon: 'calendar-x', label: 'Atividades atrasadas', value: e.lateActivities, sub: 'prazo vencido' })}
+            ${attnItem({ status: 'warn', icon: 'user-round-x', label: 'Sem responsável', value: e.unassigned, sub: 'definir no Fluxo' })}
           </section>
 
           <section class="card" aria-labelledby="h-need">
