@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { CheckSquare } from 'lucide-react'
 import { toast } from 'sonner'
 import PageHeader from '@/components/shared/PageHeader'
+import { countPhrase } from '@/components/shared/CountLine'
 import EmptyState from '@/components/shared/EmptyState'
 import ErrorState from '@/components/shared/ErrorState'
 import { useNavigation } from '@/components/shared/useNavigation'
@@ -45,6 +46,7 @@ import {
   useProjects,
   useSeedTaskChecklist,
   useTaskBoard,
+  useTaskCount,
   type TaskBoardFilters,
   useUpdateTask,
 } from '../hooks'
@@ -137,6 +139,9 @@ export default function Tasks() {
     [filter.values.q, period, today, filter.values.responsavel, filter.values.projeto],
   )
   const tasksQuery = useTaskBoard(boardFilters)
+  /* O "de M" da linha de contagem: o mesmo período, sem busca e sem Filtros. */
+  const narrowed = Boolean(boardFilters.search || boardFilters.responsibleId || boardFilters.projectId)
+  const totalQuery = useTaskCount(boardFilters.range, narrowed)
   const projectsQuery = useProjects()
   const progressQuery = useProjectProgress()
   const collaboratorsQuery = useCollaborators()
@@ -316,6 +321,20 @@ export default function Tasks() {
     tasksQuery.isLoading || projectsQuery.isLoading || progressQuery.isLoading
   const isError = tasksQuery.isError || projectsQuery.isError || progressQuery.isError
 
+  /* A LINHA DE CONTAGEM (prototypes/contagens.html): cartões no quadro e em
+     quantos projetos eles estão. Sem cartão, os projetos saem da frase. */
+  const taskProjects = new Set(tasks.map((task) => task.project_id).filter(Boolean)).size
+  const countState = {
+    loading: isLoading || (narrowed && totalQuery.isLoading),
+    error: isError || (narrowed && totalQuery.isError),
+    line: (
+      <>
+        {countPhrase(tasks.length, narrowed ? totalQuery.data : null, ['tarefa', 'tarefas'])}
+        {tasks.length > 0 ? <> em {countPhrase(taskProjects, null, ['projeto', 'projetos'])}</> : null}
+      </>
+    ),
+  }
+
   return (
     /*
       COLUNA QUE OCUPA O QUE SOBRA, para o quadro ter altura propria e o
@@ -326,7 +345,7 @@ export default function Tasks() {
     <div className="flex flex-col flex-1 min-h-0">
       <PageHeader
         title="Fluxo do Projeto"
-        subtitle="Acompanhe o andamento dos projetos"
+        count={countState}
         actionLabel={canEdit ? 'Novo Projeto' : undefined}
         onAction={
           canEdit

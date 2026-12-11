@@ -36,7 +36,7 @@ import type {
 } from './types'
 import { compareReceivables } from './status'
 import { belongsToClient, clientReceivablesOrFilter, serializeRecorte, type RecorteDef } from './recortes'
-import { rangeOf } from '@/lib/period'
+import { rangeOf, type DateRange } from '@/lib/period'
 
 export const financialKeys = {
   all: ['financial'] as const,
@@ -482,30 +482,50 @@ export function sortPayables(rows: PayableRow[]): PayableRow[] {
   Como o recorte de mês passou a ser WHERE, a lista que a tela recebe não
   responde mais essa pergunta. Estas duas consultas respondem: `head: true`, ou
   seja, a contagem viaja no cabeçalho e nenhuma linha desce.
+
+  E A MESMA CONSULTA DÁ O "DE M" DA LINHA DE CONTAGEM (prototypes/contagens.html):
+  com o recorte da tela sem busca e sem Filtros — o mesmo período, a mesma data
+  de referência e o mesmo chip —, quantas contas há. Sem recorte, é o total do
+  escritório, e "nenhuma" é `0`. Lê a view de status, a mesma da lista
+  (SECURITY INVOKER: a RLS da tabela vale), porque o chip precisa de
+  `is_overdue`.
 */
-function useHasAnyRows(
-  table: 'accounts_receivable' | 'accounts_payable',
+export type FinancialCountFilters = {
+  range?: DateRange | null
+  dateBy?: 'due' | 'payment'
+  status?: FinancialStatusFilter
+}
+
+function useFinancialRowCount(
+  view: 'accounts_receivable_status' | 'accounts_payable_status',
   key: readonly unknown[],
+  filters: FinancialCountFilters,
+  enabled: boolean,
 ) {
   return useQuery({
-    queryKey: [...key, 'any'],
-    queryFn: async (): Promise<boolean> => {
-      const { count, error } = await supabase
-        .from(table)
-        .select('id', { count: 'exact', head: true })
+    queryKey: [...key, 'count', filters],
+    enabled,
+    queryFn: async (): Promise<number> => {
+      let query = supabase.from(view).select('id', { count: 'exact', head: true })
+      if (filters.range) {
+        const column = filters.dateBy === 'payment' ? 'payment_date' : 'due_date'
+        query = query.gte(column, filters.range.from).lte(column, filters.range.to)
+      }
+      if (filters.status) query = applyStatusFilter(query, filters.status)
+      const { count, error } = await query
 
       if (error) throw error
-      return (count ?? 0) > 0
+      return count ?? 0
     },
   })
 }
 
-export function useHasAnyReceivables() {
-  return useHasAnyRows('accounts_receivable', financialKeys.receivables())
+export function useReceivableCount(filters: FinancialCountFilters = {}, enabled = true) {
+  return useFinancialRowCount('accounts_receivable_status', financialKeys.receivables(), filters, enabled)
 }
 
-export function useHasAnyPayables() {
-  return useHasAnyRows('accounts_payable', financialKeys.payables())
+export function usePayableCount(filters: FinancialCountFilters = {}, enabled = true) {
+  return useFinancialRowCount('accounts_payable_status', financialKeys.payables(), filters, enabled)
 }
 
 /*

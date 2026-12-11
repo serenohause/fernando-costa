@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router'
 import { ArrowLeft, Calendar, FileText, Mail, MapPin, Pencil, Phone, TrendingUp } from 'lucide-react'
 import { toast } from 'sonner'
 import ErrorState from '@/components/shared/ErrorState'
+import CountLine, { N, countPhrase, joinCount } from '@/components/shared/CountLine'
 import LoadingPage from '@/components/shared/LoadingPage'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -11,7 +12,8 @@ import { PlainLink } from '@/components/shared/detail-window'
 import { mailtoHref } from '@/lib/contact-href'
 import { useMenuPermissions } from '@/features/auth/hooks'
 import { CLIENT_TYPE, LEAD_SOURCE, labelOf } from '@/lib/enums'
-import { formatDateBR } from '@/lib/format'
+import { formatDateBR, formatMonthYearShort } from '@/lib/format'
+import { formatBRLShort } from '@/features/dashboards/overview'
 import { createPageUrl } from '@/lib/page-url'
 import { useCollaborators } from '@/features/team/hooks'
 import NegociacaoForm, { emptyValues as emptyNegotiation } from '@/features/pipeline/components/NegociacaoForm'
@@ -25,7 +27,13 @@ import ClientPayments from './ClientPayments'
 import ClientPeople from './ClientPeople'
 import PhoneText from './PhoneText'
 import ClientSiteAddresses from './ClientSiteAddresses'
-import { DuplicateClientError, describeDatabaseError, useClient, useUpdateClient } from '../hooks'
+import {
+  DuplicateClientError,
+  describeDatabaseError,
+  useClient,
+  useClientHistory,
+  useUpdateClient,
+} from '../hooks'
 import type { Client, ClientInput } from '../types'
 import { formatAddress } from '../address'
 
@@ -61,6 +69,8 @@ export default function ClientDetail() {
   const clientQuery = useClient(clientId)
   const client = clientQuery.data ?? null
   const updateMutation = useUpdateClient()
+  /* A mesma chave de cache do ClientHistory, mais abaixo: sem consulta nova. */
+  const historyQuery = useClientHistory(clientId)
 
   const formInitialData = useMemo(() => (client ? toFormValues(client) : null), [client])
 
@@ -161,7 +171,25 @@ export default function ClientDetail() {
           </Button>
           <div>
             <h1 className="text-2xl font-bold text-foreground">{client.name}</h1>
-            <p className="text-sm text-soft">Detalhes do Cliente</p>
+            {/* A linha de contagem (prototypes/contagens.html): desde quando é
+                cliente, quantos projetos e quanto já foi recebido. Sem filtro,
+                a linha não muda. */}
+            <CountLine
+              className="text-sm text-soft"
+              count={{
+                loading: historyQuery.isLoading,
+                error: historyQuery.isError,
+                line: joinCount(
+                  `Cliente desde ${formatMonthYearShort(client.created_at)}`,
+                  countPhrase(historyQuery.data?.totalProjects ?? 0, null, ['projeto', 'projetos']),
+                  historyQuery.data?.totalRevenue ? (
+                    <>
+                      <N>{formatBRLShort(historyQuery.data.totalRevenue)}</N> recebidos
+                    </>
+                  ) : null,
+                ),
+              }}
+            />
           </div>
         </div>
         {/* O original mostra o botão para todo mundo, porque lá a autorização de

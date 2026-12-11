@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import ClientLink from '@/features/crm/components/ClientLink'
 import { RowHit } from '@/components/shared/detail-window'
 import PageHeader from '@/components/shared/PageHeader'
+import { countPhrase } from '@/components/shared/CountLine'
 import EmptyState from '@/components/shared/EmptyState'
 import ErrorState from '@/components/shared/ErrorState'
 import StatusBadge from '@/components/shared/StatusBadge'
@@ -135,6 +136,14 @@ const TYPE_STYLES: Record<ContractType, string> = {
 const STATUS_PARAMS = ['all', 'desenvolvimento', 'aprovacao', 'concluidos'] as const
 type StatusParam = (typeof STATUS_PARAMS)[number]
 
+/* A linha de contagem: o chip muda a frase, e não ganha "de M". */
+const STATUS_NOUN: Record<StatusParam, readonly [string, string]> = {
+  all: ['projeto', 'projetos'],
+  desenvolvimento: ['projeto em desenvolvimento', 'projetos em desenvolvimento'],
+  aprovacao: ['projeto em aprovação', 'projetos em aprovação'],
+  concluidos: ['projeto concluído', 'projetos concluídos'],
+}
+
 const STATUS_OF: Record<Exclude<StatusParam, 'all'>, ProjectStatus> = {
   desenvolvimento: 'in_development',
   aprovacao: 'in_approval',
@@ -202,6 +211,19 @@ export default function Projects() {
 
   const projectsQuery = useProjects()
   const matchesQuery = useProjectMatches(listFilters, narrows)
+
+  /*
+    O "DE M" DA LINHA DE CONTAGEM (prototypes/contagens.html): busca e Filtros
+    estreitam; período e chip não. M é o mesmo período e o mesmo chip, sem busca
+    e sem Filtros — com período, `useProjectMatches` só com ele.
+  */
+  const narrowed = Boolean(listFilters.search || listFilters.ownerId || listFilters.phase)
+  const baseFilters = useMemo<ProjectListFilters>(
+    () => ({ range: listFilters.range, search: '', ownerId: '', phase: '' }),
+    [listFilters.range],
+  )
+  const baseNeedsQuery = narrowed && Boolean(listFilters.range)
+  const baseQuery = useProjectMatches(baseFilters, baseNeedsQuery)
   const clientsQuery = useClients('')
   const collaboratorsQuery = useCollaborators()
   const boardQuery = useKanbanBoard('project_flow')
@@ -245,6 +267,24 @@ export default function Projects() {
     : narrows && matchesQuery.isError
       ? matchesQuery
       : null
+
+  const baseCount = useMemo(() => {
+    if (!narrowed) return null
+    const ids = baseNeedsQuery ? baseQuery.data : null
+    const scoped = baseNeedsQuery
+      ? ids
+        ? projects.filter((project) => ids.has(project.id))
+        : []
+      : projects
+    return statusParam === 'all'
+      ? scoped.length
+      : scoped.filter((project) => project.status === STATUS_OF[statusParam]).length
+  }, [narrowed, baseNeedsQuery, baseQuery.data, projects, statusParam])
+  const countState = {
+    loading: isListLoading || (baseNeedsQuery && baseQuery.isLoading),
+    error: Boolean(listError) || (baseNeedsQuery && baseQuery.isError),
+    line: countPhrase(filteredProjects.length, baseCount, STATUS_NOUN[statusParam]),
+  }
 
   const ownerOptions = useMemo(
     () =>
@@ -475,7 +515,7 @@ export default function Projects() {
     <div>
       <PageHeader
         title="Projetos"
-        subtitle="Gerencie os projetos do escritório"
+        count={countState}
         actionLabel={canEdit ? 'Novo Projeto' : undefined}
         actionTour="projects-new"
         onAction={

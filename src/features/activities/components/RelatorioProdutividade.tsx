@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { Award, Calendar, Clock, Target, TrendingUp } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import PageHeader from '@/components/shared/PageHeader'
+import { countPhrase, joinCount } from '@/components/shared/CountLine'
 import DataTable, { type Column } from '@/components/shared/DataTable'
 import ErrorState from '@/components/shared/ErrorState'
 import {
@@ -36,7 +37,11 @@ import {
   type CollaboratorRanking,
   type ProjectProductivity,
 } from '../productivity'
-import { useCompletedActivities, type ProductivityFilters } from '../hooks'
+import {
+  useCompletedActivities,
+  useCompletedActivitiesCount,
+  type ProductivityFilters,
+} from '../hooks'
 import { PRIORITY_REPORT_BADGE, PROJECT_BADGE } from './priority-styles'
 import type { ActivityRow } from '../types'
 
@@ -125,6 +130,30 @@ export default function RelatorioProdutividade() {
   const projectsQuery = useProjects()
 
   const filtered = useMemo(() => activitiesQuery.data ?? [], [activitiesQuery.data])
+
+  /*
+    A LINHA DE CONTAGEM (prototypes/contagens.html): conta, não soma — os
+    cartões logo abaixo já dizem horas e totais. Busca e Filtros estreitam
+    ("12 de 64 …"); o período não: M é o mesmo mês, contado no banco.
+  */
+  const narrowed = Boolean(
+    reportFilters.search || reportFilters.collaboratorId || reportFilters.projectId || reportFilters.priority,
+  )
+  const totalQuery = useCompletedActivitiesCount(reportFilters.range, narrowed && canEdit)
+  const people = useMemo(
+    () => new Set(filtered.map((activity) => activity.collaborator_id).filter(Boolean)).size,
+    [filtered],
+  )
+  const countState = {
+    loading: activitiesQuery.isLoading || (narrowed && totalQuery.isLoading),
+    error: activitiesQuery.isError || (narrowed && totalQuery.isError),
+    line: narrowed
+      ? countPhrase(filtered.length, totalQuery.data, ['atividade concluída', 'atividades concluídas'])
+      : joinCount(
+          countPhrase(filtered.length, null, ['atividade concluída', 'atividades concluídas']),
+          countPhrase(people, null, ['pessoa', 'pessoas']),
+        ),
+  }
 
   const collaboratorOptions = (collaboratorsQuery.data ?? []).map((c) => ({ value: c.id, label: c.name }))
   const projectOptions = (projectsQuery.data ?? []).map((p) => ({ value: p.id, label: p.name }))
@@ -361,7 +390,7 @@ export default function RelatorioProdutividade() {
     <div>
       <PageHeader
         title="Relatório de Produtividade"
-        subtitle="Análise de desempenho e métricas de execução"
+        count={countState}
         icon={TrendingUp}
         tools={
           <FilterBar label="Filtrar Relatório de Produtividade">

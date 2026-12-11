@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import PageHeader from '@/components/shared/PageHeader'
+import { countPhrase } from '@/components/shared/CountLine'
 import DataTable, { type Column } from '@/components/shared/DataTable'
 import EmptyState from '@/components/shared/EmptyState'
 import ErrorState from '@/components/shared/ErrorState'
@@ -78,7 +79,7 @@ import {
   useCreatePayable,
   useDeletePayable,
   useDeleteRecurringPayables,
-  useHasAnyPayables,
+  usePayableCount,
   useMarkPayablePaid,
   usePayableList,
   useRecurrenceGroupStats,
@@ -181,6 +182,15 @@ const DATE_BASIS = [
 
 const STATUS_PARAMS = ['all', 'atraso', 'previsto', 'pago'] as const
 type StatusParam = (typeof STATUS_PARAMS)[number]
+
+/* A linha de contagem: o chip muda a frase, e não ganha "de M". Conta, não
+   soma — os cartões de total logo abaixo já dizem o valor. */
+const STATUS_NOUN: Record<StatusParam, readonly [string, string]> = {
+  all: ['conta a pagar', 'contas a pagar'],
+  atraso: ['conta em atraso', 'contas em atraso'],
+  previsto: ['conta prevista', 'contas previstas'],
+  pago: ['conta paga', 'contas pagas'],
+}
 
 const STATUS_OF: Record<StatusParam, FinancialStatusFilter> = {
   all: 'all',
@@ -314,7 +324,18 @@ export default function AccountsPayable() {
   )
 
   const payablesQuery = usePayableList(listFilters)
-  const hasAnyQuery = useHasAnyPayables()
+  const hasAnyQuery = usePayableCount()
+
+  /*
+    O "DE M" DA LINHA DE CONTAGEM (prototypes/contagens.html): busca e Filtros
+    estreitam; período (com a data de referência) e chip não. M é contado no
+    banco com o mesmo período e o mesmo chip, sem busca e sem Filtros.
+  */
+  const narrowed = Boolean(listFilters.search || listFilters.projectId || listFilters.recurringOnly)
+  const totalQuery = usePayableCount(
+    { range: listFilters.range, dateBy: listFilters.dateBy, status: statusFilter },
+    narrowed,
+  )
   const projectsQuery = useProjects()
 
   /*
@@ -712,7 +733,11 @@ export default function AccountsPayable() {
     <div>
       <PageHeader
         title="Contas a Pagar"
-        subtitle="Gerencie as despesas do escritório"
+        count={{
+          loading: payablesQuery.isLoading || (narrowed && totalQuery.isLoading),
+          error: payablesQuery.isError || (narrowed && totalQuery.isError),
+          line: countPhrase(visiblePayables.length, narrowed ? totalQuery.data : null, STATUS_NOUN[statusParam]),
+        }}
         actionTour="payables-new"
         actionLabel={canEdit ? 'Nova Conta' : undefined}
         onAction={
@@ -833,7 +858,7 @@ export default function AccountsPayable() {
       {/*
         Quatro estados, e DOIS vazios diferentes — como no original (linhas
         1043-1058). "Nenhuma conta a pagar" é o escritório sem nenhuma despesa
-        cadastrada, e pede cadastro (`useHasAnyPayables`); o vazio do recorte
+        cadastrada, e pede cadastro (`usePayableCount`); o vazio do recorte
         pede mudar o filtro, e é o do padrão de filtro (FilterEmptyState).
 
         O que o original NÃO tem é o de erro: lá, falha de leitura deixa a tela
@@ -848,7 +873,7 @@ export default function AccountsPayable() {
             void payablesQuery.refetch()
           }}
         />
-      ) : hasAnyQuery.data === false && !payablesQuery.isLoading ? (
+      ) : hasAnyQuery.data === 0 && !payablesQuery.isLoading ? (
         <EmptyState
           icon={ArrowUpCircle}
           title="Nenhuma conta a pagar"

@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { Clock, Lock, Mail, MoreVertical, Pencil, Trash2, UserCircle, UserCog } from 'lucide-react'
 import { toast } from 'sonner'
 import PageHeader from '@/components/shared/PageHeader'
+import { countPhrase } from '@/components/shared/CountLine'
 import DataTable, { type Column } from '@/components/shared/DataTable'
 import { useOpenDetail } from '@/components/shared/detail-window'
 import EmptyState from '@/components/shared/EmptyState'
@@ -47,6 +48,7 @@ import PermissoesManager from './PermissoesManager'
 import {
   describeDatabaseError,
   useCollaboratorList,
+  useCollaborators,
   useCreateCollaborator,
   useDefinirSenhaProvisoria,
   useDeleteCollaborator,
@@ -72,6 +74,14 @@ import type { Collaborator, CollaboratorInput } from '../types'
 */
 const STATUS_PARAMS = ['todos', 'active', 'vacation', 'on_leave'] as const
 type StatusParam = (typeof STATUS_PARAMS)[number]
+
+/* A linha de contagem: o chip muda a frase, e não ganha "de M". */
+const STATUS_NOUN: Record<StatusParam, readonly [string, string]> = {
+  todos: ['pessoa na equipe', 'pessoas na equipe'],
+  active: ['pessoa ativa', 'pessoas ativas'],
+  vacation: ['pessoa de férias', 'pessoas de férias'],
+  on_leave: ['pessoa afastada', 'pessoas afastadas'],
+}
 
 const STATUS_LABEL: Record<StatusParam, string> = {
   todos: 'Todos',
@@ -118,6 +128,24 @@ export default function Collaborators() {
     () => (statusParam === 'todos' ? allRows : allRows.filter((c) => c.status === statusParam)),
     [allRows, statusParam],
   )
+  /*
+    A LINHA DE CONTAGEM (prototypes/contagens.html): a busca estreita ("2 de 12
+    pessoas na equipe"); o chip não. M é a equipe inteira no mesmo chip, de
+    `useCollaborators()` — a lista que o app todo já tem em cache.
+  */
+  const narrowed = Boolean(search.trim())
+  const teamQuery = useCollaborators()
+  const baseCount = useMemo(() => {
+    if (!narrowed) return null
+    const team = teamQuery.data ?? []
+    return statusParam === 'todos' ? team.length : team.filter((c) => c.status === statusParam).length
+  }, [narrowed, teamQuery.data, statusParam])
+  const countState = {
+    loading: collaboratorsQuery.isLoading || (narrowed && teamQuery.isLoading),
+    error: collaboratorsQuery.isError || (narrowed && teamQuery.isError),
+    line: countPhrase(collaborators.length, baseCount, STATUS_NOUN[statusParam]),
+  }
+
   const counts = useMemo(
     () => ({
       active: allRows.filter((c) => c.status === 'active').length,
@@ -448,7 +476,7 @@ export default function Collaborators() {
     <div>
       <PageHeader
         title="Equipe"
-        subtitle="Gerencie sua equipe e permissões"
+        count={countState}
         actionLabel="Novo Membro"
         actionTour="team-new"
         onAction={handleCreateClick}

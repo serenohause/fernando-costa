@@ -103,3 +103,14 @@ export function weekdayShortBR(value: string | null | undefined): string {
   const day = new Date(Date.UTC(Number(value.slice(0, 4)), Number(value.slice(5, 7)) - 1, Number(value.slice(8, 10))))
   return WEEKDAY_SHORT[day.getUTCDay()]
 }
+
+/* "mar. 2024" — mês abreviado e ano, no fuso local (a linha de contagem do
+   detalhe do cliente: "Cliente desde mar. 2024"). */
+const MONTH_SHORT = new Intl.DateTimeFormat('pt-BR', { month: 'short' })
+
+export function formatMonthYearShort(value: string | null | undefined): string {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  return `${MONTH_SHORT.format(date)} ${date.getFullYear()}`
+}

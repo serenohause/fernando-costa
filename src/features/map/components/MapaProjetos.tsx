@@ -18,6 +18,7 @@ import { toast } from 'sonner'
 import ErrorState from '@/components/shared/ErrorState'
 import LoadingPage from '@/components/shared/LoadingPage'
 import PageHeader from '@/components/shared/PageHeader'
+import { countPhrase, joinCount } from '@/components/shared/CountLine'
 import {
   ActiveFilterChips,
   FilterBar,
@@ -348,6 +349,24 @@ export default function MapaProjetos() {
      como no original. Se não há nenhuma, também não há nada para a lista
      mostrar. */
   const hasAnyProperty = (facets?.statuses.length ?? 0) > 0
+
+  /*
+    A LINHA DE CONTAGEM (prototypes/contagens.html). N é o que o mapa mostra; M
+    e as cidades saem das contagens dos selects, que já cobrem TODAS as
+    propriedades — sem consulta nova. Busca e Filtros estreitam ("27 de 42").
+  */
+  const narrowed = Boolean(searchTerm) || statusFilter !== 'all' || cityFilter !== 'all' || purposeFilter !== 'all'
+  const allProperties = (facets?.statuses ?? []).reduce((sum, option) => sum + option.count, 0)
+  const countState = {
+    loading: facetsQuery.isLoading,
+    error: facetsQuery.isError,
+    line: narrowed
+      ? countPhrase(filteredProperties.length, allProperties, ['propriedade no mapa', 'propriedades no mapa'])
+      : joinCount(
+          countPhrase(filteredProperties.length, null, ['propriedade no mapa', 'propriedades no mapa']),
+          countPhrase(facets?.cities.length ?? 0, null, ['cidade', 'cidades']),
+        ),
+  }
 
   const applyView = useCallback(
     (center: [number, number], zoom: number | null, fit: AlvoDeEnquadramento) => {
@@ -747,10 +766,7 @@ export default function MapaProjetos() {
        desenham o mapa vazio. */
     return (
       <div className="h-[calc(100vh-8rem)]">
-        <PageHeader
-          title="Mapa de Projetos"
-          subtitle="Visualize a localização de todos os projetos no mapa"
-        />
+        <PageHeader title="Mapa de Projetos" count={{ error: true, line: null }} />
         <ErrorState
           title="Não foi possível carregar o mapa"
           description="As propriedades do mapa não puderam ser lidas agora."
@@ -767,7 +783,7 @@ export default function MapaProjetos() {
     <div className="h-[calc(100vh-8rem)]">
       <PageHeader
         title="Mapa de Projetos"
-        subtitle="Visualize a localização de todos os projetos no mapa"
+        count={countState}
         tools={mapFilterBar}
       />
 

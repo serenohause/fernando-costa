@@ -576,6 +576,29 @@ export function useClientList(filters: ClientListFilters) {
 }
 
 /*
+  O "DE M" DA LINHA DE CONTAGEM DO CRM (prototypes/contagens.html): quantos
+  cadastros há no período escolhido, sem busca e sem Filtros. `head: true` — a
+  contagem viaja no cabeçalho e nenhuma linha desce. Mesma tabela e mesma RLS
+  da lista; só sai quando a busca ou os Filtros estreitam.
+*/
+export function useClientCount(range: DateRange | null, enabled: boolean) {
+  return useQuery({
+    queryKey: [...crmKeys.all, 'client-count', range] as const,
+    enabled,
+    queryFn: async (): Promise<number> => {
+      let query = supabase.from('clients').select('id', { count: 'exact', head: true })
+      if (range) {
+        const { gte, lt } = instantRangeOf(range)
+        query = query.gte('created_at', gte).lt('created_at', lt)
+      }
+      const { count, error } = await query
+      if (error) throw error
+      return count ?? 0
+    },
+  })
+}
+
+/*
   AS CIDADES DO FILTRO: as que existem no cadastro, uma por grafia sem acento e
   sem caixa. A grafia mostrada é a mais usada ("Goiânia" ganha de "goiania" se
   aparecer mais vezes).

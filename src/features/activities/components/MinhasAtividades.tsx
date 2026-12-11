@@ -33,6 +33,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Meter } from '@/components/ui/meter'
 import { ClickableStat, EntityLink, useOpenDetail } from '@/components/shared/detail-window'
+import CountLine, { countPhrase, joinCount } from '@/components/shared/CountLine'
 import { useCurrentCollaborator, useMenuPermissions } from '@/features/auth/hooks'
 import { useProjectProgress, useProjects, useTasks } from '@/features/projects/hooks'
 import type { ProjectRow } from '@/features/projects/types'
@@ -240,6 +241,11 @@ export default function MinhasAtividades() {
     }
   }, [activities])
 
+  const openCount = useMemo(
+    () => activities.filter((activity) => activity.status !== 'completed').length,
+    [activities],
+  )
+
   const filter = useFilterParams(FILTER_SCHEMA, FILTER_DEFAULTS, PERIOD_CONFIG)
   const today = filter.today
   const period = filter.period ?? PERIOD_DEFAULT
@@ -342,7 +348,20 @@ export default function MinhasAtividades() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-foreground">Minhas Atividades</h1>
-        <p className="text-muted-foreground mt-1">Visão geral das suas tarefas e prazos</p>
+        {/* A linha de contagem (prototypes/contagens.html): o que é da pessoa,
+            inteiro. A barra mora na tabela abaixo, então a linha não muda com a
+            busca. */}
+        <CountLine
+          count={{
+            loading: activitiesQuery.isLoading || tasksQuery.isLoading || projectsQuery.isLoading,
+            error: activitiesQuery.isError || tasksQuery.isError || projectsQuery.isError,
+            line: joinCount(
+              countPhrase(openCount, null, ['atividade aberta', 'atividades abertas']),
+              countPhrase(counters.late, null, ['atrasada', 'atrasadas']),
+              countPhrase(myProjects.length, null, ['projeto', 'projetos']),
+            ),
+          }}
+        />
       </div>
 
       {counters.late > 0 && (

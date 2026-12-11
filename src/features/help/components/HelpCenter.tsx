@@ -2,6 +2,7 @@ import { Link, useSearchParams } from 'react-router'
 import { z } from 'zod'
 import { BookOpen, Info } from 'lucide-react'
 import PageHeader from '@/components/shared/PageHeader'
+import { countPhrase, joinCount } from '@/components/shared/CountLine'
 import {
   FilterBar,
   FilterEmptyState,
@@ -71,12 +72,23 @@ function HelpCenterTrails() {
   const readCount = fullGuides.filter((k) => help.read.has(k)).length
   const allGuides = trails.reduce((sum, t) => sum + t.visible.length, 0)
   const pct = fullGuides.length ? Math.round((readCount / fullGuides.length) * 100) : 0
+  /* A linha de contagem (prototypes/contagens.html): a busca estreita ("3 de 14
+     guias"). Local, sem consulta — e por isso sem carregando nem erro. */
+  const shownGuides = shownTrails.reduce((sum, t) => sum + t.visible.length, 0)
+  const searching = Boolean(search.trim())
 
   return (
     <div>
       <PageHeader
         title="Central de ajuda"
-        subtitle="Os guias das telas que você usa, na ordem do caminho do cliente. Leia quando quiser: nada aqui é obrigatório."
+        count={{
+          line: searching
+            ? countPhrase(shownGuides, allGuides, ['guia', 'guias'])
+            : joinCount(
+                countPhrase(allGuides, null, ['guia', 'guias']),
+                countPhrase(readCount, null, ['lido', 'lidos']),
+              ),
+        }}
         tools={
           <FilterBar label="Buscar na ajuda">
             <SearchInput
@@ -88,6 +100,13 @@ function HelpCenterTrails() {
           </FilterBar>
         }
       />
+
+      {/* A frase que era o subtítulo desce para o corpo: a linha sob o título
+          passou a ser a contagem (prototypes/contagens.html, decisão 4). */}
+      <p className="mb-4 text-sm text-muted-foreground">
+        Os guias das telas que você usa, na ordem do caminho do cliente. Leia quando quiser: nada
+        aqui é obrigatório.
+      </p>
 
       <Card className="border-0 shadow-xs p-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>

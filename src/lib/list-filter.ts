@@ -384,7 +384,8 @@ export function sumOf<T>(items: T[], money: (item: T) => number): number {
 /*
   A LINHA DE LEITURA, sem a formatação de dinheiro (quem desenha formata):
   limpa, "12 negociações · por valor, maior primeiro" (só o total quando a
-  lista não ordena); filtrada, "5 de 12" + a soma, se a lista é de dinheiro.
+  lista não ordena); filtrada, "5 de 12 negociações" + a soma, se a lista é de
+  dinheiro. O substantivo concorda com o total (prototypes/contagens.html).
 */
 export type ReadLine =
   | { clean: true; text: string }
@@ -404,7 +405,7 @@ export function readLineOf<T>(
   }
   return {
     clean: false,
-    text: `${shown.length} de ${scope}`,
+    text: `${shown.length} de ${scope} ${scope === 1 ? config.noun[0] : config.noun[1]}`,
     sum: config.money ? sumOf(shown, config.money) : null,
   }
 }

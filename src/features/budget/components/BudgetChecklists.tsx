@@ -11,6 +11,8 @@ import {
 import { toast } from 'sonner'
 import ErrorState from '@/components/shared/ErrorState'
 import PageHeader from '@/components/shared/PageHeader'
+import { N, countPhrase, joinCount } from '@/components/shared/CountLine'
+import { formatBRLShort } from '@/features/dashboards/overview'
 import {
   ActiveFilterChips,
   FilterBar,
@@ -66,7 +68,7 @@ import {
   useBudgetChecklistTotals,
   useCreateBudgetChecklist,
   useDeleteBudgetChecklist,
-  useHasAnyBudgetChecklists,
+  useBudgetChecklistCount,
 } from '../hooks'
 import BudgetChecklistDetail from './BudgetChecklistDetail'
 import BudgetChecklistForm from './BudgetChecklistForm'
@@ -161,6 +163,16 @@ const STATUS_TONE: Record<BudgetChecklistStatus, StatusTone> = {
   cancelled: 'rose',
 }
 
+/* A linha de contagem: o chip muda a frase, e não ganha "de M". */
+const STATUS_NOUN: Record<BudgetChecklistStatus | 'all', readonly [string, string]> = {
+  all: ['checklist', 'checklists'],
+  open: ['checklist aberto', 'checklists abertos'],
+  in_progress: ['checklist em andamento', 'checklists em andamento'],
+  awaiting_client: ['checklist aguardando cliente', 'checklists aguardando cliente'],
+  completed: ['checklist concluído', 'checklists concluídos'],
+  cancelled: ['checklist cancelado', 'checklists cancelados'],
+}
+
 const FILTER_SCHEMA = z.object({
   q: z.string(),
   responsavel: z.guid(),
@@ -190,7 +202,7 @@ export default function BudgetChecklists() {
   const { canView: canViewProjects } = useMenuPermissions('projects')
 
   const checklistsQuery = useBudgetChecklists(filters)
-  const hasAnyQuery = useHasAnyBudgetChecklists()
+  const hasAnyQuery = useBudgetChecklistCount()
   const totalsQuery = useBudgetChecklistTotals()
 
   /* Os quatro cadastros que os formulários desta tela oferecem, como no original
@@ -221,6 +233,34 @@ export default function BudgetChecklists() {
         : matchedChecklists.filter((checklist) => checklist.status === statusParam),
     [matchedChecklists, statusParam],
   )
+
+  /*
+    A LINHA DE CONTAGEM (prototypes/contagens.html): busca e Filtros estreitam
+    ("3 de 15 checklists"); o chip não. M é contado no banco no mesmo chip. O
+    valor estimado é a soma da lista visível, da view de totais já carregada.
+  */
+  const narrowed = Boolean(filters.search || filters.responsibleId || filters.phase)
+  const baseQuery = useBudgetChecklistCount(statusParam === 'all' ? null : statusParam, narrowed)
+  const shownEstimate = checklists.reduce(
+    (sum, checklist) => sum + Number(totalsQuery.data?.get(checklist.id)?.estimated_total ?? 0),
+    0,
+  )
+  const countState = {
+    loading: checklistsQuery.isLoading || totalsQuery.isLoading || (narrowed && baseQuery.isLoading),
+    error: checklistsQuery.isError || (narrowed && baseQuery.isError),
+    line: joinCount(
+      countPhrase(checklists.length, narrowed ? baseQuery.data : null, STATUS_NOUN[statusParam]),
+      checklists.length > 0 && !totalsQuery.isError ? (
+        narrowed ? (
+          <N>{formatBRLShort(shownEstimate)}</N>
+        ) : (
+          <>
+            <N>{formatBRLShort(shownEstimate)}</N> estimados
+          </>
+        )
+      ) : null,
+    ),
+  }
 
   const ownerOptions = collaborators
     .filter((collaborator) => collaborator.status === 'active')
@@ -309,7 +349,7 @@ export default function BudgetChecklists() {
     <div>
       <PageHeader
         title="Orçamento por Cliente"
-        subtitle="Checklist de orçamento de materiais por projeto"
+        count={countState}
         actionLabel={canEdit ? 'Novo Checklist' : undefined}
         onAction={canEdit ? () => setFormOpen(true) : undefined}
         actionTour="budget-new"
@@ -370,7 +410,7 @@ export default function BudgetChecklists() {
             <div key={index} className="h-48 bg-muted rounded-xl animate-pulse" />
           ))}
         </div>
-      ) : checklists.length === 0 && (hasAnyQuery.data === false || filter.isDefault) ? (
+      ) : checklists.length === 0 && (hasAnyQuery.data === 0 || filter.isDefault) ? (
         /*
           A caixa do original, com o mesmo ícone e a mesma geometria, para o
           escritório sem checklist nenhum: não há filtro para ajustar. Com

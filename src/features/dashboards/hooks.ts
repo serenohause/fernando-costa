@@ -158,7 +158,7 @@ const LIST_LIMIT = 500
 /*
   Uma contagem é `count: 'exact'` com `head: true`: o Postgres conta pelo índice,
   o número volta no cabeçalho `Content-Range` e nenhuma linha desce. Mesmo
-  precedente de `useHasAnyReceivables` (financial/hooks.ts) e `useHasAnySuppliers`.
+  precedente de `useReceivableCount` (financial/hooks.ts) e `useSupplierCount`.
 
   Uma função por tabela, e não uma com o nome da tabela por parâmetro: o tipo das
   colunas aceitas em cada `eq`/`lt` vem do nome literal da tabela, e um parâmetro
