@@ -226,22 +226,22 @@ $q$);
 insert into public.accounts_receivable
   (id, tenant_id, description, value, due_date, status, payment_date) values
   ((select r_overdue from ids), (select tenant_a from ids), 'Parcela vencida em aberto',
-   1000, current_date - 1, 'forecast', null),
+   1000, public.office_today() - 1, 'forecast', null),
   ((select r_paid_late from ids), (select tenant_a from ids), 'Parcela vencida e paga',
-   1000, current_date - 1, 'paid', current_date - 1),
+   1000, public.office_today() - 1, 'paid', public.office_today() - 1),
   ((select r_today from ids), (select tenant_a from ids), 'Parcela que vence hoje',
-   1000, current_date, 'forecast', null),
+   1000, public.office_today(), 'forecast', null),
   ((select r_future from ids), (select tenant_a from ids), 'Parcela futura',
-   1000, current_date + 30, 'forecast', null),
+   1000, public.office_today() + 30, 'forecast', null),
   ((select r_renegotiated from ids), (select tenant_a from ids), 'Parcela renegociada e vencida',
-   1000, current_date - 1, 'renegotiated', null);
+   1000, public.office_today() - 1, 'renegotiated', null);
 
 -- A outra ponta, para o caso 2.6: a regra de atraso e uma so, e as duas views a
 -- chamam. Sem esta linha, "vale para contas a pagar" nao teria o que observar.
 insert into public.accounts_payable
   (tenant_id, supplier_name, description, category, value, due_date, status) values
   ((select tenant_a from ids), 'Prefeitura', 'Despesa vencida', 'taxes',
-   1500, current_date - 1, 'forecast');
+   1500, public.office_today() - 1, 'forecast');
 
 select pg_temp.val('2.1', 'previsto e vencido esta em atraso', 'true', format($q$
   select is_overdue::text from public.accounts_receivable_status where id = %L

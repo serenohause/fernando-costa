@@ -83,12 +83,12 @@ insert into public.contracts
    installment_count, first_due_date, installment_frequency)
 values
   ((select contrato_zero from ids), (select tenant_a from ids), (select cliente_a from ids),
-   'BON-0001', 'architecture', 0, 'approved', 1, current_date + 30, 'single'),
+   'BON-0001', 'architecture', 0, 'approved', 1, public.office_today() + 30, 'single'),
   ((select contrato_zero2 from ids), (select tenant_a from ids), (select cliente_a from ids),
-   'BON-0003', 'architecture', 0, 'approved', 1, current_date + 30, 'single'),
+   'BON-0003', 'architecture', 0, 'approved', 1, public.office_today() + 30, 'single'),
   /* O contrato COM valor, que existe para o caso 2.3 e para os controles. */
   ((select contrato_pago from ids), (select tenant_a from ids), (select cliente_a from ids),
-   'BON-0002', 'architecture', 84000, 'approved', 6, current_date + 30, 'monthly');
+   'BON-0002', 'architecture', 84000, 'approved', 6, public.office_today() + 30, 'monthly');
 
 -- 1. O gesto que o escritorio pediu ------------------------------------------------
 
@@ -112,7 +112,7 @@ select pg_temp.rec('1.3', 'a parcela vale zero e está marcada', '0.00 / true',
   do vencimento, no cartao de atraso — cobrando R$ 0,00 todo mes.
 */
 select pg_temp.rec('1.4', 'a parcela de bonificação nasce quitada', 'paid / hoje',
-  (select r.status::text || ' / ' || case when r.payment_date = current_date then 'hoje' else coalesce(r.payment_date::text, '(nulo)') end
+  (select r.status::text || ' / ' || case when r.payment_date = public.office_today() then 'hoje' else coalesce(r.payment_date::text, '(nulo)') end
    from public.accounts_receivable r
    where r.contract_id = (select contrato_zero from ids)));
 
@@ -171,7 +171,7 @@ declare st text;
 begin
   begin
     insert into public.accounts_receivable (tenant_id, description, value, due_date)
-    values ((select tenant_a from ids), 'Zero sem marca', 0, current_date);
+    values ((select tenant_a from ids), 'Zero sem marca', 0, public.office_today());
     update res set observed = 'sem erro' where caso = '3.1';
   exception when others then
     get stacked diagnostics st = returned_sqlstate;
@@ -186,7 +186,7 @@ declare st text;
 begin
   begin
     insert into public.accounts_receivable (tenant_id, description, value, due_date, is_complimentary)
-    values ((select tenant_a from ids), 'Bonificação de 500', 500, current_date, true);
+    values ((select tenant_a from ids), 'Bonificação de 500', 500, public.office_today(), true);
     update res set expected = 'ERR:23514', observed = 'sem erro' where caso = '3.2';
   exception when others then
     get stacked diagnostics st = returned_sqlstate;
@@ -201,7 +201,7 @@ declare st text;
 begin
   begin
     insert into public.accounts_receivable (tenant_id, description, value, due_date, is_complimentary)
-    values ((select tenant_a from ids), 'Bonificação negativa', -1, current_date, true);
+    values ((select tenant_a from ids), 'Bonificação negativa', -1, public.office_today(), true);
     update res set expected = 'ERR:23514', observed = 'sem erro' where caso = '3.3';
   exception when others then
     get stacked diagnostics st = returned_sqlstate;
@@ -218,7 +218,7 @@ declare st text;
 begin
   begin
     insert into public.accounts_receivable (tenant_id, description, value, due_date, is_complimentary)
-    values ((select tenant_a from ids), 'Bonificação zerada', 0, current_date, true);
+    values ((select tenant_a from ids), 'Bonificação zerada', 0, public.office_today(), true);
     update res set expected = 'entrou', observed = 'entrou' where caso = '3.4';
   exception when others then
     get stacked diagnostics st = returned_sqlstate;
@@ -235,7 +235,7 @@ declare st text;
 begin
   begin
     insert into public.accounts_receivable (tenant_id, legacy_id, description, value, due_date)
-    values ((select tenant_a from ids), 'b44-rec-zero', 'Importada zerada', 0, current_date);
+    values ((select tenant_a from ids), 'b44-rec-zero', 'Importada zerada', 0, public.office_today());
     update res set expected = 'entrou', observed = 'entrou' where caso = '4.1';
   exception when others then
     get stacked diagnostics st = returned_sqlstate;

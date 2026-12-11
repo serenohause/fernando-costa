@@ -279,7 +279,7 @@ insert into public.negotiations
    status, funnel_stage, closed_at, loss_reason, generates_contract) values
   ((select n_lost from ids), (select tenant_a from ids), 'Negociacao Perdida',
    (select cl_full from ids), (select c_pipe from ids), 40000.00,
-   'lost', 'closing', current_date, 'price', true);
+   'lost', 'closing', public.office_today(), 'price', true);
 
 -- Os quatro conjuntos de servico que o criterio de docs/ENUM-MAP.md distingue.
 --
@@ -344,7 +344,7 @@ select pg_temp.val('1.6', 'o contrato nasce Em negociacao', 'negotiating', forma
 $q$, (select n_main from ids)));
 
 select pg_temp.val('1.7', 'assinatura e inicio sao hoje',
-  current_date::text || '|' || current_date::text, format($q$
+  public.office_today()::text || '|' || public.office_today()::text, format($q$
   select signature_date::text || '|' || start_date::text
     from public.contracts where negotiation_id = %L
 $q$, (select n_main from ids)));
@@ -370,7 +370,7 @@ $q$, (select n_main from ids)));
 
 -- O fechamento do negocio e a criacao do contrato sao a MESMA transacao.
 select pg_temp.val('1.12', 'a negociacao ficou Ganha, fechada hoje',
-  'won|' || current_date::text, format($q$
+  'won|' || public.office_today()::text, format($q$
   select status::text || '|' || closed_at::text from public.negotiations where id = %L
 $q$, (select n_main from ids)));
 
