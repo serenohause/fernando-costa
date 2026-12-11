@@ -248,11 +248,14 @@ export default function BudgetChecklistDetail({
   return (
     <div>
       {/* Header */}
-      <div className="flex items-start gap-4 mb-6">
+      {/* Os botões descem para a própria linha quando não cabem ao lado do
+          título (no celular o título quebrava palavra por palavra e o "+"
+          ficava cortado), como no cabeçalho do cliente. */}
+      <div className="flex flex-wrap items-start gap-4 mb-6">
         <Button variant="ghost" size="sm" onClick={onBack} className="mt-1">
           <ArrowLeft className="w-4 h-4" />
         </Button>
-        <div className="flex-1">
+        <div className="min-w-0 flex-1 basis-56">
           <h1 className="text-2xl font-semibold text-foreground">
             <ClientLink
               clientId={checklist.client?.id}
@@ -305,7 +308,7 @@ export default function BudgetChecklistDetail({
             ) : null}
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {canEdit && (
             <Select
               value={checklist.status}

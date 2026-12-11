@@ -262,7 +262,7 @@ export default function ClientHistory({ clientId }: { clientId: string }) {
           </Indicator>
 
           <Indicator
-            label="Status do Relacionamento"
+            label="Relacionamento"
             dica="cl-relacao"
             icon={Activity}
             iconClassName="bg-muted text-soft"

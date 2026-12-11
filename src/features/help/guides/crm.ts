@@ -56,7 +56,7 @@ export const crmGuide: Guide = {
       steps: [
         'O topo da ficha reúne tipo, contato, documento, origem, endereço, endereço da obra e observações.',
         'Endereços de obra lista uma obra por projeto, tirada do contrato ou, antes dele, do briefing.',
-        'Histórico do Cliente mostra Projetos, Valor Total Faturado, Ticket Médio e Status do Relacionamento.',
+        'Histórico do Cliente mostra Projetos, Valor Total Faturado, Ticket Médio e Relacionamento.',
         'Na ficha, quase tudo abre com um clique: e-mail e telefone chamam o e-mail e a ligação, cada endereço de obra abre o projeto (ou o contrato, ou a negociação), o nome do projeto abre a ficha dele, Projetos leva à lista de projetos e Valor Total Faturado abre as parcelas pagas.',
         'O botão Diário, na tabela Projetos do Cliente, abre o Diário do Projeto daquela linha. Em Pagamentos (só para quem vê Recebíveis), A vencer e Em atraso abrem as parcelas que somam o valor, e a lista troca entre A receber, Em atraso e Recebidas; cada linha abre a parcela.',
         'Adicionar ao Pipeline abre uma negociação nova já com este cliente. O botão só aparece para quem edita o Pipeline.',

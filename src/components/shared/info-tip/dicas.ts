@@ -100,7 +100,7 @@ export const DICAS = {
   'cl-projetos': { rotulo: 'Projetos', texto: 'Todos os projetos ligados a este cliente, em qualquer situação.' },
   'cl-faturado': { rotulo: 'Valor Total Faturado', texto: 'Soma das parcelas pagas do cliente, em todo o histórico.', meta: 'Inclui parcela paga que não aponta para projeto' },
   'cl-ticket': { rotulo: 'Ticket Médio', texto: 'Valor total faturado dividido pelo número de projetos.' },
-  'cl-relacao': { rotulo: 'Status do Relacionamento', texto: 'Calculado pelos projetos e pagamentos do cliente.', meta: 'Sem projeto: Novo · 2 ou mais: Recorrente · com 1: Ativo se em desenvolvimento/aprovação ou pago há até 180 dias, senão Inativo' },
+  'cl-relacao': { rotulo: 'Relacionamento', texto: 'Calculado pelos projetos e pagamentos do cliente.', meta: 'Sem projeto: Novo · 2 ou mais: Recorrente · com 1: Ativo se em desenvolvimento/aprovação ou pago há até 180 dias, senão Inativo' },
   'cl-col-faturado': { rotulo: 'Valor Faturado', texto: 'Parcelas pagas deste projeto.' },
   'cl-col-ultima': { rotulo: 'Última Atividade', texto: 'Data do último pagamento do projeto; sem pagamento, a última alteração nele.' },
   'cl-avencer': { rotulo: 'A vencer', texto: 'Parcelas do cliente não pagas que ainda não venceram.', meta: 'Segue o filtro da lista de baixo' },
