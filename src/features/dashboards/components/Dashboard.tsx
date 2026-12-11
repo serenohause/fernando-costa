@@ -89,7 +89,7 @@ import { ChartKey, TipHint, TipRow, TipTitle, usePanelTip } from "./PanelTip";
   OS NÚMEROS ABREM A JANELA DE DETALHE (prototypes/janelas.html): cada número
   com uma lista por trás abre o RECORTE dela, na mesma régua que o contou —
   "Contas em atraso" (`atraso`), "Projetos em risco" (`projetos.risco`), o
-  Recebido, o Previsto e o Pago do período, cada ponto do fluxo de caixa, os
+  Recebido, o Vencendo no mês e o Pago do período, cada ponto do fluxo de caixa, os
   contratos fechados, a Conversão, "Negociações paradas" e cada etapa de
   projeto; a entrega abre a ficha da tarefa.
   A janela sempre tem destino, e o que a pessoa lê nela a RLS decide.
@@ -99,7 +99,7 @@ import { ChartKey, TipHint, TipRow, TipTitle, usePanelTip } from "./PanelTip";
   overview.ts, `isPaidBetween`): abrem `recebido.<período>`/`pago.<período>`,
   sem modificador, que somam a mesma coisa e levam `?por=pagamento` para a tela
   de destino; cada ponto do fluxo de caixa é o mês do PAGAMENTO e abre o mesmo
-  recorte daquele mês. O Previsto é tudo o que VENCE no período
+  recorte daquele mês. O Vencendo no mês é tudo o que VENCE no período
   (`todas.<período>`). A Conversão (ganhas ÷ fechadas pela data de
   fechamento, `closingMetrics` sobre o mesmo período) abre a BASE dela,
   `negociacoes.fechadas.<período>`: as ganhas e as perdidas, com o crachá de
@@ -188,7 +188,7 @@ export default function Dashboard() {
   const go = (page: string) => () => navigate(createPageUrl(page));
 
   /* Os recortes do período escolhido, na régua de cada número (ver o
-     cabeçalho): Recebido e Pago pelo pagamento, Previsto pelo vencimento. */
+     cabeçalho): Recebido e Pago pelo pagamento, Vencendo pelo vencimento. */
   const cut = comparisonRecortePeriod(comparison);
   const receivedRef = recorte(
     recorteId({ side: "receber", status: "paid", period: cut }, today),
@@ -243,6 +243,10 @@ export default function Dashboard() {
   const moneySubtitle = `${moneyScope} · ${comparison.comparedLong}`;
   const commercialSubtitle = `${comparison.periodLabel} · ${comparison.comparedTo}`;
   const scopeWord = isMonth ? "do mês" : "do período";
+  /* "Vencendo no mês", e não "Previsto": o número é TUDO o que vence no
+     período, pago ou não, e "Previsto" em Recebíveis é outra conta (só o não
+     pago e ainda não vencido). Decisão do usuário em 2026-12-11. */
+  const dueLabel = isMonth ? "Vencendo no mês" : "Vencendo no período";
   const inProgressMonth = cashFlow.find((point) => point.inProgress);
 
   const stageTotal =
@@ -368,7 +372,7 @@ export default function Dashboard() {
               />
               <Kpi
                 loading={loading.money}
-                label="Previsto"
+                label={dueLabel}
                 value={formatBRL(money.forecast.value)}
                 delta={computeDelta(
                   money.forecast.value,
@@ -376,7 +380,7 @@ export default function Dashboard() {
                 )}
                 reference={ref}
                 to={forecastRef}
-                hint={`Previsto ${formatBRL(money.forecast.value)}: ver as parcelas que vencem em ${inPeriod}`}
+                hint={`${dueLabel} ${formatBRL(money.forecast.value)}: ver as parcelas que vencem em ${inPeriod}`}
               />
               <Kpi
                 loading={loading.money}

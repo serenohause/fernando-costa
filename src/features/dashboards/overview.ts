@@ -80,7 +80,7 @@ export type ComparisonWindow = {
   current: DateRange
   previous: DateRange
   /* A janela dos NÚMEROS do período (o mês inteiro, num recorte de mês): o
-     Previsto pelo vencimento, o Recebido e o Pago pelo pagamento. */
+     Vencendo no mês pelo vencimento, o Recebido e o Pago pelo pagamento. */
   currentFull: DateRange
   previousFull: DateRange
   /* "10/12": o fim do recorte do mês corrente. `null` em mês fechado e em
@@ -260,7 +260,7 @@ export function monthOptions(now: Date = new Date()): { value: string; label: st
   - Recebido = `accounts_receivable` com status `paid` e `payment_date` no
     período; Pago = `accounts_payable`, mesma regra.
   - Resultado = Recebido − Pago, os dois pelo pagamento.
-  - Previsto NÃO muda: tudo o que VENCE no período (pago ou não).
+  - Vencendo no mês NÃO muda: tudo o que VENCE no período (pago ou não).
   - As comparações usam as mesmas janelas de `comparisonWindow`: no mês em
     andamento, o que foi pago de 1 a hoje contra o que foi pago de 1 ao mesmo
     dia do mês anterior.
@@ -583,7 +583,7 @@ export function sixMonthsCaption(end: MonthYear, now: Date = new Date()): string
   O PERÍODO QUE UM NÚMERO DO PAINEL ABRE NA JANELA DE DETALHE: `currentFull`
   — o mês inteiro num recorte de mês, o intervalo (cortado em hoje) nos outros.
   É a mesma janela que somou o Recebido e o Pago (pela data de pagamento), o
-  Previsto (pelo vencimento) e os contratos fechados.
+  Vencendo no mês (pelo vencimento) e os contratos fechados.
 */
 export function comparisonRecortePeriod(window: ComparisonWindow): Period {
   if (window.kind === 'month') return { k: 'month', y: window.period.year, m: window.period.month + 1 }

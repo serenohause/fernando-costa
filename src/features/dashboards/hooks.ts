@@ -585,7 +585,7 @@ export function useOverdueReceivablesTotal() {
       lista do Painel Comercial; o valor é a soma de `estimated_value` dela.
   - DINHEIRO DO PERÍODO → Recebido e Pago pela DATA DE PAGAMENTO
     (`paidBetween`, decisão do usuário em 2026-12-11, escrita em overview.ts);
-    Previsto pelo vencimento (`overviewFinancial(...).forecastRevenue`). As listas são as
+    Vencendo no mês pelo vencimento (`overviewFinancial(...).forecastRevenue`). As listas são as
     das telas do financeiro (`receivableListQueryOptions`/
     `payableListQueryOptions`, sem teto). A base de comparação é
     `comparisonWindow`, ver a decisão escrita lá.
@@ -621,7 +621,7 @@ export function useOverviewDashboard(period: Period) {
     recorte do padrão de filtro (`fetchAllPages`).
 
     - POR VENCIMENTO, só a receber: o recorte e a base de comparação inteira —
-      é o Previsto.
+      é o Vencendo no mês.
     - POR PAGAMENTO, pagas, dos dois lados: o recorte, a base de comparação
       (`comparison.previous`, já cortada no mesmo dia no mês em andamento) e os
       seis meses do fluxo de caixa, que terminam no mês em que o recorte
@@ -685,7 +685,7 @@ export function useOverviewDashboard(period: Period) {
 
   const money = {
     received: { value: received, previous: receivedBefore },
-    /* Previsto é o plano do RECORTE, por vencimento: no mês em andamento
+    /* Vencendo no mês é o plano do RECORTE, por vencimento: no mês em andamento
        compara mês inteiro com mês inteiro — recortar o previsto até o dia 10
        mediria só o que vence nos primeiros dez dias, que não é o que o cartão
        diz. */
