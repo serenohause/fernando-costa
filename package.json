@@ -50,6 +50,7 @@
     "seed:budget": "node supabase/seed/08-budget.mjs",
     "seed:map": "node supabase/seed/09-map.mjs",
     "seed:second-office": "node supabase/seed/second-office.mjs",
+    "seed:volume": "node supabase/seed/11-volume.mjs",
     "test:contract-from-negotiation": "supabase/tests/run-sql.sh supabase/tests/contract-from-negotiation.sql",
     "test:briefing-site": "supabase/tests/run-sql.sh supabase/tests/briefing-site.sql",
     "test:acessar-como": "supabase/tests/run-sql.sh supabase/tests/acessar-como.sql",
