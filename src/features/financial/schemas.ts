@@ -257,15 +257,19 @@ export const payableInputSchema = z
     message: 'Escolha a frequência da recorrência.',
     path: ['recurrence_frequency'],
   })
-  .refine((value) => !value.is_recurring || value.recurrence_start_date != null, {
-    message: 'Informe a data de início da recorrência.',
-    path: ['recurrence_start_date'],
-  })
+  /*
+    NA RECORRENTE, O INÍCIO É O VENCIMENTO DA MÃE. Eram dois campos livres: a
+    mãe ficava no vencimento e as ocorrências saíam do início + 1 período, então
+    início 01/05 com vencimento 01/08 punha DUAS contas em agosto (a mãe e a
+    terceira ocorrência) — Autodesk no dev, R$ 4.680 em vez de R$ 2.340. O
+    `transform` abaixo grava `recurrence_start_date = due_date`, e o término é
+    comparado com o vencimento.
+  */
   .refine(
     (value) =>
+      !value.is_recurring ||
       value.recurrence_end_date == null ||
-      value.recurrence_start_date == null ||
-      value.recurrence_end_date >= value.recurrence_start_date,
+      value.recurrence_end_date >= value.due_date,
     {
       message: 'O término da recorrência não pode ser anterior ao início.',
       path: ['recurrence_end_date'],
@@ -296,7 +300,11 @@ export const payableInputSchema = z
         recurrence_status: null,
       }
     }
-    return { ...value, recurrence_status: value.recurrence_status ?? 'active' }
+    return {
+      ...value,
+      recurrence_start_date: value.due_date,
+      recurrence_status: value.recurrence_status ?? 'active',
+    }
   })
 
 /* ── Categoria financeira ──────────────────────────────────────────────── */

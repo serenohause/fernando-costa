@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { toast } from 'sonner'
 import { useClients } from '@/features/crm/hooks'
 import { useCollaborators } from '@/features/team/hooks'
+import { todayLocal } from '@/lib/period'
 import { describeDatabaseError, useUpdateNegotiation } from '../hooks'
 import type { NegotiationInput, NegotiationRow } from '../types'
 import NegociacaoForm, { toFormValues } from './NegociacaoForm'
@@ -34,7 +35,7 @@ export default function EditarNegociacao({
   const initialData = useMemo(
     () =>
       lost
-        ? { ...toFormValues(negotiation), status: 'lost' as const, closed_at: new Date().toISOString().split('T')[0] }
+        ? { ...toFormValues(negotiation), status: 'lost' as const, closed_at: todayLocal() }
         : toFormValues(negotiation),
     [negotiation, lost],
   )

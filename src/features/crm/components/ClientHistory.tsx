@@ -16,6 +16,8 @@ import StatusBadge from '@/components/shared/StatusBadge'
 import { PROJECT_STATUS, labelOf } from '@/lib/enums'
 import { formatCurrencyBRL, formatDateBR } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { clientRecorteId } from '@/features/financial/recortes'
+import { todayLocal } from '@/lib/period'
 import { useClientHistory, type ClientHistory as ClientHistoryData } from '../hooks'
 
 /*
@@ -334,7 +336,19 @@ export default function ClientHistory({ clientId }: { clientId: string }) {
                       <td className="px-4 py-3 text-right">
                         <span className="text-sm font-semibold text-foreground">
                           <EntityLink
-                            to={{ kind: 'recorte', id: `proj.recebido.${project.id}` }}
+                            /* O recorte DO CLIENTE no projeto, e não o do
+                               projeto inteiro: o número da coluna conta só as
+                               parcelas deste cliente (`belongsToClient`), e a
+                               janela tem de somar o mesmo. */
+                            to={{
+                              kind: 'recorte',
+                              id: clientRecorteId(
+                                'recebido',
+                                clientId,
+                                { search: '', scope: { projects: [project.id], contracts: [], methods: [] } },
+                                todayLocal(),
+                              ),
+                            }}
                             enabled={canViewReceivables && project.revenue > 0}
                           >
                             {formatCurrencyBRL(project.revenue)}

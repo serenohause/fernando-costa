@@ -142,5 +142,19 @@ check(
   'nome de coluna apareceu na frase de tela',
 )
 
+// 4. P0001 com chave estável (gatilho/função) --------------------------------
+
+const travado = { code: 'P0001', message: 'contract_installments_locked' }
+eq(
+  '4.1  P0001 com chave conhecida vira a frase da feature',
+  'Contrato travado.',
+  describeDatabaseError(travado, { contract_installments_locked: 'Contrato travado.' }),
+)
+eq(
+  '4.2  a mesma chave com outro código não casa',
+  GENERICA,
+  describeDatabaseError({ code: 'XX000', message: 'contract_installments_locked' }, { contract_installments_locked: 'Contrato travado.' }),
+)
+
 console.log(`\n${passed}/${passed + failed} casos passaram.`)
 if (failed > 0) process.exit(1)

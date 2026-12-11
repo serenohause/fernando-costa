@@ -36,6 +36,7 @@ import type {
 } from './types'
 import { compareReceivables } from './status'
 import { belongsToClient, clientReceivablesOrFilter, serializeRecorte, type RecorteDef } from './recortes'
+import { applyClientRecorteScope } from './client-payments'
 import { rangeOf, type DateRange } from '@/lib/period'
 
 export const financialKeys = {
@@ -302,6 +303,11 @@ export type ReceivableListFilters = {
   /* O status como WHERE — só o recorte da janela de detalhe manda; as telas
      filtram o chip em memória, sobre a lista inteira do período. */
   status?: FinancialStatusFilter
+  /* `?cliente=` (o "Abrir em Contas a Receber" do detalhe do cliente): as
+     parcelas DO CLIENTE na régua de `belongsToClient` — a gravada com ele, e a
+     sem cliente de um projeto dele. Por id, e não pela busca por nome: "Ana
+     Rocha" na busca casava "Luana Rocha". */
+  clientId?: string
 }
 
 export type PayableListFilters = ReceivableListFilters & { recurringOnly: boolean }
@@ -327,10 +333,13 @@ export function receivableListQueryOptions(filters: ReceivableListFilters) {
     placeholderData: keepPreviousData,
     queryFn: async (): Promise<ReceivableRow[]> => {
       const pattern = filters.search ? accentInsensitivePattern(filters.search) : ''
+      const clientId = filters.clientId || null
+      const clientProjectIds = clientId ? await projectIdsOfClient(clientId) : []
 
       const read = (inner: 'client' | 'project' | null) =>
         fetchAllPages<ReceivableRow>((from, to) => {
           let query = supabase.from('accounts_receivable_status').select(receivablesSelect(inner))
+          if (clientId) query = query.or(clientReceivablesOrFilter(clientId, clientProjectIds))
           if (filters.range) {
             const column = filters.dateBy === 'payment' ? 'payment_date' : 'due_date'
             query = query.gte(column, filters.range.from).lte(column, filters.range.to)
@@ -347,11 +356,20 @@ export function receivableListQueryOptions(filters: ReceivableListFilters) {
             .range(from, to) as unknown as PromiseLike<{ data: ReceivableRow[] | null; error: unknown }>
         })
 
-      if (!pattern) return read(null)
+      const ofClient = (rows: ReceivableRow[]) =>
+        clientId ? rows.filter((row) => belongsToClient(row, clientId, clientProjectIds)) : rows
+
+      if (!pattern) return ofClient(await read(null))
       const [byClient, byProject] = await Promise.all([read('client'), read('project')])
-      return mergeById(byClient, byProject).sort(compareReceivables)
+      return ofClient(mergeById(byClient, byProject).sort(compareReceivables))
     },
   }
+}
+
+async function projectIdsOfClient(clientId: string): Promise<string[]> {
+  const { data, error } = await supabase.from('projects').select('id').eq('client_id', clientId)
+  if (error) throw error
+  return (data ?? []).map((project) => project.id)
 }
 
 export function payableListQueryOptions(filters: PayableListFilters) {
@@ -806,9 +824,15 @@ const RECURRENCE_MONTHS: Record<string, number> = {
 */
 const MAX_OCCURRENCES = 120
 
+/*
+  AS OCORRÊNCIAS SAEM DO VENCIMENTO DA MÃE, e não de `recurrence_start_date`.
+  A mãe É a primeira ocorrência e mora no `due_date`; partir do início gerava
+  ocorrência repetida no mês da mãe quando os dois campos divergiam (dado antigo,
+  de antes do schema forçar início = vencimento).
+*/
 function occurrenceRows(parent: AccountPayable): TablesInsert<'accounts_payable'>[] {
   const frequency = parent.recurrence_frequency
-  const startDate = parent.recurrence_start_date
+  const startDate = parent.due_date
   if (!frequency || !startDate) return []
 
   const monthsToAdd = RECURRENCE_MONTHS[frequency]
@@ -1502,9 +1526,7 @@ async function clientReceivableRows(
   clientId: string,
   status: RecorteDef['status'] | undefined,
 ): Promise<ReceivableRow[]> {
-  const { data: projects, error } = await supabase.from('projects').select('id').eq('client_id', clientId)
-  if (error) throw error
-  const projectIds = (projects ?? []).map((project) => project.id)
+  const projectIds = await projectIdsOfClient(clientId)
   const rows = await fetchAllPages<ReceivableRow>((from, to) => {
     let query = supabase
       .from('accounts_receivable_status')
@@ -1540,12 +1562,13 @@ export function useRecorteRows<S extends RecorteDef['side']>(
         range: rangeOf(d.period, today),
         search: d.search,
         projectId: d.projectId ?? d.scopeProjectId ?? '',
+        clientId: d.scopeClientId ?? undefined,
         dateBy: d.dateBy,
         /* `open` só existe no recorte por cliente (parseRecorte). */
         status: d.status === 'all' || d.status === 'open' ? undefined : d.status,
       }
       const rows: (ReceivableRow | PayableRow)[] = d.clientId
-        ? await clientReceivableRows(d.clientId, d.status)
+        ? applyClientRecorteScope(await clientReceivableRows(d.clientId, d.status), d)
         : d.side === 'receber'
           ? await receivableListQueryOptions(base).queryFn()
           : await payableListQueryOptions({ ...base, recurringOnly: d.recurringOnly }).queryFn()

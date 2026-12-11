@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient, type MutateOpt
 import { useMemo } from 'react'
 import { supabase } from '@/lib/supabase'
 import { fetchAllPages, mergeById } from '@/lib/fetch-all'
+import { todayLocal } from '@/lib/period'
 import { accentInsensitivePattern } from '@/lib/search-pattern'
 import { VALUE_RANGES, type ValueRangeKey } from './filters'
 import { invokeEdgeFunction } from '@/lib/edge-functions'
@@ -782,7 +783,7 @@ export function useMarkNegotiationWon() {
         throw new WriteError('Vincule um cliente antes de marcar como ganha')
       }
 
-      const today = new Date().toISOString().slice(0, 10)
+      const today = todayLocal()
 
       const { data, error } = await supabase
         .from('negotiations')
@@ -842,7 +843,7 @@ export function useMarkNegotiationWon() {
           ? {
               ...row,
               status: 'won',
-              closed_at: new Date().toISOString().slice(0, 10),
+              closed_at: todayLocal(),
               funnel_stage: variables.funnelStage ?? row.funnel_stage,
             }
           : row,
@@ -937,6 +938,8 @@ const CONTRACT_ERROR_MESSAGES: Record<string, string> = {
   negotiation_not_found: 'A negociação deste briefing não existe mais neste escritório.',
   negotiation_lost: 'Esta negociação está marcada como Perdida. Reabra-a antes de gerar o contrato.',
   client_required: 'Vincule um cliente à negociação antes de gerar o contrato.',
+  /* 0145: sem valor o contrato nascia de R$ 0,00 e virava "Bonificação". */
+  estimated_value_required: 'Informe o valor estimado da negociação antes de gerar o contrato.',
   contract_number_conflict:
     'Não foi possível achar um número livre para o contrato. Confira a numeração em Contratos & Propostas.',
 }

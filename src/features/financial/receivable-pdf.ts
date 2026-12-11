@@ -173,25 +173,27 @@ export function exportReceivablesPDF({
   doc.text(`Total em Atraso: R$ ${money(summary.overdue)}`, 14, currentY)
   currentY += 10
 
-  // Totais por status
+  // Totais por status. Total zero (só parcelas de R$ 0, a bonificação) daria
+  // 0/0 = NaN%: a fatia de um total vazio é zero.
+  const percentOf = (part: number) => (summary.total > 0 ? (part / summary.total) * 100 : 0)
   const statusData = [
     {
       status: 'Previsto',
       count: counts.pending,
       total: summary.pending,
-      percent: (summary.pending / summary.total) * 100,
+      percent: percentOf(summary.pending),
     },
     {
       status: 'Recebido',
       count: counts.paid,
       total: summary.paid,
-      percent: (summary.paid / summary.total) * 100,
+      percent: percentOf(summary.paid),
     },
     {
       status: 'Em atraso',
       count: counts.overdue,
       total: summary.overdue,
-      percent: (summary.overdue / summary.total) * 100,
+      percent: percentOf(summary.overdue),
     },
   ].filter((item) => item.count > 0)
 

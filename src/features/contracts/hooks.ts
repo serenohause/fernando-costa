@@ -70,6 +70,9 @@ const CONTRACTS_ERROR_MESSAGES: DatabaseErrorMessages = {
   */
   '23514':
     'Algum campo está fora do que o sistema aceita. Confira valor total, parcelamento, prazos e as datas.',
+  /* Gatilho da migration 0146: a soma das parcelas não pode divergir do total. */
+  contract_installments_locked:
+    'Este contrato já tem parcelas geradas: o valor total e o número de parcelas não podem mais ser alterados. Ajuste as parcelas em Contas a Receber.',
 }
 
 export function describeDatabaseError(error: unknown): string {

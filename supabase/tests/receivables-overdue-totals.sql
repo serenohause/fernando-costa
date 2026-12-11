@@ -94,12 +94,12 @@ insert into public.collaborators (tenant_id, user_id, name, role, email, status)
 
 -- A: dois em atraso (previsto e renegociado), e tres que NAO sao atraso.
 insert into public.accounts_receivable (tenant_id, description, value, due_date, status, payment_date) values
-  ((select tenant_a from ids), 'Parcela vencida',             1000.50, current_date - 10, 'forecast',     null),
-  ((select tenant_a from ids), 'Renegociada e vencida',        250.25, current_date - 1,  'renegotiated', null),
-  ((select tenant_a from ids), 'Paga com vencimento passado', 9000.00, current_date - 30, 'paid',         current_date - 29),
-  ((select tenant_a from ids), 'Vence hoje',                  7000.00, current_date,      'forecast',     null),
-  ((select tenant_a from ids), 'A vencer',                    5000.00, current_date + 5,  'forecast',     null),
-  ((select tenant_b from ids), 'Vencida em B',                 999.99, current_date - 3,  'forecast',     null);
+  ((select tenant_a from ids), 'Parcela vencida',             1000.50, public.office_today() - 10, 'forecast',     null),
+  ((select tenant_a from ids), 'Renegociada e vencida',        250.25, public.office_today() - 1,  'renegotiated', null),
+  ((select tenant_a from ids), 'Paga com vencimento passado', 9000.00, public.office_today() - 30, 'paid',         public.office_today() - 29),
+  ((select tenant_a from ids), 'Vence hoje',                  7000.00, public.office_today(),      'forecast',     null),
+  ((select tenant_a from ids), 'A vencer',                    5000.00, public.office_today() + 5,  'forecast',     null),
+  ((select tenant_b from ids), 'Vencida em B',                 999.99, public.office_today() - 3,  'forecast',     null);
 
 -- 1. Catalogo -----------------------------------------------------------------
 

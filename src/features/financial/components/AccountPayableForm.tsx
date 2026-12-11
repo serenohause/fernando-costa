@@ -127,7 +127,10 @@ export function toFormValues(account: PayableRow): PayableFormValues {
     competence_month: formatCompetenceMonth(account.competence_month),
     is_recurring: account.is_recurring,
     recurrence_frequency: account.recurrence_frequency ?? '',
-    recurrence_start_date: text(account.recurrence_start_date),
+    /* Na recorrente o início É o vencimento (schemas.ts, payableInputSchema). */
+    recurrence_start_date: account.is_recurring
+      ? account.due_date
+      : text(account.recurrence_start_date),
     recurrence_end_date: text(account.recurrence_end_date),
     recurrence_count: account.recurrence_count == null ? '' : String(account.recurrence_count),
     recurrence_status: account.recurrence_status ?? 'active',
@@ -201,6 +204,21 @@ export default function AccountPayableForm({
 
   const set = <K extends keyof PayableFormValues>(key: K, value: PayableFormValues[K]) =>
     setValues((current) => ({ ...current, [key]: value }))
+
+  /* Vencimento e Data de Início são o MESMO dia na recorrente: mexer num move o
+     outro, e marcar "recorrente" copia o vencimento para o início. */
+  const setRecurringDate = (date: string) =>
+    setValues((current) => ({ ...current, due_date: date, recurrence_start_date: date }))
+
+  const setRecurring = (isRecurring: boolean) =>
+    setValues((current) => ({
+      ...current,
+      is_recurring: isRecurring,
+      recurrence_start_date: isRecurring
+        ? current.due_date || current.recurrence_start_date
+        : current.recurrence_start_date,
+      due_date: isRecurring ? current.due_date || current.recurrence_start_date : current.due_date,
+    }))
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault()
@@ -300,7 +318,11 @@ export default function AccountPayableForm({
                 id="due_date"
                 type="date"
                 value={values.due_date}
-                onChange={(e) => set('due_date', e.target.value)}
+                onChange={(e) =>
+                  values.is_recurring
+                    ? setRecurringDate(e.target.value)
+                    : set('due_date', e.target.value)
+                }
                 required
               />
             </div>
@@ -326,7 +348,7 @@ export default function AccountPayableForm({
               <Checkbox
                 id="is_recurring"
                 checked={values.is_recurring}
-                onCheckedChange={(checked) => set('is_recurring', checked === true)}
+                onCheckedChange={(checked) => setRecurring(checked === true)}
                 disabled={Boolean(initialData?.recurrence_parent_id)}
               />
               <Label
@@ -369,7 +391,7 @@ export default function AccountPayableForm({
                       id="recurrence_start_date"
                       type="date"
                       value={values.recurrence_start_date}
-                      onChange={(e) => set('recurrence_start_date', e.target.value)}
+                      onChange={(e) => setRecurringDate(e.target.value)}
                       required={values.is_recurring}
                     />
                   </div>
