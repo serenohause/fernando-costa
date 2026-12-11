@@ -19,7 +19,10 @@
       por algo que a linha não mostra;
     - "Limpar filtros" da linha limpa só os menus; o do vazio, menus e busca;
     - "Ver na tela de …" leva a busca e o que a tela entende, só com UM valor
-      marcado, sem sobrescrever o que o recorte já levava.
+      marcado, sem sobrescrever o que o recorte já levava;
+    - VISÃO (`view: true`, a "Situação" das parcelas do cliente): escolha única
+      com padrão, que recorta a lista, restringe as ordens e não é filtro (não
+      conta, não vira chip, não sai com "Limpar filtros").
 */
 
 import {
@@ -36,6 +39,11 @@ import {
   hrefWithFilter,
   isCleanFilter,
   matchesSearch,
+  scopeOf,
+  setView,
+  sortOf,
+  sortsOf,
+  viewsOf,
   optionsOf,
   readLineOf,
   resetFilter,
@@ -312,6 +320,79 @@ caso(
 )
 caso('T8  com o interruptor junto, não cabe', '/Atividades', hrefWithFilter('/Atividades', lateAnd, STATUS))
 caso('T9  q desligado', '/DashboardExecutivo', hrefWithFilter('/DashboardExecutivo', com({ q: 'x' }), { q: false }))
+
+console.log('\nVisão (escolha única: a Situação das parcelas do cliente)\n')
+/* Parcelas: pagas (p), em atraso (a), a vencer (v). */
+const PARC = [
+  ['P1', 'p', 1000, '2026-09-10', '2026-09-10', 'pix'],
+  ['P2', 'p', 2000, '2026-10-10', '2026-10-20', 'boleto'],
+  ['P3', 'a', 3000, '2026-11-10', null, 'pix'],
+  ['P4', 'a', 500, '2026-12-01', null, 'pix'],
+  ['P5', 'v', 4000, '2027-01-10', null, 'boleto'],
+  ['P6', 'v', 1500, '2027-02-10', null, 'pix'],
+  ['P7', 'p', 800, '2026-08-10', '2026-11-30', 'pix'],
+].map(([name, sit, value, due, paid, method]) => ({ name, sit, value, due, paid, method }))
+const SIT = {
+  noun: ['parcela', 'parcelas'],
+  text: (p) => [p.name, p.method],
+  money: (p) => p.value,
+  dims: [
+    {
+      key: 'situacao',
+      label: 'Situação',
+      many: 'situações',
+      view: true,
+      get: (p) => (p.sit === 'p' ? 'recebidas' : p.sit === 'a' ? ['receber', 'atraso'] : ['receber', 'previsto']),
+      options: [
+        { value: 'receber', label: 'A receber', sorts: ['venc', 'valor'] },
+        { value: 'atraso', label: 'Em atraso', sorts: ['venc', 'valor'] },
+        { value: 'previsto', label: 'A vencer', sorts: ['venc', 'valor'] },
+        { value: 'recebidas', label: 'Recebidas', sorts: ['pag', 'venc', 'valor'] },
+      ],
+    },
+    { key: 'forma', label: 'Forma', many: 'formas', get: (p) => p.method },
+  ],
+  sorts: [
+    { key: 'venc', label: 'Vencimento', dir: 'mais antigo primeiro', cmp: (a, b) => a.due.localeCompare(b.due) },
+    { key: 'valor', label: 'Valor', dir: 'maior primeiro', cmp: (a, b) => b.value - a.value },
+    { key: 'pag', label: 'Pagamento', dir: 'mais recente primeiro', cmp: (a, b) => (b.paid ?? '').localeCompare(a.paid ?? '') },
+  ],
+}
+const V0 = defaultFilterState(SIT)
+caso('V1  padrão: primeira opção da visão e a ordem padrão dela', { q: '', sel: {}, tog: {}, sort: 'venc', view: { situacao: 'receber' } }, V0)
+caso('V2  "A receber" = em atraso + a vencer, por vencimento', ['P3', 'P4', 'P5', 'P6'], nomes(applyListFilter(PARC, V0, SIT)))
+const REC = setView(V0, SIT, 'situacao', 'recebidas')
+caso('V3  trocar de visão volta à ordem padrão da visão nova', 'pag', REC.sort)
+caso('V4  "Recebidas" por pagamento, mais recente antes', ['P7', 'P2', 'P1'], nomes(applyListFilter(PARC, REC, SIT)))
+caso('V5  ordens restritas pela visão', [['venc', 'valor'], ['pag', 'venc', 'valor']], [sortsOf(V0, SIT).map((s) => s.key), sortsOf(REC, SIT).map((s) => s.key)])
+caso('V6  ordem que a visão não tem cai na padrão dela', 'venc', sortOf({ ...V0, sort: 'pag' }, SIT).key)
+const VB = { ...setView(REC, SIT, 'situacao', 'receber'), sort: 'valor' }
+caso('V7  ordenar dentro da visão', ['P5', 'P3', 'P6', 'P4'], nomes(applyListFilter(PARC, VB, SIT)))
+const VP = toggleValue(V0, 'forma', 'pix')
+caso('V8  visão não conta, não vira chip; o menu, sim', [0, 1, ['forma']], [activeCount(V0, SIT), activeCount(VP, SIT), chipsOf(PARC, VP, SIT).map((c) => c.dim)])
+caso('V9  visão sozinha é lista limpa', true, isCleanFilter(V0, SIT))
+caso('V10 "Limpar filtros" (linha e vazio) não mexe na visão', ['recebidas', 'recebidas'], [clearMenus(toggleValue(REC, 'forma', 'pix')).view.situacao, resetFilter({ ...REC, q: 'x' }).view.situacao])
+caso('V11 escopo: só a visão, sem busca nem menus', ['P3', 'P4'], nomes(scopeOf(PARC, { ...setView(V0, SIT, 'situacao', 'atraso'), q: 'zzz' }, SIT)))
+caso(
+  'V12 leitura: limpa sobre o total da visão; filtrada, "N de M" da visão',
+  [{ clean: true, text: '4 parcelas · por vencimento, mais antigo primeiro' }, { clean: false, text: '3 de 4', sum: 5000 }],
+  [readLineOf(PARC, applyListFilter(PARC, V0, SIT), V0, SIT), readLineOf(PARC, applyListFilter(PARC, VP, SIT), VP, SIT)],
+)
+caso(
+  'V13 contagem da visão: todas as opções (mesmo zero), respeitando busca e menus',
+  [['receber', 3, true], ['atraso', 2, false], ['previsto', 1, false], ['recebidas', 2, false]],
+  viewsOf(PARC, VP, SIT)[0].options.map((o) => [o.value, o.count, o.on]),
+)
+caso(
+  'V14 a visão não é menu de filtro; o menu conta dentro da visão',
+  [['forma'], [['boleto', 1], ['pix', 3]]],
+  (() => {
+    const f = facetsOf(PARC, V0, SIT)
+    return [f.map((x) => x.dim.key), f[0].options.map((o) => [o.value, o.count])]
+  })(),
+)
+caso('V15 a frase do vazio não cita a visão', 'a busca “zzz” e forma pix', describeListFilter(PARC, { ...VP, q: 'zzz' }, SIT))
+caso('V16 lista sem visão: estado sem o campo `view`', false, 'view' in D)
 
 console.log(`\n${ok}/${ok + falhas} casos passaram.`)
 if (falhas > 0) process.exit(1)

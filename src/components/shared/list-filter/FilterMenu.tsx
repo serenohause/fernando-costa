@@ -330,17 +330,24 @@ export function CheckItem({
   )
 }
 
-/* Escolha única (ordenar): só o ✓, sem caixa; a direção escrita embaixo. */
+/* Escolha única (ordenar, visão): só o ✓, sem caixa; a direção escrita embaixo
+   (ordenar) ou o ponto e a contagem (visão), como no CheckItem. */
 export function RadioItem({
   label,
   dir,
+  tone,
+  count,
+  countLabel,
   checked,
   sheet = false,
   focusRef,
   onPick,
 }: {
   label: string
-  dir: string
+  dir?: string
+  tone?: FilterTone
+  count?: number
+  countLabel?: string
   checked: boolean
   sheet?: boolean
   focusRef?: RefObject<HTMLButtonElement | null>
@@ -362,10 +369,22 @@ export function RadioItem({
         aria-hidden="true"
         className={cn('size-4 shrink-0', checked ? 'text-foreground' : 'text-transparent')}
       />
-      <span className="min-w-0 flex-1 truncate">
+      {tone ? <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', STATUS_DOT[tone])} /> : null}
+      <span className={cn('min-w-0 flex-1 truncate', count === 0 && 'text-muted-foreground')}>
         {label}
-        <small className="block text-xs leading-normal text-muted-foreground">{dir}</small>
+        {dir ? <small className="block text-xs leading-normal text-muted-foreground">{dir}</small> : null}
       </span>
+      {count !== undefined ? (
+        <span
+          aria-label={countLabel}
+          className={cn(
+            'min-w-5 shrink-0 text-right text-muted-foreground tabular-nums',
+            sheet ? 'text-[0.8125rem]' : 'text-xs',
+          )}
+        >
+          {count}
+        </span>
+      ) : null}
     </button>
   )
 }

@@ -9,10 +9,11 @@ import {
 } from 'react'
 import { ArrowUpDown, ChevronDown, ListFilter as ListFilterIcon } from 'lucide-react'
 import { ActiveFilterChips } from '@/components/shared/filter-bar/ActiveFilterChips'
+import { STATUS_DOT } from '@/components/shared/filter-bar/StatusChips'
 import { FilterPanel } from '@/components/shared/filter-bar/FilterPanel'
 import { SearchInput } from '@/components/shared/filter-bar/SearchInput'
 import { formatCurrencyWhole } from '@/lib/format'
-import { MENU_SEARCH_FROM, plural, splitFacets, type Facet } from '@/lib/list-filter'
+import { MENU_SEARCH_FROM, plural, splitFacets, type Facet, type ViewFacet } from '@/lib/list-filter'
 import { foldText } from '@/lib/search-pattern'
 import { cn } from '@/lib/utils'
 import {
@@ -43,6 +44,16 @@ import type { ListFilter } from './use-list-filter'
   sheet de baixo do FilterPanel com "Ordenar por" e cada dimensão como lista de
   marcar (linhas de 44px); rodapé "Limpar filtros" + "Ver N resultados".
   Aplicação imediata, sem "Aplicar".
+
+  VISÃO (`view: true`, ex.: "Situação" das parcelas do cliente): o primeiro
+  botão, com a opção escolhida no lugar do nome da dimensão ("● Recebidas ▾",
+  como o "⇅ Valor ▾" do ordenar), menu de escolha única que fecha ao escolher.
+  Fica à vista SEMPRE — também abaixo do limiar, quando a barra é só ele e a
+  linha de leitura (sem busca e sem ordenar), e também no celular, fora da
+  sheet: ela troca a lista, não filtra. No celular a primeira linha não cabe
+  busca + visão + "Filtros" em 390px; a visão vai para a direita da linha de
+  leitura, o lugar do "⇅ Ordenar" (que no celular mora na sheet), sem borda
+  como ele.
 
   Só a barra: quem chama dá o recipiente (padding, borda ao rolar, grudar no
   topo) pelo `className`. A peça não sabe da janela — a lista de página usa a
@@ -101,10 +112,12 @@ export function ListFilterBar<T>({
   const menuId = useId()
   const sheetId = useId()
 
-  const { facets, sorts, sort, state } = filter
+  const { facets, sorts, sort, state, views } = filter
   const { visible, more } = splitFacets(facets)
-  const hasSort = sorts.length > 1
+  const hasSort = filter.enabled && sorts.length > 1
+  const hasSheet = facets.length > 0 || hasSort
   const keys = [
+    ...views.map((v) => v.dim.key),
     ...visible.map((f) => f.dim.key),
     ...(more.length ? ['__more'] : []),
     ...(hasSort ? ['__sort'] : []),
@@ -115,14 +128,17 @@ export function ListFilterBar<T>({
     requestAnimationFrame(() => rootRef.current?.querySelector<HTMLInputElement>('[data-list-search]')?.focus())
 
   const openMenu = (key: string, focus: MenuFocus) => {
-    anchorRef.current = triggers.current.get(key) ?? null
+    /* A visão tem dois botões (barra e, no celular, linha de leitura): o que
+       está à vista. */
+    const main = triggers.current.get(key) ?? null
+    anchorRef.current = main?.offsetParent ? main : (triggers.current.get(`${key}~m`) ?? main)
     setMq('')
     setMenu({ key, focus })
   }
 
-  const triggerProps = (key: string) => ({
+  const triggerProps = (key: string, refKey = key) => ({
     ref: (el: HTMLButtonElement | null) => {
-      triggers.current.set(key, el)
+      triggers.current.set(refKey, el)
     },
     type: 'button' as const,
     'aria-haspopup': 'menu' as const,
@@ -229,6 +245,35 @@ export function ListFilterBar<T>({
         ),
       }
     }
+    const view = views.find((v) => v.dim.key === key)
+    if (view) {
+      return {
+        label: view.dim.label,
+        wide: false,
+        align: 'start',
+        body: (
+          <>
+            <MenuCaption>{view.dim.label}</MenuCaption>
+            <MenuList>
+              {view.options.map((option) => (
+                <RadioItem
+                  key={option.value}
+                  label={option.label}
+                  tone={option.tone}
+                  count={option.count}
+                  countLabel={nounLabel(option.count)}
+                  checked={option.on}
+                  onPick={() => {
+                    filter.setView(view.dim.key, option.value)
+                    setMenu(null)
+                  }}
+                />
+              ))}
+            </MenuList>
+          </>
+        ),
+      }
+    }
     const facet = facets.find((f) => f.dim.key === key)
     if (!facet) return null
     const { dim } = facet
@@ -290,15 +335,27 @@ export function ListFilterBar<T>({
       className={className}
     >
       <div className="flex min-w-0 items-center gap-1.5">
-        <SearchInput
-          value={state.q}
-          onChange={filter.setQ}
-          searchIn={searchIn}
-          ariaLabel={`Buscar em ${label.toLowerCase()}`}
-          immediate
-          clearOnEscape
-          className="mr-1 w-auto min-w-[8.5rem] flex-[1_1_10rem] max-sm:mr-0"
-        />
+        {filter.enabled ? (
+          <SearchInput
+            value={state.q}
+            onChange={filter.setQ}
+            searchIn={searchIn}
+            ariaLabel={`Buscar em ${label.toLowerCase()}`}
+            immediate
+            clearOnEscape
+            className="mr-1 w-auto min-w-[8.5rem] flex-[1_1_10rem] max-sm:mr-0"
+          />
+        ) : null}
+        {views.map((view) => (
+          <button
+            key={view.dim.key}
+            {...triggerProps(view.dim.key)}
+            aria-label={`${view.dim.label}: ${view.current.label}`}
+            className={cn(MBTN, 'text-foreground max-sm:hidden', menu?.key === view.dim.key && 'border-ring')}
+          >
+            <ViewLabel option={view.current} />
+          </button>
+        ))}
         {visible.length || more.length ? (
           <div role="group" aria-label="Filtros" className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 max-sm:hidden">
             {visible.map((facet) => (
@@ -335,7 +392,7 @@ export function ListFilterBar<T>({
             ) : null}
           </div>
         ) : null}
-        {keys.length ? (
+        {hasSheet ? (
           <button
             ref={sheetButtonRef}
             type="button"
@@ -356,7 +413,7 @@ export function ListFilterBar<T>({
         ) : null}
       </div>
 
-      <div className="mt-2 flex items-start gap-2">
+      <div className={cn('mt-2 flex items-start gap-2', !filter.enabled && 'max-sm:mt-0')}>
         <ActiveFilterChips
           className="mt-0 mb-0 min-h-7 min-w-0 flex-1"
           lead={
@@ -385,6 +442,24 @@ export function ListFilterBar<T>({
           }}
           onAfterRemove={focusSearch}
         />
+        {views.length ? (
+          <div className="-my-1 -mr-2 ml-auto flex shrink-0 sm:hidden">
+            {views.map((view) => (
+              <button
+                key={view.dim.key}
+                {...triggerProps(view.dim.key, `${view.dim.key}~m`)}
+                aria-label={`${view.dim.label}: ${view.current.label}`}
+                className={cn(
+                  MBTN,
+                  'border-transparent pl-2 text-foreground',
+                  menu?.key === view.dim.key && 'border-ring',
+                )}
+              >
+                <ViewLabel option={view.current} />
+              </button>
+            ))}
+          </div>
+        ) : null}
         {hasSort && sort ? (
           <div className="-my-1 -mr-2 ml-auto shrink-0 max-sm:hidden">
             <button
@@ -424,7 +499,7 @@ export function ListFilterBar<T>({
         </FilterMenu>
       ) : null}
 
-      {keys.length ? (
+      {hasSheet ? (
         <FilterPanel
           id={sheetId}
           open={sheetOpen}
@@ -486,6 +561,18 @@ export function ListFilterBar<T>({
         </FilterPanel>
       ) : null}
     </div>
+  )
+}
+
+function ViewLabel({ option }: { option: ViewFacet<unknown>['current'] }) {
+  return (
+    <>
+      {option.tone ? (
+        <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', STATUS_DOT[option.tone])} />
+      ) : null}
+      {option.label}
+      <ChevronDown aria-hidden="true" />
+    </>
   )
 }
 
