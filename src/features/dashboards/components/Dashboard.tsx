@@ -28,6 +28,7 @@ import { FilterBar, PeriodPicker, useFilterParams } from '@/components/shared/fi
 import { Skeleton } from '@/components/ui/skeleton'
 import { useMenuPermissions } from '@/features/auth/hooks'
 import { recorteId } from '@/features/financial/recortes'
+import { STALLED_DEFAULT, serializeNegRecorte } from '@/features/pipeline/recortes'
 import { TASK_PRIORITY, labelOf, type TaskPriority } from '@/lib/enums'
 import { createPageUrl } from '@/lib/page-url'
 import { presetToPeriod, todayLocal } from '@/lib/period'
@@ -44,6 +45,7 @@ import {
   weekdayShort,
   type Delta,
 } from '../overview'
+import { STALLED_DAYS } from '../list'
 import { serializeContratosRecorte, type ProjectStageKey } from '../recortes'
 import AttentionTile, { type AttentionStatus } from './AttentionTile'
 import CashFlowChart from './CashFlowChart'
@@ -64,9 +66,8 @@ import { TipHint, TipRow, usePanelTip } from './PanelTip'
   novas de overview.ts e as antigas de list.ts, cada uma com a decisão escrita
   ao lado.
 
-  PERMISSÃO: esta tela não escreve nada. Os links do rodapé dos cartões (e o
-  ladrilho de negociações, que ainda navega) só viram porta quando a pessoa tem
-  o menu da tela de destino — a mesma coerência com a barra lateral de
+  PERMISSÃO: esta tela não escreve nada. Os links do rodapé dos cartões só
+  viram porta quando a pessoa tem o menu da tela de destino — a mesma coerência com a barra lateral de
   ClientLink.tsx. O bloco financeiro tem LEITURA LARGA por decisão registrada na
   migration 0042.
 
@@ -74,7 +75,8 @@ import { TipHint, TipRow, usePanelTip } from './PanelTip'
   com uma lista por trás abre o RECORTE dela, na mesma régua que o contou —
   "Contas em atraso" (`atraso`), "Projetos em risco" (`projetos.risco`), o
   Recebido, o Previsto e o Pago do período, cada barra do fluxo de caixa, os
-  contratos fechados e cada etapa de projeto; a entrega abre a ficha da tarefa.
+  contratos fechados, a Conversão, "Negociações paradas" e cada etapa de
+  projeto; a entrega abre a ficha da tarefa.
   A janela sempre tem destino, e o que a pessoa lê nela a RLS decide.
 
   A RÉGUA É A DO PAINEL. Recebido e Pago contam pela DATA DE PAGAMENTO
@@ -83,12 +85,14 @@ import { TipHint, TipRow, usePanelTip } from './PanelTip'
   sem modificador, que somam a mesma coisa e levam `?por=pagamento` para a tela
   de destino; cada barra do fluxo de caixa é o mês do PAGAMENTO e abre o mesmo
   recorte daquele mês. O Previsto é tudo o que VENCE no período
-  (`todas.<período>`).
+  (`todas.<período>`). A Conversão (ganhas ÷ fechadas pela data de
+  fechamento, `closingMetrics` sobre o mesmo período) abre a BASE dela,
+  `negociacoes.fechadas.<período>`: as ganhas e as perdidas, com o crachá de
+  cada uma. "Negociações paradas +30 dias" abre `negociacoes.paradas.30`, a
+  régua de `velocityMetrics`.
 
   O QUE NÃO CLICA: "Resultado" é conta (recebido − pago), não lista — regra do
-  protótipo. "Conversão" e "Negociações paradas" dependem da ficha de
-  negociação, que ainda não existe: a conversão fica sem clique e o ladrilho
-  continua levando ao Painel Comercial.
+  protótipo.
 */
 
 /*
@@ -156,6 +160,9 @@ export default function Dashboard() {
   const forecastRef = recorte(recorteId({ side: 'receber', status: 'all', period: cut }, today))
   const paidRef = recorte(recorteId({ side: 'pagar', status: 'paid', period: cut }, today))
   const closedRef = recorte(serializeContratosRecorte({ k: 'fechados', period: cut }, today))
+  const negBase = { period: cut, stage: null, stalledDays: STALLED_DEFAULT, ownerId: null }
+  const conversionRef = recorte(serializeNegRecorte({ ...negBase, kind: 'fechadas' }))
+  const stalledRef = recorte(serializeNegRecorte({ ...negBase, kind: 'paradas', stalledDays: STALLED_DAYS }))
   const cashRef = (key: string, series: 'received' | 'paid') =>
     recorte(
       recorteId({ side: series === 'received' ? 'receber' : 'pagar', status: 'paid', period: monthKeyPeriod(key) }, today),
@@ -253,8 +260,8 @@ export default function Dashboard() {
                   label="Negociações paradas +30 dias"
                   value={attention.stalledCount}
                   sub={`${formatBRLShort(attention.stalledValue)} parados`}
-                  hint="Ver no Painel Comercial"
-                  onClick={canCommercial ? go('DashboardComercial') : undefined}
+                  hint="Ver as negociações paradas"
+                  to={stalledRef}
                 />
               </>
             )}
@@ -400,6 +407,8 @@ export default function Dashboard() {
                         commercial.conversion.previous,
                         { kind: 'pp' },
                       )}
+                      to={conversionRef}
+                      hint={`Conversão ${Math.round(commercial.conversion.value)}%: ver as negociações ganhas e perdidas em ${inPeriod}`}
                     />
                   </div>
                 )}
