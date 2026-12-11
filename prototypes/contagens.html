@@ -1,0 +1,1312 @@
+<!doctype html>
+<!--
+  ============================================================================
+  PROTÓTIPO: CONTAGENS SOB O TÍTULO  (todas as telas do app)
+  ============================================================================
+
+  Pedido do usuário (regra permanente): toda tela ganha, em cinza abaixo do
+  título, um número escrito do que importa naquela tela. No CRM: "128
+  clientes"; com busca, "12 de 128 clientes". Só o CABEÇALHO muda: título,
+  barra de filtro, ação e chips de status são os de hoje (PageHeader.tsx +
+  prototypes/filtros.html). Corpo das telas não aparece aqui.
+  Moldura: Tema · Estado · Padrão. Hash: #escuro #filtro #vazio #carregando
+  #erro #b #c.
+
+  ----------------------------------------------------------------------------
+  PADRÃO ESCOLHIDO: A — A CONTAGEM SUBSTITUI A FRASE DESCRITIVA
+  ----------------------------------------------------------------------------
+  Título
+  128 clientes                       ← mesmo <p> cinza de hoje, mesmo lugar
+  Busca ativa:  12 de 128 clientes
+
+  Comparadas (seção "Decisão", no topo, em 390px):
+  B  mesma linha:  "Gerencie sua base de leads e clientes · 128 clientes"
+     → no celular quebra em duas linhas e o número cai no meio da segunda;
+       a parte que muda fica escondida atrás da que nunca muda.
+  C  segunda linha: frase + contagem embaixo
+     → +24px em TODA tela, no celular empurra a busca para baixo da dobra
+       junto com a ação; e duas linhas cinzas competem entre si.
+  A  substitui: uma linha, cabe em 366px em todas as telas daqui, e é
+     literalmente o que o usuário descreveu ("um texto cinza abaixo do
+     texto"). As frases de hoje são quase todas "Gerencie X", que só repete
+     o título e a barra lateral.
+
+  EXCEÇÕES (as mesmas em todo lugar, por motivo e não por tela):
+  - Tela sem lista (Configurações, Meu Perfil): nada a contar → a frase fica.
+  - Painéis (Visão Geral, Executivo, Comercial): a tela inteira já é número,
+    e o período está escrito no botão ao lado → a frase fica como está.
+    "Atualizado agora" foi descartado: os dados não são cache velho (React
+    Query refaz ao focar), então a frase prometeria um problema que não há.
+  - Atividades: a frase de hoje diz o ESCOPO (todas / suas e da equipe /
+    suas). O escopo continua, dentro da linha: "42 atividades abertas no
+    escritório", "17 … suas e da sua equipe", "6 … suas".
+
+  ----------------------------------------------------------------------------
+  REGRA DO NÚMERO (igual em todas as telas)
+  ----------------------------------------------------------------------------
+  - N = o que a lista mostra agora.
+  - O CHIP DE STATUS e o PERÍODO são recortes visíveis (o botão já diz qual):
+    mudam a frase, não ganham "de M". Ex.: chip Ganhas → "7 negociações
+    ganhas · R$ 412 mil".
+  - BUSCA e FILTROS (o que se digita ou fica escondido no popover) estreitam:
+    "N de M <coisas>", com M = a mesma lista, no mesmo período e chip, sem
+    busca e sem Filtros. Assim M nunca é menor que N.
+  - Vazio por filtro: "0 de 128 clientes". Vazio sem filtro: "0 clientes"
+    (o estado vazio da tela explica o resto).
+  - Carregando: barra-esqueleto de 9rem na altura da linha (sem pulo).
+  - Erro: a linha some; o ErrorState da tela fala.
+  - Dinheiro: só onde a tela não tem cartão de total (Pipeline, Contratos,
+    Orçamento, Detalhe do cliente). Financeiro e Relatório já têm cartões
+    de R$ → a linha conta, não soma. Abreviado como nos painéis
+    (formatBRLShort: "R$ 560 mil", "R$ 1,3 mi").
+  - Separador " · " entre quantidades. Plural pela função plural() de
+    dashboards/overview.ts. Números em tabular-nums.
+  - aria-live="polite" + aria-atomic na linha: o leitor de tela ouve "12 de
+    128 clientes" quando a busca assenta, sem roubar foco.
+
+  ----------------------------------------------------------------------------
+  PALETA  (nenhum hex novo — tokens de src/index.css, iguais a filtros.html)
+  ----------------------------------------------------------------------------
+  --foreground     título (como hoje)
+  --muted-foreground  as PALAVRAS da linha (a cor do subtítulo de hoje)
+  --text-soft      os NÚMEROS da linha, peso 500 (um degrau acima das
+                   palavras: o olho pega o número primeiro)
+  --primary/10    esqueleto do carregando (o Skeleton de ui/skeleton.tsx)
+  --primary        chip ativo / crachá de Filtros (inalterado)
+
+  TIPOGRAFIA: sem webfont, de propósito — o app não carrega nenhuma (mesma
+  exceção de filtros.html e paineis.html). ui-sans-serif/system-ui.
+  - título: 1.5rem/700, tracking -0.025em (PageHeader)
+  - linha: 1rem/400, cor muted-foreground (o mesmo <p> do subtítulo);
+    número: 500, text-soft, tabular-nums.
+
+  ELEMENTO DE ASSINATURA: o NÚMERO QUE RESPONDE À BUSCA. "128 clientes" vira
+  "12 de 128 clientes" enquanto se digita, no mesmo lugar onde antes havia
+  uma frase parada — a linha cinza passa a ser a resposta, não a legenda.
+
+  ----------------------------------------------------------------------------
+  AUTOCRÍTICA
+  ----------------------------------------------------------------------------
+  - Primeira versão punha R$ em toda tela. Cortado no Financeiro e no
+    Relatório: os cartões de total logo abaixo já dizem o valor, e o mesmo
+    R$ duas vezes a 100px de distância é ruído.
+  - Primeira versão repetia a quebra dos chips ("38 contas · 3 em atraso ·
+    22 previstas"). Cortado: o chip já mostra isso com cor; a linha diz o
+    que o chip não diz (o total "de M" e o valor).
+  - Número em --foreground/600 foi testado e grita mais que o título no
+    escuro. Ficou --text-soft/500.
+  - "de M" também no período ("9 de 128 clientes" em Este mês) foi
+    considerado: quebraria no Financeiro, que abre em Este mês — em
+    Novembro N passaria de M. Ficou só para busca e Filtros (ver dúvida 1).
+-->
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Protótipo · Contagens sob o título · HausOne</title>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+      :root {
+        --background: 210 40% 98%;
+        --foreground: 222.2 84% 4.9%;
+        --card: 0 0% 100%;
+        --primary: 222.2 47.4% 11.2%;
+        --primary-foreground: 210 40% 98%;
+        --muted: 210 40% 96.1%;
+        --muted-foreground: 215.4 16.3% 46.9%;
+        --accent: 210 40% 96.1%;
+        --border: 214.3 31.8% 91.4%;
+        --input: 214.3 31.8% 91.4%;
+        --ring: 222.2 84% 4.9%;
+        --elevated: 210 40% 98%;
+        --text-soft: 215.3 19.3% 34.5%;
+        --text-faint: 215 20.2% 65.1%;
+        --radius: 0.5rem;
+        --blue-dot: #2563eb;
+        --emerald-dot: #059669;
+        --rose-dot: #e11d48;
+        --amber-dot: #d97706;
+        --neutral-dot: hsl(215 20.2% 65.1%);
+      }
+      .dark {
+        --background: 222 8% 4.5%;
+        --foreground: 210 14% 96%;
+        --card: 222 8% 8%;
+        --primary: 210 14% 96%;
+        --primary-foreground: 222 10% 10%;
+        --muted: 222 7% 13%;
+        --muted-foreground: 215 9% 67%;
+        --accent: 222 7% 16%;
+        --border: 222 8% 20%;
+        --input: 222 8% 22%;
+        --ring: 213 12% 70%;
+        --elevated: 222 8% 12%;
+        --text-soft: 215 11% 81%;
+        --text-faint: 215 8% 55%;
+        --blue-dot: #60a5fa;
+        --emerald-dot: #34d399;
+        --rose-dot: #fb7185;
+        --amber-dot: #fbbf24;
+        --neutral-dot: hsl(215 8% 55%);
+      }
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        border-color: hsl(var(--border));
+      }
+      body {
+        margin: 0;
+        font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+        font-size: 16px;
+        line-height: 1.5;
+        background: hsl(var(--background));
+        color: hsl(var(--foreground));
+      }
+      button,
+      input {
+        font-family: inherit;
+      }
+      :focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 2px hsl(var(--background)), 0 0 0 4px hsl(var(--ring));
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          transition-duration: 0.01ms !important;
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+        }
+      }
+      svg.lucide {
+        flex-shrink: 0;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+      }
+
+      /* ===== MOLDURA (não é produto; tracejada de propósito) ===== */
+      .proto-bar {
+        position: sticky;
+        top: 0;
+        z-index: 60;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem 1.25rem;
+        padding: 0.5rem 1rem;
+        border-bottom: 1px dashed hsl(var(--text-faint));
+        background: hsl(var(--background));
+        font-size: 0.75rem;
+        color: hsl(var(--text-soft));
+      }
+      .proto-bar__tag,
+      .proto-cap {
+        font-size: 0.6875rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+      }
+      .proto-group {
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+      }
+      .proto-seg {
+        display: inline-flex;
+        flex-wrap: wrap;
+        border: 1px dashed hsl(var(--text-faint));
+        border-radius: calc(var(--radius) - 2px);
+        padding: 2px;
+        gap: 2px;
+      }
+      .proto-seg button {
+        border: 0;
+        background: transparent;
+        color: hsl(var(--text-soft));
+        font-size: 0.75rem;
+        font-weight: 500;
+        padding: 0.1875rem 0.5rem;
+        border-radius: calc(var(--radius) - 4px);
+        cursor: pointer;
+      }
+      .proto-seg button[aria-pressed='true'] {
+        background: hsl(var(--muted));
+        color: hsl(var(--foreground));
+      }
+      .proto-wrap {
+        max-width: calc(1440px - 18rem);
+        margin: 0 auto;
+        padding: 2rem;
+      }
+      .proto-h {
+        margin: 2.5rem 0 0.75rem;
+        font-size: 0.6875rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: hsl(var(--muted-foreground));
+        border-bottom: 1px dashed hsl(var(--text-faint));
+        padding-bottom: 0.375rem;
+      }
+      .proto-h:first-child {
+        margin-top: 0;
+      }
+      .screen {
+        margin-bottom: 1.25rem;
+      }
+      .proto-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem 0.75rem;
+        align-items: baseline;
+        margin-bottom: 0.5rem;
+        font-size: 0.6875rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .proto-meta code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      .proto-meta .src {
+        flex-basis: 100%;
+      }
+      .proto-meta .new {
+        border: 1px dashed hsl(var(--text-faint));
+        border-radius: 4px;
+        padding: 0 0.25rem;
+      }
+      .frame {
+        border: 1px dashed hsl(var(--text-faint));
+        border-radius: var(--radius);
+        padding: 1.25rem 1.5rem 0.25rem;
+        background: hsl(var(--background));
+      }
+      .compare {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 1rem;
+      }
+      .compare .frame {
+        max-width: calc(366px + 1.5rem + 2px);
+        padding: 0.75rem 0.75rem 0.25rem;
+      }
+      .compare__lbl {
+        font-size: 0.75rem;
+        color: hsl(var(--text-soft));
+        margin: 0 0 0.375rem;
+      }
+      .compare__lbl b {
+        color: hsl(var(--foreground));
+      }
+
+      /* ===== PRODUTO: PageHeader + barra (filtros.html) ===== */
+      .page-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem 1.5rem;
+        margin-bottom: 1.25rem;
+      }
+      .page-head__title {
+        flex: 1 1 14rem;
+        min-width: 0;
+      }
+      .page-head h1 {
+        font-size: 1.5rem;
+        line-height: 2rem;
+        font-weight: 700;
+        letter-spacing: -0.025em;
+        margin: 0;
+      }
+      .page-head__title p {
+        color: hsl(var(--muted-foreground));
+        margin: 0.25rem 0 0;
+      }
+      .page-head__tools {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        min-width: 0;
+      }
+      .page-head--plain {
+        margin-bottom: 1.5rem;
+      }
+
+      /* A LINHA DE CONTAGEM */
+      .count {
+        font-variant-numeric: tabular-nums;
+      }
+      .count .n {
+        color: hsl(var(--text-soft));
+        font-weight: 500;
+        white-space: nowrap;
+      }
+      .count__skel {
+        display: inline-block;
+        width: 9rem;
+        height: 0.875rem;
+        vertical-align: -0.0625rem;
+        border-radius: calc(var(--radius) - 2px);
+        background: hsl(var(--primary) / 0.1);
+        animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+      }
+      @keyframes pulse {
+        50% {
+          opacity: 0.5;
+        }
+      }
+      .count__sub {
+        color: hsl(var(--muted-foreground));
+        margin: 0.125rem 0 0 !important;
+      }
+
+      .fbar {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+      .search {
+        position: relative;
+        width: 13rem;
+      }
+      .search > svg {
+        position: absolute;
+        left: 0.75rem;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+        pointer-events: none;
+      }
+      .search input {
+        width: 100%;
+        height: 2.25rem;
+        padding: 0 2.25rem;
+        border: 1px solid hsl(var(--input));
+        border-radius: calc(var(--radius) - 2px);
+        background: hsl(var(--card));
+        color: hsl(var(--foreground));
+        font-size: 0.875rem;
+      }
+      .search input::-webkit-search-cancel-button {
+        display: none;
+      }
+      .search input::placeholder {
+        color: hsl(var(--muted-foreground));
+      }
+      .search input:focus-visible {
+        border-color: hsl(var(--ring));
+        box-shadow: 0 0 0 1px hsl(var(--ring));
+      }
+      .search__clear {
+        position: absolute;
+        right: 0.25rem;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 1.75rem;
+        height: 1.75rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        border-radius: calc(var(--radius) - 4px);
+        background: transparent;
+        color: hsl(var(--muted-foreground));
+        cursor: pointer;
+      }
+      .search__clear[hidden] {
+        display: none;
+      }
+      .search__clear svg {
+        width: 0.875rem;
+        height: 0.875rem;
+      }
+      .range {
+        display: inline-flex;
+        align-items: stretch;
+        height: 2.25rem;
+        border: 1px solid hsl(var(--input));
+        border-radius: calc(var(--radius) - 2px);
+        background: hsl(var(--card));
+      }
+      .range__step {
+        width: 2.125rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        background: transparent;
+        color: hsl(var(--text-soft));
+        cursor: pointer;
+      }
+      .range__step:first-child {
+        border-right: 1px solid hsl(var(--input));
+      }
+      .range__step:last-child {
+        border-left: 1px solid hsl(var(--input));
+      }
+      .range__step svg {
+        width: 1rem;
+        height: 1rem;
+      }
+      .trigger {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0 0.75rem;
+        border: 0;
+        background: transparent;
+        color: hsl(var(--foreground));
+        font-size: 0.875rem;
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+        border-radius: calc(var(--radius) - 3px);
+      }
+      .trigger:hover {
+        background: hsl(var(--accent));
+      }
+      .trigger svg {
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+      }
+      .trigger__chev {
+        width: 0.875rem !important;
+        height: 0.875rem !important;
+        margin-left: -0.125rem;
+      }
+      .filters-btn {
+        height: 2.25rem;
+        border: 1px solid hsl(var(--input));
+        background: hsl(var(--card));
+        border-radius: calc(var(--radius) - 2px);
+      }
+      .count-badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 1.25rem;
+        height: 1.25rem;
+        padding: 0 0.3125rem;
+        border-radius: 9999px;
+        background: hsl(var(--primary));
+        color: hsl(var(--primary-foreground));
+        font-size: 0.6875rem;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        height: 2.25rem;
+        padding: 0 1rem;
+        border-radius: calc(var(--radius) - 2px);
+        border: 1px solid transparent;
+        font-size: 0.875rem;
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+      .btn svg {
+        width: 1rem;
+        height: 1rem;
+      }
+      .btn--primary {
+        background: hsl(var(--primary));
+        color: hsl(var(--primary-foreground));
+        box-shadow:
+          0 10px 15px -3px rgb(15 23 42 / 0.2),
+          0 4px 6px -4px rgb(15 23 42 / 0.2);
+      }
+      .btn--outline {
+        background: hsl(var(--card));
+        border-color: hsl(var(--input));
+        color: hsl(var(--foreground));
+      }
+      .btn--ghost-icon {
+        width: 2.5rem;
+        padding: 0;
+        background: transparent;
+        color: hsl(var(--foreground));
+      }
+      .page-head__action {
+        margin-left: 0.5rem;
+      }
+      .detail-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        flex-wrap: wrap;
+        margin-bottom: 1.5rem;
+      }
+      .detail-head__l {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        min-width: 0;
+      }
+      .detail-head h1 {
+        font-size: 1.5rem;
+        line-height: 2rem;
+        font-weight: 700;
+        margin: 0;
+      }
+      .detail-head p {
+        margin: 0;
+        font-size: 0.875rem;
+        color: hsl(var(--text-soft));
+      }
+      .detail-head__r {
+        display: flex;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+      }
+
+      .status-row {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        margin-bottom: 1rem;
+      }
+      .chips {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.5rem 0.875rem;
+        border-radius: var(--radius);
+        border: 1px solid hsl(var(--border));
+        background: hsl(var(--card));
+        color: hsl(var(--text-soft));
+        font-size: 0.875rem;
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+      .chip[aria-pressed='true'] {
+        background: hsl(var(--primary));
+        border-color: hsl(var(--primary));
+        color: hsl(var(--primary-foreground));
+      }
+      .chip.is-zero:not([aria-pressed='true']) {
+        color: hsl(var(--muted-foreground));
+      }
+      .chip__dot {
+        width: 0.5rem;
+        height: 0.5rem;
+        border-radius: 9999px;
+        background: var(--dot);
+        box-shadow: 0 0 0 2px hsl(var(--card));
+      }
+      .chip[aria-pressed='true'] .chip__dot {
+        box-shadow: 0 0 0 2px hsl(var(--primary));
+      }
+      .chip__n {
+        min-width: 1.375rem;
+        padding: 0 0.375rem;
+        border-radius: 9999px;
+        background: hsl(var(--muted));
+        color: hsl(var(--text-soft));
+        font-size: 0.75rem;
+        font-weight: 600;
+        line-height: 1.25rem;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+      }
+      .chip[aria-pressed='true'] .chip__n {
+        background: hsl(var(--primary-foreground) / 0.16);
+        color: hsl(var(--primary-foreground));
+      }
+      .active-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.375rem;
+        margin: -0.25rem 0 1rem;
+        font-size: 0.8125rem;
+      }
+      .tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        height: 1.75rem;
+        padding: 0 0.25rem 0 0.625rem;
+        border-radius: 9999px;
+        border: 1px solid hsl(var(--border));
+        background: hsl(var(--muted));
+        white-space: nowrap;
+      }
+      .tag span {
+        color: hsl(var(--muted-foreground));
+      }
+      .tag button {
+        width: 1.25rem;
+        height: 1.25rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        border-radius: 9999px;
+        background: transparent;
+        color: hsl(var(--text-soft));
+      }
+      .tag svg {
+        width: 0.75rem;
+        height: 0.75rem;
+      }
+      .clear-link {
+        border: 0;
+        background: transparent;
+        padding: 0.25rem 0.375rem;
+        font-size: 0.8125rem;
+        font-weight: 500;
+        color: hsl(var(--text-soft));
+        text-decoration: underline;
+        text-decoration-color: hsl(var(--text-faint));
+        text-underline-offset: 3px;
+      }
+
+      /* ===== CELULAR (< 640px): igual a filtros.html. Escopo .m390 para
+         as molduras de comparação a 390px também valerem no desktop. ===== */
+
+        .m390.proto-wrap, .m390 .proto-wrap {
+          padding: 1rem 0.75rem;
+        }
+        .m390 .frame {
+          border-left: 0;
+          border-right: 0;
+          border-radius: 0;
+          margin: 0 -0.75rem;
+          padding: 0.75rem 0.75rem 0.25rem;
+        }
+        .m390 .compare {
+          grid-template-columns: 1fr;
+        }
+        .m390 .compare .frame {
+          max-width: none;
+        }
+        .m390 .page-head {
+          gap: 0.75rem;
+        }
+        .m390 .page-head__tools {
+          flex: 1 1 100%;
+          flex-direction: column;
+          align-items: stretch;
+        }
+        .m390 .page-head__action {
+          order: -1;
+          margin-left: 0;
+          align-self: flex-start;
+        }
+        .m390 .fbar {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        }
+        .m390 .fbar > :nth-child(2):last-child ,
+        .m390 .fbar > :only-child {
+          grid-column: 1 / -1;
+        }
+        .m390 .search {
+          grid-column: 1 / -1;
+          width: 100%;
+        }
+        .m390 .search input {
+          height: 2.5rem;
+          font-size: 1rem;
+        }
+        .m390 .range ,
+        .m390 .filters-btn {
+          width: 100%;
+          height: 2.5rem;
+        }
+        .m390 .range .trigger {
+          flex: 1;
+          justify-content: center;
+          padding: 0 0.375rem;
+        }
+        .m390 .range .trigger > svg:first-child {
+          display: none;
+        }
+        .m390 .filters-btn {
+          justify-content: center;
+        }
+        .m390 .status-row {
+          margin-left: -0.75rem;
+          margin-right: -0.75rem;
+        }
+        .m390 .chips {
+          flex-wrap: nowrap;
+          overflow-x: auto;
+          scrollbar-width: none;
+          padding: 2px 0.75rem;
+          -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 1.5rem), transparent);
+          mask-image: linear-gradient(to right, #000 calc(100% - 1.5rem), transparent);
+        }
+        .m390 .detail-head__r {
+          width: 100%;
+        }
+      
+    </style>
+  </head>
+  <body>
+    <div class="proto-bar" role="region" aria-label="Controles do protótipo">
+      <span class="proto-bar__tag">Protótipo · Contagens</span>
+      <div class="proto-group">
+        Tema
+        <div class="proto-seg" data-seg="theme">
+          <button type="button" data-v="claro" aria-pressed="true">Claro</button>
+          <button type="button" data-v="escuro" aria-pressed="false">Escuro</button>
+        </div>
+      </div>
+      <div class="proto-group">
+        Estado
+        <div class="proto-seg" data-seg="state">
+          <button type="button" data-v="limpo" aria-pressed="true">Sem filtro</button>
+          <button type="button" data-v="filtro" aria-pressed="false">Com filtro</button>
+          <button type="button" data-v="vazio" aria-pressed="false">Vazio</button>
+          <button type="button" data-v="carregando" aria-pressed="false">Carregando</button>
+          <button type="button" data-v="erro" aria-pressed="false">Erro</button>
+        </div>
+      </div>
+      <div class="proto-group">
+        Padrão
+        <div class="proto-seg" data-seg="pattern">
+          <button type="button" data-v="a" aria-pressed="true">A · substitui</button>
+          <button type="button" data-v="b" aria-pressed="false">B · mesma linha</button>
+          <button type="button" data-v="c" aria-pressed="false">C · 2ª linha</button>
+        </div>
+      </div>
+    </div>
+
+    <main class="proto-wrap" id="root"></main>
+
+    <script>
+      /*
+        Cada tela: o cabeçalho de hoje (título, ação, barra, chips) e a linha.
+        Números entre [colchetes] viram <span class="n">. Os dados são do
+        escritório-exemplo dos outros protótipos (128 clientes, R$ 1,3 mi no
+        funil).
+      */
+      const SCREENS = [
+        {
+          group: 'Painéis',
+          id: 'visao-geral',
+          title: 'Visão Geral',
+          route: '/Dashboard',
+          kind: 'panel',
+          old: 'Visão executiva consolidada',
+          tools: { month: true },
+          source: 'Fica como está: a tela inteira é número e o período está no botão.',
+        },
+        {
+          id: 'executivo',
+          title: 'Painel Executivo',
+          route: '/DashboardExecutivo',
+          kind: 'panel',
+          old: 'Consolidação em tempo real de projetos, fluxo e atividades',
+          tools: { month: true, filters: true },
+          source: 'Fica como está.',
+        },
+        {
+          id: 'comercial',
+          title: 'Painel Comercial',
+          route: '/DashboardComercial',
+          kind: 'panel',
+          old: 'Pipeline, conversão e performance de vendas',
+          tools: { month: true },
+          source: 'Fica como está.',
+        },
+
+        {
+          group: 'Comercial',
+          id: 'crm',
+          title: 'CRM',
+          route: '/Clients',
+          old: 'Gerencie sua base de leads e clientes',
+          action: 'Novo Lead',
+          tools: { search: true, period: 'Todo o período', filters: true },
+          live: true,
+          line: '[128] clientes',
+          fil: { q: 'goiânia', line: '[12] de [128] clientes' },
+          empty: { q: 'brasília', line: '[0] de [128] clientes' },
+          source: 'N = useClientList (já carrega). M = total sem busca/Filtros',
+          newQuery: 'consulta nova leve: count head:true em clients no período (ou expor o total que useClientCities já baixa)',
+        },
+        {
+          id: 'cliente',
+          title: 'Residência Alves Moreira',
+          route: '/ClientDetail?id=…',
+          kind: 'detail',
+          old: 'Detalhes do Cliente',
+          line: 'Cliente desde mar. 2024 · [3] projetos · [R$ 182 mil] recebidos',
+          source: 'useClient (created_at) + useClientHistory (totalProjects, totalRevenue) — mesma chave de cache do ClientHistory, sem consulta nova. Sem filtro: a linha não muda.',
+        },
+        {
+          id: 'pipeline',
+          title: 'Pipeline',
+          route: '/Negociacoes',
+          old: 'Gerencie seu funil de vendas e oportunidades',
+          action: 'Nova Oportunidade',
+          tools: { search: true, period: 'Todo o período', filters: true },
+          chips: [
+            ['Funil', null, 18, 5, 0],
+            ['Ativas', 'blue', 18, 5, 0],
+            ['Ganhas', 'emerald', 7, 2, 0],
+            ['Perdidas', 'rose', 6, 1, 0],
+          ],
+          line: '[18] negociações no funil · [R$ 1,3 mi]',
+          fil: {
+            badge: 1,
+            tags: [['Valor', 'acima de R$ 100 mil']],
+            line: '[5] de [18] negociações no funil · [R$ 560 mil]',
+          },
+          empty: { q: 'cobertura', line: '[0] de [18] negociações no funil' },
+          source: 'useNegotiations (lista inteira) + useNegotiationMatches. Soma de estimated_value da lista visível. Chip Ganhas → "7 negociações ganhas · R$ 412 mil".',
+        },
+        {
+          id: 'contratos',
+          title: 'Contratos & Propostas',
+          route: '/Contracts',
+          old: 'Gerencie contratos e propostas comerciais',
+          action: 'Nova Proposta',
+          tools: { search: true, period: 'Todo o período', filters: true },
+          chips: [
+            ['Todos', null, 24, 6, 0],
+            ['Em negociação', 'amber', 5, 2, 0],
+            ['Aprovados', 'blue', 3, 1, 0],
+            ['Em execução', 'blue', 9, 3, 0],
+            ['Concluídos', 'emerald', 6, 0, 0],
+            ['Rescindidos', 'rose', 1, 0, 0],
+          ],
+          line: '[24] contratos e propostas · [R$ 2,1 mi]',
+          fil: {
+            badge: 1,
+            tags: [['Responsável', 'Helena Prado']],
+            line: '[6] de [24] contratos e propostas · [R$ 540 mil]',
+          },
+          empty: { q: 'galpão', line: '[0] de [24] contratos e propostas' },
+          source: 'useContracts (lista inteira) + useContractMatches. Soma de total_value da lista visível.',
+        },
+
+        {
+          group: 'Projetos',
+          id: 'projetos',
+          title: 'Projetos',
+          route: '/Projects',
+          old: 'Gerencie os projetos do escritório',
+          action: 'Novo Projeto',
+          tools: { search: true, period: 'Todo o período', filters: true },
+          chips: [
+            ['Todos', null, 31, 4, 0],
+            ['Em Desenvolvimento', 'blue', 14, 2, 0],
+            ['Em Aprovação', 'amber', 5, 1, 0],
+            ['Concluídos', 'emerald', 12, 1, 0],
+          ],
+          line: '[31] projetos',
+          fil: { q: 'setor bueno', line: '[4] de [31] projetos' },
+          empty: { q: 'chácara', line: '[0] de [31] projetos' },
+          source: 'useProjects (lista inteira) + useProjectMatches. Sem consulta nova.',
+        },
+        {
+          id: 'mapa',
+          title: 'Mapa de Projetos',
+          route: '/MapaProjetos',
+          old: 'Visualize a localização de todos os projetos no mapa',
+          tools: { search: true, filters: true },
+          line: '[42] propriedades no mapa · [9] cidades',
+          fil: { badge: 1, tags: [['Cidade', 'Goiânia']], line: '[27] de [42] propriedades no mapa' },
+          empty: { q: 'rio verde', line: '[0] de [42] propriedades no mapa' },
+          source: 'N = useMapProperties. M e cidades = useMapPropertyFacets (já baixa todas): só expor o total no select, sem consulta nova.',
+        },
+        {
+          id: 'fluxo',
+          title: 'Fluxo do Projeto',
+          route: '/Tasks',
+          old: 'Acompanhe o andamento dos projetos',
+          action: 'Criar Tarefa',
+          tools: { search: true, period: 'Todo o período', filters: true },
+          line: '[86] tarefas em [14] projetos',
+          fil: { badge: 1, tags: [['Responsável', 'Marina Couto']], line: '[11] de [86] tarefas em [4] projetos' },
+          empty: { q: 'luminotécnico', line: '[0] de [86] tarefas' },
+          source: 'N = useTaskBoard (projetos distintos dos cartões).',
+          newQuery: 'M: count head:true em tasks no período (o quadro já vem recortado no banco)',
+        },
+
+        {
+          group: 'Equipe e rotina',
+          id: 'atividades',
+          title: 'Atividades',
+          route: '/Atividades',
+          old: 'Visão geral de todas as atividades',
+          action: 'Nova Atividade',
+          tools: { search: true, period: 'Todo o período', filters: true },
+          chips: [
+            ['Abertas', null, 42, 5, 0],
+            ['Não iniciadas', 'neutral', 19, 2, 0],
+            ['Em andamento', 'blue', 23, 3, 0],
+            ['Atrasadas', 'rose', 6, 1, 0],
+            ['Concluídas', 'emerald', 318, 27, 0],
+          ],
+          line: '[42] atividades abertas no escritório',
+          fil: { q: 'prefeitura', line: '[5] de [42] atividades abertas no escritório' },
+          empty: { q: 'vistoria', line: '[0] de [42] atividades abertas no escritório' },
+          source: 'N = useOpenActivityList / useCompletedActivityCount. Escopo do subtítulo de hoje vira o fim da linha: "no escritório" · "suas e da sua equipe" · "suas".',
+          newQuery: 'M: count head:true das abertas sem busca/Filtros (o recorte roda no banco)',
+        },
+        {
+          id: 'minhas',
+          title: 'Minhas Atividades',
+          route: '/MinhasAtividades',
+          kind: 'plain',
+          old: 'Visão geral das suas tarefas e prazos',
+          line: '[6] atividades abertas · [2] atrasadas · [3] projetos',
+          source: 'useMyActivities (lista inteira da pessoa). O cabeçalho não tem barra (ela fica na tabela abaixo), então a linha não muda com a busca.',
+        },
+        {
+          id: 'relatorio',
+          title: 'Relatório de Produtividade',
+          route: '/RelatorioProdutividade',
+          old: 'Análise de desempenho e métricas de execução',
+          tools: { search: true, month: true, filters: true },
+          line: '[64] atividades concluídas · [9] pessoas',
+          fil: { badge: 1, tags: [['Colaborador', 'Rafael Tavares']], line: '[12] de [64] atividades concluídas' },
+          empty: { q: 'maquete', line: '[0] de [64] atividades concluídas' },
+          source: 'N = useCompletedActivities (já tem os cartões de métrica, então sem R$/horas na linha).',
+          newQuery: 'M: mesma consulta no mês sem busca/Filtros, ou count head:true',
+        },
+        {
+          id: 'equipe',
+          title: 'Equipe',
+          route: '/Collaborators',
+          old: 'Gerencie sua equipe e permissões',
+          action: 'Novo Membro',
+          tools: { search: true },
+          chips: [
+            ['Todos', null, 12, 2, 0],
+            ['Ativos', 'emerald', 10, 2, 0],
+            ['Férias', 'neutral', 1, 0, 0],
+            ['Afastados', 'neutral', 1, 0, 0],
+          ],
+          line: '[12] pessoas na equipe',
+          fil: { q: 'arquiteta', line: '[2] de [12] pessoas na equipe' },
+          empty: { q: 'engenheiro', line: '[0] de [12] pessoas na equipe' },
+          source: 'N = useCollaboratorList(search). M = useCollaborators() (já existe e está em cache no app todo).',
+        },
+        {
+          id: 'aprovacoes',
+          title: 'Aprovações de Acesso',
+          route: '/AprovacoesAcesso',
+          kind: 'plain',
+          old: 'Gerencie solicitações de acesso ao sistema',
+          line: '[3] pedidos aguardando',
+          source: 'useAccessRequests (lista inteira). Sem barra de filtro. Zero: "0 pedidos aguardando".',
+        },
+
+        {
+          group: 'Financeiro e compras',
+          id: 'recebiveis',
+          title: 'Recebíveis',
+          route: '/AccountsReceivable',
+          old: 'Gerencie suas receitas e recebimentos',
+          action: 'Novo Recebível',
+          tools: { search: true, month: true, filters: true },
+          chips: [
+            ['Todos', null, 38, 5, 0],
+            ['Em atraso', 'rose', 3, 1, 0],
+            ['Previsto', 'blue', 22, 3, 0],
+            ['Recebido', 'emerald', 13, 1, 0],
+          ],
+          line: '[38] contas a receber',
+          fil: { q: 'alves moreira', line: '[5] de [38] contas a receber' },
+          empty: { q: 'condomínio', line: '[0] de [38] contas a receber' },
+          source: 'N = useReceivableList. Sem R$ na linha: os quatro cartões de total logo abaixo já dizem. Chip Em atraso → "3 contas em atraso".',
+          newQuery: 'M: count head:true no período sem busca/projeto (useHasAnyReceivables já faz o count sem período: vira o mesmo hook com range)',
+        },
+        {
+          id: 'pagar',
+          title: 'Contas a Pagar',
+          route: '/AccountsPayable',
+          old: 'Gerencie as despesas do escritório',
+          action: 'Nova Conta',
+          tools: { search: true, month: true, filters: true },
+          chips: [
+            ['Todos', null, 27, 4, 0],
+            ['Em atraso', 'rose', 2, 0, 0],
+            ['Previsto', 'blue', 15, 4, 0],
+            ['Pago', 'emerald', 10, 0, 0],
+          ],
+          line: '[27] contas a pagar',
+          fil: { badge: 1, tags: [['Recorrentes']], line: '[4] de [27] contas a pagar' },
+          empty: { q: 'aluguel sala 2', line: '[0] de [27] contas a pagar' },
+          source: 'N = usePayableList. Sem R$ (cartões de total).',
+          newQuery: 'M: igual a Recebíveis (count no período, a partir de useHasAnyPayables)',
+        },
+        {
+          id: 'fornecedores',
+          title: 'Fornecedores',
+          route: '/Fornecedores',
+          old: 'Gerencie parceiros e fornecedores do escritório',
+          action: 'Novo Fornecedor',
+          tools: { search: true, filters: true },
+          line: '[56] fornecedores',
+          fil: { badge: 1, tags: [['Nível', 'Ouro']], line: '[8] de [56] fornecedores' },
+          empty: { q: 'vidraçaria', line: '[0] de [56] fornecedores' },
+          source: 'N = useSuppliers. M = useHasAnySuppliers, que já faz count head:true e hoje devolve só "> 0": passa a devolver o número.',
+        },
+        {
+          id: 'orcamento',
+          title: 'Orçamento por Cliente',
+          route: '/OrcamentoCliente',
+          old: 'Checklist de orçamento de materiais por projeto',
+          action: 'Novo Checklist',
+          tools: { search: true, filters: true },
+          chips: [
+            ['Todos', null, 15, 3, 0],
+            ['Aberto', 'neutral', 4, 1, 0],
+            ['Em andamento', 'blue', 6, 2, 0],
+            ['Aguardando cliente', 'amber', 2, 0, 0],
+            ['Concluído', 'emerald', 3, 0, 0],
+          ],
+          line: '[15] checklists · [R$ 486 mil] estimados',
+          fil: { q: 'marcenaria', line: '[3] de [15] checklists · [R$ 92 mil]' },
+          empty: { q: 'piscina', line: '[0] de [15] checklists' },
+          source: 'N = useBudgetChecklists. R$ = useBudgetChecklistTotals (já carregado). M = useHasAnyBudgetChecklists (count head:true; passa a devolver o número).',
+        },
+
+        {
+          group: 'Sistema',
+          id: 'ajuda',
+          title: 'Central de ajuda',
+          route: '/Ajuda',
+          old: 'Os guias das telas que você usa, na ordem do caminho do cliente. Leia quando quiser: nada aqui é obrigatório.',
+          tools: { search: true },
+          line: '[14] guias · [5] lidos',
+          fil: { q: 'parcela', line: '[3] de [14] guias' },
+          empty: { q: 'stripe', line: '[0] de [14] guias' },
+          source: 'useHelp (GUIDES filtrados por permissão + help.read). Local, sem consulta. Ver dúvida 4 (a frase de hoje diz algo útil).',
+        },
+        {
+          id: 'config',
+          title: 'Configurações',
+          route: '/Settings',
+          kind: 'settings',
+          old: 'Ajustes do escritório que valem para todo o sistema',
+          source: 'Nada a contar: a frase fica.',
+        },
+        {
+          id: 'perfil',
+          title: 'Meu Perfil',
+          route: '/Perfil',
+          kind: 'settings',
+          old: 'Seus dados, sua foto e sua senha.',
+          source: 'Nada a contar: a frase fica.',
+        },
+        {
+          id: 'leads',
+          title: 'Leads do HausOne',
+          route: '/Leads (fora do escritório)',
+          old: 'Quem deixou e-mail na página de venda do sistema',
+          tools: { search: true },
+          line: '[37] leads',
+          fil: { q: 'arquitetura', line: '[9] de [37] leads' },
+          empty: { q: 'zzz', line: '[0] de [37] leads' },
+          source: 'useLeads (lista inteira). Tela da equipe do produto, entra pela mesma regra.',
+        },
+      ]
+
+      const S = { theme: 'claro', state: 'limpo', pattern: 'a' }
+
+      const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+      const nums = (s) => esc(s).replace(/\[([^\]]+)\]/g, '<span class="n">$1</span>')
+
+      function lineFor(sc) {
+        if (S.state === 'filtro' && sc.fil) return sc.fil.line
+        if (S.state === 'vazio' && sc.empty) return sc.empty.line
+        return sc.line
+      }
+      function inputs(sc) {
+        if (S.state === 'filtro' && sc.fil) return sc.fil
+        if (S.state === 'vazio' && sc.empty) return sc.empty
+        return {}
+      }
+
+      /* A linha sob o título, nos três padrões. */
+      function subHTML(sc, pattern = S.pattern, state = S.state) {
+        const counted = sc.line && !['panel', 'settings'].includes(sc.kind)
+        if (!counted) return `<p>${esc(sc.old)}</p>`
+        const live = `aria-live="polite" aria-atomic="true"`
+        let count
+        if (state === 'carregando') count = `<span class="count__skel" aria-hidden="true"></span><span class="sr-only">Contando…</span>`
+        else if (state === 'erro') count = ''
+        else count = nums(lineFor(sc))
+        if (pattern === 'a') return count ? `<p class="count" ${live} id="count-${sc.id}">${count}</p>` : ''
+        if (pattern === 'b') return `<p class="count" ${live} id="count-${sc.id}">${esc(sc.old)}${count ? ' · ' + count : ''}</p>`
+        return `<p>${esc(sc.old)}</p>${count ? `<p class="count count__sub" ${live} id="count-${sc.id}">${count}</p>` : ''}`
+      }
+
+      function toolsHTML(sc) {
+        const t = sc.tools || {}
+        const v = inputs(sc)
+        const parts = []
+        if (t.search) {
+          parts.push(`<div class="search"><i data-lucide="search"></i>
+            <input type="search" placeholder="Buscar…" aria-label="Buscar" autocomplete="off" value="${esc(v.q || '')}" data-live="${sc.live ? sc.id : ''}" />
+            <button type="button" class="search__clear" aria-label="Limpar busca" ${v.q ? '' : 'hidden'}><i data-lucide="x"></i></button></div>`)
+        }
+        if (t.month) {
+          parts.push(`<div class="range"><button type="button" class="range__step" aria-label="Mês anterior"><i data-lucide="chevron-left"></i></button>
+            <button type="button" class="trigger"><i data-lucide="calendar"></i>Este mês<i data-lucide="chevron-down" class="trigger__chev"></i></button>
+            <button type="button" class="range__step" aria-label="Próximo mês"><i data-lucide="chevron-right"></i></button></div>`)
+        } else if (t.period) {
+          parts.push(`<div class="range"><button type="button" class="trigger"><i data-lucide="calendar"></i>${t.period}<i data-lucide="chevron-down" class="trigger__chev"></i></button></div>`)
+        }
+        if (t.filters) {
+          parts.push(`<button type="button" class="trigger filters-btn"><i data-lucide="sliders-horizontal"></i>Filtros${v.badge ? `<span class="count-badge">${v.badge}</span>` : ''}</button>`)
+        }
+        const bar = parts.length ? `<div class="fbar" role="search" aria-label="Filtrar ${esc(sc.title)}">${parts.join('')}</div>` : ''
+        const action = sc.action ? `<button type="button" class="btn btn--primary ${bar ? 'page-head__action' : ''}"><i data-lucide="plus"></i>${esc(sc.action)}</button>` : ''
+        return bar || action ? `<div class="page-head__tools">${bar}${action}</div>` : ''
+      }
+
+      function chipsHTML(sc) {
+        if (!sc.chips || S.state === 'erro') return ''
+        const idx = S.state === 'filtro' ? 3 : S.state === 'vazio' ? 4 : 2
+        const btns = sc.chips
+          .map(([label, tone, ...counts], i) => {
+            const n = S.state === 'carregando' ? 0 : counts[idx - 2]
+            return `<button type="button" class="chip ${n ? '' : 'is-zero'}" aria-pressed="${i === 0}">${tone ? `<span class="chip__dot" style="--dot:var(--${tone}-dot)"></span>` : ''}${label}<span class="chip__n">${n}</span></button>`
+          })
+          .join('')
+        return `<div class="status-row"><div class="chips" role="group" aria-label="Status">${btns}</div></div>`
+      }
+
+      function tagsHTML(sc) {
+        const v = S.state === 'filtro' && sc.fil ? sc.fil : null
+        if (!v || !v.tags) return ''
+        return `<div class="active-row">${v.tags
+          .map(([k, val]) => `<span class="tag">${val ? `<span>${k}:</span> ${esc(val)}` : k}<button type="button" aria-label="Remover filtro ${k}"><i data-lucide="x"></i></button></span>`)
+          .join('')}<button type="button" class="clear-link">Limpar filtros</button></div>`
+      }
+
+      function headHTML(sc, pattern, state) {
+        if (sc.kind === 'detail') {
+          return `<div class="detail-head"><div class="detail-head__l">
+              <button type="button" class="btn btn--ghost-icon" aria-label="Voltar"><i data-lucide="arrow-left"></i></button>
+              <div><h1>${esc(sc.title)}</h1>${subHTML(sc, pattern, state).replace('<p class="count"', '<p class="count" style="font-size:0.875rem"')}</div></div>
+              <div class="detail-head__r"><button type="button" class="btn btn--outline"><i data-lucide="trending-up"></i>Adicionar ao Pipeline</button>
+              <button type="button" class="btn btn--primary"><i data-lucide="pencil"></i>Editar Cliente</button></div></div>`
+        }
+        const tools = toolsHTML(sc)
+        return `<div class="page-head ${tools ? '' : 'page-head--plain'}"><div class="page-head__title"><h1>${esc(sc.title)}</h1>${subHTML(sc, pattern, state)}</div>${tools}</div>`
+      }
+
+      function render() {
+        document.documentElement.classList.toggle('dark', S.theme === 'escuro')
+        const crm = SCREENS.find((s) => s.id === 'crm')
+        let html = `<h2 class="proto-h">Decisão · o mesmo cabeçalho do CRM nos três padrões, a 390px (366px úteis)</h2>
+          <div class="compare">${['a', 'b', 'c']
+            .map(
+              (p) => `<div><p class="compare__lbl"><b>${p.toUpperCase()}</b> · ${
+                { a: 'substitui a frase (recomendado)', b: 'mesma linha, após " · "', c: 'segunda linha cinza' }[p]
+              }</p><div class="frame m390">${headHTML(crm, p, S.state)}</div></div>`,
+            )
+            .join('')}</div>`
+        for (const sc of SCREENS) {
+          if (sc.group) html += `<h2 class="proto-h">${sc.group}</h2>`
+          html += `<section class="screen" aria-label="${esc(sc.title)}">
+            <div class="proto-meta"><code>${esc(sc.route)}</code><span>hoje: “${esc(sc.old)}”</span>
+              <span class="src">Fonte: ${esc(sc.source)}${sc.newQuery ? ` <span class="new">${esc(sc.newQuery)}</span>` : ''}</span></div>
+            <div class="frame">${headHTML(sc)}${chipsHTML(sc)}${tagsHTML(sc)}</div></section>`
+        }
+        document.getElementById('root').innerHTML = html
+        lucide.createIcons()
+        wireLive()
+      }
+
+      /* CRM interativo: a busca conta de verdade sobre 128 cadastros. */
+      const FIRST = ['Ana', 'Bruno', 'Carla', 'Diego', 'Elisa', 'Fábio', 'Gabriela', 'Heitor', 'Isabela', 'João', 'Larissa', 'Marcelo', 'Natália', 'Otávio', 'Paula', 'Renato']
+      const LAST = ['Alves', 'Borges', 'Cardoso', 'Duarte', 'Esteves', 'Faria', 'Guimarães', 'Moreira']
+      const OTHERS = ['Anápolis', 'Senador Canedo', 'Trindade', 'Rio Verde', 'Inhumas']
+      const CLIENTS = []
+      for (let i = 0; i < 128; i++) {
+        const city = i < 12 ? 'Goiânia' : OTHERS[i % OTHERS.length]
+        CLIENTS.push(`${FIRST[i % 16]} ${LAST[Math.floor(i / 16)]} ${city}`)
+      }
+      const fold = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+      const plural = (n, one, many) => `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`
+      function wireLive() {
+        document.querySelectorAll('input[data-live="crm"]').forEach((input) => {
+          const out = input.closest('.page-head').querySelector('.count')
+          const clear = input.parentElement.querySelector('.search__clear')
+          let t
+          const update = () => {
+            const q = fold(input.value.trim())
+            clear.hidden = !input.value
+            if (!out) return
+            if (!q) {
+              out.innerHTML = `<span class="n">${CLIENTS.length}</span> clientes`
+              return
+            }
+            /* "12 de 128 clientes": o substantivo concorda com M. */
+            const n = CLIENTS.filter((c) => fold(c).includes(q)).length
+            out.innerHTML = `<span class="n">${n}</span> de <span class="n">${CLIENTS.length}</span> ${CLIENTS.length === 1 ? 'cliente' : 'clientes'}`
+          }
+          input.addEventListener('input', () => {
+            clearTimeout(t)
+            t = setTimeout(update, 250)
+          })
+          clear.addEventListener('click', () => {
+            input.value = ''
+            update()
+            input.focus()
+          })
+        })
+      }
+
+      document.querySelectorAll('[data-seg]').forEach((seg) => {
+        seg.addEventListener('click', (e) => {
+          const b = e.target.closest('button')
+          if (!b) return
+          S[seg.dataset.seg] = b.dataset.v
+          seg.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)))
+          render()
+        })
+      })
+      const h = location.hash.slice(1).split(/[,&]/)
+      if (h.includes('escuro')) S.theme = 'escuro'
+      for (const st of ['filtro', 'vazio', 'carregando', 'erro']) if (h.includes(st)) S.state = st
+      for (const p of ['b', 'c']) if (h.includes(p)) S.pattern = p
+      document.querySelectorAll('[data-seg]').forEach((seg) =>
+        seg.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.v === S[seg.dataset.seg]))),
+      )
+      const mq = matchMedia('(max-width: 39.99rem)')
+      const syncWidth = () => document.body.classList.toggle('m390', mq.matches)
+      mq.addEventListener('change', syncWidth)
+      syncWidth()
+      render()
+    </script>
+  </body>
+</html>
