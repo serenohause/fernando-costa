@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Search, X } from 'lucide-react'
 import { useDebouncedValue } from '@/lib/use-debounced-value'
+import { cn } from '@/lib/utils'
 
 /*
   A BUSCA DO PADRÃO DE FILTRO (protótipo, item 1): h-9, lupa à esquerda,
@@ -11,18 +12,34 @@ import { useDebouncedValue } from '@/lib/use-debounced-value'
   recebe com atraso de 250ms — `useDebouncedValue`, o mesmo da busca do CRM.
   Limpar pelo × é imediato. Se o valor mudar por fora (o "Limpar filtros" do
   vazio), o campo acompanha.
+
+  DENTRO DA JANELA (prototypes/janelas-filtro.html) a mesma peça roda com
+  `immediate` (o filtro é em memória, sem rede para poupar) e `clearOnEscape`:
+  Esc com texto limpa a busca e o foco fica no campo; com o campo vazio o Esc
+  segue para a janela, que fecha. `data-list-search` marca o campo para o "/"
+  e para o Esc do DetailWindowHost.
 */
 export function SearchInput({
   value,
   onChange,
   searchIn,
   dataTour,
+  ariaLabel = 'Buscar',
+  immediate = false,
+  clearOnEscape = false,
+  className,
 }: {
   value: string
   onChange: (value: string) => void
   /* "cliente, projeto" */
   searchIn: string
   dataTour?: string
+  ariaLabel?: string
+  /* Repassa cada tecla na hora, sem o atraso de rede. */
+  immediate?: boolean
+  /* Esc com texto limpa a busca (a busca de lista da janela). */
+  clearOnEscape?: boolean
+  className?: string
 }) {
   const [text, setText] = useState(value)
   const [hint, setHint] = useState({ focus: false, hover: false })
@@ -52,11 +69,19 @@ export function SearchInput({
     inputRef.current?.focus()
   }
 
+  const edit = (next: string) => {
+    setText(next)
+    if (immediate) {
+      lastSent.current = next
+      onChange(next)
+    }
+  }
+
   const showHint = !text && (hint.focus || hint.hover)
 
   return (
     <div
-      className="relative w-52 max-sm:col-span-full max-sm:w-full"
+      className={cn('relative w-52 max-sm:col-span-full max-sm:w-full', className)}
       data-tour={dataTour}
       onMouseEnter={() => setHint((h) => ({ ...h, hover: true }))}
       onMouseLeave={() => setHint((h) => ({ ...h, hover: false }))}
@@ -67,10 +92,21 @@ export function SearchInput({
         type="search"
         autoComplete="off"
         placeholder="Buscar…"
-        aria-label="Buscar"
+        aria-label={ariaLabel}
         aria-describedby={hintId}
+        data-list-search={clearOnEscape ? '' : undefined}
         value={text}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => edit(event.target.value)}
+        onKeyDown={
+          clearOnEscape
+            ? (event) => {
+                if (event.key === 'Escape' && event.currentTarget.value) {
+                  event.preventDefault()
+                  clear()
+                }
+              }
+            : undefined
+        }
         onFocus={() => setHint((h) => ({ ...h, focus: true }))}
         onBlur={() => setHint((h) => ({ ...h, focus: false }))}
         className="h-9 w-full rounded-md border border-input bg-card px-9 text-sm text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:shadow-[0_0_0_1px_hsl(var(--ring))] focus-visible:outline-hidden max-sm:h-10 max-sm:text-base [&::-webkit-search-cancel-button]:hidden"
