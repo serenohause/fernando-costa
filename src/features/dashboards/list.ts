@@ -195,8 +195,10 @@ function windowOf(period: MonthYear | DateRange): DateRange {
 }
 
 /*
-  "Contratos Fechados (Mês)" (Dashboard.jsx:191-207): contrato APROVADO com data
-  de assinatura dentro do mês escolhido.
+  "Contratos Fechados (Mês)" (Dashboard.jsx:191-207): contrato com data de
+  assinatura dentro do mês escolhido. O original pede status APROVADO; aqui
+  vale qualquer status menos "Em negociação" e "Rescindido" — o aprovado vira
+  "Em execução" e saía da conta (ver `contractClosedIn`, recortes.ts).
 
   DIVERGÊNCIA CONSCIENTE, e é de um dia inteiro. O original compara
   `new Date(c.signature_date) >= startOfMonth(...)`, e `signature_date` é coluna

@@ -304,7 +304,8 @@ export function paidBetween(rows: PaidLike[], range: DateRange): number {
 /* ═══ Comercial do mês ═══════════════════════════════════════════════════ */
 
 /*
-  Contrato APROVADO com assinatura dentro do intervalo — a regra de
+  Contrato ASSINADO dentro do intervalo, fora "Em negociação" e "Rescindido"
+  (`contractClosedIn`, recortes.ts) — a regra de
   `closedContractsIn` (list.ts), que agora delega para cá. Comparação de texto
   `YYYY-MM-DD`, sem fuso no meio; ver a divergência de um dia registrada lá.
 */

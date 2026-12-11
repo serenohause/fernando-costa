@@ -116,10 +116,12 @@ const contratos = [
   { status: 'approved', signature_date: '2026-11-01', total_value: 10 },
   { status: 'approved', signature_date: '2026-11-10', total_value: 20 },
   { status: 'approved', signature_date: '2026-11-11', total_value: 40 },
-  { status: 'draft', signature_date: '2026-11-03', total_value: 80 },
+  { status: 'negotiating', signature_date: '2026-11-03', total_value: 80 },
   { status: 'approved', signature_date: null, total_value: 160 },
+  { status: 'in_progress', signature_date: '2026-11-05', total_value: 320 },
+  { status: 'terminated', signature_date: '2026-11-06', total_value: 640 },
 ]
-caso('C1  aprovado com assinatura no intervalo, bordas incluídas', { count: 2, value: 30 }, closedContractsBetween(contratos, { from: '2026-11-01', to: '2026-11-10' }))
+caso('C1  assinado no intervalo (fora negociação e rescindido), bordas incluídas', { count: 3, value: 350 }, closedContractsBetween(contratos, { from: '2026-11-01', to: '2026-11-10' }))
 const negs = [
   { status: 'won', closed_at: '2026-11-02' },
   { status: 'lost', closed_at: '2026-11-03' },

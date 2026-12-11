@@ -46,7 +46,7 @@ export const dashboardOverviewGuide: Guide = {
     {
       title: 'Acompanhar comercial, projetos e entregas',
       steps: [
-        'Comercial conta os contratos aprovados com assinatura no período, o valor deles e a conversão das negociações fechadas no período.',
+        'Comercial conta os contratos assinados no período (menos os em negociação e os rescindidos), o valor deles e a conversão das negociações fechadas no período.',
         'Clicar em Contratos fechados ou em Valor fechado abre a lista dos contratos. Clicar em Conversão abre as negociações ganhas e perdidas do período.',
         'Projetos por etapa divide os projetos em Não iniciado, Em andamento e Finalizado. Cada projeto conta em um só. Clicar numa etapa abre a lista dos projetos dela.',
         'Próximas entregas · 15 dias lista as tarefas ainda não concluídas com prazo nos próximos 15 dias. O número ao lado conta todas; a lista mostra até dez.',

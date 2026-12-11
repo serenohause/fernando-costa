@@ -1368,8 +1368,8 @@ export function useStageProjectsRecorte(stage: ProjectStageKey): RecorteQuery<Pr
 }
 
 /*
-  "CONTRATOS FECHADOS" / "VALOR FECHADO" da Visão Geral: aprovados com
-  assinatura no período — `contractClosedIn`, a regra de
+  "CONTRATOS FECHADOS" / "VALOR FECHADO" da Visão Geral: assinados no
+  período, fora negociação e rescindidos — `contractClosedIn`, a regra de
   `closedContractsBetween`. A janela do período é a mesma do bloco (o mês
   inteiro num recorte de mês). Assinatura mais recente primeiro.
 */

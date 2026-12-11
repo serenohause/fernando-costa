@@ -31,7 +31,7 @@ import {
                                        a escada de "Projetos por etapa"
     projetos.progresso.<abaixo30|acima80|todos>
                                        "abaixo de 30%", "acima de 80%", "Progresso médio"
-    contratos.fechados.2026-12         aprovados com assinatura no período
+    contratos.fechados.2026-12         assinados no período (fora negociação e rescindidos)
 
   Os recortes do Painel Executivo carregam os dois filtros da barra dele, como
   o número que abriram: `.p-<projeto>` e `.c-<colaborador>`.
@@ -326,23 +326,37 @@ export function contratosRecorteSubtitle(def: ContratosRecorte, today: string): 
       : range
         ? `${formatBr(range.from).slice(0, 5)} – ${formatBr(range.to)}`
         : 'Todo o período'
-  return `${when} · aprovados, por data de assinatura`
+  return `${when} · assinados, por data de assinatura, sem rescindidos`
 }
 
-/* A tela de Contratos com "Aprovados" e o mesmo período (por assinatura). */
+/* A tela de Contratos com o mesmo período (por assinatura). Sem chip de
+   status: o recorte junta Aprovado, Em execução e Concluído, e a tela só
+   escolhe um. */
 export function contratosRecorteScreen(def: ContratosRecorte, today: string): { label: string; href: string } {
-  const params = new URLSearchParams({ status: 'aprovados' })
+  const params = new URLSearchParams()
   for (const [key, value] of Object.entries(periodToParams(def.period, today))) params.set(key, value)
   return { label: 'Ver na tela de Contratos', href: `/Contracts?${params.toString()}` }
 }
 
-/* A regra de `closedContractsBetween` (overview.ts), numa linha. */
+/*
+  A regra de `closedContractsBetween` (overview.ts), numa linha: CONTRATO
+  ASSINADO NO PERÍODO, qualquer que seja o status de hoje — menos "Em
+  negociação" (ainda não fechou) e "Rescindido" (desfeito).
+
+  Era só `approved`, e o número caía com o andamento: o contrato aprovado
+  vira "Em execução" quando o projeto começa, e novembro/2026 mostrava 0
+  contratos fechados com 14 assinados (R$ 3.302.100, todos já em execução).
+  Fechar é assinar; o status de hoje diz o que aconteceu depois. Decisão do
+  usuário em 2026-12-11.
+*/
+const NOT_CLOSED = new Set(['negotiating', 'terminated'])
+
 export function contractClosedIn(
   contract: { status: string; signature_date: string | null },
   range: { from: string; to: string },
 ): boolean {
   return (
-    contract.status === 'approved' &&
+    !NOT_CLOSED.has(contract.status) &&
     contract.signature_date != null &&
     contract.signature_date >= range.from &&
     contract.signature_date <= range.to

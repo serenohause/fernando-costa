@@ -210,13 +210,16 @@ console.log('\nRecorte de contratos fechados\n')
 const fech = parseContratosRecorte('contratos.fechados.2026-12')
 caso('K1  leitura e ida e volta', [{ k: 'fechados', period: { k: 'month', y: 2026, m: 12 } }, 'contratos.fechados.2026-12', 'contratos.fechados.2026-12-04_2026-12-10'], [fech, serializeContratosRecorte(fech, TODAY), serializeContratosRecorte(parseContratosRecorte('contratos.fechados.2026-12-04_2026-12-10'), TODAY)])
 caso('K2  inválidos', [null, null, null], [parseContratosRecorte('contratos.fechados'), parseContratosRecorte('contratos.abertos.2026-12'), parseContratosRecorte('contratos.fechados.2026-13')])
-caso('K3  textos', [{ title: 'Contratos fechados em dezembro', crumb: 'Contratos fechados em dezembro' }, 'Dezembro 2026 · aprovados, por data de assinatura', '/Contracts?status=aprovados&periodo=este-mes'], [contratosRecorteTitle(fech), contratosRecorteSubtitle(fech, TODAY), contratosRecorteScreen(fech, TODAY).href])
+caso('K3  textos', [{ title: 'Contratos fechados em dezembro', crumb: 'Contratos fechados em dezembro' }, 'Dezembro 2026 · assinados, por data de assinatura, sem rescindidos', '/Contracts?periodo=este-mes'], [contratosRecorteTitle(fech), contratosRecorteSubtitle(fech, TODAY), contratosRecorteScreen(fech, TODAY).href])
 const dez = { from: '2026-12-01', to: '2026-12-31' }
-caso('K4  regra: aprovado com assinatura no período', [true, false, false, false], [
+caso('K4  regra: assinado no período, fora negociação e rescindido', [true, false, false, false, true, true, false], [
   contractClosedIn({ status: 'approved', signature_date: '2026-12-01' }, dez),
   contractClosedIn({ status: 'negotiating', signature_date: '2026-12-01' }, dez),
   contractClosedIn({ status: 'approved', signature_date: null }, dez),
   contractClosedIn({ status: 'approved', signature_date: '2026-11-30' }, dez),
+  contractClosedIn({ status: 'in_progress', signature_date: '2026-12-05' }, dez),
+  contractClosedIn({ status: 'completed', signature_date: '2026-12-31' }, dez),
+  contractClosedIn({ status: 'terminated', signature_date: '2026-12-05' }, dez),
 ])
 
 console.log('\nO período que o número do painel abre\n')
