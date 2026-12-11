@@ -37,7 +37,7 @@ export const dashboardOverviewGuide: Guide = {
         'Nos outros recortes, a seta compara com o período anterior do mesmo tamanho: Últimos 7 dias contra os 7 dias antes deles, e a tela escreve "vs. os 7 dias anteriores".',
         'Seta verde é melhora, vermelha é piora. Em Pago, cair é melhora.',
         'Clicar em Recebido, Previsto ou Pago abre a lista de contas que somam o número. Resultado é uma conta, e não abre lista.',
-        'Fluxo de caixa mostra o Recebido e o Pago dos 6 meses que terminam no mês do período, cada um no mês do pagamento. O mês em andamento leva um asterisco. Clicar numa barra abre as contas dela.',
+        'Fluxo de caixa mostra o Recebido e o Pago dos 6 meses que terminam no mês do período, cada um no mês do pagamento, em duas linhas. A faixa entre elas é o resultado. O mês em andamento leva um asterisco e sai tracejado. Clicar num ponto abre as contas dele. O botão Tabela mostra os mesmos números em tabela.',
       ],
     },
     {

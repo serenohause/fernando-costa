@@ -1,11 +1,11 @@
-import { useMemo, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   ArrowRight,
   Briefcase,
   CalendarCheck,
-  ChartColumn,
+  ChartLine,
   ChevronRight,
   Clock,
   FolderKanban,
@@ -49,8 +49,9 @@ import { STALLED_DAYS } from '../list'
 import { serializeContratosRecorte, type ProjectStageKey } from '../recortes'
 import AttentionTile, { type AttentionStatus } from './AttentionTile'
 import CashFlowChart from './CashFlowChart'
+import { ChartDataTable, ChartLegend, HeadTools, TableToggle } from './chart-parts'
 import DeltaText from './DeltaText'
-import { TipHint, TipRow, usePanelTip } from './PanelTip'
+import { ChartKey, TipHint, TipRow, TipTitle, usePanelTip } from './PanelTip'
 
 /*
   "VISÃO GERAL" — o redesenho aprovado em prototypes/paineis.html (tela #geral),
@@ -74,7 +75,7 @@ import { TipHint, TipRow, usePanelTip } from './PanelTip'
   OS NÚMEROS ABREM A JANELA DE DETALHE (prototypes/janelas.html): cada número
   com uma lista por trás abre o RECORTE dela, na mesma régua que o contou —
   "Contas em atraso" (`atraso`), "Projetos em risco" (`projetos.risco`), o
-  Recebido, o Previsto e o Pago do período, cada barra do fluxo de caixa, os
+  Recebido, o Previsto e o Pago do período, cada ponto do fluxo de caixa, os
   contratos fechados, a Conversão, "Negociações paradas" e cada etapa de
   projeto; a entrega abre a ficha da tarefa.
   A janela sempre tem destino, e o que a pessoa lê nela a RLS decide.
@@ -83,7 +84,7 @@ import { TipHint, TipRow, usePanelTip } from './PanelTip'
   (decisão do usuário em 2026-12-11, regra e caso da parcela paga sem data em
   overview.ts, `isPaidBetween`): abrem `recebido.<período>`/`pago.<período>`,
   sem modificador, que somam a mesma coisa e levam `?por=pagamento` para a tela
-  de destino; cada barra do fluxo de caixa é o mês do PAGAMENTO e abre o mesmo
+  de destino; cada ponto do fluxo de caixa é o mês do PAGAMENTO e abre o mesmo
   recorte daquele mês. O Previsto é tudo o que VENCE no período
   (`todas.<período>`). A Conversão (ganhas ÷ fechadas pela data de
   fechamento, `closingMetrics` sobre o mesmo período) abre a BASE dela,
@@ -104,16 +105,17 @@ const PANEL_PERIOD_OPTIONS = { future: false, all: false }
 const NO_FIELDS = z.object({})
 const NO_DEFAULTS = {}
 
-/* As três etapas, com as séries do protótipo: slate, sky e indigo. */
+/* As três etapas na rampa ORDINAL do acento (prototypes/graficos.html):
+   soft → accent → strong. */
 const STAGES: {
   key: 'notStarted' | 'inProgress' | 'completed'
   label: string
   swatch: string
   recorte: ProjectStageKey
 }[] = [
-  { key: 'notStarted', label: 'Não iniciado', swatch: 'bg-chart-slate', recorte: 'nao-iniciado' },
-  { key: 'inProgress', label: 'Em andamento', swatch: 'bg-chart-sky', recorte: 'andamento' },
-  { key: 'completed', label: 'Finalizado', swatch: 'bg-chart-indigo', recorte: 'finalizado' },
+  { key: 'notStarted', label: 'Não iniciado', swatch: 'bg-chart-accent-soft', recorte: 'nao-iniciado' },
+  { key: 'inProgress', label: 'Em andamento', swatch: 'bg-chart-accent', recorte: 'andamento' },
+  { key: 'completed', label: 'Finalizado', swatch: 'bg-chart-accent-strong', recorte: 'finalizado' },
 ]
 
 const recorte = (id: string): DetailRef => ({ kind: 'recorte', id })
@@ -186,6 +188,7 @@ export default function Dashboard() {
   const stageTotal = projectStages.notStarted + projectStages.inProgress + projectStages.completed
   const stagePct = (n: number) => (stageTotal > 0 ? Math.round((n / stageTotal) * 100) : 0)
   const { bind: bindStageTip, node: stageTipNode } = usePanelTip()
+  const [cashTable, setCashTable] = useState(false)
 
   return (
     <div>
@@ -322,36 +325,41 @@ export default function Dashboard() {
 
           {/* FLUXO DE CAIXA — último no celular */}
           <section aria-labelledby="h-cash" className={cn(CARD, 'max-md:order-10')}>
-            <div className={CARD_HEAD}>
+            <div className={CHART_HEAD}>
               <div>
                 <h2 id="h-cash" className={CARD_TITLE}>
-                  <ChartColumn className={CARD_TITLE_ICON} aria-hidden="true" />
+                  <ChartLine className={CARD_TITLE_ICON} aria-hidden="true" />
                   Fluxo de caixa
                 </h2>
                 <p className={CARD_SUB}>
-                  {sixMonthsCaption(comparison.period)} · clique numa barra para ver as contas
+                  {sixMonthsCaption(comparison.period)} · clique num ponto para ver as contas
                 </p>
               </div>
-              <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-[0.75rem] text-soft">
-                <li className="inline-flex items-center gap-1.5">
-                  <span className="size-2.5 shrink-0 rounded-[2px] bg-chart-sky" />
-                  Recebido
-                </li>
-                <li className="inline-flex items-center gap-1.5">
-                  <span className="size-2.5 shrink-0 rounded-[2px] bg-chart-slate" />
-                  Pago
-                </li>
-              </ul>
+              <HeadTools>
+                <ChartLegend items={CASH_LEGEND} />
+                <TableToggle pressed={cashTable} onToggle={() => setCashTable((on) => !on)} />
+              </HeadTools>
             </div>
             <div className={CARD_BODY}>
               {loading.cashFlow ? (
                 <Skeleton className="h-[240px] w-full max-[500px]:h-[200px]" />
+              ) : cashTable ? (
+                <ChartDataTable
+                  columns={['Mês', 'Recebido', 'Pago', 'Resultado']}
+                  rows={cashFlow.map((d) => [
+                    d.full,
+                    formatBRL(d.received),
+                    formatBRL(d.paid),
+                    formatBRL(d.received - d.paid),
+                  ])}
+                />
               ) : (
                 <CashFlowChart data={cashFlow} open={(point, series) => cashRef(point.key, series)} />
               )}
               {inProgressMonth ? (
                 <p className="mt-2 text-[0.75rem] text-muted-foreground">
                   * {inProgressMonth.full.split(' ')[0]} em andamento, até {comparison.todayLabel}.
+                  Trecho tracejado = mês parcial.
                 </p>
               ) : null}
             </div>
@@ -441,27 +449,29 @@ export default function Dashboard() {
                 ) : (
                   <>
                     {/* Cada segmento e cada número da legenda abrem o recorte
-                        da etapa. O segmento é estreito (12px): é a legenda que
-                        leva o foco do teclado, e o segmento é atalho de mouse. */}
+                        da etapa. O segmento é estreito (8px, reto): é a legenda
+                        que leva o foco do teclado, e o segmento é atalho de
+                        mouse. */}
                     <div
-                      className="mt-1 mb-4 flex h-3 gap-[2px] [&>span:first-child]:rounded-l-[4px] [&>span:last-child]:rounded-r-[4px]"
+                      className="mt-1 mb-4 flex h-2 gap-[2px]"
                       role="img"
                       aria-label={STAGES.map((s) => `${s.label} ${projectStages[s.key]}`).join(', ')}
                     >
                       {stageTotal === 0 ? (
-                        <span className="block h-full flex-1 bg-muted" />
+                        <span className="block h-full flex-1 bg-chart-wash" />
                       ) : (
                         STAGES.filter((s) => projectStages[s.key] > 0).map((s) => (
                           <span
                             key={s.key}
-                            className={cn('block h-full cursor-pointer hover:opacity-80', s.swatch)}
+                            className={cn('block h-full cursor-pointer hover:brightness-[1.08]', s.swatch)}
                             style={{ flex: projectStages[s.key] }}
                             onClick={() => openDetail(recorte(`projetos.etapa.${s.recorte}`))}
                             {...bindStageTip(() => (
                               <>
+                                <TipTitle>{s.label}</TipTitle>
                                 <TipRow
                                   swatch={s.swatch}
-                                  label={s.label}
+                                  label="Projetos"
                                   value={`${projectStages[s.key]} de ${stageTotal}`}
                                 />
                                 <TipHint>Clique para ver os projetos</TipHint>
@@ -484,7 +494,7 @@ export default function Dashboard() {
                               className="group -m-1.5 flex w-[calc(100%+0.75rem)] cursor-pointer flex-col gap-0.5 rounded-md border border-transparent p-1.5 text-left [font:inherit] text-inherit transition-colors hover:border-faint hover:bg-elevated focus-visible:shadow-[0_0_0_1px_var(--color-ring)] focus-visible:outline-none"
                             >
                               <span className="inline-flex items-center gap-1.5 text-[0.75rem] text-soft">
-                                <span className={cn('size-2.5 shrink-0 rounded-[2px]', s.swatch)} />
+                                <ChartKey className={s.swatch} />
                                 {s.label}
                                 <ChevronRight
                                   className="ml-auto size-3.5 shrink-0 text-faint group-hover:text-foreground"
@@ -613,6 +623,18 @@ function attentionStatus(count: number, level: 'crit' | 'warn'): AttentionStatus
 /* As classes do `.card` do protótipo — shadow-xs é o `0 1px 2px` de lá. */
 const CARD = 'min-w-0 rounded-xl border bg-card shadow-xs'
 const CARD_HEAD = 'flex items-start justify-between gap-3 px-5 pt-[1.125rem] pb-3'
+/* `.card__head` de prototypes/graficos.html: quebra a legenda e o botão
+   "Tabela" para baixo do título quando não cabem ao lado. */
+const CHART_HEAD =
+  'flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-5 pt-[1.125rem] pb-3'
+
+/* A legenda do Fluxo de caixa: traço para as linhas, quadrado lavado (com o
+   contorno do acento a 35%) para a faixa do resultado. */
+const CASH_LEGEND = [
+  { label: 'Recebido', swatch: 'bg-chart-accent', line: true },
+  { label: 'Pago', swatch: 'bg-chart-neutral', line: true },
+  { label: 'Resultado', swatch: 'bg-chart-wash', keyClassName: 'inset-ring inset-ring-chart-accent/35' },
+]
 const CARD_TITLE = 'm-0 flex items-center gap-2 text-[0.9375rem] font-semibold'
 const CARD_TITLE_ICON = 'size-4 shrink-0 text-soft'
 const CARD_SUB = 'mt-0.5 text-[0.75rem] text-muted-foreground'
