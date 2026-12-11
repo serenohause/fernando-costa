@@ -43,7 +43,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Progress } from '@/components/ui/progress'
+import { Meter } from '@/components/ui/meter'
 import { formatCurrencyBRL } from '@/lib/format'
 import {
   BUDGET_CHECKLIST_STATUS,
@@ -497,7 +497,7 @@ export default function BudgetChecklists() {
                     </span>
                     <span>{totals.progress_percent}%</span>
                   </div>
-                  <Progress value={totals.progress_percent} className="h-2" />
+                  <Meter value={totals.progress_percent} size={6} label={`${totals.progress_percent}% dos itens finalizados`} />
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 text-xs">

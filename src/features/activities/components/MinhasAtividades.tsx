@@ -7,6 +7,7 @@ import {
   AlertCircle,
   Calendar,
   CheckCircle2,
+  CircleAlert,
   Clock,
   FolderKanban,
   PlayCircle,
@@ -30,6 +31,7 @@ import { Badge } from '@/components/ui/badge'
 import ClientLink from '@/features/crm/components/ClientLink'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { Meter } from '@/components/ui/meter'
 import { ClickableStat, EntityLink, useOpenDetail } from '@/components/shared/detail-window'
 import { useCurrentCollaborator, useMenuPermissions } from '@/features/auth/hooks'
 import { useProjectProgress, useProjects, useTasks } from '@/features/projects/hooks'
@@ -526,16 +528,24 @@ export default function MinhasAtividades() {
                       </div>
                     )}
 
-                    <div className="mt-2 w-full bg-muted rounded-full h-1.5">
-                      <div
-                        className={`h-1.5 rounded-full transition-all ${
-                          project.hasOverdueTasks ? 'bg-rose-500' : 'bg-violet-500'
-                        }`}
-                        style={{ width: `${project.progressPercent}%` }}
-                      />
-                    </div>
+                    {/* O medidor único (prototypes/graficos.html): atraso é
+                        status, então além da cor vem o ícone e a palavra. */}
+                    <Meter
+                      className="mt-2"
+                      value={project.progressPercent}
+                      tone={project.hasOverdueTasks ? 'crit' : 'accent'}
+                    />
                     <p className="text-xs text-muted-foreground">
                       Progresso: {project.progressPercent}%
+                      {project.hasOverdueTasks ? (
+                        <>
+                          {' · '}
+                          <span className="inline-flex items-center gap-1 font-medium text-status-crit-ink">
+                            <CircleAlert className="size-[0.8125rem] shrink-0" aria-hidden="true" />
+                            tarefa atrasada
+                          </span>
+                        </>
+                      ) : null}
                     </p>
                   </div>
                 </div>

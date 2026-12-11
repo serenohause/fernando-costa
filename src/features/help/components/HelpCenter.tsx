@@ -12,7 +12,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { Progress } from '@/components/ui/progress'
+import { Meter } from '@/components/ui/meter'
 import { createPageUrl } from '@/lib/page-url'
 import { describeActiveFilters, searchBit } from '@/lib/filter-text'
 import { buildTrails, guideAccessKind, guideVisible, isFullGuide, searchTrails } from '../access'
@@ -100,7 +100,7 @@ function HelpCenterTrails() {
           </p>
         </div>
         <div className="min-w-56">
-          <Progress value={pct} aria-label="Guias lidos" />
+          <Meter value={pct} size={6} label="Guias lidos" />
           <p className="mt-1.5 text-xs text-muted-foreground tabular-nums">
             {readCount} de {fullGuides.length} guias prontos lidos
           </p>

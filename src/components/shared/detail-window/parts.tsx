@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, type ReactNode } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { ChevronRight, CircleAlert, Info, RotateCw, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Meter } from '@/components/ui/meter'
 import { cn } from '@/lib/utils'
 import { FICHA_ATTR, useOpenDetail } from './context'
 import { refKey, type DetailRef } from './refs'
@@ -268,17 +269,12 @@ export function DescText({ children }: { children: ReactNode }) {
 
 /* ── Progresso e pessoas ───────────────────────────────────────────────── */
 
+/* O medidor único (components/ui/meter): fino de 4px nas fichas, 6px ao lado
+   do percentual grande (ProgressLine) — `.meter` / `.meter--6` de
+   prototypes/graficos.html. */
 export function ProgressBar({ percent, thin = false, label }: { percent: number; thin?: boolean; label?: string }) {
   const value = Math.max(0, Math.min(100, Math.round(percent)))
-  return (
-    <div
-      className={cn('overflow-hidden rounded-full bg-muted', thin ? 'h-1' : 'h-2')}
-      role="img"
-      aria-label={label ?? `${value}% concluído`}
-    >
-      <span className="block h-full rounded-full bg-primary" style={{ width: `${value}%` }} />
-    </div>
-  )
+  return <Meter value={value} size={thin ? 4 : 6} label={label ?? `${value}% concluído`} />
 }
 
 export function ProgressLine({ percent, note }: { percent: number; note?: ReactNode }) {

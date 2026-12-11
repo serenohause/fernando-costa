@@ -35,7 +35,7 @@ export function usePanelTip() {
     [show, hide],
   )
 
-  return { tip, bind, node: <PanelTipBox tip={tip} /> }
+  return { tip, bind, show, hide, node: <PanelTipBox tip={tip} /> }
 }
 
 function PanelTipBox({ tip }: { tip: TipState }) {
@@ -60,7 +60,7 @@ function PanelTipBox({ tip }: { tip: TipState }) {
     <div
       ref={ref}
       role="tooltip"
-      className="pointer-events-none fixed z-[100] min-w-40 max-w-64 rounded-md border bg-popover px-2.5 py-2 text-[0.75rem] text-foreground shadow-md"
+      className="pointer-events-none fixed z-[100] min-w-44 max-w-64 rounded-md border bg-popover px-2.5 py-2 text-[0.75rem] text-foreground shadow-md"
     >
       {tip.content}
     </div>,
@@ -76,20 +76,34 @@ export function TipRow({
   label,
   value,
   swatch,
+  line = false,
 }: {
   label: ReactNode
   value: ReactNode
-  /* Classe de fundo do quadradinho da série (`bg-chart-sky`...). */
+  /* Classe de fundo da chave da série (`bg-chart-accent`...). */
   swatch?: string
+  /* A chave espelha a marca (prototypes/graficos.html): traço para linha,
+     quadrado reto para barra e área — nunca quadradinho arredondado. */
+  line?: boolean
 }) {
   return (
-    <div className="flex items-center justify-between gap-1.5">
+    <div className="flex items-center justify-between gap-3">
       <span className="inline-flex items-center gap-1.5 text-soft">
-        {swatch ? <span className={`size-2.5 shrink-0 rounded-[2px] ${swatch}`} /> : null}
+        {swatch ? <ChartKey className={swatch} line={line} /> : null}
         {label}
       </span>
       <strong className="font-semibold tabular-nums">{value}</strong>
     </div>
+  )
+}
+
+/* `.key` / `.key--line` do protótipo: 10×10 reto, ou traço de 14×2. */
+export function ChartKey({ className, line = false }: { className?: string; line?: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`shrink-0 ${line ? 'h-0.5 w-3.5' : 'size-2.5'} ${className ?? ''}`}
+    />
   )
 }
 

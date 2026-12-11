@@ -31,6 +31,7 @@ import {
   type ActiveFilter,
   type FilterField,
 } from "@/components/shared/filter-bar";
+import { Meter } from "@/components/ui/meter";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useActivityReadScope } from "@/features/activities/hooks";
 import { usePhaseLabel } from "@/features/kanban/hooks";
@@ -44,6 +45,7 @@ import { serializeProjetosRecorte, type ProjetosRecorte } from "../recortes";
 import type { ExecutiveFilters } from "../types";
 import AttentionTile, { type AttentionStatus } from "./AttentionTile";
 import DeltaText from "./DeltaText";
+import { BarList, BarListRow, ChartLegend } from "./chart-parts";
 import { TipRow, TipTitle, usePanelTip } from "./PanelTip";
 
 /*
@@ -503,7 +505,7 @@ export default function DashboardExecutivo() {
               data-tour="executive-team"
               className={cn(CARD, "flex flex-col")}
             >
-              <div className={CARD_HEAD}>
+              <div className={CHART_HEAD}>
                 <div>
                   <h2 id="h-cap" className={CARD_TITLE}>
                     <Users className={CARD_TITLE_ICON} aria-hidden="true" />
@@ -514,16 +516,12 @@ export default function DashboardExecutivo() {
                     {asOf}, mais carregado primeiro
                   </p>
                 </div>
-                <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-[0.75rem] text-soft">
-                  <li className="inline-flex items-center gap-1.5">
-                    <span className="size-2.5 shrink-0 rounded-[2px] bg-chart-sky" />
-                    Em dia
-                  </li>
-                  <li className="inline-flex items-center gap-1.5">
-                    <span className="size-2.5 shrink-0 rounded-[2px] bg-status-crit-ink" />
-                    Atrasadas
-                  </li>
-                </ul>
+                <ChartLegend
+                  items={[
+                    { label: "Em dia", swatch: "bg-chart-neutral" },
+                    { label: "Atrasadas", swatch: "bg-status-crit-ink" },
+                  ]}
+                />
               </div>
               <div className={cn(CARD_BODY, "flex-1")}>
                 {loading.capacity ? (
@@ -551,7 +549,7 @@ export default function DashboardExecutivo() {
                             {load.needsAction ? null : (
                               <>
                                 <TipRow
-                                  swatch="bg-chart-sky"
+                                  swatch="bg-chart-neutral"
                                   label="Em dia"
                                   value={open - late}
                                 />
@@ -617,12 +615,12 @@ export default function DashboardExecutivo() {
                         </span>
                         {load.needsAction ? null : (
                           <div
-                            className="col-span-full flex h-2 gap-[2px] overflow-hidden rounded-[4px]"
+                            className="col-span-full flex h-1.5 gap-[2px]"
                             aria-hidden="true"
                           >
                             {open - late > 0 && maxOpen > 0 ? (
                               <span
-                                className="block h-full rounded-[4px] bg-chart-sky"
+                                className="block h-full bg-chart-neutral"
                                 style={{
                                   width: `${((open - late) / maxOpen) * 100}%`,
                                 }}
@@ -630,7 +628,7 @@ export default function DashboardExecutivo() {
                             ) : null}
                             {late > 0 && maxOpen > 0 ? (
                               <span
-                                className="block h-full rounded-[4px] bg-status-crit-ink"
+                                className="block h-full bg-status-crit-ink"
                                 style={{ width: `${(late / maxOpen) * 100}%` }}
                               />
                             ) : null}
@@ -664,45 +662,34 @@ export default function DashboardExecutivo() {
                   <EmptyLine>Nenhum projeto ativo.</EmptyLine>
                 ) : (
                   <>
-                    <ul className="m-0 flex list-none flex-col gap-1 p-0">
-                      {phases.bars.map((bar) => {
-                        return (
-                          <li
-                            key={bar.phase}
-                            {...rowLink(
-                              projectsCut({ k: "fase", phase: bar.phase }),
-                              openDetail,
-                            )}
-                            aria-label={`${bar.label}: ${plural(bar.count, "projeto", "projetos")}. Ver os projetos`}
-                            {...bindTip(() => (
-                              <>
-                                <TipTitle>{bar.label}</TipTitle>
-                                <TipRow label="Projetos" value={bar.count} />
-                              </>
-                            ))}
-                            className="grid cursor-pointer grid-cols-[minmax(7rem,11rem)_1fr_2rem] items-center gap-3 rounded-md px-2 py-1.5 text-[0.8125rem] hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
-                          >
-                            <span className="truncate text-soft">
-                              {bar.label}
-                            </span>
-                            <span
-                              className="flex h-2 overflow-hidden rounded-[4px] bg-muted"
-                              aria-hidden="true"
-                            >
-                              <span
-                                className="block h-full rounded-[4px] bg-chart-sky"
-                                style={{
-                                  width: `${(bar.count / maxPhase) * 100}%`,
-                                }}
+                    {/* `.blist` (prototypes/graficos.html): lavado do acento
+                        com o fio de 2px na base; a linha abre o recorte da
+                        fase. */}
+                    <BarList>
+                      {phases.bars.map((bar) => (
+                        <BarListRow
+                          key={bar.phase}
+                          label={bar.label}
+                          value={bar.count}
+                          ratio={maxPhase > 0 ? bar.count / maxPhase : 0}
+                          {...rowLink(
+                            projectsCut({ k: "fase", phase: bar.phase }),
+                            openDetail,
+                          )}
+                          aria-label={`${bar.label}: ${plural(bar.count, "projeto", "projetos")}. Ver os projetos`}
+                          {...bindTip(() => (
+                            <>
+                              <TipTitle>{bar.label}</TipTitle>
+                              <TipRow
+                                swatch="bg-chart-accent"
+                                label="Projetos"
+                                value={bar.count}
                               />
-                            </span>
-                            <span className="text-right font-semibold tabular-nums">
-                              {bar.count}
-                            </span>
-                          </li>
-                        );
-                      })}
-                    </ul>
+                            </>
+                          ))}
+                        />
+                      ))}
+                    </BarList>
                     {phases.empty.length > 0 ? (
                       <p
                         className="mt-2 text-[0.75rem] text-muted-foreground"
@@ -728,7 +715,7 @@ export default function DashboardExecutivo() {
             data-tour="executive-progress"
             className={CARD}
           >
-            <div className={CARD_HEAD}>
+            <div className={CHART_HEAD}>
               <div>
                 <h2 id="h-prog" className={CARD_TITLE}>
                   <Target className={CARD_TITLE_ICON} aria-hidden="true" />
@@ -736,6 +723,10 @@ export default function DashboardExecutivo() {
                 </h2>
                 <p className={CARD_SUB}>Menor progresso primeiro</p>
               </div>
+              <span className="inline-flex items-center gap-1.5 text-[0.75rem] text-soft">
+                <i className="h-3 w-px bg-faint" aria-hidden="true" />
+                marcas em 30% e 80%
+              </span>
             </div>
             <div className={CARD_BODY}>
               {loading.progress ? (
@@ -797,15 +788,11 @@ export default function DashboardExecutivo() {
                         <span className="block truncate text-soft max-md:hidden">
                           {row.responsible?.name ?? "Sem responsável"}
                         </span>
-                        <span
-                          className="flex h-2 overflow-hidden rounded-[4px] bg-muted max-md:col-span-full max-md:row-start-2"
-                          aria-hidden="true"
-                        >
-                          <span
-                            className="block h-full rounded-[4px] bg-chart-sky"
-                            style={{ width: `${row.progressPercent}%` }}
-                          />
-                        </span>
+                        <Meter
+                          value={row.progressPercent}
+                          ticks={PROGRESS_TICKS}
+                          className="max-md:col-span-full max-md:row-start-2"
+                        />
                         <span className="text-right font-semibold tabular-nums max-md:col-start-2 max-md:row-start-1">
                           {row.progressPercent}%
                         </span>
@@ -924,6 +911,13 @@ const CARD_TITLE = "m-0 flex items-center gap-2 text-[0.9375rem] font-semibold";
 const CARD_TITLE_ICON = "size-4 shrink-0 text-soft";
 const CARD_SUB = "mt-0.5 text-[0.75rem] text-muted-foreground";
 const CARD_BODY = "px-5 pb-5";
+/* `.card__head` de prototypes/graficos.html: a legenda quebra para baixo do
+   título quando não cabe ao lado. */
+const CHART_HEAD =
+  "flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-5 pt-[1.125rem] pb-3";
+/* As marcas de referência do Progresso dos projetos: as mesmas faixas do
+   resumo (abaixo de 30%, acima de 80%). */
+const PROGRESS_TICKS = [30, 80];
 
 /* `.table th` / `.table td` do protótipo. */
 const TH =

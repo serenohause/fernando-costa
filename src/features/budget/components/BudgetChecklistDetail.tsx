@@ -17,7 +17,7 @@ import ClientLink from '@/features/crm/components/ClientLink'
 import { EntityLink } from '@/components/shared/detail-window'
 import { useMenuPermissions } from '@/features/auth/hooks'
 import { Button } from '@/components/ui/button'
-import { Progress } from '@/components/ui/progress'
+import { Meter } from '@/components/ui/meter'
 import {
   Select,
   SelectContent,
@@ -353,7 +353,7 @@ export default function BudgetChecklistDetail({
           </span>
           <span className="font-semibold text-foreground">{totals.progress_percent}%</span>
         </div>
-        <Progress value={totals.progress_percent} className="h-2.5" />
+        <Meter value={totals.progress_percent} size={6} label={`${totals.progress_percent}% dos itens finalizados`} />
       </div>
 
       {/* Lista agrupada — três estados, ver o cabeçalho deste arquivo */}

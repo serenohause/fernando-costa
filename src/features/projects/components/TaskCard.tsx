@@ -20,7 +20,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { WindowBody } from '@/components/shared/detail-window'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Progress } from '@/components/ui/progress'
+import { Meter } from '@/components/ui/meter'
 import { Textarea } from '@/components/ui/textarea'
 import AvatarPicture from '@/features/profile/components/AvatarPicture'
 import type { Collaborator } from '@/features/team/types'
@@ -200,10 +200,7 @@ export default function TaskCard({
               aside={
                 checklist.length > 0 ? (
                   <span className="flex items-center gap-2">
-                    <Progress
-                      value={percent}
-                      className={`h-1 w-20 ${percent === 100 ? '[&>div]:bg-emerald-500' : ''}`}
-                    />
+                    <Meter value={percent} size={6} className="w-20" label="Objetivos concluídos" />
                     <span className="text-xs text-muted-foreground tabular-nums">
                       {done}/{checklist.length}
                     </span>
@@ -515,7 +512,7 @@ export default function TaskCard({
               {progress != null && (
                 <DetailRow label="Projeto" canEdit={false} value={
                   <span className="flex items-center gap-2 w-full">
-                    <Progress value={progress} className="h-1 flex-1" />
+                    <Meter value={progress} size={6} className="flex-1" label="Progresso do projeto" />
                     <span className="text-xs text-muted-foreground tabular-nums">{progress}%</span>
                   </span>
                 } />

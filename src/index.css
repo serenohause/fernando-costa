@@ -93,48 +93,36 @@
   --chart-5: 27 87% 67%;
 
   /*
-    O AZUL DO GRÁFICO do Painel Executivo (módulo 10), e por que ele não é um
-    dos cinco de cima.
+    A PALETA DOS GRÁFICOS (prototypes/graficos.html, aprovado): um acento só, o
+    índigo ardósia, e um cinza de comparação. Substitui sky/slate/índigo/rose/
+    âmbar/esmeralda, que saíram de todos os gráficos.
 
-    Os `--chart-1..5` são os cinco do shadcn, que vieram no tema e que o
-    projeto-original nunca usou: lá a barra de "Distribuição por Fase" é
-    `#0ea5e9` fixo no componente (DashboardExecutivo.jsx:712), o mesmo sky-500
-    que o painel comercial repete na paleta dele. Trocar a barra por `--chart-1`
-    (um laranja) seria mudar a cor da tela do cliente; escrever `#0ea5e9` no
-    componente é o hex que este arquivo existe para não ter.
+    accent         série principal (Recebido, Ganho, funil, fases, progresso)
+    accent-soft    degrau fraco; soft → accent → strong é a rampa ORDINAL
+    accent-strong  degrau forte  (das etapas de projeto)
+    wash           lavado do acento: vão entre as linhas, trilho do medidor,
+                   fundo da barra-lista
+    neutral        série de comparação (Pago, Perdido, em dia, "Resolvida")
+    ghost          parte recessiva ("Cancelada")
+    on-*           o número escrito DENTRO de um preenchimento, branco ou
+                   quase-preto pela luminância de cada um (regra do protótipo)
 
-    Então o valor do original vira token, no mesmo formato HSL dos outros — é a
-    mesma cor, ao pixel. Vale igual nos dois temas: barra clara sobre cartão
-    escuro continua legível, e não há um par claro/escuro no original para
-    reproduzir.
+    Vermelho de atraso não é cor de série: é --status-crit-ink, sempre com
+    ícone e palavra ao lado.
   */
-  --chart-sky: 198.6 88.7% 48.4%;
-  /* emerald-500 do original, o par de --chart-sky no gráfico de valor. */
-  --chart-emerald: 160.1 84.1% 39.4%;
+  --chart-accent: 226 53.7% 50%;
+  --chart-accent-soft: 228.3 67.4% 74.7%;
+  --chart-accent-strong: 226.6 56.3% 42.2%;
+  --chart-wash: 226.7 64.3% 94.5%;
+  --chart-neutral: 216.4 12.4% 55.7%;
+  --chart-ghost: 212.7 26.8% 83.9%;
+  --chart-on-accent: 0 0% 100%;
+  --chart-on-accent-soft: 240 4.3% 4.5%;
+  --chart-on-neutral: 0 0% 100%;
+  --chart-on-ghost: 240 4.3% 4.5%;
 
   /*
-    AS QUATRO CORES DOS DOIS GRÁFICOS DA ABA RESUMO do Diário do Projeto
-    (módulo 11), pelo mesmo motivo de --chart-sky: lá elas são hex fixo dentro do
-    componente (ResumoTab.jsx:191-194 e :388), e hex dentro de componente é o que
-    este arquivo existe para não ter.
-
-    São rose-500, amber-500, slate-400 e indigo-500 do Tailwind, nos mesmos
-    valores em HSL — a fatia de pizza e a barra continuam idênticas ao pixel. O
-    verde do gráfico de pendências é o #10b981 que --chart-emerald já guarda, e
-    por isso ele não ganha token novo.
-
-    Sem par escuro, como --chart-sky e --chart-emerald: é a cor da SÉRIE (o que
-    distingue "Aberta" de "Resolvida"), e o original não tem um segundo valor
-    para ela. O que muda por tema num gráfico é o texto, e disso cuida
-    --chart-axis.
-  */
-  --chart-rose: 349.7 89.2% 60.2%;
-  --chart-amber: 37.7 92.1% 50.2%;
-  --chart-slate: 215 20.2% 65.1%;
-  --chart-indigo: 238.7 83.5% 66.7%;
-
-  /*
-    O TEXTO DOS EIXOS dos três gráficos do módulo 10.
+    O TEXTO DOS EIXOS dos gráficos.
 
     O recharts pinta o rótulo do eixo com `#666` fixo quando ninguém passa
     `tick`, e é assim que o original desenha os três gráficos — este valor é
@@ -221,10 +209,7 @@
     O CONTADOR DE NÃO LIDAS. rose-500, o mesmo valor do badge de atividades
     atrasadas em src/components/header/QuickActions.tsx.
 
-    TOKEN PRÓPRIO, apesar de `--chart-rose` já guardar este mesmo HSL: aquele é
-    a cor de uma SÉRIE de gráfico (o que distingue "Aberta" de "Resolvida" na
-    pizza do Diário) e este é a cor do ALERTA. Compartilhar o token amarraria as
-    duas: mexer na fatia do gráfico mudaria o badge do sino, e vice-versa.
+    TOKEN PRÓPRIO: é a cor do ALERTA, e nenhuma série de gráfico a usa.
   */
   --counter: 349.7 89.2% 60.2%;
 
@@ -310,10 +295,20 @@
 
   /* O mesmo 67% de luminância de --muted-foreground no escuro: o rótulo do eixo
      é texto de apoio e passa AA sobre o cartão, onde o #666 do claro não
-     passaria. --chart-sky e --chart-emerald não têm par escuro de propósito
-     (são a cor da SÉRIE, e o original não tem um segundo valor para elas); o
-     rótulo do eixo é a única coisa do gráfico que é texto. */
+     passaria. */
   --chart-axis: 215 9% 67%;
+
+  /* O par escuro da paleta dos gráficos (prototypes/graficos.html). */
+  --chart-accent: 229.7 79.6% 71.2%;
+  --chart-accent-soft: 227.4 46.3% 42.4%;
+  --chart-accent-strong: 228.8 74.1% 77.3%;
+  --chart-wash: 227.1 33.3% 16.5%;
+  --chart-neutral: 214.6 10.8% 47.1%;
+  --chart-ghost: 220 11.1% 21.2%;
+  --chart-on-accent: 240 4.3% 4.5%;
+  --chart-on-accent-soft: 0 0% 100%;
+  --chart-on-neutral: 0 0% 100%;
+  --chart-on-ghost: 0 0% 100%;
 
   --sidebar-background: 222 8% 6%;
   --sidebar-foreground: 215 10% 78%;
@@ -401,12 +396,16 @@
   --color-chart-3: hsl(var(--chart-3));
   --color-chart-4: hsl(var(--chart-4));
   --color-chart-5: hsl(var(--chart-5));
-  --color-chart-sky: hsl(var(--chart-sky));
-  --color-chart-emerald: hsl(var(--chart-emerald));
-  --color-chart-rose: hsl(var(--chart-rose));
-  --color-chart-amber: hsl(var(--chart-amber));
-  --color-chart-slate: hsl(var(--chart-slate));
-  --color-chart-indigo: hsl(var(--chart-indigo));
+  --color-chart-accent: hsl(var(--chart-accent));
+  --color-chart-accent-soft: hsl(var(--chart-accent-soft));
+  --color-chart-accent-strong: hsl(var(--chart-accent-strong));
+  --color-chart-wash: hsl(var(--chart-wash));
+  --color-chart-neutral: hsl(var(--chart-neutral));
+  --color-chart-ghost: hsl(var(--chart-ghost));
+  --color-chart-on-accent: hsl(var(--chart-on-accent));
+  --color-chart-on-accent-soft: hsl(var(--chart-on-accent-soft));
+  --color-chart-on-neutral: hsl(var(--chart-on-neutral));
+  --color-chart-on-ghost: hsl(var(--chart-on-ghost));
   --color-chart-axis: hsl(var(--chart-axis));
   --color-sidebar: hsl(var(--sidebar-background));
   --color-sidebar-foreground: hsl(var(--sidebar-foreground));

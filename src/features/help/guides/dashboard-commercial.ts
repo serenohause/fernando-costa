@@ -42,7 +42,7 @@ export const dashboardCommercialGuide: Guide = {
         'Taxa de conversão é ganhas sobre finalizadas; clicar abre as ganhas e as perdidas do período. Tempo médio de fechamento conta os dias da entrada no funil ao ganho; clicar abre as ganhas do período.',
         'Em Este mês, a seta compara com o mesmo período do mês anterior: de 1 a 10 contra 1 a 10. Num mês passado, mês inteiro contra mês inteiro. Nos outros recortes, com o período anterior do mesmo tamanho (vs. os 7 dias anteriores, por exemplo).',
         'Sem nenhum fechamento no período, a taxa e o tempo aparecem como "—".',
-        'Ganho x perdido mostra o valor ganho e o perdido dos 6 meses que terminam no mês do período. O mês em andamento leva um asterisco. Clicar numa barra abre as negociações dela.',
+        'Ganho x perdido mostra o valor ganho e o perdido dos 6 meses que terminam no mês do período: o ganho acima da linha, o perdido abaixo. O mês em andamento leva um asterisco. Clicar numa barra abre as negociações dela. O botão Tabela mostra os mesmos números em tabela.',
       ],
     },
   ],
@@ -84,7 +84,7 @@ export const dashboardCommercialGuide: Guide = {
     {
       target: 'commercial-history',
       title: 'Ganho x perdido',
-      body: 'O valor ganho e o perdido em cada um dos 6 meses que terminam no mês do período. Clique numa barra para ver as negociações.',
+      body: 'O valor ganho, acima da linha, e o perdido, abaixo, em cada um dos 6 meses que terminam no mês do período. Clique numa barra para ver as negociações.',
     },
   ],
 }
