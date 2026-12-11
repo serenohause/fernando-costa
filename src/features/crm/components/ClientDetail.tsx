@@ -7,6 +7,8 @@ import LoadingPage from '@/components/shared/LoadingPage'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { PlainLink } from '@/components/shared/detail-window'
+import { mailtoHref } from '@/lib/contact-href'
 import { useMenuPermissions } from '@/features/auth/hooks'
 import { CLIENT_TYPE, LEAD_SOURCE, labelOf } from '@/lib/enums'
 import { formatDateBR } from '@/lib/format'
@@ -20,6 +22,7 @@ import {
 import ClientForm, { toFormValues } from './ClientForm'
 import ClientHistory from './ClientHistory'
 import ClientPeople from './ClientPeople'
+import PhoneText from './PhoneText'
 import ClientSiteAddresses from './ClientSiteAddresses'
 import { DuplicateClientError, describeDatabaseError, useClient, useUpdateClient } from '../hooks'
 import type { Client, ClientInput } from '../types'
@@ -221,7 +224,9 @@ export default function ClientDetail() {
               <p className="text-xs text-muted-foreground mb-1">E-mail</p>
               <div className="flex items-center gap-2">
                 <Mail className="w-4 h-4 text-faint" />
-                <span className="text-sm text-foreground">{client.email}</span>
+                <span className="text-sm text-foreground">
+                  <PlainLink href={mailtoHref(client.email)}>{client.email}</PlainLink>
+                </span>
               </div>
             </div>
           )}
@@ -232,7 +237,9 @@ export default function ClientDetail() {
               <p className="text-xs text-muted-foreground mb-1">Telefone</p>
               <div className="flex items-center gap-2">
                 <Phone className="w-4 h-4 text-faint" />
-                <span className="text-sm text-foreground">{client.phone}</span>
+                <span className="text-sm text-foreground">
+                  <PhoneText phone={client.phone} />
+                </span>
               </div>
             </div>
           )}
@@ -279,17 +286,17 @@ export default function ClientDetail() {
                 <p className="text-xs text-muted-foreground mt-1.5">
                   Indicado por{' '}
                   {client.referrer_client_id ? (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        navigate(
-                          createPageUrl('ClientDetail') + `?id=${client.referrer_client_id}`,
-                        )
-                      }
-                      className="font-medium text-foreground underline-offset-2 hover:underline"
-                    >
-                      {client.referrer_name}
-                    </button>
+                    <span className="font-medium text-foreground">
+                      <PlainLink
+                        href={createPageUrl('ClientDetail') + `?id=${client.referrer_client_id}`}
+                        onClick={(event) => {
+                          event.preventDefault()
+                          navigate(createPageUrl('ClientDetail') + `?id=${client.referrer_client_id}`)
+                        }}
+                      >
+                        {client.referrer_name}
+                      </PlainLink>
+                    </span>
                   ) : (
                     <span className="font-medium text-foreground">{client.referrer_name}</span>
                   )}

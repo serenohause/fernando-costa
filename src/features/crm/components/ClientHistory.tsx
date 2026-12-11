@@ -1,13 +1,14 @@
 import { Activity, DollarSign, FolderKanban, TrendingUp, type LucideIcon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
-import { EntityLink, useOpenDetail } from '@/components/shared/detail-window'
+import { ClickableStat, EntityLink, useOpenDetail, type DetailRef } from '@/components/shared/detail-window'
 import { useMenuPermissions } from '@/features/auth/hooks'
 import { Skeleton } from '@/components/ui/skeleton'
 import ErrorState from '@/components/shared/ErrorState'
 import StatusBadge from '@/components/shared/StatusBadge'
 import { PROJECT_STATUS, labelOf } from '@/lib/enums'
 import { formatCurrencyBRL, formatDateBR } from '@/lib/format'
+import { cn } from '@/lib/utils'
 import { useClientHistory, type ClientHistory as ClientHistoryData } from '../hooks'
 
 /*
@@ -56,33 +57,68 @@ const RELATIONSHIP: Record<
   },
 }
 
+/*
+  O INDICADOR. Com `to` (ficha) ou `onActivate` (ação na página), vira o número
+  clicável do protótipo (ClickableStat, `button.kpi`): chevron no canto, fundo e
+  borda no hover. O conteúdo ganha `pr-6` para o chevron não cobrir o ícone —
+  o mesmo recuo do KPI clicável de Minhas Atividades. Tudo em `span` porque
+  dentro de `<button>` não cabe `<p>`.
+*/
 function Indicator({
   label,
   icon: Icon,
   iconClassName,
   children,
   hint,
+  to,
+  onActivate,
+  actionLabel,
 }: {
   label: string
   icon: LucideIcon
   iconClassName: string
   children: React.ReactNode
   hint?: string
+  to?: DetailRef
+  onActivate?: () => void
+  actionLabel?: string
 }) {
-  return (
-    <Card className="p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-sm text-muted-foreground mb-1">{label}</p>
-          {children}
-          {hint && <p className="text-xs text-faint mt-1">{hint}</p>}
-        </div>
-        <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${iconClassName}`}>
-          <Icon className="w-5 h-5" />
-        </div>
-      </div>
-    </Card>
+  const clickable = Boolean(to || onActivate)
+  const body = (
+    <span className={cn('flex items-start justify-between gap-3', clickable && 'pr-6')}>
+      <span className="block min-w-0">
+        <span className="block text-sm text-muted-foreground mb-1">{label}</span>
+        {children}
+        {hint && <span className="block text-xs text-faint mt-1">{hint}</span>}
+      </span>
+      <span className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${iconClassName}`}>
+        <Icon className="w-5 h-5" />
+      </span>
+    </span>
   )
+  if (!clickable) return <Card className="p-4">{body}</Card>
+  const classes =
+    'block rounded-xl border bg-card p-4 text-card-foreground shadow-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
+  return to ? (
+    <ClickableStat to={to} label={actionLabel ?? label} className={classes}>
+      {body}
+    </ClickableStat>
+  ) : (
+    <ClickableStat onClick={onActivate!} label={actionLabel ?? label} className={classes}>
+      {body}
+    </ClickableStat>
+  )
+}
+
+/* A seção "Projetos do Cliente": o cartão "Projetos" rola até ela e põe o
+   foco no título, para o teclado continuar dali. */
+const PROJECTS_SECTION_ID = 'cliente-projetos'
+
+function goToProjects() {
+  const heading = document.getElementById(PROJECTS_SECTION_ID)
+  if (!heading) return
+  heading.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  heading.focus({ preventScroll: true })
 }
 
 export default function ClientHistory({ clientId }: { clientId: string }) {
@@ -135,18 +171,26 @@ export default function ClientHistory({ clientId }: { clientId: string }) {
             label="Projetos"
             icon={FolderKanban}
             iconClassName="bg-blue-100 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400"
+            onActivate={history.projects.length > 0 ? goToProjects : undefined}
+            actionLabel={`Projetos: ${history.totalProjects}. Ir para os projetos do cliente`}
           >
-            <p className="text-2xl font-bold text-foreground">{history.totalProjects}</p>
+            <span className="block text-2xl font-bold text-foreground">{history.totalProjects}</span>
           </Indicator>
 
           <Indicator
             label="Valor Total Faturado"
             icon={DollarSign}
             iconClassName="bg-emerald-100 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400"
+            to={
+              canViewReceivables && history.totalRevenue > 0
+                ? { kind: 'recorte', id: `cli.recebido.${clientId}` }
+                : undefined
+            }
+            actionLabel={`Valor total faturado ${formatCurrencyBRL(history.totalRevenue)}: ver as parcelas pagas`}
           >
-            <p className="text-2xl font-bold text-foreground">
+            <span className="block text-2xl font-bold text-foreground">
               {formatCurrencyBRL(history.totalRevenue)}
-            </p>
+            </span>
           </Indicator>
 
           <Indicator
@@ -155,9 +199,9 @@ export default function ClientHistory({ clientId }: { clientId: string }) {
             iconClassName="bg-violet-100 text-violet-600 dark:bg-violet-950/40 dark:text-violet-400"
             hint={history.totalProjects > 0 ? 'por projeto' : undefined}
           >
-            <p className="text-2xl font-bold text-foreground">
+            <span className="block text-2xl font-bold text-foreground">
               {formatCurrencyBRL(history.averageTicket)}
-            </p>
+            </span>
           </Indicator>
 
           <Indicator
@@ -174,7 +218,13 @@ export default function ClientHistory({ clientId }: { clientId: string }) {
 
       {history.projects.length > 0 ? (
         <div>
-          <h4 className="text-base font-semibold text-foreground mb-3">Projetos do Cliente</h4>
+          <h4
+            id={PROJECTS_SECTION_ID}
+            tabIndex={-1}
+            className="text-base font-semibold text-foreground mb-3 scroll-mt-4 outline-none"
+          >
+            Projetos do Cliente
+          </h4>
           <Card className="overflow-hidden">
             {/* A tabela rola dentro do próprio container: sem isto a página
                 inteira ganha rolagem horizontal no celular. */}
@@ -216,7 +266,9 @@ export default function ClientHistory({ clientId }: { clientId: string }) {
                       className="hover:bg-elevated transition-colors cursor-pointer focus-visible:outline-hidden focus-visible:bg-elevated focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                     >
                       <td className="px-4 py-3">
-                        <p className="text-sm font-medium text-foreground">{project.name}</p>
+                        <p className="text-sm font-medium text-foreground">
+                          <EntityLink to={{ kind: 'projeto', id: project.id }}>{project.name}</EntityLink>
+                        </p>
                       </td>
                       <td className="px-4 py-3">
                         <StatusBadge status={labelOf(PROJECT_STATUS, project.status)} />

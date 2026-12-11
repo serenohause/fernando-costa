@@ -1,9 +1,24 @@
-import { FileText, MapPin } from 'lucide-react'
+import { ChevronRight, FileText, MapPin } from 'lucide-react'
+import { EntityLink, RowHit, type DetailRef } from '@/components/shared/detail-window'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import ErrorState from '@/components/shared/ErrorState'
 import { formatDateBR } from '@/lib/format'
-import { useClientSiteAddresses } from '../hooks'
+import { useClientSiteAddresses, type ClientSiteAddress } from '../hooks'
+
+/*
+  A LINHA ABRE A OBRA: o projeto do contrato (quando há exatamente um), senão o
+  próprio contrato; o briefing sem contrato abre a negociação. "Contrato Nº" é
+  link próprio, por cima da linha, para a ficha do contrato.
+*/
+function destinationOf(item: ClientSiteAddress): { to: DetailRef; label: string } | null {
+  if (item.projectId) return { to: { kind: 'projeto', id: item.projectId }, label: `Abrir projeto ${item.title}` }
+  if (item.contractId) return { to: { kind: 'contrato', id: item.contractId }, label: `Abrir ${item.detail}` }
+  if (item.negotiationId) {
+    return { to: { kind: 'negociacao', id: item.negotiationId }, label: `Abrir negociação ${item.title}` }
+  }
+  return null
+}
 
 /*
   ENDEREÇOS DE OBRA — uma linha por projeto do cliente (migration 0101).
@@ -44,19 +59,39 @@ export default function ClientSiteAddresses({ clientId }: { clientId: string }) 
         </p>
       ) : (
         <ul className="divide-y divide-border">
-          {(query.data ?? []).map((item) => (
-            <li key={item.key} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
-              <MapPin className="w-4 h-4 text-faint mt-0.5 shrink-0" />
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-foreground">{item.title}</p>
-                <p className="text-sm text-soft">{item.address}</p>
-                <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1">
-                  <FileText className="w-3 h-3" />
-                  {item.detail} · {formatDateBR(item.date.slice(0, 10))}
-                </p>
-              </div>
-            </li>
-          ))}
+          {(query.data ?? []).map((item) => {
+            const target = destinationOf(item)
+            return (
+              <li key={item.key} className="group relative flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+                <MapPin className="w-4 h-4 text-faint mt-0.5 shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-foreground">{item.title}</p>
+                  <p className="text-sm text-soft">{item.address}</p>
+                  <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1">
+                    <FileText className="w-3 h-3" />
+                    <span>
+                      <EntityLink
+                        to={{ kind: 'contrato', id: item.contractId ?? '' }}
+                        enabled={item.contractId !== null}
+                      >
+                        {item.detail}
+                      </EntityLink>{' '}
+                      · {formatDateBR(item.date.slice(0, 10))}
+                    </span>
+                  </p>
+                </div>
+                {target ? (
+                  <>
+                    <ChevronRight
+                      className="size-4 shrink-0 self-center text-faint group-hover:text-foreground"
+                      aria-hidden="true"
+                    />
+                    <RowHit to={target.to} label={target.label} />
+                  </>
+                ) : null}
+              </li>
+            )
+          })}
         </ul>
       )}
     </Card>

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { MouseEvent, ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { FICHA_ATTR, useOpenDetail } from './context'
@@ -49,15 +49,49 @@ export function EntityLink({
         event.stopPropagation()
         openDetail(to)
       }}
-      className={cn(
-        'relative z-[1] m-0 inline cursor-pointer rounded-[2px] border-0 bg-transparent p-0 text-left [font:inherit] text-inherit',
-        'underline decoration-faint decoration-dotted decoration-1 underline-offset-[3px] transition-colors',
-        'hover:text-foreground hover:decoration-foreground hover:decoration-solid',
-        className,
-      )}
+      className={cn(ENTITY_LINK_CLASS, className)}
     >
       {children}
     </button>
+  )
+}
+
+/* O desenho do link de entidade, sem o comportamento. */
+const ENTITY_LINK_CLASS = cn(
+  'relative z-[1] m-0 inline cursor-pointer rounded-[2px] border-0 bg-transparent p-0 text-left [font:inherit] text-inherit',
+  'underline decoration-faint decoration-dotted decoration-1 underline-offset-[3px] transition-colors',
+  'hover:text-foreground hover:decoration-foreground hover:decoration-solid',
+)
+
+/*
+  O MESMO DESENHO para o que não abre ficha: e-mail (`mailto:`), telefone
+  (`tel:`) e página de outro registro. É um `<a>` de verdade — o navegador
+  decide o que abre o e-mail ou a ligação — com o `stopPropagation` do
+  EntityLink, para não virar clique da linha por baixo.
+*/
+export function PlainLink({
+  href,
+  children,
+  className,
+  onClick,
+}: {
+  href: string
+  children: ReactNode
+  className?: string
+  onClick?: (event: MouseEvent<HTMLAnchorElement>) => void
+}) {
+  return (
+    <a
+      href={href}
+      onMouseDown={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        event.stopPropagation()
+        onClick?.(event)
+      }}
+      className={cn(ENTITY_LINK_CLASS, className)}
+    >
+      {children}
+    </a>
   )
 }
 
@@ -67,27 +101,28 @@ export function EntityLink({
   recorte com Enter/Espaço (é um `<button>`). Quem usa passa as classes do
   cartão de hoje em `className` — esta peça só acrescenta o comportamento.
 
-  Ainda sem uso nas telas: as portas da Visão Geral entram depois.
+  Sem `to`, com `onClick`: o mesmo cartão para um destino que não é ficha (ex.:
+  rolar até a seção da própria página que o número conta).
 */
 export function ClickableStat({
   to,
+  onClick,
   label,
   className,
   children,
 }: {
-  to: DetailRef
   /* O que o leitor de tela anuncia ("Recebido R$ 3.850: ver as parcelas…"). */
   label: string
   className?: string
   children: ReactNode
-}) {
+} & ({ to: DetailRef; onClick?: never } | { to?: never; onClick: () => void })) {
   const openDetail = useOpenDetail()
   return (
     <button
       type="button"
-      {...{ [FICHA_ATTR]: refKey(to) }}
+      {...(to ? { [FICHA_ATTR]: refKey(to) } : {})}
       aria-label={label}
-      onClick={() => openDetail(to)}
+      onClick={() => (to ? openDetail(to) : onClick?.())}
       className={cn(
         'group relative w-full cursor-pointer text-left [font:inherit] text-inherit transition-colors hover:border-faint hover:bg-elevated',
         className,
