@@ -20,6 +20,7 @@ export const projectFlowGuide: Guide = {
         'Cartão com status operacional mostra o status no lugar da data e não fica vermelho por atraso.',
         'Clique no cartão para abrir o detalhe, com Descrição, Objetivos, Atividade, responsável e prazos.',
         'O menu de três pontos do cartão tem atalho para o Diário do Projeto.',
+        'No Diário, o Resumo tem o botão de período (padrão Todo o período). Timeline, Obra e Pendências têm Buscar, Filtros (tipo ou categoria) e os botões de situação com a contagem de cada uma.',
       ],
       note: 'O cartão inicial de cada projeto nasce quando o contrato é aprovado, em Contratos & Propostas.',
     },

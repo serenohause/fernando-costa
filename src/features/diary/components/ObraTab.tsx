@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { format, parseISO } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
-import { AlertCircle, Calendar, FileDown, Image, Loader2, Paperclip, Pencil, Plus, Search, Trash2, User } from 'lucide-react'
+import { AlertCircle, Calendar, FileDown, Image, Loader2, Paperclip, Pencil, Plus, Trash2, User } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   AlertDialog,
@@ -15,21 +15,26 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import ErrorState from '@/components/shared/ErrorState'
+import {
+  ActiveFilterChips,
+  FilterBar,
+  FilterEmptyState,
+  FiltersPopover,
+  SearchInput,
+  StatusChips,
+  type ActiveFilter,
+  type FilterField,
+  type StatusTone,
+} from '@/components/shared/filter-bar'
+import { describeActiveFilters, searchBit } from '@/lib/filter-text'
 import type { Collaborator } from '@/features/team/types'
 import {
   optionsOf,
   PROJECT_ISSUE_CATEGORY,
   SITE_VISIT_STATUS,
   SITE_VISIT_TYPE,
+  type SiteVisitStatus,
 } from '@/lib/enums'
 import { formatDateBR } from '@/lib/format'
 import {
@@ -103,6 +108,16 @@ import type {
      listas do base44 são uma tabela só (migration 0069).
 */
 
+const VISIT_FILTER_DEFAULTS: SiteVisitFilters = { search: '', type: 'all', status: 'all' }
+
+/* O ponto do chip é a família do crachá da visita (VISIT_STATUS_STYLE). */
+const VISIT_STATUS_TONE: Record<SiteVisitStatus, StatusTone> = {
+  no_issues: 'emerald',
+  with_issues: 'rose',
+  awaiting_execution: 'amber',
+  resolved: 'blue',
+}
+
 export default function ObraTab({
   project,
   visits,
@@ -145,11 +160,7 @@ export default function ObraTab({
     open: false,
     visit: null,
   })
-  const [filters, setFilters] = useState<SiteVisitFilters>({
-    search: '',
-    type: 'all',
-    status: 'all',
-  })
+  const [filters, setFilters] = useState<SiteVisitFilters>(VISIT_FILTER_DEFAULTS)
 
   const createVisit = useCreateSiteVisit()
   const updateVisit = useUpdateSiteVisit()
@@ -157,6 +168,38 @@ export default function ObraTab({
   const createIssue = useCreateProjectIssue()
 
   const filteredVisits = useMemo(() => filterSiteVisits(visits, filters), [visits, filters])
+
+  /* Padrão de filtro (prototypes/filtros.html), na largura da gaveta: Busca e
+     Filtros (Tipo) numa linha, os chips de situação embaixo. A contagem dos
+     chips respeita busca e Filtros, e não o próprio chip. */
+  const statusBase = useMemo(
+    () => filterSiteVisits(visits, { ...filters, status: 'all' }),
+    [visits, filters],
+  )
+  const visitsFiltered = filters.search.trim() !== '' || filters.type !== 'all' || filters.status !== 'all'
+  const typeLabel = filters.type !== 'all' ? SITE_VISIT_TYPE[filters.type] : ''
+  const visitFields: FilterField[] = [
+    {
+      type: 'select',
+      key: 'tipo',
+      label: 'Tipo',
+      all: 'Todos os tipos',
+      options: optionsOf(SITE_VISIT_TYPE),
+      value: filters.type === 'all' ? '' : filters.type,
+      onChange: (value) =>
+        setFilters((current) => ({ ...current, type: (value || 'all') as SiteVisitFilters['type'] })),
+    },
+  ]
+  const visitActive: ActiveFilter[] = typeLabel
+    ? [
+        {
+          key: 'tipo',
+          label: 'Tipo',
+          value: typeLabel,
+          onRemove: () => setFilters((current) => ({ ...current, type: 'all' })),
+        },
+      ]
+    : []
 
   /* Os cinco indicadores (ObraTab.jsx:162-165). As fotos são as das VISITAS, como
      lá — a aba Fotos é que soma as das pendências também. */
@@ -308,54 +351,41 @@ export default function ObraTab({
       )}
 
       {/* Filtros */}
-      <div className="flex flex-col sm:flex-row gap-2">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-faint" />
-          <Input
-            placeholder="Buscar visitas..."
+      <div className="flex justify-end max-sm:block">
+        <FilterBar label="Filtrar as visitas">
+          <SearchInput
             value={filters.search}
-            onChange={(event) =>
-              setFilters((current) => ({ ...current, search: event.target.value }))
-            }
-            className="pl-8 h-8 text-sm bg-card"
+            onChange={(search) => setFilters((current) => ({ ...current, search }))}
+            searchIn="resumo, observações, responsável, tipo"
           />
-        </div>
-        <Select
-          value={filters.type}
-          onValueChange={(value) =>
-            setFilters((current) => ({ ...current, type: value as SiteVisitFilters['type'] }))
-          }
-        >
-          <SelectTrigger className="w-full sm:w-40 h-8 text-sm bg-card">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Todos os tipos</SelectItem>
-            {optionsOf(SITE_VISIT_TYPE).map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select
+          <FiltersPopover
+            fields={visitFields}
+            title="Visitas à obra"
+            resultCount={filteredVisits.length}
+            onClear={() => setFilters((current) => ({ ...current, type: 'all' }))}
+          />
+        </FilterBar>
+      </div>
+
+      <div>
+        <StatusChips
           value={filters.status}
-          onValueChange={(value) =>
-            setFilters((current) => ({ ...current, status: value as SiteVisitFilters['status'] }))
-          }
-        >
-          <SelectTrigger className="w-full sm:w-44 h-8 text-sm bg-card">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Todos os status</SelectItem>
-            {optionsOf(SITE_VISIT_STATUS).map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          onChange={(status) => setFilters((current) => ({ ...current, status }))}
+          noun={['visita', 'visitas']}
+          chips={[
+            { key: 'all' as const, label: 'Todas', count: statusBase.length },
+            ...optionsOf(SITE_VISIT_STATUS).map((option) => ({
+              key: option.value,
+              label: option.label,
+              tone: VISIT_STATUS_TONE[option.value],
+              count: statusBase.filter((visit) => visit.status === option.value).length,
+            })),
+          ]}
+        />
+        <ActiveFilterChips
+          items={visitActive}
+          onClear={() => setFilters((current) => ({ ...current, type: 'all' }))}
+        />
       </div>
 
       {/* Lista de visitas */}
@@ -372,6 +402,16 @@ export default function ObraTab({
             <div key={placeholder} className="h-32 animate-pulse bg-muted rounded-xl" />
           ))}
         </div>
+      ) : filteredVisits.length === 0 && visitsFiltered ? (
+        <FilterEmptyState
+          description={describeActiveFilters([
+            searchBit(filters.search),
+            typeLabel ? `o tipo ${typeLabel}` : null,
+            filters.status !== 'all' ? `a situação ${SITE_VISIT_STATUS[filters.status]}` : null,
+          ])}
+          onReset={() => setFilters(VISIT_FILTER_DEFAULTS)}
+          withPeriod={false}
+        />
       ) : filteredVisits.length === 0 ? (
         <div className="flex flex-col items-center justify-center h-32 text-center">
           <div className="text-3xl mb-2">🏗️</div>

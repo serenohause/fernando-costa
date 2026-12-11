@@ -77,6 +77,8 @@ export type DiaryEntryInput = {
 export type DiaryFilters = {
   search: string
   type: DiaryManualEntryType | 'all'
+  /* Os chips da Timeline: registro manual, evento automático, ou os dois. */
+  origin: 'all' | 'manual' | 'system'
 }
 
 /*

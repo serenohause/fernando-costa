@@ -2,6 +2,7 @@ import {
   PROJECT_ISSUE_CATEGORY,
   SITE_VISIT_TYPE,
 } from '@/lib/enums'
+import { foldText } from '@/lib/search-pattern'
 import type {
   DiaryPhotoGroup,
   ProjectIssueFilters,
@@ -31,7 +32,7 @@ import type {
   guarda `follow_up`, então buscar por "acompanhamento" exige o mapa.
 */
 function matchesVisitSearch(visit: SiteVisitRow, search: string): boolean {
-  const query = search.trim().toLowerCase()
+  const query = foldText(search.trim())
   if (query === '') return true
 
   const fields = [
@@ -41,7 +42,7 @@ function matchesVisitSearch(visit: SiteVisitRow, search: string): boolean {
     SITE_VISIT_TYPE[visit.visit_type],
   ]
 
-  return fields.some((field) => field?.toLowerCase().includes(query))
+  return fields.some((field) => field != null && foldText(field).includes(query))
 }
 
 export function filterSiteVisits(
@@ -60,7 +61,7 @@ export function filterSiteVisits(
   responsável e observações (PendenciasTab.jsx:115).
 */
 function matchesIssueSearch(issue: ProjectIssueRow, search: string): boolean {
-  const query = search.trim().toLowerCase()
+  const query = foldText(search.trim())
   if (query === '') return true
 
   const fields = [
@@ -70,7 +71,7 @@ function matchesIssueSearch(issue: ProjectIssueRow, search: string): boolean {
     issue.notes,
   ]
 
-  return fields.some((field) => field?.toLowerCase().includes(query))
+  return fields.some((field) => field != null && foldText(field).includes(query))
 }
 
 export function filterProjectIssues(
