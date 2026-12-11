@@ -23,7 +23,7 @@ import ClienteFicha, { useClienteLabel } from '@/features/crm/components/fichas/
 import ContaPagarFicha, { useContaPagarLabel } from '@/features/financial/components/fichas/ContaPagarFicha'
 import RecorteFicha, { useRecorteLabel } from '@/features/financial/components/fichas/RecorteFicha'
 import ParcelaFicha, { useParcelaLabel } from '@/features/financial/components/fichas/ParcelaFicha'
-import DiarioExterno, { useDiarioLabel } from '@/features/projects/components/fichas/DiarioExterno'
+import DiarioFicha, { useDiarioLabel } from '@/features/projects/components/fichas/DiarioFicha'
 import ProjetoFicha, { useProjetoLabel } from '@/features/projects/components/fichas/ProjetoFicha'
 import TarefaFicha, { useTarefaLabel } from '@/features/projects/components/fichas/TarefaFicha'
 import NegociacaoFicha, { useNegociacaoLabel } from '@/features/pipeline/components/fichas/NegociacaoFicha'
@@ -135,7 +135,7 @@ export const DETAIL_RENDERERS: DetailRenderers = {
     size: 'diario',
     noun: 'o diário',
     useLabel: useDiarioLabel,
-    External: DiarioExterno,
+    View: DiarioFicha,
   },
   negociacao: {
     word: 'Negociação',

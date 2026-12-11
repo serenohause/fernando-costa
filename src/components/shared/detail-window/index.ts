@@ -10,7 +10,6 @@ export {
   type DetailRef,
 } from './refs'
 export type {
-  DetailExternalProps,
   DetailLabel,
   DetailRenderer,
   DetailRenderers,

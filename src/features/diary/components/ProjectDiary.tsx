@@ -15,7 +15,6 @@ import {
   Plus,
   Trash2,
   User,
-  X,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
@@ -29,9 +28,9 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
-import ClientLink from '@/features/crm/components/ClientLink'
 import { Button } from '@/components/ui/button'
-import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
+import * as DialogPrimitive from '@radix-ui/react-dialog'
+import { EntityLink, TITLE_ID, WindowBody } from '@/components/shared/detail-window'
 import ErrorState from '@/components/shared/ErrorState'
 import {
   ActiveFilterChips,
@@ -83,6 +82,13 @@ import type {
 import { usePhaseLabel } from '@/features/kanban/hooks'
 
 /*
+  DE GAVETA A JANELA (prototypes/janelas.html, "Diário"): o que era a gaveta
+  lateral é hoje o nível `diario` da janela de detalhe — janela larga de 60rem
+  e altura fixa, aberta pela ficha do projeto, pela ficha da tarefa e pelo ⋮ do
+  cartão no Fluxo (fichas/DiarioFicha.tsx). Cabeçalho, abas e conteúdo são os
+  da gaveta; o X é o da janela, e o nome do cliente virou link para a ficha.
+  Onde abaixo se lê "gaveta", leia-se esta janela.
+
   Porta de nova-versao/src/components/diary/ProjectDiaryDrawer.jsx — o cabeçalho
   (linhas 181-244) e a aba Timeline (linhas 260-393).
 
@@ -131,8 +137,7 @@ import { usePhaseLabel } from '@/features/kanban/hooks'
   4. OS ANEXOS SÃO CAMINHO, NÃO URL. Lá o clipe é `<a href={anexo.url}>` com uma
      URL pública e eterna do `base44.app`. Aqui o endereço é assinado na hora
      (ver DiaryAttachmentLink).
-  5. O X DO CABEÇALHO é o único: `hideClose` desliga o X padrão do Sheet, que
-     cairia sobreposto a ele.
+  5. O X é o da janela de detalhe, no canto, como em toda ficha.
   6. `entry.anexos.length` vira `entry.files.length` — os anexos são linhas de
      `project_diary_files`, e não um array dentro do registro.
 
@@ -159,14 +164,10 @@ type TabId = (typeof TABS)[number]['id']
 
 const TIMELINE_DEFAULTS: DiaryFilters = { search: '', type: 'all', origin: 'all' }
 
-export default function ProjectDiaryDrawer({
-  open,
-  onClose,
+export default function ProjectDiary({
   project,
   underConstruction = false,
 }: {
-  open: boolean
-  onClose: () => void
   project: DiaryProject | null
   /*
     A tarefa que abriu a gaveta está em "Em Obra". É o `_isEmObra` que
@@ -197,9 +198,9 @@ export default function ProjectDiaryDrawer({
      Ver o cabeçalho dos dois hooks e a migration 0123. */
   const canDelete = useCanDeleteProjectDiary()
 
-  const entriesQuery = useProjectDiaryEntries(project?.id, open)
-  const visitsQuery = useProjectSiteVisits(project?.id, open)
-  const issuesQuery = useProjectIssues(project?.id, open)
+  const entriesQuery = useProjectDiaryEntries(project?.id, true)
+  const visitsQuery = useProjectSiteVisits(project?.id, true)
+  const issuesQuery = useProjectIssues(project?.id, true)
   const collaboratorsQuery = useCollaborators()
 
   const createMutation = useCreateDiaryEntry()
@@ -324,68 +325,51 @@ export default function ProjectDiaryDrawer({
 
   return (
     <>
-      <Sheet
-        open={open}
-        onOpenChange={(value) => {
-          if (!value) onClose()
-        }}
-      >
-        <SheetContent
-          side="right"
-          hideClose
-          className="w-full sm:max-w-2xl p-0 flex flex-col overflow-hidden"
-        >
-          {/* Header */}
-          <div className="px-6 pt-6 pb-4 border-b border-border bg-card shrink-0">
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex items-center gap-3">
+      {/*
+        O CABEÇALHO DO DIÁRIO (protótipo, `.dh`): o quadrado do ícone, o
+        supratítulo, o nome do projeto como título da janela, a grade de
+        contexto (quatro colunas no desktop, duas abaixo de 48rem) e as abas. O X
+        é o da janela.
+      */}
+      <div className="shrink-0 border-b border-border px-6 pt-5 pb-4 pr-14">
+            <div className="flex items-center gap-3">
                 <div
-                  className={`p-2 rounded-lg ${isEmObra ? 'bg-orange-500' : 'bg-primary'}`}
+                  className={`flex p-2 rounded-lg [&_svg]:size-4 ${isEmObra ? 'bg-orange-500 text-white' : 'bg-primary text-primary-foreground'}`}
                 >
-                  {isEmObra ? (
-                    <HardHat className="w-4 h-4 text-white" />
-                  ) : (
-                    <BookOpen className="w-4 h-4 text-primary-foreground" />
-                  )}
+                  {isEmObra ? <HardHat aria-hidden="true" /> : <BookOpen aria-hidden="true" />}
                 </div>
-                <div>
+                <div className="min-w-0">
                   <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-0.5">
                     Diário do Projeto
                   </p>
-                  <SheetTitle className="text-lg font-semibold text-foreground leading-tight">
+                  <DialogPrimitive.Title
+                    id={TITLE_ID}
+                    tabIndex={-1}
+                    className="m-0 text-lg leading-[1.3] font-semibold tracking-[-0.015em] text-foreground [overflow-wrap:anywhere] outline-none focus-visible:underline focus-visible:decoration-faint focus-visible:underline-offset-4"
+                  >
                     {project.name}
-                  </SheetTitle>
+                  </DialogPrimitive.Title>
                 </div>
-              </div>
-              <button
-                onClick={onClose}
-                className="p-1.5 hover:bg-elevated rounded-lg transition-colors mt-0.5"
-              >
-                <X className="w-4 h-4 text-muted-foreground" />
-              </button>
             </div>
 
-            {/* Meta */}
-            <div className="mt-4 grid grid-cols-2 gap-2">
+            <div className="mt-4 grid grid-cols-2 justify-start gap-x-6 gap-y-2 text-xs text-muted-foreground md:grid-cols-[repeat(4,minmax(0,auto))] [&>div]:flex [&>div]:min-w-0 [&>div]:items-center [&>div]:gap-1.5 [&_svg]:size-3 [&_svg]:shrink-0">
               {project.client && (
-                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <User className="w-3 h-3 shrink-0" />
-                  <ClientLink
-                    clientId={project.client.id}
-                    name={project.client.name}
-                    className="truncate"
-                  />
+                <div>
+                  <User aria-hidden="true" />
+                  <EntityLink to={{ kind: 'cliente', id: project.client.id }} className="truncate">
+                    {project.client.name}
+                  </EntityLink>
                 </div>
               )}
               {project.responsible && (
-                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <User className="w-3 h-3 shrink-0" />
+                <div>
+                  <User aria-hidden="true" />
                   <span className="truncate">{project.responsible.name}</span>
                 </div>
               )}
               {project.current_phase && (
-                <div className="flex items-center gap-1.5 text-xs">
-                  <Calendar className="w-3 h-3 shrink-0 text-muted-foreground" />
+                <div>
+                  <Calendar aria-hidden="true" />
                   <Badge
                     variant="outline"
                     className={`text-[10px] py-0 ${
@@ -400,18 +384,21 @@ export default function ProjectDiaryDrawer({
                 </div>
               )}
               {project.start_date && (
-                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <Calendar className="w-3 h-3 shrink-0" />
+                <div>
+                  <Calendar aria-hidden="true" />
                   <span>Início: {formatDateBR(project.start_date)}</span>
                 </div>
               )}
             </div>
 
             {/* Tabs */}
-            <div className="mt-4 flex gap-1 overflow-x-auto">
+            <div className="mt-4 flex gap-1 overflow-x-auto" role="tablist" aria-label="Abas do diário">
               {TABS.map((tab) => (
                 <button
                   key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === tab.id}
                   onClick={() => setActiveTab(tab.id)}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
                     activeTab === tab.id
@@ -427,7 +414,7 @@ export default function ProjectDiaryDrawer({
           </div>
 
           {/* Content */}
-          <div className="flex-1 overflow-y-auto px-6 py-4">
+          <WindowBody className="block">
             {activeTab === 'resumo' && (
               <ResumoTab
                 project={project}
@@ -738,9 +725,7 @@ export default function ProjectDiaryDrawer({
                 onPhotoClick={handlePhotoClick}
               />
             )}
-          </div>
-        </SheetContent>
-      </Sheet>
+          </WindowBody>
 
       {/* Entry Form (Timeline) */}
       <DiaryEntryForm

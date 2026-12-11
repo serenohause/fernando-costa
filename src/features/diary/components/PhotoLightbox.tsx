@@ -1,4 +1,5 @@
 import { useCallback, useEffect } from 'react'
+import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { ChevronLeft, ChevronRight, Download, ImageOff, X } from 'lucide-react'
 import { useDiaryFileUrl } from '../hooks'
 import DiaryPhoto from './DiaryPhoto'
@@ -28,8 +29,11 @@ import type { DiaryFile, PhotoCaption } from '../types'
   3. `photo.nome` vira `file_name`, e `photo.url` vira o caminho assinado — a
      linha do banco guarda o CAMINHO (migration 0071).
 
-  O `zIndex: 9999` inline é o do original, e é o que põe o lightbox acima da
-  gaveta do Radix (que usa z-50).
+  UM DIÁLOGO RADIX POR CIMA DA JANELA DE DETALHE. O Diário mora na janela
+  (Dialog modal em 50000), e um `div` fixo comum, como o do original (zIndex
+  9999), ficaria por baixo dela e teria o clique e o Esc tomados pela trava do
+  modal. Como diálogo aninhado, o Radix empilha as camadas: Esc e clique fecham
+  só o lightbox, e a janela continua onde estava.
 */
 
 export default function PhotoLightbox({
@@ -55,7 +59,6 @@ export default function PhotoLightbox({
 
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
       if (event.key === 'ArrowLeft') handlePrev()
       if (event.key === 'ArrowRight') handleNext()
     }
@@ -69,11 +72,22 @@ export default function PhotoLightbox({
   if (!photo) return null
 
   return (
-    <div
-      className="fixed inset-0 bg-black/95 flex flex-col items-center justify-center"
-      style={{ zIndex: 9999 }}
+    <DialogPrimitive.Root
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
+    >
+      <DialogPrimitive.Portal>
+    <DialogPrimitive.Content
+      aria-describedby={undefined}
+      className="fixed inset-0 bg-black/95 flex flex-col items-center justify-center outline-none"
+      style={{ zIndex: 60000 }}
       onClick={onClose}
     >
+      <DialogPrimitive.Title className="sr-only">
+        {caption?.title ?? photo.file_name}
+      </DialogPrimitive.Title>
       {/* Header */}
       <div
         className="absolute top-0 left-0 right-0 flex items-center justify-between px-4 py-4"
@@ -191,6 +205,8 @@ export default function PhotoLightbox({
           </div>
         )}
       </div>
-    </div>
+    </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   )
 }
