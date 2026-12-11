@@ -18,7 +18,7 @@ export const notificationsGuide: Guide = {
     {
       title: 'Abrir a tarefa do aviso',
       steps: [
-        'Clique no aviso. Abre o Fluxo do Projeto com o cartão da tarefa em destaque.',
+        'Clique no aviso. A ficha da tarefa abre por cima da tela em que você está.',
         'Abrir o aviso já o marca como lido.',
         'Se a tarefa foi apagada, o aviso continua na lista, mas sem link.',
       ],
