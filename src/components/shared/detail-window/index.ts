@@ -1,6 +1,6 @@
 export { default as DetailWindowHost } from './DetailWindowHost'
 export { DetailWindowProvider, useDetailWindow, useOpenDetail } from './context'
-export { ClickableStat, EntityLink } from './EntityLink'
+export { ClickableStat, EntityLink, RowHit } from './EntityLink'
 export * from './parts'
 export {
   DETAIL_KINDS,

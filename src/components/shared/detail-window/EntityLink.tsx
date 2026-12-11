@@ -22,18 +22,27 @@ export function EntityLink({
   children,
   className,
   enabled = true,
+  dataTour,
 }: {
   to: DetailRef
   children: ReactNode
   className?: string
   /* Falso devolve o texto sem link — mesma ideia do `CardLink`. */
   enabled?: boolean
+  /* `data-tour` para o tour guiado da tela. */
+  dataTour?: string
 }) {
   const openDetail = useOpenDetail()
-  if (!enabled) return <span className={className}>{children}</span>
+  if (!enabled)
+    return (
+      <span className={className} data-tour={dataTour}>
+        {children}
+      </span>
+    )
   return (
     <button
       type="button"
+      data-tour={dataTour}
       {...{ [FICHA_ATTR]: refKey(to) }}
       onMouseDown={(event) => event.stopPropagation()}
       onClick={(event) => {
@@ -41,7 +50,7 @@ export function EntityLink({
         openDetail(to)
       }}
       className={cn(
-        'm-0 inline cursor-pointer rounded-[2px] border-0 bg-transparent p-0 text-left [font:inherit] text-inherit',
+        'relative z-[1] m-0 inline cursor-pointer rounded-[2px] border-0 bg-transparent p-0 text-left [font:inherit] text-inherit',
         'underline decoration-faint decoration-dotted decoration-1 underline-offset-[3px] transition-colors',
         'hover:text-foreground hover:decoration-foreground hover:decoration-solid',
         className,
@@ -90,5 +99,27 @@ export function ClickableStat({
       />
       {children}
     </button>
+  )
+}
+
+/*
+  O ALVO ESTICADO DA LINHA (protótipo, `.hit-btn`): um botão invisível por cima
+  da linha inteira, que abre a ficha dela. O que mais é clicável dentro da linha
+  (nome de cliente/projeto, menu ⋮, alça de arraste) fica POR CIMA dele com
+  `relative z-[1]` — o EntityLink já vem assim. A linha precisa de `relative`.
+
+  É botão de verdade: Tab chega nele, Enter e Espaço abrem, e o anel de foco
+  desenha a linha toda.
+*/
+export function RowHit({ to, label }: { to: DetailRef; label: string }) {
+  const openDetail = useOpenDetail()
+  return (
+    <button
+      type="button"
+      {...{ [FICHA_ATTR]: refKey(to) }}
+      aria-label={label}
+      onClick={() => openDetail(to)}
+      className="absolute inset-0 m-0 cursor-pointer rounded-[inherit] border-0 bg-transparent p-0 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+    />
   )
 }
