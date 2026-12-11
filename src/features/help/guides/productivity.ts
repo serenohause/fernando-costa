@@ -31,7 +31,7 @@ export const productivityGuide: Guide = {
       title: 'Ler os números',
       steps: [
         'Só entram atividades concluídas que passaram por Começar agora e Concluir.',
-        'Os cartões mostram Total de Atividades, Tempo Total, Tempo Médio e Taxa de Atraso.',
+        'Os cartões mostram Total de Atividades, Tempo Total, Tempo Médio e Taxa de Atraso. Clique num cartão para ver a lista de atividades de que o número é feito.',
         'Atrasada é a atividade concluída depois do fim do dia da Data Término.',
       ],
     },
@@ -41,6 +41,7 @@ export const productivityGuide: Guide = {
         'Ranking Colaboradores ordena as pessoas por número de atividades, com tempo total, tempo médio e taxa de atraso.',
         'Por Projeto soma atividades e tempo de cada projeto. Atividade sem projeto não entra nesta aba.',
         'Detalhamento lista cada atividade, com Tempo Execução, Conclusão e Status Prazo (No prazo ou Atrasada).',
+        'Clique numa linha para abrir a ficha da pessoa, do projeto ou da atividade.',
       ],
     },
   ],
