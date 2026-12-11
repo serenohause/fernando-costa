@@ -1,0 +1,1619 @@
+<!doctype html>
+<!--
+  ============================================================================
+  PROTÓTIPO: SELETOR DE ETAPA NO CARTÃO ABERTO DO FLUXO — PROPOSTA PARA APROVAÇÃO
+  ============================================================================
+
+  PEDIDO: "no fluxo de projetos, quero que em cada card no histórico seja
+  registrado o histórico de movimentações entre etapas também. Também deve ser
+  possível mudar de etapa com o card aberto em um seletor."
+
+  NÃO É TELA NOVA. É a FICHA DA TAREFA aprovada em prototypes/janelas.html
+  ("FICHA DA TAREFA", vTarefa) — hoje src/features/projects/components/
+  TaskCard.tsx + fichas/TarefaFicha.tsx — ganhando UMA linha. Tudo que não é a
+  linha nova foi copiado de janelas.html sem mudança (janela .win--ficha 45rem,
+  cabeçalho .wh, lateral .task-aside 15rem, .drow, .feed, .sec, .wf).
+
+  ----------------------------------------------------------------------------
+  PALETA (só tokens que já existem — src/index.css e janelas.html)
+  ----------------------------------------------------------------------------
+  - Superfícies/texto ...... --card, --elevated, --muted, --foreground,
+                             --muted-foreground, --text-soft, --text-faint
+  - Ponto da etapa ......... a cor de amostra da coluna (COLUMN_COLORS.swatch,
+                             tom 400): muted, blue, violet, purple, cyan,
+                             orange, indigo, pink, teal, emerald; slate nas
+                             etapas fora do quadro
+  - Trava .................. família rose do StatusBadge (--rose-*) — é o mesmo
+                             vermelho do aviso de bloqueio do quadro
+  - Popover ................ --popover, borda --border, raio --radius − 2px,
+                             sombra md (PopoverContent do shadcn)
+  TIPOGRAFIA: a do app (ui-sans-serif/system-ui, sem webfont — mesma exceção
+  dos outros protótipos). Rótulo .75rem, valor .875rem, item .875rem.
+
+  ASSINATURA: a LINHA DA TRAVA dentro da lista — o seletor mostra ONDE a
+  tarefa para de poder andar ("Faltam 2 objetivos obrigatórios em Briefing")
+  exatamente entre a etapa atual e as que estão trancadas, em vez de deixar a
+  pessoa escolher e só depois descobrir.
+
+  ----------------------------------------------------------------------------
+  REGRAS DO ARRASTE QUE O SELETOR SEGUE (lidas no código, não inventadas)
+  ----------------------------------------------------------------------------
+  O seletor chama EXATAMENTE `moveTaskToPhase` (flow.ts) e `useMoveTaskPhase`
+  (hooks.ts), com o mesmo `onError`/`warnFailedEvent` de Tasks.tsx. Nada novo
+  no banco.
+  1. ETAPAS OFERECIDAS: as colunas visíveis do quadro do escritório
+     (`kanban_columns` com is_active), na ordem de display_order, com o rótulo
+     de lá (phaseLabelIn). As 5 etapas ocultas (Estudo preliminar, Anteprojeto,
+     Revisão, Alvará, Aguardando Cliente) não têm coluna, então o arraste não
+     chega nelas — o seletor também não.
+  2. POSIÇÃO ATUAL: tarefa concluída está na coluna "Finalizado" (tasksInColumn
+     olha status, não etapa). As demais, na coluna da sua etapa.
+  3. TRAVA: só ao AVANÇAR (índice na ordem do quadro, contando as ocultas). Se a
+     etapa de ORIGEM tem objetivo obrigatório não concluído, nada é gravado e
+     aparece o aviso rosa com o mesmo texto do quadro: 'Não é possível avançar
+     para "X"' / 'Complete os itens obrigatórios da etapa "Y" antes de
+     avançar:' + lista. VOLTAR nunca trava. SAIR de Finalizado é sempre voltar.
+  4. FINALIZADO não muda a etapa: grava status=completed e completion_date=hoje;
+     a tarefa continua dizendo em que etapa parou.
+  5. SAIR de Finalizado (ou de "Não iniciado") põe status "Em andamento" e
+     limpa a data de conclusão.
+  6. MUDAR DE ETAPA LIMPA O STATUS OPERACIONAL (operational_tag = null), no
+     mesmo UPDATE. O seletor avisa isso no pé da lista quando há status.
+  7. ETAPA NOVA ganha os objetivos do modelo dela que a tarefa ainda não tem
+     (inserção por linha; o histórico mostra "criou N objetivos da etapa").
+  8. Diário do projeto: evento `phase_change` ("Projeto movido de X → Y") e
+     recálculo de projects.current_phase — tudo dentro do hook.
+  9. PERMISSÃO: `can_edit_menu('project_flow')` — mesma do arraste
+     (isDragDisabled = !canEdit). Sem ela, a etapa é texto parado.
+  10. Gravação é OTIMISTA (optimisticTaskWrite): a linha muda na hora; erro
+     desfaz e mostra toast "Erro ao mover: …".
+
+  O HISTÓRICO (parte 1 do pedido) JÁ EXISTE: o gatilho tasks_track_changes
+  (0104) grava `phase_changed` com os rótulos da época, e describeTaskEvent
+  escreve 'moveu de “Briefing” para “Layout”'. No dev não aparece porque o seed
+  não tem movimentação. Este protótipo só mostra como a linha fica. O REALCE
+  (ícone de setas no avatar + ponto da cor da etapa) é OPCIONAL — chave na
+  barra de cima.
+
+  ----------------------------------------------------------------------------
+  DECISÕES DE DESENHO
+  ----------------------------------------------------------------------------
+  - Linha "Etapa" na lateral, logo ACIMA de "Status" (o status oferecido depende
+    da etapa). No celular a lateral vira grade de 2 colunas: Responsável |
+    Etapa na primeira fila. A pílula do cabeçalho continua como está (aprovada
+    em janelas.html) e acompanha a mudança. Variante "no cabeçalho" disponível
+    na barra para comparar.
+  - Lista = Popover da DetailRow (w-64, título centralizado, pickerItem), com
+    ponto da cor da coluna e ✓ na atual. Rola se passar da altura.
+  - Etapas trancadas continuam focáveis (aria-disabled) e mostram cadeado;
+    clicar fecha a lista e abre o aviso rosa do quadro no topo do cartão, com
+    os objetivos que faltam logo abaixo dele.
+  - Sem diálogo de confirmação: o arraste não confirma. Toast de sucesso
+    "Tarefa movida para “X”" segue o padrão das outras linhas da lateral
+    ("Responsável alterado!") — o arraste não tem toast de sucesso; ver pontos.
+  - Teclado: Enter/Espaço abre, ↑↓ andam, Home/End, Enter escolhe, Esc fecha e
+    devolve o foco ao gatilho.
+  ============================================================================
+-->
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Seletor de etapa no cartão — Fluxo do Projeto (protótipo)</title>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+      /* ===== TOKENS — copiados de janelas.html / src/index.css ===== */
+      :root {
+        --background: 210 40% 98%;
+        --foreground: 222.2 84% 4.9%;
+        --card: 0 0% 100%;
+        --popover: 0 0% 100%;
+        --primary: 222.2 47.4% 11.2%;
+        --primary-foreground: 210 40% 98%;
+        --muted: 210 40% 96.1%;
+        --muted-foreground: 215.4 16.3% 46.9%;
+        --accent: 210 40% 96.1%;
+        --border: 214.3 31.8% 91.4%;
+        --input: 214.3 31.8% 91.4%;
+        --ring: 222.2 84% 4.9%;
+        --elevated: 210 40% 98%;
+        --text-soft: 215.3 19.3% 34.5%;
+        --text-faint: 215 20.2% 65.1%;
+        --radius: 0.5rem;
+
+        --emerald-ink: #047857;
+        --emerald-dot: #059669;
+        --rose-bg: #fff1f2;
+        --rose-bd: #fecdd3;
+        --rose-ink: #be123c;
+        --rose-dot: #e11d48;
+        --amber-bg: #fffbeb;
+        --amber-bd: #fde68a;
+        --amber-ink: #b45309;
+        --alert-bg: #fff1f2;
+        --alert-bd: #fecdd3;
+        --alert-tile: #ffe4e6;
+        --alert-title: #881337;
+        --alert-text: #be123c;
+        --alert-list: #e11d48;
+
+        /* COLUMN_COLORS.swatch (tom 400) */
+        --sw-muted: hsl(215.4 16.3% 46.9% / 0.3);
+        --sw-slate: #94a3b8;
+        --sw-blue: #60a5fa;
+        --sw-violet: #a78bfa;
+        --sw-purple: #c084fc;
+        --sw-cyan: #22d3ee;
+        --sw-orange: #fb923c;
+        --sw-indigo: #818cf8;
+        --sw-pink: #f472b6;
+        --sw-teal: #2dd4bf;
+        --sw-emerald: #34d399;
+      }
+      .dark {
+        --background: 222 8% 4.5%;
+        --foreground: 210 14% 96%;
+        --card: 222 8% 8%;
+        --popover: 222 8% 10%;
+        --primary: 210 14% 96%;
+        --primary-foreground: 222 10% 10%;
+        --muted: 222 7% 13%;
+        --muted-foreground: 215 9% 67%;
+        --accent: 222 7% 16%;
+        --border: 222 8% 20%;
+        --input: 222 8% 22%;
+        --ring: 213 12% 70%;
+        --elevated: 222 8% 12%;
+        --text-soft: 215 11% 81%;
+        --text-faint: 215 8% 55%;
+        --emerald-ink: #34d399;
+        --emerald-dot: #34d399;
+        --rose-bg: rgb(76 5 25 / 0.4);
+        --rose-bd: #881337;
+        --rose-ink: #fb7185;
+        --rose-dot: #fb7185;
+        --amber-bg: rgb(69 26 3 / 0.4);
+        --amber-bd: #78350f;
+        --amber-ink: #fbbf24;
+        --alert-bg: rgb(76 5 25 / 0.4);
+        --alert-bd: #881337;
+        --alert-tile: rgb(136 19 55 / 0.4);
+        --alert-title: #fecdd3;
+        --alert-text: #fda4af;
+        --alert-list: #fb7185;
+        --sw-muted: hsl(215 9% 67% / 0.3);
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        border-color: hsl(var(--border));
+      }
+      body {
+        margin: 0;
+        font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+        font-size: 16px;
+        line-height: 1.5;
+        background: hsl(var(--background));
+        color: hsl(var(--foreground));
+      }
+      button {
+        font-family: inherit;
+      }
+      :focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 1px hsl(var(--ring));
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          transition-duration: 0.01ms !important;
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+        }
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+      svg.lucide {
+        flex-shrink: 0;
+      }
+
+      /* ===== barra do protótipo (janelas.html) ===== */
+      .proto-bar {
+        position: relative;
+        z-index: 60;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem 1.25rem;
+        padding: 0.5rem 1rem;
+        border-bottom: 1px dashed hsl(var(--text-faint));
+        background: hsl(var(--background));
+        font-size: 0.75rem;
+        color: hsl(var(--text-soft));
+      }
+      .proto-bar__tag {
+        font-size: 0.6875rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+      }
+      .proto-group {
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        flex-wrap: wrap;
+      }
+      .proto-seg {
+        display: inline-flex;
+        flex-wrap: wrap;
+        border: 1px dashed hsl(var(--text-faint));
+        border-radius: calc(var(--radius) - 2px);
+        padding: 2px;
+        gap: 2px;
+      }
+      .proto-seg button {
+        border: 0;
+        background: transparent;
+        color: hsl(var(--text-soft));
+        font-size: 0.75rem;
+        font-weight: 500;
+        padding: 0.1875rem 0.5rem;
+        border-radius: calc(var(--radius) - 4px);
+        cursor: pointer;
+      }
+      .proto-seg button[aria-pressed='true'] {
+        background: hsl(var(--muted));
+        color: hsl(var(--foreground));
+      }
+
+      /* ===== palco: a janela aberta, sem o véu (para ler o desenho) ===== */
+      .stage {
+        display: flex;
+        justify-content: center;
+        padding: 2rem 1rem 4rem;
+      }
+
+      /* ===== janela (janelas.html) ===== */
+      .win {
+        position: relative;
+        width: 100%;
+        max-width: 45rem;
+        display: flex;
+        flex-direction: column;
+        background: hsl(var(--card));
+        border: 1px solid hsl(var(--border));
+        border-radius: var(--radius);
+        box-shadow:
+          0 10px 15px -3px rgb(0 0 0 / 0.1),
+          0 4px 6px -4px rgb(0 0 0 / 0.1);
+        overflow: hidden;
+      }
+      .icon-button {
+        height: 2.25rem;
+        width: 2.25rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        background: transparent;
+        color: hsl(var(--foreground));
+        border-radius: calc(var(--radius) - 2px);
+        cursor: pointer;
+      }
+      .icon-button:hover {
+        background: hsl(var(--accent));
+      }
+      .icon-button svg {
+        width: 1.25rem;
+        height: 1.25rem;
+      }
+      .win__close {
+        position: absolute;
+        top: 0.75rem;
+        right: 0.75rem;
+        z-index: 3;
+        color: hsl(var(--muted-foreground));
+      }
+      .wh {
+        padding: 1.25rem 3.5rem 1rem 1.5rem;
+        border-bottom: 1px solid hsl(var(--border));
+      }
+      .wh__type {
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        margin: 0 0 0.375rem;
+        font-size: 0.75rem;
+        font-weight: 500;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+      }
+      .wh__type svg {
+        width: 0.875rem;
+        height: 0.875rem;
+      }
+      .wh__title {
+        margin: 0;
+        font-size: 1.375rem;
+        line-height: 1.3;
+        font-weight: 600;
+        letter-spacing: -0.015em;
+        overflow-wrap: anywhere;
+      }
+      .wh__meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.375rem 0.75rem;
+        margin: 0 0 0.5rem;
+        font-size: 0.875rem;
+        color: hsl(var(--text-soft));
+      }
+      .wh__meta > span {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+      }
+      .wh__meta svg {
+        width: 0.875rem;
+        height: 0.875rem;
+        color: hsl(var(--text-faint));
+      }
+      .wh__meta a {
+        color: inherit;
+        text-decoration: underline;
+        text-decoration-color: hsl(var(--text-faint));
+        text-underline-offset: 3px;
+      }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        border: 1px solid hsl(var(--border));
+        border-radius: 9999px;
+        padding: 0.0625rem 0.5rem;
+        font-size: 0.75rem;
+        font-weight: 500;
+        color: hsl(var(--text-soft));
+        white-space: nowrap;
+        background: transparent;
+        font-family: inherit;
+        line-height: 1.5;
+      }
+      /* VARIANTE B: a pílula vira o gatilho */
+      button.pill {
+        cursor: pointer;
+        padding-right: 0.3125rem;
+      }
+      button.pill:hover,
+      button.pill[aria-expanded='true'] {
+        background: hsl(var(--muted));
+        color: hsl(var(--foreground));
+      }
+      button.pill svg {
+        width: 0.75rem;
+        height: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+
+      .wb--task {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 15rem;
+        align-items: start;
+      }
+      .task-main {
+        padding: 1.25rem 1.5rem 1.5rem;
+        display: flex;
+        flex-direction: column;
+        gap: 2rem;
+        min-width: 0;
+      }
+      .task-aside {
+        align-self: stretch;
+        padding: 1.25rem;
+        border-left: 1px solid hsl(var(--border));
+        background: hsl(var(--elevated) / 0.4);
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+      }
+      .drow {
+        display: block;
+        width: calc(100% + 1rem);
+        margin: 0 -0.5rem;
+        padding: 0.25rem 0.5rem;
+        border: 0;
+        border-radius: calc(var(--radius) - 2px);
+        background: transparent;
+        text-align: left;
+        font: inherit;
+        color: inherit;
+      }
+      button.drow {
+        cursor: pointer;
+      }
+      button.drow:hover,
+      button.drow[aria-expanded='true'] {
+        background: hsl(var(--muted));
+      }
+      button.drow[aria-busy='true'] {
+        cursor: progress;
+      }
+      .drow__l {
+        display: block;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        margin-bottom: 0.25rem;
+      }
+      .drow__v {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        min-height: 1.5rem;
+        font-size: 0.875rem;
+        min-width: 0;
+      }
+      .drow__v .avatar {
+        width: 1.5rem;
+        height: 1.5rem;
+        font-size: 0.625rem;
+      }
+      .drow__v .trunc {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .drow__v small {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        white-space: nowrap;
+      }
+      .drow__sub {
+        display: block;
+        margin-top: 0.125rem;
+        padding-left: 1.125rem;
+        font-size: 0.75rem;
+        line-height: 1.35;
+        color: hsl(var(--muted-foreground));
+      }
+      .is-new {
+        animation: flash 1.2s ease-out;
+      }
+      @keyframes flash {
+        from {
+          background: hsl(var(--muted));
+        }
+      }
+      .spin {
+        width: 0.875rem;
+        height: 0.875rem;
+        color: hsl(var(--muted-foreground));
+        animation: spin 0.9s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      .avatar {
+        width: 36px;
+        height: 36px;
+        border-radius: 9999px;
+        background: hsl(var(--muted));
+        color: hsl(var(--text-soft));
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.75rem;
+        font-weight: 600;
+        flex-shrink: 0;
+      }
+      .muted {
+        color: hsl(var(--muted-foreground));
+      }
+
+      /* ponto da etapa */
+      .sw {
+        width: 0.625rem;
+        height: 0.625rem;
+        border-radius: 9999px;
+        flex-shrink: 0;
+        display: inline-block;
+      }
+
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        border: 1px solid;
+        border-radius: calc(var(--radius) - 2px);
+        padding: 0.125rem 0.625rem;
+        font-size: 0.75rem;
+        font-weight: 500;
+        white-space: nowrap;
+      }
+      .badge svg {
+        width: 0.75rem;
+        height: 0.75rem;
+      }
+      .b-amber {
+        background: var(--amber-bg);
+        border-color: var(--amber-bd);
+        color: var(--amber-ink);
+      }
+      .p-medium {
+        background: var(--amber-bg);
+        border-color: var(--amber-bd);
+        color: var(--amber-ink);
+      }
+      .p-high {
+        background: var(--rose-bg);
+        border-color: var(--rose-bd);
+        color: var(--rose-ink);
+      }
+
+      .sec__head {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        margin-bottom: 0.75rem;
+      }
+      .sec__head h3 {
+        flex: 1;
+        margin: 0;
+        font-size: 0.75rem;
+        font-weight: 500;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+      }
+      .sec__aside {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        font-variant-numeric: tabular-nums;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+      .prog {
+        height: 0.375rem;
+        width: 5rem;
+        border-radius: 9999px;
+        background: hsl(var(--muted));
+        overflow: hidden;
+        display: inline-block;
+      }
+      .prog > span {
+        display: block;
+        height: 100%;
+        background: hsl(var(--primary));
+        border-radius: 9999px;
+      }
+      .desc-text {
+        margin: 0;
+        font-size: 0.875rem;
+        color: hsl(var(--text-soft));
+      }
+      .check {
+        list-style: none;
+        margin: 0 -0.5rem;
+        padding: 0;
+      }
+      .check li label {
+        display: flex;
+        align-items: center;
+        gap: 0.625rem;
+        padding: 0.375rem 0.5rem;
+        border-radius: calc(var(--radius) - 2px);
+        font-size: 0.875rem;
+        cursor: pointer;
+      }
+      .check li label:hover {
+        background: hsl(var(--elevated));
+      }
+      .check input {
+        width: 1rem;
+        height: 1rem;
+        margin: 0;
+        accent-color: hsl(var(--primary));
+      }
+      .check .is-done span {
+        color: hsl(var(--muted-foreground));
+        text-decoration: line-through;
+      }
+      .check .req {
+        color: hsl(var(--muted-foreground));
+        margin-left: 0.25rem;
+      }
+      .legend-req {
+        margin: 0.5rem 0 0;
+        font-size: 0.75rem;
+        color: hsl(var(--text-faint));
+      }
+      .section-flash {
+        animation: flash 1.4s ease-out;
+        border-radius: calc(var(--radius) - 2px);
+      }
+
+      /* feed (janelas.html .feed) */
+      .feed {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 0.875rem;
+      }
+      .feed li {
+        display: flex;
+        gap: 0.625rem;
+        font-size: 0.875rem;
+      }
+      .feed .avatar {
+        width: 1.75rem;
+        height: 1.75rem;
+        font-size: 0.625rem;
+      }
+      .feed small {
+        display: block;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        font-variant-numeric: tabular-nums;
+      }
+      .feed b {
+        font-weight: 600;
+      }
+      .feed .avatar-wrap {
+        position: relative;
+        flex-shrink: 0;
+        height: 1.75rem;
+      }
+      /* REALCE OPCIONAL da movimentação */
+      .feed .mv-badge {
+        position: absolute;
+        right: -0.25rem;
+        bottom: -0.25rem;
+        width: 1rem;
+        height: 1rem;
+        border-radius: 9999px;
+        background: hsl(var(--card));
+        border: 1px solid hsl(var(--border));
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: hsl(var(--text-soft));
+      }
+      .feed .mv-badge svg {
+        width: 0.625rem;
+        height: 0.625rem;
+      }
+      .feed .stage-name {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 0.3125rem;
+        font-weight: 500;
+      }
+      .feed .stage-name .sw {
+        width: 0.5rem;
+        height: 0.5rem;
+        transform: translateY(-0.0625rem);
+      }
+      .feed li.is-new {
+        border-radius: calc(var(--radius) - 2px);
+      }
+      .more {
+        margin-top: 0.75rem;
+        display: flex;
+        align-items: center;
+        gap: 0.25rem;
+        border: 0;
+        background: transparent;
+        padding: 0;
+        font-size: 0.875rem;
+        font-weight: 500;
+        color: hsl(var(--muted-foreground));
+        cursor: pointer;
+      }
+      .more svg {
+        width: 1rem;
+        height: 1rem;
+      }
+
+      /* aviso de bloqueio — o mesmo bloco do TaskKanban (blockAlert) */
+      .block-alert {
+        padding: 1rem;
+        background: var(--alert-bg);
+        border: 1px solid var(--alert-bd);
+        border-radius: var(--radius);
+        display: flex;
+        align-items: flex-start;
+        gap: 0.75rem;
+      }
+      .block-alert__tile {
+        padding: 0.5rem;
+        background: var(--alert-tile);
+        border-radius: var(--radius);
+        display: inline-flex;
+        color: var(--rose-dot);
+      }
+      .block-alert__tile svg {
+        width: 1.25rem;
+        height: 1.25rem;
+      }
+      .block-alert h3 {
+        margin: 0 0 0.25rem;
+        font-size: 1rem;
+        font-weight: 600;
+        color: var(--alert-title);
+      }
+      .block-alert p {
+        margin: 0 0 0.5rem;
+        font-size: 0.875rem;
+        color: var(--alert-text);
+      }
+      .block-alert pre {
+        margin: 0;
+        font-family: inherit;
+        font-size: 0.75rem;
+        font-weight: 500;
+        white-space: pre-wrap;
+        color: var(--alert-list);
+      }
+      .block-alert__x {
+        padding: 0.25rem;
+        border: 0;
+        background: transparent;
+        border-radius: 0.25rem;
+        color: var(--rose-dot);
+        cursor: pointer;
+        display: inline-flex;
+      }
+      .block-alert__x:hover {
+        background: var(--alert-tile);
+      }
+      .block-alert__x svg {
+        width: 1rem;
+        height: 1rem;
+      }
+
+      /* rodapé */
+      .wf {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 0.5rem;
+        padding: 0.75rem 1.5rem;
+        border-top: 1px solid hsl(var(--border));
+      }
+      .wf__start {
+        margin-right: auto;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        height: 2.25rem;
+        padding: 0 1rem;
+        border-radius: calc(var(--radius) - 2px);
+        border: 1px solid transparent;
+        font-size: 0.875rem;
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+        background: transparent;
+        color: hsl(var(--foreground));
+      }
+      .btn svg {
+        width: 1rem;
+        height: 1rem;
+      }
+      .btn--outline {
+        background: hsl(var(--card));
+        border-color: hsl(var(--input));
+      }
+      .btn--outline:hover {
+        background: hsl(var(--accent));
+      }
+      .btn--sm {
+        height: 2rem;
+        padding: 0 0.75rem;
+        font-size: 0.8125rem;
+      }
+      .btn--danger {
+        color: var(--rose-dot);
+      }
+      .btn--danger:hover {
+        background: var(--rose-bg);
+      }
+
+      /* ===== POPOVER — PopoverContent w-64 p-2 da DetailRow ===== */
+      .pop {
+        position: fixed;
+        z-index: 300;
+        width: 16rem;
+        max-height: min(32rem, calc(100dvh - 1rem));
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        padding: 0.5rem;
+        background: hsl(var(--popover));
+        color: hsl(var(--foreground));
+        border: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) - 2px);
+        box-shadow:
+          0 4px 6px -1px rgb(0 0 0 / 0.1),
+          0 2px 4px -2px rgb(0 0 0 / 0.1);
+        animation: pop-in 0.12s ease-out;
+      }
+      .pop[hidden] {
+        display: none;
+      }
+      .pop__title,
+      .pop__foot {
+        flex-shrink: 0;
+      }
+      @keyframes pop-in {
+        from {
+          opacity: 0;
+          transform: scale(0.96);
+        }
+      }
+      .pop__title {
+        margin: 0 0 0.25rem;
+        padding: 0 0.25rem 0.5rem;
+        border-bottom: 1px solid hsl(var(--border));
+        font-size: 0.75rem;
+        font-weight: 500;
+        color: hsl(var(--muted-foreground));
+        text-align: center;
+      }
+      .pop__list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+      }
+      /* pickerItem: w-full flex gap-2 px-2 py-1.5 rounded text-sm hover:bg-elevated */
+      .pick {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.375rem 0.5rem;
+        border: 0;
+        border-radius: 0.25rem;
+        background: transparent;
+        text-align: left;
+        font: inherit;
+        font-size: 0.875rem;
+        color: hsl(var(--foreground));
+        cursor: pointer;
+      }
+      .pick:hover,
+      .pick:focus-visible {
+        background: hsl(var(--elevated));
+      }
+      .dark .pick:hover,
+      .dark .pick:focus-visible {
+        background: hsl(var(--muted));
+      }
+      .pick__label {
+        flex: 1;
+        min-width: 0;
+      }
+      .pick__hint {
+        display: block;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .pick svg {
+        width: 1rem;
+        height: 1rem;
+      }
+      .pick[aria-disabled='true'] {
+        color: hsl(var(--muted-foreground));
+        cursor: not-allowed;
+      }
+      .pick[aria-disabled='true'] .sw {
+        opacity: 0.45;
+      }
+      .pick[aria-disabled='true'] svg {
+        width: 0.875rem;
+        height: 0.875rem;
+        color: hsl(var(--text-faint));
+      }
+      /* ASSINATURA: a linha da trava, na fronteira entre o que pode e o que não pode */
+      .lockline {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.375rem;
+        margin: 0.25rem 0;
+        padding: 0.375rem 0.5rem;
+        border-top: 1px dashed var(--rose-bd);
+        font-size: 0.75rem;
+        line-height: 1.4;
+        color: var(--rose-ink);
+      }
+      .lockline svg {
+        width: 0.875rem;
+        height: 0.875rem;
+        margin-top: 0.0625rem;
+      }
+      .pop__group {
+        margin: 0.375rem 0 0.125rem;
+        padding: 0 0.5rem;
+        font-size: 0.6875rem;
+        font-weight: 500;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--text-faint));
+      }
+      .pop__sep {
+        height: 1px;
+        background: hsl(var(--border));
+        margin: 0.25rem 0;
+      }
+      .pop__foot {
+        display: flex;
+        gap: 0.375rem;
+        margin: 0.25rem 0 0;
+        padding: 0.5rem 0.25rem 0;
+        border-top: 1px solid hsl(var(--border));
+        font-size: 0.75rem;
+        line-height: 1.4;
+        color: hsl(var(--muted-foreground));
+      }
+      .pop__foot svg {
+        width: 0.875rem;
+        height: 0.875rem;
+        margin-top: 0.0625rem;
+        color: hsl(var(--text-faint));
+      }
+
+      /* ===== toast (sonner, padrão do app: canto inferior direito) ===== */
+      .toasts {
+        position: fixed;
+        right: 1.5rem;
+        bottom: 1.5rem;
+        z-index: 400;
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+        width: 22.75rem;
+        max-width: calc(100% - 2rem);
+      }
+      .toast {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.5rem;
+        padding: 1rem;
+        background: hsl(var(--popover));
+        color: hsl(var(--foreground));
+        border: 1px solid hsl(var(--border));
+        border-radius: var(--radius);
+        box-shadow: 0 4px 12px rgb(0 0 0 / 0.1);
+        font-size: 0.8125rem;
+        font-weight: 500;
+        animation: toast-in 0.2s ease-out;
+      }
+      @keyframes toast-in {
+        from {
+          opacity: 0;
+          transform: translateY(0.5rem);
+        }
+      }
+      .toast svg {
+        width: 1.125rem;
+        height: 1.125rem;
+      }
+      .toast--ok svg {
+        color: var(--emerald-dot);
+      }
+      .toast--err svg {
+        color: var(--rose-dot);
+      }
+
+      /* ===== responsivo (janelas.html) ===== */
+      @media (max-width: 47.99rem) {
+        .wb--task {
+          display: flex;
+          flex-direction: column;
+        }
+        .task-aside {
+          order: -1;
+          border-left: 0;
+          border-bottom: 1px solid hsl(var(--border));
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 0.5rem 1rem;
+          padding: 1rem 1.5rem;
+        }
+      }
+      @media (max-width: 39.99rem) {
+        .stage {
+          padding: 0;
+        }
+        .win {
+          max-width: none;
+          border: 0;
+          border-radius: 0;
+          min-height: 100dvh;
+        }
+        .wh {
+          padding: 1rem 3.25rem 0.875rem 1rem;
+        }
+        .wh__title {
+          font-size: 1.1875rem;
+        }
+        .task-main {
+          padding: 1rem 1rem 1.5rem;
+        }
+        .task-aside {
+          padding: 1rem;
+        }
+        .wf {
+          padding: 0.625rem 1rem;
+        }
+        .wf > .btn {
+          flex: 1 1 auto;
+        }
+        .wf__start {
+          margin-right: 0;
+          flex: 1 1 100%;
+          display: flex;
+          justify-content: center;
+        }
+        .toasts {
+          right: 1rem;
+          left: 1rem;
+          bottom: 1rem;
+          width: auto;
+          max-width: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="proto-bar" role="region" aria-label="Controles do protótipo">
+      <span class="proto-bar__tag">Protótipo · seletor de etapa</span>
+      <div class="proto-group">
+        <span>Cenário</span>
+        <div class="proto-seg" data-key="scen">
+          <button type="button" data-v="pend">Briefing · 2 obrigatórios pendentes</button>
+          <button type="button" data-v="ok">Layout · em revisão, pode avançar</button>
+          <button type="button" data-v="hidden">Fora do quadro</button>
+          <button type="button" data-v="done">Finalizada</button>
+        </div>
+      </div>
+      <div class="proto-group">
+        <span>Permissão</span>
+        <div class="proto-seg" data-key="canEdit">
+          <button type="button" data-v="1">Edita o Fluxo</button>
+          <button type="button" data-v="0">Só leitura</button>
+        </div>
+      </div>
+      <div class="proto-group">
+        <span>Gravação</span>
+        <div class="proto-seg" data-key="err">
+          <button type="button" data-v="0">Dá certo</button>
+          <button type="button" data-v="1">Falha</button>
+        </div>
+      </div>
+      <div class="proto-group">
+        <span>Seletor</span>
+        <div class="proto-seg" data-key="pos">
+          <button type="button" data-v="aside">Na lateral (proposto)</button>
+          <button type="button" data-v="header">Na pílula do cabeçalho</button>
+        </div>
+      </div>
+      <div class="proto-group">
+        <span>Histórico</span>
+        <div class="proto-seg" data-key="realce">
+          <button type="button" data-v="0">Como hoje</button>
+          <button type="button" data-v="1">Com realce (opcional)</button>
+        </div>
+      </div>
+      <div class="proto-group">
+        <span>Tema</span>
+        <div class="proto-seg" data-key="dark">
+          <button type="button" data-v="0">Claro</button>
+          <button type="button" data-v="1">Escuro</button>
+        </div>
+      </div>
+    </div>
+
+    <main class="stage">
+      <div class="win" role="dialog" aria-modal="false" aria-labelledby="winTitle" id="win"></div>
+    </main>
+
+    <div class="pop" id="pop" hidden role="dialog" aria-label="Etapa"></div>
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+
+    <script>
+      /* ===== o quadro do escritório (seed 0094: ordem, rótulo, cor, se aparece) ===== */
+      const BOARD = [
+        ['not_started', 'Não iniciado', 'muted', true],
+        ['briefing', 'Briefing', 'blue', true],
+        ['preliminary_study', 'Estudo preliminar', 'slate', false],
+        ['layout', 'Layout', 'violet', true],
+        ['preliminary_design', 'Anteprojeto', 'slate', false],
+        ['renderings', 'Perspectivas', 'purple', true],
+        ['revision', 'Revisão', 'slate', false],
+        ['legal_permit', 'Projeto Legal', 'cyan', true],
+        ['hoa_approval', 'Aprovação Condomínio', 'orange', true],
+        ['construction_docs', 'Projeto Executivo', 'indigo', true],
+        ['engineering_docs', 'Projetos Complementares', 'pink', true],
+        ['building_permit', 'Alvará de Construção', 'slate', false],
+        ['under_construction', 'Em Obra', 'teal', true],
+        ['awaiting_client', 'Aguardando Cliente', 'slate', false],
+        ['finished', 'Finalizado', 'emerald', true],
+      ].map(([key, label, color, active]) => ({ key, label, color, active }))
+      const ORDER = BOARD.map((c) => c.key)
+      const COL = Object.fromEntries(BOARD.map((c) => [c.key, c]))
+      const label = (k) => COL[k]?.label ?? k
+      const sw = (k) => `<span class="sw" style="background:var(--sw-${COL[k]?.color ?? 'slate'})" aria-hidden="true"></span>`
+
+      /* objetivos de fábrica por etapa (0099, default_kanban_objectives) */
+      const OBJ = {
+        not_started: ['Criar grupo de Whatsapp com os clientes', 'Marcar data de briefing de projetos'],
+        briefing: ['Solicitar topografia, documentos e informações do terreno', 'Enviar data de apresentação de Layout'],
+        layout: ['Realizar estudo do terreno', 'Elaborar estudo de layout', 'Realizar humanização e apresentação de layout'],
+        renderings: ['Iniciar modelagem 3D', 'Modelagem final com humanização e acabamentos', 'Renderização', 'Pós produção e humanização', 'Vídeo tour virtual', 'Criar branding, conceito e nome do projeto', 'Montar apresentação completa'],
+        legal_permit: ['Elaborar plantas técnicas', 'Elaborar cortes técnicos', 'Elaborar memoriais e padrões de condomínios'],
+        hoa_approval: ['Elaborar plantas técnicas', 'Elaborar cortes técnicos', 'Elaborar memoriais e padrões de condomínios'],
+        construction_docs: ['Emitir RRT de projeto', 'Acrescentar detalhes construtivos ampliados', 'Elaborar detalhes isométricos', 'Detalhamento de esquadrias'],
+        engineering_docs: ['Enviar para elaboração de Projeto Estrutural', 'Enviar para elaboração de Projetos de Instalações', 'Compatibilização de Projetos', 'Enviar para orçamentos'],
+        under_construction: [],
+      }
+
+      const TEAM = {
+        fc: 'Fernando Costa',
+        ml: 'Marina Leal',
+        rs: 'Rafael Siqueira',
+        bt: 'Beatriz Tavares',
+      }
+      const ME = 'ml'
+      const initials = (n) => n.split(' ').map((p) => p[0]).slice(0, 2).join('').toUpperCase()
+
+      /* ===== cenários ===== */
+      function scenario(key) {
+        const base = {
+          title: 'Projeto arquitetônico — Residência Alphaville Lote 14',
+          project: 'Residência Alphaville Lote 14',
+          desc: 'Casa térrea de 320 m² para a família Albuquerque. Terreno em aclive, frente para o lago; cliente quer integração total da área social com a piscina.',
+          resp: 'rs',
+          start: '03/11/2026',
+          due: '18/12/2026',
+          prio: ['Média', 'p-medium'],
+          progress: 12,
+          tag: null,
+          status: 'in_progress',
+        }
+        if (key === 'pend') {
+          return {
+            ...base,
+            phase: 'briefing',
+            checklist: { briefing: [[OBJ.briefing[0], false, true], [OBJ.briefing[1], false, true]] },
+            feed: [
+              ['rs', 'due_date_changed', { from: '12/12/2026', to: '18/12/2026' }, '09/12/2026 às 16:05'],
+              ['rs', 'objectives_seeded', { count: 2 }, '28/11/2026 às 10:41'],
+              ['rs', 'phase_changed', { from: 'Não iniciado', to: 'Briefing' }, '28/11/2026 às 10:41'],
+              ['rs', 'status_changed', { to: 'Em andamento' }, '28/11/2026 às 10:41'],
+              ['fc', 'responsible_changed', { to: 'Rafael Siqueira' }, '03/11/2026 às 08:58'],
+              ['fc', 'task_created', {}, '03/11/2026 às 08:57'],
+            ],
+          }
+        }
+        if (key === 'ok') {
+          return {
+            ...base,
+            phase: 'layout',
+            progress: 26,
+            tag: { key: 'in_review', label: 'Em Revisão' },
+            checklist: {
+              briefing: OBJ.briefing.map((t) => [t, true, true]),
+              layout: OBJ.layout.map((t) => [t, true, true]),
+            },
+            feed: [
+              ['ml', 'operational_tag_changed', { to: 'Em Revisão' }, '10/12/2026 às 17:20'],
+              ['rs', 'objective_completed', { title: OBJ.layout[2] }, '10/12/2026 às 17:12'],
+              ['rs', 'objectives_seeded', { count: 3 }, '04/12/2026 às 09:30'],
+              ['rs', 'phase_changed', { from: 'Briefing', to: 'Layout' }, '04/12/2026 às 09:30'],
+              ['rs', 'objective_completed', { title: OBJ.briefing[1] }, '04/12/2026 às 09:28'],
+              ['rs', 'phase_changed', { from: 'Não iniciado', to: 'Briefing' }, '28/11/2026 às 10:41'],
+              ['fc', 'task_created', {}, '03/11/2026 às 08:57'],
+            ],
+          }
+        }
+        if (key === 'hidden') {
+          return {
+            ...base,
+            title: 'Estudo de volumetria — Cobertura Vila Nova Conceição',
+            project: 'Cobertura Vila Nova Conceição',
+            desc: 'Duas opções de volumetria para a área do terraço, antes de fechar o layout.',
+            resp: 'bt',
+            progress: 12,
+            phase: 'preliminary_study',
+            checklist: { briefing: OBJ.briefing.map((t) => [t, true, true]) },
+            feed: [
+              ['bt', 'phase_changed', { from: 'Briefing', to: 'Estudo preliminar' }, '08/12/2026 às 11:02'],
+              ['bt', 'objective_completed', { title: OBJ.briefing[1] }, '08/12/2026 às 10:58'],
+              ['bt', 'objective_completed', { title: OBJ.briefing[0] }, '05/12/2026 às 15:40'],
+              ['fc', 'phase_changed', { from: 'Não iniciado', to: 'Briefing' }, '01/12/2026 às 09:15'],
+              ['fc', 'task_created', {}, '01/12/2026 às 09:14'],
+            ],
+          }
+        }
+        return {
+          ...base,
+          title: 'Compatibilização de projetos — Casa Granja Viana',
+          project: 'Casa Granja Viana',
+          desc: 'Estrutural, hidráulica e elétrica compatibilizados com o executivo. Enviado para orçamento.',
+          resp: 'rs',
+          prio: ['Alta', 'p-high'],
+          progress: 100,
+          phase: 'engineering_docs',
+          status: 'completed',
+          checklist: { engineering_docs: OBJ.engineering_docs.map((t) => [t, true, true]) },
+          feed: [
+            ['rs', 'status_changed', { to: 'Concluída' }, '09/12/2026 às 18:30'],
+            ['rs', 'objective_completed', { title: OBJ.engineering_docs[3] }, '09/12/2026 às 18:29'],
+            ['rs', 'phase_changed', { from: 'Projeto Executivo', to: 'Projetos Complementares' }, '20/11/2026 às 14:03'],
+            ['ml', 'phase_changed', { from: 'Aprovação Condomínio', to: 'Projeto Executivo' }, '02/10/2026 às 10:10'],
+            ['ml', 'phase_changed', { from: 'Projeto Legal', to: 'Aprovação Condomínio' }, '11/09/2026 às 16:47'],
+            ['fc', 'task_created', {}, '04/06/2026 às 09:00'],
+          ],
+        }
+      }
+
+      /* ===== estado ===== */
+      const S = { scen: 'pend', canEdit: '1', err: '0', pos: 'aside', realce: '0', dark: '0', feedOpen: false, saving: false, alert: null, fresh: 0 }
+      let T = scenario(S.scen)
+
+      /* coluna em que o cartão está no quadro (tasksInColumn) */
+      const fromColumn = () => (T.status === 'completed' ? 'finished' : T.phase)
+      const idx = (k) => ORDER.indexOf(k)
+      const pendingRequired = (phase) => (T.checklist[phase] ?? []).filter(([, ok, req]) => req && !ok).map(([t]) => t)
+
+      /* ===== frase do histórico (describeTaskEvent) ===== */
+      const q = (s) => `“${s}”`
+      const stageNameByLabel = (lbl) => {
+        const c = BOARD.find((b) => b.label === lbl)
+        return c ? c.key : null
+      }
+      function describe(kind, d) {
+        switch (kind) {
+          case 'task_created': return 'criou a tarefa'
+          case 'due_date_changed': return `mudou o prazo de ${d.from} para ${d.to}`
+          case 'status_changed': return `mudou a situação para ${d.to}`
+          case 'phase_changed':
+            if (S.realce === '1') {
+              const st = (l) => `<span class="stage-name">${sw(stageNameByLabel(l))}${q(l)}</span>`
+              return `moveu de ${st(d.from)} para ${st(d.to)}`
+            }
+            return `moveu de ${q(d.from)} para ${q(d.to)}`
+          case 'responsible_changed': return `passou a tarefa para ${d.to}`
+          case 'operational_tag_changed': return d.to ? `marcou o status ${q(d.to)}` : `tirou o status ${q(d.from)}`
+          case 'objectives_seeded': return `criou ${d.count} objetivos da etapa`
+          case 'objective_completed': return `concluiu o objetivo ${q(d.title)}`
+          default: return 'registrou uma alteração'
+        }
+      }
+
+      /* ===== desenho ===== */
+      const win = document.getElementById('win')
+      const pop = document.getElementById('pop')
+
+      function stageValue() {
+        const k = fromColumn()
+        const sub = k === 'finished' ? `<span class="drow__sub">parou em ${label(T.phase)}</span>` : COL[k] && !COL[k].active ? '<span class="drow__sub">fora do quadro</span>' : ''
+        return `<span class="drow__v">${sw(k)}<span class="trunc">${label(k)}</span>${S.saving ? '<i data-lucide="loader-circle" class="spin" aria-hidden="true"></i><span class="sr-only">Salvando</span>' : ''}</span>${sub}`
+      }
+
+      function render() {
+        document.documentElement.classList.toggle('dark', S.dark === '1')
+        const canEdit = S.canEdit === '1'
+        const k = fromColumn()
+        const items = T.checklist[T.phase] ?? []
+        const done = items.filter((i) => i[1]).length
+        const pct = items.length ? Math.round((done / items.length) * 100) : 0
+
+        const headerStage =
+          S.pos === 'header' && canEdit
+            ? `<button type="button" class="pill" id="stageTrigger" aria-haspopup="dialog" aria-expanded="false" aria-label="Alterar etapa — atual: ${label(k)}" ${S.saving ? 'aria-busy="true"' : ''}>${label(k)}${S.saving ? '<i data-lucide="loader-circle" class="spin"></i>' : '<i data-lucide="chevron-down"></i>'}</button>`
+            : `<span class="pill">${label(T.phase)}</span>`
+
+        const alert = S.alert
+          ? `<div class="block-alert" role="alert" id="blockAlert">
+              <span class="block-alert__tile"><i data-lucide="circle-alert"></i></span>
+              <div style="flex:1;min-width:0">
+                <h3>Não é possível avançar para "${label(S.alert.to)}"</h3>
+                <p>Complete os itens obrigatórios da etapa "${label(S.alert.from)}" antes de avançar:</p>
+                <pre>${S.alert.pending.map((t) => '• ' + t).join('\n')}</pre>
+              </div>
+              <button type="button" class="block-alert__x" data-act="closeAlert" aria-label="Fechar aviso"><i data-lucide="x"></i></button>
+            </div>`
+          : ''
+
+        const visible = S.feedOpen ? T.feed : T.feed.slice(0, 5)
+        const feed = `<ul class="feed">${visible
+          .map(([who, kind, d, when], i) => {
+            const mv = kind === 'phase_changed' && S.realce === '1'
+            const fresh = i < S.fresh ? ' is-new' : ''
+            return `<li class="${fresh}"><span class="avatar-wrap"><span class="avatar">${initials(TEAM[who])}</span>${mv ? '<span class="mv-badge" aria-hidden="true"><i data-lucide="arrow-right-left"></i></span>' : ''}</span><span><b>${TEAM[who]}</b> ${describe(kind, d)}<small>${when}</small></span></li>`
+          })
+          .join('')}</ul>${
+          T.feed.length > 5
+            ? `<button type="button" class="more" data-act="feed">${S.feedOpen ? '<i data-lucide="chevron-up"></i>Ver menos' : `<i data-lucide="chevron-down"></i>Ver todas (${T.feed.length})`}</button>`
+            : ''
+        }`
+
+        const stageRow =
+          S.pos === 'aside'
+            ? canEdit
+              ? `<button type="button" class="drow${S.flashRow ? ' is-new' : ''}" id="stageTrigger" aria-haspopup="dialog" aria-expanded="false" aria-label="Alterar etapa — atual: ${label(k)}" ${S.saving ? 'aria-busy="true"' : ''}><span class="drow__l">Etapa</span>${stageValue()}</button>`
+              : `<div class="drow"><span class="drow__l">Etapa</span>${stageValue()}</div>`
+            : ''
+
+        const dr = (l, v, btn) =>
+          btn && canEdit
+            ? `<button type="button" class="drow" aria-label="Alterar ${l.toLowerCase()}"><span class="drow__l">${l}</span><span class="drow__v">${v}</span></button>`
+            : `<div class="drow"><span class="drow__l">${l}</span><span class="drow__v">${v}</span></div>`
+
+        const statusRow =
+          T.tag || ['layout', 'renderings', 'legal_permit', 'construction_docs'].includes(T.phase)
+            ? dr('Status', T.tag ? `<span class="badge b-amber"><i data-lucide="rotate-ccw"></i>${T.tag.label}</span>` : '<span class="muted">Nenhum</span>', true)
+            : ''
+
+        win.innerHTML = `
+          <button type="button" class="icon-button win__close" aria-label="Fechar" title="Fechar (Esc)"><i data-lucide="x"></i></button>
+          <header class="wh">
+            <p class="wh__type"><i data-lucide="square-check-big"></i>Tarefa</p>
+            <div class="wh__meta">${headerStage}<span><i data-lucide="folder-open"></i><a href="#" onclick="return false">${T.project}</a></span></div>
+            <h2 class="wh__title" id="winTitle">${T.title}</h2>
+          </header>
+          <div class="wb--task">
+            <div class="task-main">
+              ${alert}
+              <section><div class="sec__head"><h3>Descrição</h3></div><p class="desc-text">${T.desc}</p></section>
+              <section id="objetivos"><div class="sec__head"><h3>Objetivos</h3>${items.length ? `<span class="sec__aside"><span class="prog" role="meter" aria-label="Objetivos concluídos" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><span style="width:${pct}%"></span></span>${done}/${items.length}</span>` : ''}</div>
+                ${items.length ? `<ul class="check">${items.map(([t, ok, req], i) => `<li><label class="${ok ? 'is-done' : ''}"><input type="checkbox" ${ok ? 'checked' : ''} ${canEdit ? '' : 'disabled'} data-check="${i}" /><span>${t}${req ? '<span class="req">*</span>' : ''}</span></label></li>`).join('')}</ul><p class="legend-req">* obrigatório para avançar de etapa</p>` : '<p class="desc-text muted">Nenhum objetivo nesta etapa ainda.</p>'}
+              </section>
+              <div style="border-top:1px solid hsl(var(--border));padding-top:2rem">
+                <section><div class="sec__head"><h3>Atividade</h3></div>${feed}</section>
+              </div>
+            </div>
+            <aside class="task-aside" aria-label="Detalhes da tarefa">
+              ${dr('Responsável', `<span class="avatar">${initials(TEAM[T.resp])}</span><span class="trunc">${TEAM[T.resp]}</span>`, true)}
+              ${stageRow}
+              ${statusRow}
+              ${dr('Início', `<i data-lucide="calendar" style="width:.875rem;height:.875rem"></i>${T.start}`, true)}
+              ${dr('Prazo', `<i data-lucide="calendar" style="width:.875rem;height:.875rem"></i>${T.due}`, true)}
+              ${dr('Prioridade', `<span class="badge ${T.prio[1]}">${T.prio[0]}</span>`, false)}
+              ${dr('Projeto', `<span class="prog" style="flex:1"><span style="width:${T.progress}%"></span></span><span class="muted" style="font-size:.75rem">${T.progress}%</span>`, false)}
+            </aside>
+          </div>
+          <footer class="wf">
+            ${canEdit ? '<span class="wf__start"><button type="button" class="btn btn--danger btn--sm"><i data-lucide="trash-2"></i>Excluir tarefa</button></span>' : ''}
+            <button type="button" class="btn btn--outline"><i data-lucide="book-open"></i>Diário do Projeto</button>
+            ${canEdit ? '<button type="button" class="btn btn--outline"><i data-lucide="sliders-horizontal"></i>Todos os campos</button>' : ''}
+          </footer>`
+        lucide.createIcons()
+        S.fresh = 0
+        S.flashRow = false
+        const trig = document.getElementById('stageTrigger')
+        if (trig) {
+          trig.addEventListener('click', () => (pop.hidden ? openPop(trig) : closePop()))
+          if (S.saving) trig.disabled = true
+        }
+      }
+
+      /* ===== o popover ===== */
+      function openPop(trig) {
+        const cur = fromColumn()
+        const pending = pendingRequired(T.phase)
+        const curIdx = idx(cur)
+        const blocked = (to) => to !== cur && idx(to) > curIdx && cur !== 'finished' && pending.length > 0
+        const options = BOARD.filter((c) => c.active || c.key === cur)
+        let html = '<p class="pop__title">Etapa</p><ul class="pop__list" role="listbox" aria-label="Etapas do Fluxo do Projeto">'
+        let lockShown = false
+        for (const c of options) {
+          const isCur = c.key === cur
+          const isBlocked = blocked(c.key)
+          if (isBlocked && !lockShown) {
+            lockShown = true
+            const n = pending.length
+            html += `<li class="lockline" role="presentation"><i data-lucide="lock"></i><span>${n === 1 ? 'Falta 1 objetivo obrigatório' : `Faltam ${n} objetivos obrigatórios`} em ${label(T.phase)} para avançar</span></li>`
+          }
+          const hint = !c.active ? '<span class="pick__hint">fora do quadro — não volta para cá</span>' : c.key === 'finished' && !isCur ? '<span class="pick__hint">conclui a tarefa</span>' : ''
+          const right = isCur ? '<i data-lucide="check"></i>' : isBlocked ? '<i data-lucide="lock"></i>' : ''
+          html += `<li role="presentation"><button type="button" class="pick" role="option" data-to="${c.key}" aria-selected="${isCur}" ${isBlocked ? 'aria-disabled="true"' : ''} ${isCur ? 'aria-current="true"' : ''}>${sw(c.key)}<span class="pick__label">${c.label}${hint}</span>${right}</button></li>`
+        }
+        html += '</ul>'
+        if (T.tag) html += `<p class="pop__foot"><i data-lucide="info"></i><span>Mudar de etapa tira o status “${T.tag.label}”.</span></p>`
+        pop.innerHTML = html
+        pop.hidden = false
+        lucide.createIcons()
+        trig.setAttribute('aria-expanded', 'true')
+        place(trig)
+        const curBtn = pop.querySelector('[aria-current="true"]') || pop.querySelector('.pick')
+        curBtn.focus()
+        curBtn.scrollIntoView({ block: 'nearest' })
+      }
+      function place(trig) {
+        const r = trig.getBoundingClientRect()
+        const w = pop.offsetWidth
+        const h = pop.offsetHeight
+        /* align="end" da DetailRow; a pílula do cabeçalho abre em align="start" */
+        let left = S.pos === 'header' ? r.left : r.right - w
+        left = Math.max(8, Math.min(left, innerWidth - w - 8))
+        let top = r.bottom + 4
+        if (top + h > innerHeight - 8) top = Math.max(8, r.top - h - 4)
+        pop.style.left = left + 'px'
+        pop.style.top = top + 'px'
+      }
+      function closePop(focusBack = true) {
+        if (pop.hidden) return
+        pop.hidden = true
+        const trig = document.getElementById('stageTrigger')
+        if (trig) {
+          trig.setAttribute('aria-expanded', 'false')
+          if (focusBack) trig.focus()
+        }
+      }
+
+      pop.addEventListener('click', (e) => {
+        const b = e.target.closest('.pick')
+        if (!b) return
+        choose(b.dataset.to, b.getAttribute('aria-disabled') === 'true')
+      })
+      pop.addEventListener('keydown', (e) => {
+        const picks = [...pop.querySelectorAll('.pick')]
+        const i = picks.indexOf(document.activeElement)
+        if (e.key === 'ArrowDown') { e.preventDefault(); picks[Math.min(picks.length - 1, i + 1)].focus() }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); picks[Math.max(0, i - 1)].focus() }
+        else if (e.key === 'Home') { e.preventDefault(); picks[0].focus() }
+        else if (e.key === 'End') { e.preventDefault(); picks[picks.length - 1].focus() }
+        else if (e.key === 'Escape') { e.preventDefault(); closePop() }
+        else if (e.key === 'Tab') { e.preventDefault() }
+      })
+      document.addEventListener('pointerdown', (e) => {
+        if (!pop.hidden && !pop.contains(e.target) && !e.target.closest('#stageTrigger')) closePop(false)
+      })
+      addEventListener('resize', () => !pop.hidden && closePop(false))
+      addEventListener('scroll', () => { const t = document.getElementById('stageTrigger'); if (!pop.hidden && t) place(t) }, true)
+
+      /* ===== a escolha: moveTaskToPhase + useMoveTaskPhase ===== */
+      function choose(to, isBlocked) {
+        const from = fromColumn()
+        if (to === from) return closePop()
+        if (isBlocked) {
+          closePop(false)
+          S.alert = { from: T.phase, to, pending: pendingRequired(T.phase) }
+          render()
+          const a = document.getElementById('blockAlert')
+          a.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+          document.getElementById('objetivos').classList.add('section-flash')
+          document.getElementById('stageTrigger')?.focus({ preventScroll: true })
+          return
+        }
+        closePop(false)
+        S.alert = null
+        const before = JSON.parse(JSON.stringify(T))
+        /* palpite otimista: os quatro campos do UPDATE */
+        const fromLabel = label(T.phase)
+        if (to === 'finished') {
+          T.status = 'completed'
+        } else {
+          if (T.status === 'completed' || T.status === 'not_started') T.status = 'in_progress'
+          T.phase = to
+        }
+        const hadTag = T.tag
+        T.tag = null
+        S.saving = true
+        render()
+        document.getElementById('stageTrigger')?.focus()
+
+        setTimeout(() => {
+          S.saving = false
+          if (S.err === '1') {
+            T = before
+            render()
+            toast('err', 'Erro ao mover: A tarefa não foi movida. É preciso permissão de edição no Fluxo do Projeto.')
+            document.getElementById('stageTrigger')?.focus()
+            return
+          }
+          const when = '11/12/2026 às 14:32'
+          const add = []
+          /* gatilho tasks_track_changes, na ordem do banco; os objetivos chegam
+             num INSERT seguinte, por isso ficam no topo */
+          if (to !== 'finished' && !T.checklist[to] && (OBJ[to] ?? []).length) {
+            T.checklist[to] = OBJ[to].map((t) => [t, false, true])
+            add.push([ME, 'objectives_seeded', { count: OBJ[to].length }, when])
+          } else if (to !== 'finished' && !T.checklist[to]) {
+            T.checklist[to] = []
+          }
+          if (hadTag) add.push([ME, 'operational_tag_changed', { from: hadTag.label }, when])
+          if (to === 'finished') add.push([ME, 'status_changed', { to: 'Concluída' }, when])
+          else add.push([ME, 'phase_changed', { from: fromLabel, to: label(to) }, when])
+          if (before.status !== T.status && to !== 'finished') add.push([ME, 'status_changed', { to: 'Em andamento' }, when])
+          T.feed = [...add, ...T.feed]
+          S.fresh = add.length
+          S.flashRow = true
+          render()
+          document.getElementById('stageTrigger')?.focus()
+          toast('ok', `Tarefa movida para “${label(to)}”`)
+        }, 900)
+      }
+
+      function toast(kind, text) {
+        const box = document.getElementById('toasts')
+        const el = document.createElement('div')
+        el.className = `toast toast--${kind}`
+        el.setAttribute('role', kind === 'err' ? 'alert' : 'status')
+        el.innerHTML = `<i data-lucide="${kind === 'err' ? 'circle-x' : 'circle-check'}"></i><span>${text}</span>`
+        box.appendChild(el)
+        lucide.createIcons()
+        setTimeout(() => el.remove(), 4000)
+      }
+
+      /* ===== janela: outros gestos ===== */
+      win.addEventListener('click', (e) => {
+        const a = e.target.closest('[data-act]')
+        if (!a) return
+        if (a.dataset.act === 'closeAlert') { S.alert = null; render() }
+        if (a.dataset.act === 'feed') { S.feedOpen = !S.feedOpen; render() }
+      })
+      win.addEventListener('change', (e) => {
+        const c = e.target.closest('[data-check]')
+        if (!c) return
+        T.checklist[T.phase][+c.dataset.check][1] = c.checked
+        if (S.alert && pendingRequired(T.phase).length === 0) S.alert = null
+        else if (S.alert) S.alert.pending = pendingRequired(T.phase)
+        render()
+      })
+
+      /* ===== barra do protótipo ===== */
+      function syncBar() {
+        document.querySelectorAll('.proto-seg').forEach((seg) => {
+          seg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(S[seg.dataset.key] === b.dataset.v)))
+        })
+      }
+      document.querySelectorAll('.proto-seg').forEach((seg) =>
+        seg.addEventListener('click', (e) => {
+          const b = e.target.closest('button')
+          if (!b) return
+          S[seg.dataset.key] = b.dataset.v
+          if (seg.dataset.key === 'scen') { T = scenario(S.scen); S.alert = null; S.feedOpen = false }
+          closePop(false)
+          syncBar()
+          render()
+        }),
+      )
+      const params = new URLSearchParams(location.search)
+      for (const k of ['scen', 'canEdit', 'err', 'pos', 'realce', 'dark']) if (params.has(k)) S[k] = params.get(k)
+      T = scenario(S.scen)
+      syncBar()
+      render()
+    </script>
+  </body>
+</html>
