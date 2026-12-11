@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabase'
 import { fetchAllPages, mergeById } from '@/lib/fetch-all'
 import { accentInsensitivePattern } from '@/lib/search-pattern'
 import type { PriorityLevel } from '@/lib/enums'
-import { instantRangeOf, rangeOf, type DateRange } from '@/lib/period'
+import { instantRangeOf, rangeOf, todayLocal, type DateRange } from '@/lib/period'
 import {
   assertRowAffected,
   describeDatabaseError as describeError,
@@ -353,6 +353,69 @@ export function useCompletedActivityCount(filters: ActivityListFilters, enabled 
       }
       const [a, b, ab] = await Promise.all([count('title'), count('project'), both()])
       return a + b - ab
+    },
+  })
+}
+
+/*
+  O "DE M" DA LINHA DE CONTAGEM DE ATIVIDADES (prototypes/contagens.html): o
+  recorte do chip no mesmo período e no mesmo escopo, SEM busca e sem Filtros —
+  quem chama manda o recorte já sem eles. `head: true`: só a contagem. Mesma
+  tabela, mesma RLS e o mesmo `applyActivityFilters` da lista; só sai quando a
+  busca ou os Filtros estreitam.
+
+  Atrasada é a regra de `isOverdue` (list.ts): não concluída, prazo antes de
+  hoje.
+*/
+export type ActivityCountKind = 'open' | 'not_started' | 'in_progress' | 'overdue' | 'completed'
+
+export function useActivityCount(
+  filters: ActivityListFilters,
+  kind: ActivityCountKind,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: [...activityKeys.all, 'filtered', 'count', kind, filters] as const,
+    enabled,
+    queryFn: async (): Promise<number> => {
+      let query = applyActivityFilters(
+        supabase.from('activities').select('id', { count: 'exact', head: true }),
+        filters,
+      )
+      if (kind === 'completed') query = query.eq('status', 'completed')
+      else if (kind === 'open') query = query.neq('status', 'completed')
+      else if (kind === 'overdue') query = query.neq('status', 'completed').lt('end_date', todayLocal())
+      else query = query.eq('status', kind)
+      const { count, error } = await query
+      if (error) throw error
+      return count ?? 0
+    },
+  })
+}
+
+/*
+  O "DE M" DO RELATÓRIO DE PRODUTIVIDADE: as concluídas com execução registrada
+  no período, sem busca e sem Filtros — o recorte de `useCompletedActivities`,
+  contado com `head: true`.
+*/
+export function useCompletedActivitiesCount(range: DateRange | null, enabled: boolean) {
+  return useQuery({
+    queryKey: [...activityKeys.completed(), 'count', range] as const,
+    enabled,
+    queryFn: async (): Promise<number> => {
+      let query = supabase
+        .from('activities')
+        .select('id', { count: 'exact', head: true })
+        .eq('status', 'completed')
+        .not('started_at', 'is', null)
+        .not('completed_at', 'is', null)
+      if (range) {
+        const bounds = instantRangeOf(range)
+        query = query.gte('completed_at', bounds.gte).lt('completed_at', bounds.lt)
+      }
+      const { count, error } = await query
+      if (error) throw error
+      return count ?? 0
     },
   })
 }

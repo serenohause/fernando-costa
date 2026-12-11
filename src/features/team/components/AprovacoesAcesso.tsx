@@ -15,6 +15,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import PageHeader from '@/components/shared/PageHeader'
+import { countPhrase } from '@/components/shared/CountLine'
 import ErrorState from '@/components/shared/ErrorState'
 import { useCurrentCollaborator } from '@/features/auth/hooks'
 import AcessoNegado from './AcessoNegado'
@@ -171,10 +172,7 @@ export default function AprovacoesAcesso() {
   if (solicitacoesQuery.isLoading) {
     return (
       <div>
-        <PageHeader
-          title="Aprovações de Acesso"
-          subtitle="Gerencie solicitações de acesso ao sistema"
-        />
+        <PageHeader title="Aprovações de Acesso" count={{ loading: true, line: null }} />
         <div className="grid gap-4">
           {[...Array(3)].map((_, i) => (
             <Card key={i} className="p-6 animate-pulse">
@@ -189,9 +187,14 @@ export default function AprovacoesAcesso() {
 
   return (
     <div>
+      {/* A linha de contagem (prototypes/contagens.html): a fila inteira, sem
+          barra de filtro. */}
       <PageHeader
         title="Aprovações de Acesso"
-        subtitle="Gerencie solicitações de acesso ao sistema"
+        count={{
+          error: solicitacoesQuery.isError,
+          line: countPhrase(solicitacoes.length, null, ['pedido aguardando', 'pedidos aguardando']),
+        }}
       />
 
       {solicitacoesQuery.isError ? (

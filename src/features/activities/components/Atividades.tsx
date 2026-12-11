@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { AlertCircle, ArrowUpDown, Calendar, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import PageHeader from '@/components/shared/PageHeader'
+import { countPhrase } from '@/components/shared/CountLine'
 import DataTable, { type Column } from '@/components/shared/DataTable'
 import ErrorState from '@/components/shared/ErrorState'
 import StatusBadge from '@/components/shared/StatusBadge'
@@ -53,6 +54,7 @@ import {
   useActivities,
   useActivityReadScope,
   useCompleteActivity,
+  useActivityCount,
   useCompletedActivityCount,
   useCompletedActivityList,
   useCreateActivity,
@@ -61,6 +63,7 @@ import {
   useSoftDeleteActivity,
   useStartActivity,
   useUpdateActivity,
+  type ActivityCountKind,
   type ActivityListFilters,
 } from '../hooks'
 import AtividadeForm, { toFormValues, type ActivityFormValues } from './AtividadeForm'
@@ -148,6 +151,16 @@ import type { ActivityInput, ActivityRow } from '../types'
 
 const STATUS_PARAMS = ['abertas', 'nao-iniciadas', 'em-andamento', 'atrasadas', 'concluidas'] as const
 type StatusParam = (typeof STATUS_PARAMS)[number]
+
+/* A linha de contagem: o chip muda a frase (e não ganha "de M"); o escopo da
+   tela fecha a linha. */
+const STATUS_COUNT: Record<StatusParam, { kind: ActivityCountKind; noun: readonly [string, string] }> = {
+  abertas: { kind: 'open', noun: ['atividade aberta', 'atividades abertas'] },
+  'nao-iniciadas': { kind: 'not_started', noun: ['atividade não iniciada', 'atividades não iniciadas'] },
+  'em-andamento': { kind: 'in_progress', noun: ['atividade em andamento', 'atividades em andamento'] },
+  atrasadas: { kind: 'overdue', noun: ['atividade atrasada', 'atividades atrasadas'] },
+  concluidas: { kind: 'completed', noun: ['atividade concluída', 'atividades concluídas'] },
+}
 
 const STATUS_LABEL: Record<StatusParam, string> = {
   abertas: 'Abertas',
@@ -293,6 +306,44 @@ export default function Atividades() {
 
   const listQuery = statusParam === 'concluidas' ? completedQuery : openQuery
   const isListLoading = !scopeReady || listQuery.isLoading
+
+  /*
+    A LINHA DE CONTAGEM (prototypes/contagens.html): "42 atividades abertas no
+    escritório". Busca e Filtros estreitam ("5 de 42 …"); período, chip e o
+    escopo ("Ver atividades de todos") não — M é o mesmo período, chip e escopo,
+    contado no banco sem busca e sem Filtros.
+  */
+  const narrowed = Boolean(
+    listFilters.search || listFilters.collaboratorId || listFilters.projectId || listFilters.priority,
+  )
+  const baseFilters = useMemo<ActivityListFilters>(
+    () => ({
+      range: listFilters.range,
+      search: '',
+      scopeTo: listFilters.scopeTo,
+      collaboratorId: '',
+      projectId: '',
+      priority: '',
+    }),
+    [listFilters.range, listFilters.scopeTo],
+  )
+  const statusCount = STATUS_COUNT[statusParam]
+  const baseQuery = useActivityCount(baseFilters, statusCount.kind, scopeReady && narrowed)
+  const scopeTail = seesAll
+    ? 'no escritório'
+    : currentCollaborator?.role === 'coordinator'
+      ? 'suas e da sua equipe'
+      : 'suas'
+  const countState = {
+    loading: isListLoading || (narrowed && baseQuery.isLoading),
+    error: listQuery.isError || (narrowed && baseQuery.isError),
+    line: (
+      <>
+        {countPhrase(visibleActivities.length, narrowed ? baseQuery.data : null, statusCount.noun)}{' '}
+        {scopeTail}
+      </>
+    ),
+  }
 
   /* A fila do diálogo segue o escopo da tela, como antes. */
   const reorderActivities = useMemo(
@@ -613,8 +664,10 @@ export default function Atividades() {
   return (
     <div>
       {/*
-        OS TRÊS SUBTÍTULOS SÃO OS TRÊS DO ORIGINAL (Atividades.jsx:456), e o
-        critério é o de lá: o ESCOPO do que está na tela.
+        OS TRÊS ESCOPOS SÃO OS TRÊS SUBTÍTULOS DO ORIGINAL (Atividades.jsx:456),
+        e o critério é o de lá: o ESCOPO do que está na tela. Desde
+        prototypes/contagens.html eles fecham a linha de contagem ("no
+        escritório", "suas e da sua equipe", "suas") em vez de serem frase.
 
         Lá o escopo é o interruptor "Visão Gerencial"; aqui é a policy de SELECT
         (migration 0059, que substituiu a da 0038). Decidir por `canEdit` — como
@@ -634,16 +687,10 @@ export default function Atividades() {
       */}
       <PageHeader
         title="Atividades"
-        /* O subtítulo diz o ESCOPO do que está na tela, e não quem pode
-           escrever — mesmo critério do original (linha 456), agora seguindo o
-           interruptor de novo. */
-        subtitle={
-          seesAll
-            ? 'Visão geral de todas as atividades'
-            : currentCollaborator?.role === 'coordinator'
-              ? 'Suas atividades e as da equipe que você coordena'
-              : 'Suas atividades operacionais'
-        }
+        /* O escopo do que está na tela fecha a linha de contagem, e não quem
+           pode escrever — mesmo critério do original (linha 456), seguindo o
+           interruptor. */
+        count={countState}
         actionTour="activities-new"
         actionLabel={canEdit ? 'Nova Atividade' : undefined}
         onAction={
