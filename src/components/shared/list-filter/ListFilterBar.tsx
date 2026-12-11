@@ -300,7 +300,7 @@ export function ListFilterBar<T>({
           className="mr-1 w-auto min-w-[8.5rem] flex-[1_1_10rem] max-sm:mr-0"
         />
         {visible.length || more.length ? (
-          <div role="group" aria-label="Filtros" className="flex shrink-0 items-center gap-1.5 max-sm:hidden">
+          <div role="group" aria-label="Filtros" className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 max-sm:hidden">
             {visible.map((facet) => (
               <button
                 key={facet.dim.key}
