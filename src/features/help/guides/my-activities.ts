@@ -73,7 +73,7 @@ export const myActivitiesGuide: Guide = {
     {
       target: 'my-stats',
       title: 'Seus números',
-      body: 'Atividades de hoje, em execução, em atraso e concluídas na semana.',
+      body: 'Atividades de hoje, em execução, em atraso e concluídas na semana. Clique num número para ver a lista de que ele é feito.',
     },
     {
       target: 'my-all',
@@ -83,7 +83,7 @@ export const myActivitiesGuide: Guide = {
     {
       target: 'my-project',
       title: 'Seus projetos',
-      body: 'Projetos em que você é responsável por algum cartão do Fluxo do Projeto. Clique para ver fase e tarefas.',
+      body: 'Projetos em que você é responsável por algum cartão do Fluxo do Projeto. Clique para abrir a ficha do projeto, com fase e tarefas.',
     },
     {
       target: 'my-search',
@@ -108,7 +108,7 @@ export const myActivitiesGuide: Guide = {
     {
       target: 'my-late-row',
       title: 'Suas Atividades',
-      body: 'A linha rosada é atividade atrasada, com o prazo em vermelho.',
+      body: 'A linha rosada é atividade atrasada, com o prazo em vermelho. Clique na linha para abrir a ficha da atividade.',
     },
   ],
 }
