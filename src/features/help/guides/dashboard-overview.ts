@@ -26,6 +26,7 @@ export const dashboardOverviewGuide: Guide = {
         'Contas em atraso conta todas as parcelas a receber vencidas e não pagas, com o valor somado.',
         'Projetos em risco são os projetos ativos com alguma tarefa atrasada no Fluxo do Projeto.',
         'Clicar num item abre, numa janela, a lista por trás do número.',
+        'Na janela, lista com mais de 5 itens tem busca e, quando há status, botões para filtrar. A tecla / leva à busca; Esc limpa a busca antes de fechar a janela.',
       ],
     },
     {
