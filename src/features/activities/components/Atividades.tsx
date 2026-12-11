@@ -613,6 +613,7 @@ export default function Atividades() {
     },
     {
       header: 'Data Finalização',
+      dica: 'at-col-fim',
       cell: (row) => (
         <div
           className={`flex items-center gap-1 text-sm ${

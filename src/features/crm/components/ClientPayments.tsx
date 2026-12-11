@@ -539,6 +539,7 @@ function Loaded({
       <div className="mb-4 grid grid-cols-2 gap-3 sm:gap-4">
         <FinancialStatCard
           label="A vencer"
+          dica="cl-avencer"
           value={formatCurrencyBRL(upcomingSum)}
           valueClassName={cn('text-blue-600 dark:text-blue-400', valueClass)}
           to={upcomingSum ? { kind: 'recorte', id: clientRecorteId('previsto', client.id, cardFilters, today) } : null}
@@ -547,6 +548,7 @@ function Loaded({
         />
         <FinancialStatCard
           label="Em atraso"
+          dica="cl-atraso"
           value={formatCurrencyBRL(lateSum)}
           valueClassName={cn('text-rose-600 dark:text-rose-400', valueClass)}
           to={lateSum ? { kind: 'recorte', id: clientRecorteId('atraso', client.id, cardFilters, today) } : null}
