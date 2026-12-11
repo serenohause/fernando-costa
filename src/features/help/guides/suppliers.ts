@@ -14,8 +14,8 @@ export const suppliersGuide: Guide = {
         'No campo Buscar, digite o nome do fornecedor ou de uma marca. Não precisa de acento.',
         'Em Filtros, escolha a Tipologia, o Nível de Parceria e o Status. Cada filtro ativo aparece embaixo, com um X para tirar.',
         'O endereço da página guarda os filtros: copie e envie para abrir a mesma lista.',
-        'Clique na linha para abrir o painel com Contato Comercial, Parceria Comercial, Logística e Métricas.',
-        'O botão WhatsApp, no painel, abre a conversa com o contato do fornecedor.',
+        'Clique na linha para abrir a ficha com Contato Comercial, Parceria Comercial, Logística e Métricas.',
+        'O botão WhatsApp, no rodapé da ficha, abre a conversa com o contato do fornecedor.',
       ],
     },
     {
@@ -61,13 +61,13 @@ export const suppliersGuide: Guide = {
     {
       target: 'suppliers-row',
       title: 'Abrir o fornecedor',
-      body: 'Clique na linha para abrir o painel com contato, parceria, logística e métricas. O botão WhatsApp abre a conversa.',
+      body: 'Clique na linha para abrir a ficha com contato, parceria, logística e métricas. O botão WhatsApp abre a conversa.',
     },
     {
       target: 'suppliers-status',
       edit: true,
       title: 'Inativar em vez de excluir',
-      body: 'No painel, Inativar muda o status para Inativo sem apagar nada. Fornecedor que já cotou num orçamento não pode ser excluído.',
+      body: 'No rodapé da ficha, Inativar muda o status para Inativo sem apagar nada. Fornecedor que já cotou num orçamento não pode ser excluído.',
     },
   ],
 }
