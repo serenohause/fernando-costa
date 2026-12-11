@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router'
 import { Loader2, Search } from 'lucide-react'
 import { useAppNavigation } from '@/features/auth/hooks'
-import { createPageUrl } from '@/lib/page-url'
 import { MIN_TERM, useDebounced, useGlobalSearch } from '../hooks'
-import { SEARCH_KIND_META, searchHitParam, type SearchHit } from '../types'
+import { SEARCH_KIND_META, searchHitFicha, type SearchHit } from '../types'
+import { useOpenDetail } from '@/components/shared/detail-window'
 
 /*
   A BUSCA DO CABEÇALHO.
@@ -22,7 +21,7 @@ export default function GlobalSearch({ onClose }: { onClose: () => void }) {
   const [term, setTerm] = useState('')
   const [active, setActive] = useState(0)
   const debounced = useDebounced(term)
-  const navigate = useNavigate()
+  const openDetail = useOpenDetail()
 
   const { data, isFetching, isError } = useGlobalSearch(debounced)
   const navigation = useAppNavigation()
@@ -71,9 +70,8 @@ export default function GlobalSearch({ onClose }: { onClose: () => void }) {
   }, [debounced])
 
   const abrir = (hit: SearchHit) => {
-    const meta = SEARCH_KIND_META[hit.kind]
-    navigate(createPageUrl(meta.page) + searchHitParam(hit))
     onClose()
+    openDetail(searchHitFicha(hit))
   }
 
   const handleKeyDown = (event: React.KeyboardEvent) => {

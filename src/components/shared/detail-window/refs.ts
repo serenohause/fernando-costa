@@ -21,6 +21,10 @@ export const DETAIL_KINDS = [
   'cliente',
   'tarefa',
   'diario',
+  'negociacao',
+  'atividade',
+  'colaborador',
+  'fornecedor',
 ] as const
 
 export type DetailKind = (typeof DETAIL_KINDS)[number]

@@ -21,6 +21,7 @@ import {
 } from '@/components/shared/filter-bar'
 import { useNavigation } from '@/components/shared/useNavigation'
 import { useFocusParam } from '@/components/shared/useFocusParam'
+import { EntityLink, useOpenDetail } from '@/components/shared/detail-window'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -193,6 +194,8 @@ export default function Atividades() {
 
   const { saveOrigin } = useNavigation()
   const { canEdit } = useMenuPermissions('activities')
+  const { canView: canViewProjects } = useMenuPermissions('projects')
+  const openDetail = useOpenDetail()
   const readScope = useActivityReadScope()
   const { readsAllActivities } = readScope
   /* Chegada da busca global: `?focus=<id>` rola até a atividade e a destaca. */
@@ -374,9 +377,9 @@ export default function Atividades() {
       onError: (error) => toast.error('Erro ao concluir: ' + describeDatabaseError(error)),
     })
 
-  /* As linhas que levam o `data-tour` do tour guiado: a primeira que a pessoa
-     abre para editar e a primeira com Começar agora ou Concluir. */
-  const firstOpenableId = visibleActivities.find((activity) => canEditRow(activity))?.id
+  /* As linhas que levam o `data-tour` do tour guiado: a primeira (toda linha
+     abre a ficha) e a primeira com Começar agora ou Concluir. */
+  const firstOpenableId = visibleActivities[0]?.id
   const firstRunnableId = visibleActivities.find(
     (activity) =>
       canEditRow(activity) &&
@@ -532,14 +535,26 @@ export default function Atividades() {
       header: 'Responsável',
       /* Nome ATUAL do cadastro, via join: no original ele congela no momento em
          que a atividade nasceu. */
-      cell: (row) => <span className="text-sm text-soft">{row.collaborator?.name ?? '-'}</span>,
+      cell: (row) => (
+        <span className="text-sm text-soft">
+          {row.collaborator ? (
+            <EntityLink to={{ kind: 'colaborador', id: row.collaborator.id }}>
+              {row.collaborator.name}
+            </EntityLink>
+          ) : (
+            '-'
+          )}
+        </span>
+      ),
     },
     {
       header: 'Projeto',
       cell: (row) =>
         row.project ? (
           <Badge variant="outline" className={`${PROJECT_BADGE} text-xs`}>
-            <Highlight text={row.project.name} query={filter.values.q} />
+            <EntityLink to={{ kind: 'projeto', id: row.project.id }} enabled={canViewProjects}>
+              <Highlight text={row.project.name} query={filter.values.q} />
+            </EntityLink>
           </Badge>
         ) : (
           <span className="text-faint text-xs">-</span>
@@ -763,11 +778,10 @@ export default function Atividades() {
           isLoading={isListLoading}
           rowRef={registerFocusRef}
           rowClassName={(row) => focusClassName(row.id)}
-          onRowClick={(row) => {
-            if (!canEditRow(row)) return
-            setEditing(row)
-            setFormOpen(true)
-          }}
+          /* A linha abre a FICHA da atividade (janela de detalhe), para todo
+             mundo; Editar, Começar e Concluir ficam no rodapé dela, para quem
+             pode. */
+          onRowClick={(row) => openDetail({ kind: 'atividade', id: row.id })}
           emptyMessage="Nenhuma atividade encontrada"
         />
       )}

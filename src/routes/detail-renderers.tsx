@@ -1,22 +1,30 @@
 import {
+  Activity,
   BookOpen,
   FileText,
   FolderKanban,
+  IdCard,
   ListFilter,
   Receipt,
   ReceiptText,
   SquareCheckBig,
+  Store,
+  TrendingUp,
   UserRound,
 } from 'lucide-react'
 import { type DetailRenderers } from '@/components/shared/detail-window'
+import AtividadeFicha, { useAtividadeLabel } from '@/features/activities/components/fichas/AtividadeFicha'
 import ContratoFicha, { useContratoLabel } from '@/features/contracts/components/fichas/ContratoFicha'
 import ClienteFicha, { useClienteLabel } from '@/features/crm/components/fichas/ClienteFicha'
 import ContaPagarFicha, { useContaPagarLabel } from '@/features/financial/components/fichas/ContaPagarFicha'
 import ParcelaFicha, { useParcelaLabel } from '@/features/financial/components/fichas/ParcelaFicha'
-import DiarioExterno, { useDiarioLabel } from '@/features/projects/components/fichas/DiarioExterno'
+import DiarioFicha, { useDiarioLabel } from '@/features/projects/components/fichas/DiarioFicha'
 import ProjetoFicha, { useProjetoLabel } from '@/features/projects/components/fichas/ProjetoFicha'
 import TarefaFicha, { useTarefaLabel } from '@/features/projects/components/fichas/TarefaFicha'
 import AnyRecorteFicha, { useAnyRecorteLabel } from './recorte-renderer'
+import NegociacaoFicha, { useNegociacaoLabel } from '@/features/pipeline/components/fichas/NegociacaoFicha'
+import FornecedorFicha, { useFornecedorLabel } from '@/features/suppliers/components/fichas/FornecedorFicha'
+import ColaboradorFicha, { useColaboradorLabel } from '@/features/team/components/fichas/ColaboradorFicha'
 
 /*
   O MAPA DOS TIPOS DA JANELA DE DETALHE — cada feature entrega a sua ficha, e é
@@ -97,6 +105,38 @@ export const DETAIL_RENDERERS: DetailRenderers = {
     size: 'diario',
     noun: 'o diário',
     useLabel: useDiarioLabel,
-    External: DiarioExterno,
+    View: DiarioFicha,
+  },
+  negociacao: {
+    word: 'Negociação',
+    icon: TrendingUp,
+    size: 'ficha',
+    noun: 'a negociação',
+    useLabel: useNegociacaoLabel,
+    View: NegociacaoFicha,
+  },
+  atividade: {
+    word: 'Atividade',
+    icon: Activity,
+    size: 'ficha',
+    noun: 'a atividade',
+    useLabel: useAtividadeLabel,
+    View: AtividadeFicha,
+  },
+  colaborador: {
+    word: 'Colaborador',
+    icon: IdCard,
+    size: 'ficha',
+    noun: 'o colaborador',
+    useLabel: useColaboradorLabel,
+    View: ColaboradorFicha,
+  },
+  fornecedor: {
+    word: 'Fornecedor',
+    icon: Store,
+    size: 'ficha',
+    noun: 'o fornecedor',
+    useLabel: useFornecedorLabel,
+    View: FornecedorFicha,
   },
 }

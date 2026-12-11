@@ -18,10 +18,6 @@ import type { DetailKind, DetailRef } from './refs'
     estão na tela. Hook de leitura, que reaproveita o cache da própria ficha.
   - `View`: o nível inteiro (cabeçalho, corpo, rodapé), montado com as peças de
     `parts.tsx`, que já tratam carregando e erro no formato do protótipo.
-  - `external`: o tipo não se desenha DENTRO da janela, e sim por cima dela,
-    com o componente que já existe (hoje só o Diário, que abre a gaveta
-    ProjectDiaryDrawer como está). O host mantém a janela no nível de baixo e
-    chama `onClose` → voltar um nível quando a gaveta fecha.
 */
 export type DetailSize = 'recorte' | 'ficha' | 'diario'
 
@@ -29,16 +25,13 @@ export type DetailLabel = { crumb: string; title: string }
 
 export type DetailViewProps = { id: string }
 
-export type DetailExternalProps = { id: string; onClose: () => void }
-
 export type DetailRenderer = {
   word: string
   icon: LucideIcon
   size: DetailSize
   noun: string
   useLabel: (id: string) => DetailLabel | null
-  View?: ComponentType<DetailViewProps>
-  External?: ComponentType<DetailExternalProps>
+  View: ComponentType<DetailViewProps>
 }
 
 export type DetailRenderers = Record<DetailKind, DetailRenderer>

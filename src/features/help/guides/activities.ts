@@ -106,8 +106,8 @@ export const activitiesGuide: Guide = {
     },
     {
       target: 'activities-row',
-      title: 'Atualizar uma atividade',
-      body: 'Clique na linha para abrir Editar Atividade e ajustar status, datas e observações.',
+      title: 'Abrir uma atividade',
+      body: 'Clique na linha para abrir a ficha da atividade, com prazos, pessoas e execução. Quem pode editar encontra Editar, Começar agora e Concluir no rodapé dela.',
     },
     {
       target: 'activities-run',

@@ -1,8 +1,6 @@
-import { useNavigate } from 'react-router'
-import CardLink from '@/components/shared/CardLink'
+import { EntityLink } from '@/components/shared/detail-window'
 import { Highlight } from '@/components/shared/filter-bar/Highlight'
 import { useMenuPermissions } from '@/features/auth/hooks'
-import { createPageUrl } from '@/lib/page-url'
 
 /*
   O NOME DE UM CLIENTE, EM QUALQUER LUGAR DO SISTEMA, ABRE O CADASTRO DELE.
@@ -17,6 +15,10 @@ import { createPageUrl } from '@/lib/page-url'
   qualquer colaborador ativo lê. Quem digitar a URL entra. O que a permissão
   governa é para onde a tela CONVIDA a pessoa a ir — se o escritório tirou o CRM
   da barra lateral dela, oferecer uma porta lateral aqui contradiz essa decisão.
+
+  DESDE O PADRÃO DE JANELAS (prototypes/janelas.html) o nome abre a FICHA do
+  cliente na janela de detalhe (EntityLink), e não mais a página: a ficha tem o
+  botão "Abrir página do cliente". Dentro de outra ficha, empilha.
 
   Sem `clientId` vira texto: o cliente pode não estar vinculado (contrato
   lançado antes do cadastro, propriedade do mapa solta), e um link para lugar
@@ -40,17 +42,16 @@ export default function ClientLink({
   /* Termo buscado, marcado no nome (padrão de filtro). */
   highlight?: string
 }) {
-  const navigate = useNavigate()
   const { canView: canViewCrm } = useMenuPermissions('crm')
 
   return (
-    <CardLink
+    <EntityLink
+      to={{ kind: 'cliente', id: clientId ?? '' }}
       enabled={canViewCrm && Boolean(clientId)}
-      onClick={() => navigate(createPageUrl('ClientDetail') + `?id=${clientId}`)}
       className={className}
       dataTour={dataTour}
     >
       {name != null && highlight ? <Highlight text={name} query={highlight} /> : (name ?? fallback)}
-    </CardLink>
+    </EntityLink>
   )
 }

@@ -14,7 +14,7 @@ export const mapGuide: Guide = {
         'No campo Buscar, no alto, digite o nome do cliente, do projeto ou parte do endereço. Não precisa de acento.',
         'Em Filtros, escolha Status (do Projeto), Cidade (pins geocodificados) e Finalidade do Projeto. O número entre parênteses diz quantas propriedades há em cada opção. Cada filtro ativo aparece embaixo, com um X para tirar.',
         'O endereço da página guarda a busca e os filtros: copie e envie para abrir o mesmo recorte.',
-        'Clique numa propriedade da lista para centralizar o mapa nela.',
+        'Clique numa propriedade da lista para centralizar o mapa nela e abrir o resumo.',
         'Buscar Localização leva o mapa a qualquer endereço ou lugar, inclusive fora do Brasil.',
         'No canto do mapa, troque a camada: Mapa, Satélite, Híbrido ou Relevo.',
       ],
@@ -86,7 +86,7 @@ export const mapGuide: Guide = {
     {
       target: 'map-list',
       title: 'Achar no mapa',
-      body: 'Clique numa propriedade da lista para centralizar o mapa nela.',
+      body: 'Clique numa propriedade da lista para centralizar o mapa nela e abrir o resumo. No resumo, o nome do projeto abre a ficha dele.',
     },
     {
       target: 'map-layers',

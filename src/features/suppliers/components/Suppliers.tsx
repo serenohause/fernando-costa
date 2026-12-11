@@ -17,16 +17,6 @@ import {
 } from '@/components/shared/filter-bar'
 import { useFocusParam } from '@/components/shared/useFocusParam'
 import { Badge } from '@/components/ui/badge'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
 import { useMenuPermissions } from '@/features/auth/hooks'
 import {
   PARTNERSHIP_TIER,
@@ -43,13 +33,11 @@ import { describeActiveFilters, searchBit } from '@/lib/filter-text'
 import {
   describeDatabaseError,
   useCreateSupplier,
-  useDeleteSupplier,
   useHasAnySuppliers,
-  useSetSupplierStatus,
   useSuppliers,
   useUpdateSupplier,
 } from '../hooks'
-import SupplierDrawer from './SupplierDrawer'
+import { useOpenDetail } from '@/components/shared/detail-window'
 import SupplierForm, { toFormValues, type SupplierFormValues } from './SupplierForm'
 import { STATUS_PILL, TIER_BADGE } from './supplier-styles'
 import type { SupplierFilters, SupplierInput, SupplierRow } from '../types'
@@ -138,11 +126,9 @@ export default function Suppliers() {
     }),
     [filter.values.tipologia, filter.values.nivel, filter.values.status],
   )
-  const [selected, setSelected] = useState<SupplierRow | null>(null)
-  const [drawerOpen, setDrawerOpen] = useState(false)
+  const openDetail = useOpenDetail()
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<SupplierRow | null>(null)
-  const [deleting, setDeleting] = useState<SupplierRow | null>(null)
 
   const { canEdit } = useMenuPermissions('suppliers')
   /* Chegada da busca global. */
@@ -153,8 +139,6 @@ export default function Suppliers() {
 
   const createMutation = useCreateSupplier()
   const updateMutation = useUpdateSupplier()
-  const statusMutation = useSetSupplierStatus()
-  const deleteMutation = useDeleteSupplier()
 
   const suppliers = useMemo(() => suppliersQuery.data ?? [], [suppliersQuery.data])
   const filteredSuppliers = suppliers
@@ -220,17 +204,6 @@ export default function Suppliers() {
     ] as (ActiveFilter | null)[]
   ).filter((item): item is ActiveFilter => item !== null)
 
-  /*
-    O drawer mostra a linha RECÉM-LIDA sempre que ela ainda estiver na lista, e a
-    cópia guardada quando o filtro do topo a tiver tirado de lá. É o que o
-    original tenta fazer ao mesclar `{ ...updated, ...vars.data }` depois de
-    salvar (Fornecedores.jsx:88-89) — aqui o dado atualizado vem da própria
-    consulta, que a gravação invalida.
-  */
-  const selectedSupplier = selected
-    ? (suppliers.find((supplier) => supplier.id === selected.id) ?? selected)
-    : null
-
   /* Referência estável: SupplierForm reinicia o formulário quando `initialData`
      muda, como no original. */
   const formInitialData = useMemo<SupplierFormValues | null>(
@@ -250,8 +223,6 @@ export default function Suppliers() {
         {
           onSuccess: () => {
             closeForm()
-            /* Reabre o drawer com os dados atualizados, como no original. */
-            setDrawerOpen(true)
             toast.success('Fornecedor atualizado com sucesso')
           },
           onError: (error) => toast.error('Erro ao atualizar: ' + describeDatabaseError(error)),
@@ -266,38 +237,6 @@ export default function Suppliers() {
         toast.success('Fornecedor criado com sucesso')
       },
       onError: (error) => toast.error('Erro ao criar: ' + describeDatabaseError(error)),
-    })
-  }
-
-  /* Inativar / Reativar: `Ativo` vira `Inativo`, e qualquer outro status vira
-     `Ativo` — inclusive "Em negociação", como no original. */
-  const handleToggleStatus = (supplier: SupplierRow) => {
-    statusMutation.mutate(
-      { id: supplier.id, status: supplier.status === 'active' ? 'inactive' : 'active' },
-      {
-        onError: (error) => toast.error('Erro ao alterar status: ' + describeDatabaseError(error)),
-      },
-    )
-  }
-
-  const confirmDelete = () => {
-    if (!deleting) return
-
-    deleteMutation.mutate(deleting.id, {
-      onSuccess: () => {
-        setDeleting(null)
-        setDrawerOpen(false)
-        setSelected(null)
-        toast.success('Fornecedor excluído')
-      },
-      /*
-        Fornecedor com histórico de cotação NÃO é excluído — as FKs de
-        `budget_item_quotes` e `budget_checklist_items` são `no action` de
-        propósito (migration 0049). `describeDatabaseError` reconhece as duas pelo
-        nome da constraint e devolve a frase que aponta o Inativar. O diálogo fica
-        aberto: quem clicou precisa ler o motivo e decidir.
-      */
-      onError: (error) => toast.error('Erro ao excluir: ' + describeDatabaseError(error)),
     })
   }
 
@@ -416,11 +355,18 @@ export default function Suppliers() {
                   key={supplier.id}
                   data-tour={index === 0 ? 'suppliers-row' : undefined}
                   ref={registerFocusRef(supplier.id)}
-                  onClick={() => {
-                    setSelected(supplier)
-                    setDrawerOpen(true)
+                  /* A linha abre a ficha do fornecedor na janela de detalhe
+                     (antes, a gaveta SupplierDrawer), com Editar, Inativar,
+                     Excluir e WhatsApp no rodapé. */
+                  onClick={() => openDetail({ kind: 'fornecedor', id: supplier.id })}
+                  tabIndex={0}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Enter' || event.target !== event.currentTarget) return
+                    event.preventDefault()
+                    openDetail({ kind: 'fornecedor', id: supplier.id })
                   }}
-                  className={`hover:bg-elevated cursor-pointer transition-colors ${focusClassName(supplier.id)}`}
+                  aria-label={`Abrir fornecedor ${supplier.name}`}
+                  className={`hover:bg-elevated cursor-pointer transition-colors focus-visible:outline-hidden focus-visible:bg-elevated focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${focusClassName(supplier.id)}`}
                 >
                   <td className="px-4 py-3">
                     <p className="font-medium text-foreground">
@@ -496,60 +442,14 @@ export default function Suppliers() {
         </div>
       )}
 
-      {/* Drawer: fecha quando o formulário está aberto */}
-      <SupplierDrawer
-        open={drawerOpen && !formOpen}
-        onClose={() => setDrawerOpen(false)}
-        supplier={selectedSupplier}
-        onEdit={(supplier) => {
-          setEditing(supplier)
-          setDrawerOpen(false)
-          setFormOpen(true)
-        }}
-        onToggleStatus={handleToggleStatus}
-        onDelete={(supplier) => setDeleting(supplier)}
-        canEdit={canEdit}
-      />
-
       <SupplierForm
         open={formOpen}
-        onClose={() => {
-          closeForm()
-          if (selected) setDrawerOpen(true)
-        }}
+        onClose={closeForm}
         onSubmit={handleSubmit}
         initialData={formInitialData}
         isLoading={createMutation.isPending || updateMutation.isPending}
       />
 
-      {/*
-        O original fixa `zIndex: 2000` neste diálogo para que ele fique acima do
-        drawer. Aqui a camada já vem resolvida: alert-dialog é 60001 e o sheet é
-        40001 (src/components/ui).
-      */}
-      <AlertDialog open={!!deleting} onOpenChange={(open) => !open && setDeleting(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Excluir fornecedor</AlertDialogTitle>
-            <AlertDialogDescription>
-              Tem certeza que deseja excluir o fornecedor <strong>{deleting?.name}</strong>? Esta
-              ação não pode ser desfeita. Fornecedor que já cotou ou foi escolhido em item de
-              orçamento não pode ser excluído — nesse caso, use Inativar.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            {/* `text-white` explícito: o token do botão inverte no tema escuro e
-                red-600 é escuro o bastante para texto branco nos dois. */}
-            <AlertDialogAction
-              onClick={confirmDelete}
-              className="bg-red-600 text-white hover:bg-red-700"
-            >
-              Excluir
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   )
 }

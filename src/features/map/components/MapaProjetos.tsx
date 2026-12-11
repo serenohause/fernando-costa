@@ -918,7 +918,12 @@ export default function MapaProjetos() {
                   <button
                     key={property.id}
                     data-tour={index === 0 ? 'map-list' : undefined}
-                    onClick={() => handleCenterOnProperty(property)}
+                    /* Da lista vai DIRETO ao resumo (centralizando o mapa
+                       nele por baixo), sem o passo do balão. */
+                    onClick={() => {
+                      handleCenterOnProperty(property)
+                      handleViewPropertySummary(property)
+                    }}
                     className={`w-full text-left p-3 rounded-lg border transition-all hover:border-muted-foreground hover:shadow-sm ${
                       selectedProperty?.id === property.id
                         ? 'border-primary bg-elevated'

@@ -89,10 +89,9 @@ export default function DetailWindowHost() {
 
   const top = stack[stack.length - 1] ?? null
   const topRenderer = top ? renderers[top.kind] : null
-  const external = topRenderer?.External && top ? { ref: top, Component: topRenderer.External } : null
-  const windowStack = external ? stack.slice(0, -1) : stack
-  const level = windowStack[windowStack.length - 1] ?? null
-  const renderer = level ? renderers[level.kind] : null
+  const windowStack = stack
+  const level = top
+  const renderer = topRenderer
   const View = renderer?.View ?? null
   const open = Boolean(level && View)
 
@@ -130,40 +129,7 @@ export default function DetailWindowHost() {
     if (stack.length === 0) fromRef.current.clear()
   }, [stack.length, fromRef])
 
-  const ExternalComponent = external?.Component
-
-  /* O nível externo saiu e a janela ficou: o foco volta ao botão que o abriu
-     (a marca gravada no `push`), ou ao título. A pilha da janela não mudou,
-     então o efeito de cima não dispara. */
-  const hadExternal = useRef(false)
-  useEffect(() => {
-    const had = hadExternal.current
-    hadExternal.current = Boolean(ExternalComponent)
-    if (!had || ExternalComponent || !open) return
-    const index = windowStack.length - 1
-    const frame = requestAnimationFrame(() => {
-      const mark = fromRef.current.get(index)
-      fromRef.current.delete(index)
-      const dialog = document.querySelector('[data-detail-window]')
-      const el = mark && dialog
-        ? dialog.querySelectorAll<HTMLElement>(`[${FICHA_ATTR}="${CSS.escape(mark.key)}"]`)[mark.nth]
-        : null
-      if (el) el.focus()
-      else focusTitle()
-    })
-    return () => cancelAnimationFrame(frame)
-    // Só quando o nível externo entra ou sai.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ExternalComponent])
-
-  /*
-    Com um nível EXTERNO por cima (a gaveta do Diário), a janela desce para
-    baixo dela: a gaveta (Sheet) vive em 40000, e a janela, no 50000 dos
-    diálogos. Sem isto a gaveta abriria ESCONDIDA atrás da janela. Os
-    formulários abertos de dentro de uma ficha continuam por cima, porque são
-    Dialog (50000) montados depois.
-  */
-  const z = ExternalComponent ? 39990 : 50000
+  const z = 50000
 
   return (
     <>
@@ -190,6 +156,17 @@ export default function DetailWindowHost() {
                 onOpenAutoFocus={(event) => {
                   event.preventDefault()
                   requestAnimationFrame(focusTitle)
+                }}
+                /*
+                  ESC DENTRO DE UM CAMPO EM EDIÇÃO FECHA SÓ O CAMPO. O Radix escuta
+                  o Esc no `document`, e o `stopPropagation` do React não o segura:
+                  apertar Esc no "adicionar objetivo" da tarefa fecharia a janela
+                  e jogaria fora o que estava sendo escrito. Campo de edição no
+                  lugar leva `data-inline-edit`.
+                */
+                onEscapeKeyDown={(event) => {
+                  const target = event.target as HTMLElement | null
+                  if (target?.closest('[data-inline-edit]')) event.preventDefault()
                 }}
                 onCloseAutoFocus={(event) => {
                   event.preventDefault()
@@ -263,11 +240,6 @@ export default function DetailWindowHost() {
         </DialogPrimitive.Portal>
       </DialogPrimitive.Root>
 
-      {ExternalComponent && external ? (
-        <InsideDetailWindow.Provider value={windowStack.length > 0}>
-          <ExternalComponent id={external.ref.id} onClose={windowStack.length > 0 ? back : close} />
-        </InsideDetailWindow.Provider>
-      ) : null}
     </>
   )
 }

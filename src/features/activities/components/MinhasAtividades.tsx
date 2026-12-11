@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { Link } from 'react-router'
 import { z } from 'zod'
 import { format, isToday, isWithinInterval, parseISO, subDays } from 'date-fns'
@@ -8,7 +8,6 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
-  ExternalLink,
   FolderKanban,
   PlayCircle,
 } from 'lucide-react'
@@ -31,13 +30,12 @@ import { Badge } from '@/components/ui/badge'
 import ClientLink from '@/features/crm/components/ClientLink'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { useCurrentCollaborator } from '@/features/auth/hooks'
+import { ClickableStat, EntityLink, useOpenDetail } from '@/components/shared/detail-window'
+import { useCurrentCollaborator, useMenuPermissions } from '@/features/auth/hooks'
 import { useProjectProgress, useProjects, useTasks } from '@/features/projects/hooks'
-import type { ProjectRow, TaskRow } from '@/features/projects/types'
+import type { ProjectRow } from '@/features/projects/types'
 import {
   PRIORITY_LEVEL,
-  PROJECT_STATUS,
   WORK_STATUS,
   labelOf,
   type PriorityLevel,
@@ -148,7 +146,8 @@ type MyProject = ProjectRow & {
 
 export default function MinhasAtividades() {
   const phaseLabel = usePhaseLabel()
-  const [selectedProject, setSelectedProject] = useState<MyProject | null>(null)
+  const openDetail = useOpenDetail()
+  const { canView: canViewProjects } = useMenuPermissions('projects')
 
   const collaboratorQuery = useCurrentCollaborator()
   const currentCollaborator = collaboratorQuery.data ?? null
@@ -337,17 +336,6 @@ export default function MinhasAtividades() {
     )
   }
 
-  const projectTasksOf = (project: MyProject): TaskRow[] =>
-    tasks
-      .filter((task) => task.project_id === project.id)
-      .sort((a, b) => {
-        if (a.status === 'completed' && b.status !== 'completed') return 1
-        if (a.status !== 'completed' && b.status === 'completed') return -1
-        if (!a.due_date) return 1
-        if (!b.due_date) return -1
-        return parseISO(a.due_date).getTime() - parseISO(b.due_date).getTime()
-      })
-
   return (
     <div className="space-y-6">
       <div>
@@ -371,47 +359,63 @@ export default function MinhasAtividades() {
       )}
 
       <div data-tour="my-stats" className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <Card className={CARD}>
-          <div className="p-6">
-            <div className="flex items-center justify-between mb-2">
+        <ClickableStat
+          to={{ kind: 'recorte', id: `atividades.prazo.hoje.de.${currentCollaborator?.id ?? ''}` }}
+          label={`Atividades de hoje: ${counters.today}. Ver as atividades`}
+          className={`${CARD} block rounded-xl`}
+        >
+          <span className="block p-6">
+            <span className="flex items-center justify-between mb-2 pr-6">
               <Calendar className="w-5 h-5 text-blue-600 dark:text-blue-400" />
               <span className="text-2xl font-bold text-foreground">{counters.today}</span>
-            </div>
-            <p className="text-sm text-soft">Atividades de Hoje</p>
-          </div>
-        </Card>
+            </span>
+            <span className="block text-sm text-soft">Atividades de Hoje</span>
+          </span>
+        </ClickableStat>
 
-        <Card className={CARD}>
-          <div className="p-6">
-            <div className="flex items-center justify-between mb-2">
+        <ClickableStat
+          to={{ kind: 'recorte', id: `atividades.andamento.de.${currentCollaborator?.id ?? ''}` }}
+          label={`Em execução: ${counters.running}. Ver as atividades`}
+          className={`${CARD} block rounded-xl`}
+        >
+          <span className="block p-6">
+            <span className="flex items-center justify-between mb-2 pr-6">
               <PlayCircle className="w-5 h-5 text-violet-600 dark:text-violet-400" />
               <span className="text-2xl font-bold text-foreground">{counters.running}</span>
-            </div>
-            <p className="text-sm text-soft">Em Execução</p>
-          </div>
-        </Card>
+            </span>
+            <span className="block text-sm text-soft">Em Execução</span>
+          </span>
+        </ClickableStat>
 
-        <Card className={CARD}>
-          <div className="p-6">
-            <div className="flex items-center justify-between mb-2">
+        <ClickableStat
+          to={{ kind: 'recorte', id: `atividades.atrasadas.de.${currentCollaborator?.id ?? ''}` }}
+          label={`Em atraso: ${counters.late}. Ver as atividades`}
+          className={`${CARD} block rounded-xl`}
+        >
+          <span className="block p-6">
+            <span className="flex items-center justify-between mb-2 pr-6">
               <AlertCircle className="w-5 h-5 text-rose-600 dark:text-rose-400" />
               <span className="text-2xl font-bold text-foreground">{counters.late}</span>
-            </div>
-            <p className="text-sm text-soft">Em Atraso</p>
-          </div>
-        </Card>
+            </span>
+            <span className="block text-sm text-soft">Em Atraso</span>
+          </span>
+        </ClickableStat>
 
-        <Card className={CARD}>
-          <div className="p-6">
-            <div className="flex items-center justify-between mb-2">
+        <ClickableStat
+          to={{ kind: 'recorte', id: `atividades.concluidas.d7.de.${currentCollaborator?.id ?? ''}` }}
+          label={`Concluídas na semana: ${counters.completedThisWeek}. Ver as atividades`}
+          className={`${CARD} block rounded-xl`}
+        >
+          <span className="block p-6">
+            <span className="flex items-center justify-between mb-2 pr-6">
               <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
               <span className="text-2xl font-bold text-foreground">
                 {counters.completedThisWeek}
               </span>
-            </div>
-            <p className="text-sm text-soft">Concluídas (Semana)</p>
-          </div>
-        </Card>
+            </span>
+            <span className="block text-sm text-soft">Concluídas (Semana)</span>
+          </span>
+        </ClickableStat>
       </div>
 
       <div className="flex gap-3">
@@ -466,7 +470,18 @@ export default function MinhasAtividades() {
                 <div
                   key={project.id}
                   data-tour={index === 0 ? 'my-project' : undefined}
-                  onClick={() => setSelectedProject(project)}
+                  /* O cartão abre a FICHA do projeto (janela de detalhe), no lugar
+                     do antigo diálogo "Detalhes do Projeto": as tarefas do
+                     Fluxo, o progresso e a porta para o Fluxo estão nela. */
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Abrir projeto ${project.name}`}
+                  onClick={() => openDetail({ kind: 'projeto', id: project.id })}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Enter' && event.key !== ' ') return
+                    event.preventDefault()
+                    openDetail({ kind: 'projeto', id: project.id })
+                  }}
                   className={`p-4 rounded-lg border transition-all cursor-pointer hover:shadow-md ${
                     project.hasOverdueTasks
                       ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900 hover:border-rose-400 dark:hover:border-rose-700'
@@ -530,127 +545,6 @@ export default function MinhasAtividades() {
         </div>
       </Card>
 
-      <Dialog open={Boolean(selectedProject)} onOpenChange={() => setSelectedProject(null)}>
-        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              Detalhes do Projeto
-              <a
-                href={`${createPageUrl('Tasks')}?projeto=${selectedProject?.id}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={(event) => event.stopPropagation()}
-              >
-                <Button size="icon" variant="ghost" className="h-6 w-6">
-                  <ExternalLink className="w-4 h-4" />
-                </Button>
-              </a>
-            </DialogTitle>
-          </DialogHeader>
-
-          {selectedProject && (
-            <div className="space-y-4">
-              <div>
-                <h3 className="text-lg font-semibold text-foreground">{selectedProject.name}</h3>
-                {selectedProject.client && (
-                  <p className="text-sm text-soft mt-1">
-                    Cliente:{' '}
-                    <ClientLink
-                      clientId={selectedProject.client.id}
-                      name={selectedProject.client.name}
-                    />
-                  </p>
-                )}
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <p className="text-xs text-muted-foreground mb-1">Responsável</p>
-                  <p className="text-sm font-medium text-foreground">{currentCollaborator.name}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground mb-1">Fase Atual</p>
-                  <Badge className="bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-900">
-                    {phaseLabel(selectedProject.current_phase)}
-                  </Badge>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground mb-1">Progresso</p>
-                  <p className="text-sm font-medium text-foreground">
-                    {selectedProject.progressPercent}%
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground mb-1">Status</p>
-                  <StatusBadge status={labelOf(PROJECT_STATUS, selectedProject.status)} />
-                </div>
-              </div>
-
-              {selectedProject.nextDelivery && (
-                <div className="p-3 bg-blue-50 dark:bg-blue-950/40 rounded-lg">
-                  <p className="text-sm font-medium text-blue-900 dark:text-blue-200 flex items-center gap-2">
-                    <Calendar className="w-4 h-4" />
-                    Próxima Entrega:{' '}
-                    {format(selectedProject.nextDelivery, "dd/MM/yyyy 'às' HH:mm")}
-                  </p>
-                </div>
-              )}
-
-              {selectedProject.hasOverdueTasks && (
-                <div className="p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 rounded-lg">
-                  <p className="text-sm font-medium text-rose-900 dark:text-rose-200 flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4" />
-                    Este projeto possui tarefas em atraso
-                  </p>
-                </div>
-              )}
-
-              <div>
-                <h4 className="text-sm font-semibold text-foreground mb-3">Tarefas do Projeto</h4>
-                <div className="space-y-2">
-                  {projectTasksOf(selectedProject).map((task) => {
-                    const overdue =
-                      task.status !== 'completed' &&
-                      task.due_date != null &&
-                      parseISO(task.due_date) < new Date()
-
-                    return (
-                      <div
-                        key={task.id}
-                        className={`p-3 rounded-lg border ${
-                          overdue
-                            ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900'
-                            : task.status === 'completed'
-                              ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900'
-                              : 'bg-elevated border-border'
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex-1 min-w-0">
-                            <p className="text-sm font-medium text-foreground">{task.title}</p>
-                            {task.due_date && (
-                              <p
-                                className={`text-xs mt-1 ${
-                                  overdue
-                                    ? 'text-rose-600 dark:text-rose-400 font-medium'
-                                    : 'text-muted-foreground'
-                                }`}
-                              >
-                                Prazo: {formatDateBR(task.due_date)}
-                              </p>
-                            )}
-                          </div>
-                          <StatusBadge status={labelOf(WORK_STATUS, task.status)} />
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
 
       <Card className={CARD}>
         <div className="p-6">
@@ -767,7 +661,16 @@ export default function MinhasAtividades() {
                       <tr
                         key={activity.id}
                         data-tour={firstLate ? 'my-late-row' : undefined}
-                        className={`border-b border-border transition-colors hover:bg-elevated ${
+                        /* A linha abre a ficha da atividade (janela de detalhe). */
+                        onClick={() => openDetail({ kind: 'atividade', id: activity.id })}
+                        tabIndex={0}
+                        onKeyDown={(event) => {
+                          if (event.key !== 'Enter' || event.target !== event.currentTarget) return
+                          event.preventDefault()
+                          openDetail({ kind: 'atividade', id: activity.id })
+                        }}
+                        aria-label={`Abrir atividade ${activity.description}`}
+                        className={`border-b border-border transition-colors hover:bg-elevated cursor-pointer focus-visible:outline-hidden focus-visible:bg-elevated focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
                           late ? 'bg-rose-50/50 dark:bg-rose-950/20' : ''
                         }`}
                       >
@@ -784,7 +687,12 @@ export default function MinhasAtividades() {
                         <td className="py-3 px-4">
                           <span className="text-sm text-soft">
                             {activity.project ? (
-                              <Highlight text={activity.project.name} query={filter.values.q} />
+                              <EntityLink
+                                to={{ kind: 'projeto', id: activity.project.id }}
+                                enabled={canViewProjects}
+                              >
+                                <Highlight text={activity.project.name} query={filter.values.q} />
+                              </EntityLink>
                             ) : (
                               '-'
                             )}

@@ -1,17 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { format, parseISO } from 'date-fns'
 import {
-  BookOpen,
   Calendar,
   Check,
   ClipboardCheck,
   ChevronDown,
   ChevronUp,
   Clock,
-  FolderOpen,
   Plus,
-  SlidersHorizontal,
-  Trash2,
   User,
   UserPlus,
   X,
@@ -21,7 +17,7 @@ import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { WindowBody } from '@/components/shared/detail-window'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Progress } from '@/components/ui/progress'
@@ -63,7 +59,13 @@ import type { TaskChecklistItem, TaskRow } from '../types'
   só o desenho, e os gestos novos (título, descrição, prazo e objetivos) passam
   pelos hooks de `../hooks`.
 
-  SEM DropdownMenu AQUI DENTRO: ele abre em z-index 10000 e o diálogo fica em
+  MORA NA JANELA DE DETALHE desde o padrão de janelas (prototypes/janelas.html,
+  "FICHA DA TAREFA"): a ficha `tarefa` (fichas/TarefaFicha.tsx) desenha o
+  cabeçalho e o rodapé da janela, e este arquivo, o corpo — conteúdo à esquerda,
+  detalhes numa lateral de 15rem. As ações que ficavam no pé da lateral (Diário,
+  Todos os campos, Excluir) foram para o rodapé da janela, como no protótipo.
+
+  SEM DropdownMenu AQUI DENTRO: ele abre em z-index 10000 e a janela fica em
   50001, então abriria por baixo, invisível. As listas da coluna lateral são
   Popover (99999).
 */
@@ -71,11 +73,9 @@ import type { TaskChecklistItem, TaskRow } from '../types'
 export type TagOffer = { key: string; label: string; dotClass: string; activeClass: string }
 
 type Props = {
-  /* A tarefa vem do array vivo do quadro: o toggle do checklist e a edição no
-     lugar são otimistas, e uma cópia congelada no clique mostraria o antes. */
-  task: TaskRow | null
-  onOpenChange: (open: boolean) => void
-  phaseLabel: string
+  /* A tarefa vem do cache vivo: o toggle do checklist e a edição no lugar são
+     otimistas, e uma cópia congelada no clique mostraria o antes. */
+  task: TaskRow
   priorityLabel: string
   priorityClass: string
   progress: number | null
@@ -89,30 +89,38 @@ type Props = {
   responsibles: Collaborator[]
   isOverdue: boolean
   canEdit: boolean
-  canDelete: boolean
-  canViewProjects: boolean
-  onEdit: () => void
-  onDelete: () => void
   onToggleChecklistItem: (item: TaskChecklistItem) => void
   /* `null` desmarca a revisão. Ver `useSetChecklistReviewMark`. */
   onSetReviewMark: (item: TaskChecklistItem, mark: ReviewMarkTemplate | null) => void
   onChangeResponsible: (collaboratorId: string) => void
   onSetOperationalTag: (tag: string | null) => void
-  onOpenDiary: () => void
-  onOpenProject: () => void
 }
 
-export default function TaskDetailDialog(props: Props) {
-  /* O cartão é um componente à parte para os hooks dele rodarem sempre com uma
-     tarefa de verdade — com a tarefa nula não há o que consultar. */
-  if (!props.task) return <Dialog open={false} onOpenChange={props.onOpenChange} />
-  return <OpenCard {...props} task={props.task} />
+/*
+  O TÍTULO EDITÁVEL, para o cabeçalho da janela: o título da janela é o próprio
+  campo, e um segundo título escondido diria a mesma coisa duas vezes ao leitor
+  de tela.
+*/
+export function TaskCardTitle({ task, canEdit }: { task: TaskRow; canEdit: boolean }) {
+  const updateFields = useUpdateTaskFields()
+  return (
+    <InlineTitle
+      value={task.title}
+      canEdit={canEdit}
+      onSave={(title) =>
+        updateFields(
+          { id: task.id, patch: { title } },
+          {
+            onError: (error) => toast.error('Não foi possível salvar: ' + describeTaskError(error)),
+          },
+        )
+      }
+    />
+  )
 }
 
-function OpenCard({
+export default function TaskCard({
   task,
-  onOpenChange,
-  phaseLabel,
   priorityLabel,
   priorityClass,
   progress,
@@ -123,17 +131,11 @@ function OpenCard({
   responsibles,
   isOverdue,
   canEdit,
-  canDelete,
-  canViewProjects,
-  onEdit,
-  onDelete,
   onToggleChecklistItem,
   onSetReviewMark,
   onChangeResponsible,
   onSetOperationalTag,
-  onOpenDiary,
-  onOpenProject,
-}: Props & { task: TaskRow }) {
+}: Props) {
   const updateFields = useUpdateTaskFields()
   const addItem = useAddChecklistItem()
   const deleteItem = useDeleteChecklistItem()
@@ -175,69 +177,16 @@ function OpenCard({
   const pickerItem =
     'w-full flex items-center gap-2 px-2 py-1.5 rounded text-left text-sm hover:bg-elevated'
 
+  /*
+    O CORPO ROLA INTEIRO, como em toda ficha: no desktop, conteúdo e lateral
+    lado a lado (a lateral estica até o fim); abaixo de 48rem, a lateral sobe
+    para antes do conteúdo em duas colunas — depois de quinze objetivos ninguém
+    rolaria até ela.
+  */
   return (
-    <Dialog open onOpenChange={onOpenChange}>
-      {/*
-        GRANDE NO DESKTOP, e com as duas colunas rolando cada uma por si: a lista de
-        objetivos e a atividade crescem, e os detalhes da lateral não podem sumir
-        rolando junto. No celular o cartão inteiro rola como uma coluna só.
-
-        Sem foco automático: o Radix focaria o primeiro botão (o título), que
-        abriria com contorno de seleção e reagiria ao Enter que abriu o cartão.
-      */}
-      <DialogContent
-        className="sm:max-w-5xl p-0 sm:p-0 gap-0 flex flex-col overflow-y-auto md:overflow-hidden md:h-[min(88dvh,54rem)] focus:outline-hidden"
-        onOpenAutoFocus={(event) => event.preventDefault()}
-        /*
-          ESC DENTRO DE UM CAMPO EM EDIÇÃO FECHA SÓ O CAMPO. O Radix escuta o Esc
-          no `document`, então o `stopPropagation` do onKeyDown do React não o
-          segura — o teste pegou: apertar Esc no "adicionar objetivo" fechava o
-          cartão inteiro e jogava fora o que estava sendo escrito. Os campos de
-          edição no lugar levam `data-inline-edit`, e o Esc nascido neles é
-          deixado para o próprio campo tratar.
-        */
-        onEscapeKeyDown={(event) => {
-          const alvo = event.target as HTMLElement | null
-          if (alvo?.closest('[data-inline-edit]')) event.preventDefault()
-        }}
-      >
-        {/* ── Cabeçalho ─────────────────────────────────────────────────── */}
-        <header className="shrink-0 px-6 md:px-8 pt-6 pb-5 pr-14 border-b border-border">
-          <DialogDescription asChild>
-            <p className="mb-2 text-xs text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="inline-flex items-center rounded-full border border-border px-2 py-0.5 font-medium text-soft">
-                {phaseLabel}
-              </span>
-              {task.project && (
-                <span className="flex items-center gap-1 min-w-0">
-                  <FolderOpen className="w-3.5 h-3.5 shrink-0" />
-                  {canViewProjects ? (
-                    <button
-                      type="button"
-                      onClick={onOpenProject}
-                      className="truncate hover:text-foreground underline-offset-2 hover:underline"
-                    >
-                      {task.project.name}
-                    </button>
-                  ) : (
-                    <span className="truncate">{task.project.name}</span>
-                  )}
-                </span>
-              )}
-            </p>
-          </DialogDescription>
-          {/*
-            O título do diálogo para leitor de tela fica à parte, escondido: o
-            título visível é um botão que vira campo, e `asChild` sobre ele
-            perderia o `id` que liga o diálogo ao seu nome.
-          */}
-          <DialogTitle className="sr-only">{task.title}</DialogTitle>
-          <InlineTitle value={task.title} canEdit={canEdit} onSave={(title) => salvar({ title })} />
-        </header>
-
-        <div className="flex flex-col md:flex-1 md:min-h-0 md:grid md:grid-cols-[minmax(0,1fr)_19rem]">
+    <WindowBody className="gap-0 px-0 pt-0 pb-0 max-sm:px-0 max-sm:pt-0 md:grid md:grid-cols-[minmax(0,1fr)_15rem] md:items-start">
           {/* ── Conteúdo ────────────────────────────────────────────────── */}
-          <div className="min-w-0 md:overflow-y-auto px-6 md:px-8 py-6 space-y-8">
+          <div className="min-w-0 flex flex-col gap-8 px-6 pt-5 pb-6 max-sm:px-4 max-sm:pt-4">
             <Section title="Descrição">
               <InlineDescription
                 value={task.description}
@@ -411,10 +360,7 @@ function OpenCard({
             cartão" na lateral. Agora cada um é uma linha, e é a própria linha que
             se clica para trocar.
           */}
-          {/* No celular os detalhes vêm antes da lista: depois de quinze objetivos
-              ninguém rolaria até eles. */}
-          <aside className="order-first md:order-none border-b md:border-b-0 md:border-l border-border bg-elevated/40 md:overflow-y-auto px-6 py-5 md:py-6 flex flex-col gap-6">
-            <div className="space-y-3">
+          <aside className="order-first md:order-none md:self-stretch border-b md:border-b-0 md:border-l border-border bg-elevated/40 grid grid-cols-2 gap-x-4 gap-y-2 px-6 py-4 max-sm:p-4 md:flex md:flex-col md:gap-3 md:p-5">
               <DetailRow label="Responsável" canEdit={canEdit} value={
                 task.responsible ? (
                   <span className="flex items-center gap-2 min-w-0">
@@ -574,23 +520,8 @@ function OpenCard({
                   </span>
                 } />
               )}
-            </div>
-
-            <div className="md:mt-auto pt-4 border-t border-border space-y-0.5">
-              {task.project_id && (
-                <ActionButton icon={BookOpen} label="Diário do Projeto" onClick={onOpenDiary} />
-              )}
-              {canEdit && (
-                <ActionButton icon={SlidersHorizontal} label="Todos os campos" onClick={onEdit} />
-              )}
-              {canDelete && (
-                <ActionButton icon={Trash2} label="Excluir tarefa" onClick={onDelete} destructive />
-              )}
-            </div>
           </aside>
-        </div>
-      </DialogContent>
-    </Dialog>
+    </WindowBody>
   )
 }
 
@@ -686,33 +617,6 @@ function DetailRow({
   )
 }
 
-function ActionButton({
-  icon: Icon,
-  label,
-  onClick,
-  destructive,
-}: {
-  icon: LucideIcon
-  label: string
-  onClick: () => void
-  destructive?: boolean
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`w-full flex items-center gap-2 px-2 -mx-2 py-1.5 rounded-md text-sm text-left hover:bg-muted ${
-        destructive
-          ? 'text-rose-600 dark:text-rose-400'
-          : 'text-muted-foreground hover:text-foreground'
-      }`}
-    >
-      <Icon className="w-4 h-4" />
-      {label}
-    </button>
-  )
-}
-
 /* A foto do colaborador quando ele tem uma; as iniciais quando não. */
 function Avatar({
   name,
@@ -767,9 +671,9 @@ function InlineTitle({
     onSave(novo)
   }
 
-  if (!canEdit) {
-    return <h2 className="text-2xl font-semibold text-foreground leading-snug wrap-break-word">{value}</h2>
-  }
+  /* Mora DENTRO do título da janela (DialogPrimitive.Title, um h2): o tamanho
+     e o peso vêm de lá, e aqui não entra outro cabeçalho. */
+  if (!canEdit) return <>{value}</>
 
   if (editing) {
     return (
@@ -792,21 +696,19 @@ function InlineTitle({
             setEditing(false)
           }
         }}
-        className="text-2xl font-semibold leading-snug resize-none -mx-2 px-2"
+        className="text-[1.375rem] leading-[1.3] font-semibold tracking-[-0.015em] resize-none -mx-2 px-2 max-sm:text-[1.1875rem]"
       />
     )
   }
 
   return (
-    <h2>
-      <button
-        type="button"
-        onClick={() => setEditing(true)}
-        className="text-left text-2xl font-semibold text-foreground leading-snug wrap-break-word rounded -mx-1 px-1 hover:bg-elevated"
-      >
-        {value}
-      </button>
-    </h2>
+    <button
+      type="button"
+      onClick={() => setEditing(true)}
+      className="text-left [font:inherit] text-inherit tracking-inherit [overflow-wrap:anywhere] rounded -mx-1 px-1 hover:bg-elevated"
+    >
+      {value}
+    </button>
   )
 }
 

@@ -4,6 +4,7 @@ import { DragDropContext, Draggable, Droppable, type DropResult } from '@hello-p
 import { FolderKanban, GripVertical, MapPin, MoreVertical, Pencil, Trash2, User } from 'lucide-react'
 import { toast } from 'sonner'
 import ClientLink from '@/features/crm/components/ClientLink'
+import { RowHit } from '@/components/shared/detail-window'
 import PageHeader from '@/components/shared/PageHeader'
 import EmptyState from '@/components/shared/EmptyState'
 import ErrorState from '@/components/shared/ErrorState'
@@ -415,6 +416,7 @@ export default function Projects() {
 
   /* `first`: a primeira linha leva os `data-tour` do tour guiado. */
   const rowMenu = (project: ProjectRow, first: boolean) => (
+    <div className="relative z-[1]">
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
@@ -445,6 +447,7 @@ export default function Projects() {
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+    </div>
   )
 
   const deadlines = (project: ProjectRow) => {
@@ -593,7 +596,7 @@ export default function Projects() {
                           registerFocusRef(project.id)(node)
                         }}
                         {...dragProvided.draggableProps}
-                        className={`border-0 shadow-xs transition-shadow ${
+                        className={`relative border border-transparent shadow-xs transition-[box-shadow,border-color,background-color] hover:border-border hover:bg-elevated ${
                           dragSnapshot.isDragging ? 'shadow-lg' : ''
                         } ${focusClassName(project.id)}`}
                       >
@@ -601,7 +604,7 @@ export default function Projects() {
                           <div
                             {...dragProvided.dragHandleProps}
                             data-tour={index === 0 ? 'projects-grip' : undefined}
-                            className={canEdit ? 'cursor-grab active:cursor-grabbing' : ''}
+                            className={`relative z-[1] ${canEdit ? 'cursor-grab active:cursor-grabbing' : ''}`}
                           >
                             <GripVertical className="w-5 h-5 text-faint" />
                           </div>
@@ -688,6 +691,12 @@ export default function Projects() {
                             </div>
                           </div>
                         </div>
+                        {/* A linha inteira abre a ficha do projeto; o nome do
+                            cliente, a alça e o ⋮ ficam por cima. */}
+                        <RowHit
+                          to={{ kind: 'projeto', id: project.id }}
+                          label={`Abrir projeto ${project.name}`}
+                        />
                       </Card>
                     )}
                   </Draggable>

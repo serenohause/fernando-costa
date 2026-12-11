@@ -4,6 +4,7 @@ import { Clock, Lock, Mail, MoreVertical, Pencil, Trash2, UserCircle, UserCog } 
 import { toast } from 'sonner'
 import PageHeader from '@/components/shared/PageHeader'
 import DataTable, { type Column } from '@/components/shared/DataTable'
+import { useOpenDetail } from '@/components/shared/detail-window'
 import EmptyState from '@/components/shared/EmptyState'
 import ErrorState from '@/components/shared/ErrorState'
 import StatusBadge from '@/components/shared/StatusBadge'
@@ -40,7 +41,8 @@ import { acessarComoDisponivel } from '@/features/impersonation/hooks'
 import { COLLABORATOR_AREA, COLLABORATOR_ROLE, COLLABORATOR_STATUS, labelOf } from '@/lib/enums'
 import { describeActiveFilters, searchBit } from '@/lib/filter-text'
 import AcessoNegado from './AcessoNegado'
-import CollaboratorForm, { type CollaboratorFormValues } from './CollaboratorForm'
+import CollaboratorForm from './CollaboratorForm'
+import { toFormValues } from './EditarColaborador'
 import PermissoesManager from './PermissoesManager'
 import {
   describeDatabaseError,
@@ -104,6 +106,7 @@ export default function Collaborators() {
   const currentCollaboratorQuery = useCurrentCollaborator()
   const currentCollaborator = currentCollaboratorQuery.data ?? null
   const isDirector = currentCollaborator?.role === 'director'
+  const openDetail = useOpenDetail()
 
   const filter = useFilterParams(FILTER_SCHEMA, FILTER_DEFAULTS)
   const search = filter.values.q
@@ -338,6 +341,8 @@ export default function Collaborators() {
       header: '',
       cell: (row) =>
         isDirector ? (
+          /* O ⋮ é atalho e não abre a ficha junto: o clique fica nele. */
+          <span className="inline-flex" onClick={(event) => event.stopPropagation()}>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
@@ -415,6 +420,7 @@ export default function Collaborators() {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          </span>
         ) : (
           /*
             O original mostra aqui um botão desabilitado com cadeado, porque lá
@@ -502,6 +508,9 @@ export default function Collaborators() {
           columns={columns}
           data={collaborators}
           isLoading={collaboratorsQuery.isLoading}
+          /* A linha abre a ficha do colaborador (janela de detalhe); Editar e
+             Permissões ficam no rodapé dela e no ⋮. */
+          onRowClick={(row) => openDetail({ kind: 'colaborador', id: row.id })}
           emptyMessage="Nenhum colaborador encontrado"
         />
       )}
@@ -567,18 +576,4 @@ export default function Collaborators() {
       />
     </div>
   )
-}
-
-function toFormValues(collaborator: Collaborator): CollaboratorFormValues {
-  return {
-    name: collaborator.name,
-    role: collaborator.role,
-    area: collaborator.area ?? '',
-    email: collaborator.email,
-    status: collaborator.status,
-    weekly_hours: collaborator.weekly_hours == null ? '' : String(collaborator.weekly_hours),
-    /* Nunca pré-preenchida: não há senha para ler de volta, e campo com ponto
-       alguma coisa sugeriria que há. */
-    senha_provisoria: '',
-  }
 }

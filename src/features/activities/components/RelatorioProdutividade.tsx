@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { z } from 'zod'
 import { Award, Calendar, Clock, Target, TrendingUp } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
@@ -21,6 +21,8 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useMenuPermissions } from '@/features/auth/hooks'
+import { ClickableStat, EntityLink, useOpenDetail } from '@/components/shared/detail-window'
+import { periodToken } from '@/lib/recorte-period'
 import { useCollaborators } from '@/features/team/hooks'
 import { useProjects } from '@/features/projects/hooks'
 import { PRIORITY_LEVEL, labelOf, type PriorityLevel } from '@/lib/enums'
@@ -98,6 +100,8 @@ const PERIOD_OPTIONS = { future: false, all: true }
 
 export default function RelatorioProdutividade() {
   const { canEdit, isLoading: permissionsLoading } = useMenuPermissions('activities')
+  const { canView: canViewProjects } = useMenuPermissions('projects')
+  const openDetail = useOpenDetail()
 
   const today = todayLocal()
   const periodDefault = useMemo(() => presetToPeriod('este-mes', today), [today])
@@ -194,6 +198,15 @@ export default function RelatorioProdutividade() {
   const ranking = useMemo(() => rankByCollaborator(filtered), [filtered])
   const byProject = useMemo(() => groupByProject(filtered), [filtered])
 
+  /* O mesmo recorte da tela, em id de janela: período, colaborador, projeto e
+     prioridade (activities/recortes.ts). */
+  const recorteSuffix = [
+    `.${periodToken(period)}`,
+    filter.values.colaborador ? `.de.${filter.values.colaborador}` : '',
+    filter.values.projeto ? `.proj.${filter.values.projeto}` : '',
+    filter.values.prioridade ? `.prio.${filter.values.prioridade}` : '',
+  ].join('')
+
   const rankingColumns: Column<CollaboratorRanking>[] = [
     {
       header: 'Posição',
@@ -233,7 +246,9 @@ export default function RelatorioProdutividade() {
       header: 'Projeto',
       cell: (row) => (
         <Badge variant="outline" className={PROJECT_BADGE}>
-          {row.name}
+          <EntityLink to={{ kind: 'projeto', id: row.id }} enabled={canViewProjects}>
+            {row.name}
+          </EntityLink>
         </Badge>
       ),
     },
@@ -262,14 +277,26 @@ export default function RelatorioProdutividade() {
     },
     {
       header: 'Responsável',
-      cell: (row) => <span className="text-sm">{row.collaborator?.name ?? '-'}</span>,
+      cell: (row) => (
+        <span className="text-sm">
+          {row.collaborator ? (
+            <EntityLink to={{ kind: 'colaborador', id: row.collaborator.id }}>
+              {row.collaborator.name}
+            </EntityLink>
+          ) : (
+            '-'
+          )}
+        </span>
+      ),
     },
     {
       header: 'Projeto',
       cell: (row) =>
         row.project ? (
           <Badge variant="outline" className={`${PROJECT_BADGE} text-xs`}>
-            {row.project.name}
+            <EntityLink to={{ kind: 'projeto', id: row.project.id }} enabled={canViewProjects}>
+              {row.project.name}
+            </EntityLink>
           </Badge>
         ) : (
           <span className="text-faint text-xs">-</span>
@@ -365,58 +392,38 @@ export default function RelatorioProdutividade() {
 
       <ActiveFilterChips items={activeFilters} onClear={clearPopoverFilters} />
 
+      {/* Os quatro números abrem o recorte de que são feitos, com o período e
+          os Filtros da tela (a busca por texto não viaja: o recorte é por
+          regra, não por palavra). */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <Card className="border-0 shadow-xs">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm text-muted-foreground font-normal">
-              Total de Atividades
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="flex items-center gap-2">
-              <Target className="w-5 h-5 text-blue-500" />
-              <span className="text-2xl font-bold text-foreground">{metrics.totalActivities}</span>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="border-0 shadow-xs">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm text-muted-foreground font-normal">Tempo Total</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="flex items-center gap-2">
-              <Clock className="w-5 h-5 text-emerald-500" />
-              <span className="text-2xl font-bold text-foreground">{metrics.totalHours}h</span>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="border-0 shadow-xs">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm text-muted-foreground font-normal">Tempo Médio</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="flex items-center gap-2">
-              <Clock className="w-5 h-5 text-violet-500" />
-              <span className="text-2xl font-bold text-foreground">{metrics.averageHours}h</span>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="border-0 shadow-xs">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm text-muted-foreground font-normal">
-              Taxa de Atraso
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="flex items-center gap-2">
-              <Calendar className="w-5 h-5 text-rose-500" />
-              <span className="text-2xl font-bold text-foreground">{metrics.latePercent}%</span>
-            </div>
-          </CardContent>
-        </Card>
+        <KpiCard
+          recorte={`atividades.executadas${recorteSuffix}`}
+          label={`Total de atividades: ${metrics.totalActivities}. Ver as atividades`}
+          title="Total de Atividades"
+          icon={<Target className="w-5 h-5 text-blue-500" />}
+          value={metrics.totalActivities}
+        />
+        <KpiCard
+          recorte={`atividades.executadas${recorteSuffix}`}
+          label={`Tempo total: ${metrics.totalHours}h. Ver as atividades`}
+          title="Tempo Total"
+          icon={<Clock className="w-5 h-5 text-emerald-500" />}
+          value={`${metrics.totalHours}h`}
+        />
+        <KpiCard
+          recorte={`atividades.executadas${recorteSuffix}`}
+          label={`Tempo médio: ${metrics.averageHours}h. Ver as atividades`}
+          title="Tempo Médio"
+          icon={<Clock className="w-5 h-5 text-violet-500" />}
+          value={`${metrics.averageHours}h`}
+        />
+        <KpiCard
+          recorte={`atividades.executadas-atrasadas${recorteSuffix}`}
+          label={`Taxa de atraso: ${metrics.latePercent}%. Ver as atividades concluídas com atraso`}
+          title="Taxa de Atraso"
+          icon={<Calendar className="w-5 h-5 text-rose-500" />}
+          value={`${metrics.latePercent}%`}
+        />
       </div>
 
       {/* Três estados explícitos. O erro é o que o original não tem: falha de
@@ -466,6 +473,7 @@ export default function RelatorioProdutividade() {
                   columns={rankingColumns}
                   data={ranking}
                   isLoading={activitiesQuery.isLoading}
+                  onRowClick={(row) => openDetail({ kind: 'colaborador', id: row.id })}
                   emptyMessage="Nenhum dado disponível"
                 />
               </CardContent>
@@ -482,6 +490,7 @@ export default function RelatorioProdutividade() {
                   columns={projectColumns}
                   data={byProject}
                   isLoading={activitiesQuery.isLoading}
+                  onRowClick={(row) => openDetail({ kind: 'projeto', id: row.id })}
                   emptyMessage="Nenhum projeto com atividades"
                 />
               </CardContent>
@@ -498,6 +507,7 @@ export default function RelatorioProdutividade() {
                   columns={detailColumns}
                   data={filtered}
                   isLoading={activitiesQuery.isLoading}
+                  onRowClick={(row) => openDetail({ kind: 'atividade', id: row.id })}
                   emptyMessage="Nenhuma atividade encontrada"
                 />
               </CardContent>
@@ -506,5 +516,42 @@ export default function RelatorioProdutividade() {
         </Tabs>
       )}
     </div>
+  )
+}
+
+/* O cartão de número do relatório (Card + CardHeader + CardContent de antes),
+   agora botão do recorte (ClickableStat): as mesmas medidas, em `span`, porque
+   dentro de botão não cabe `div`. */
+function KpiCard({
+  recorte,
+  label,
+  title,
+  icon,
+  value,
+}: {
+  recorte: string
+  label: string
+  title: string
+  icon: ReactNode
+  value: ReactNode
+}) {
+  return (
+    <ClickableStat
+      to={{ kind: 'recorte', id: recorte }}
+      label={label}
+      className="block rounded-xl border-0 bg-card text-card-foreground shadow-xs"
+    >
+      <span className="flex flex-col space-y-1.5 p-6 pb-2 pr-10">
+        <span className="text-sm leading-none tracking-tight text-muted-foreground font-normal">
+          {title}
+        </span>
+      </span>
+      <span className="block p-6 pt-0">
+        <span className="flex items-center gap-2">
+          {icon}
+          <span className="text-2xl font-bold text-foreground">{value}</span>
+        </span>
+      </span>
+    </ClickableStat>
   )
 }

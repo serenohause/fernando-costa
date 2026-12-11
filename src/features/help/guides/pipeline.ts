@@ -15,6 +15,8 @@ export const pipelineGuide: Guide = {
         'O botão Funil mostra as negociações ativas por etapa. Ativas, Ganhas e Perdidas mostram as negociações em lista. O número de cada botão conta as negociações do recorte.',
         'No campo Buscar, digite a negociação, o cliente ou o responsável. Não precisa de acento.',
         'Clique no período para recortar pela data de entrada no funil. A tela abre em Todo o período.',
+        'Clique num dos cinco números do topo para ver as negociações de que ele é feito.',
+        'Clique na linha ou no cartão para abrir a ficha da negociação, com etapas, responsável e o contrato gerado.',
         'Em Filtros, escolha o Responsável, a Origem e a Faixa de valor. Negociação sem valor não entra em nenhuma faixa.',
         'Em Ganhas, os cartões do topo somam Total Ganhas, Soma Total e Ticket Médio do período escolhido.',
         'O endereço da página guarda os filtros: copie e envie para abrir a mesma lista.',

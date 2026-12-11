@@ -61,6 +61,18 @@ caso('U8  espaço em volta do nível é tolerado', 'cliente:c1', keys(parseFicha
 caso('U9  nível repetido corta no primeiro', 'projeto:p1', keys(parseFicha('projeto:p1,contrato:k1,projeto:p1')))
 caso('U10 conta-pagar é tipo válido', R('conta-pagar', 'x'), parseRef('conta-pagar:x'))
 caso('U11 teto de profundidade', MAX_DEPTH, parseFicha(Array.from({ length: 30 }, (_, i) => `cliente:c${i}`).join(',')).length)
+caso(
+  'U13 os tipos das listas são válidos',
+  ['negociacao:n1', 'atividade:a1', 'colaborador:c1', 'fornecedor:f1'],
+  ['negociacao:n1', 'atividade:a1', 'colaborador:c1', 'fornecedor:f1'].map((raw) => keys([parseRef(raw)])),
+)
+caso(
+  'U14 recortes de negociação e de atividade passam pela URL',
+  'recorte:negociacoes.ganhas.d30,negociacao:n1,recorte:atividades.atrasadas.de.c1,atividade:a1',
+  keys(parseFicha('recorte:negociacoes.ganhas.d30,negociacao:n1,recorte:atividades.atrasadas.de.c1,atividade:a1')),
+)
+caso('U15 diário de obra (id com sufixo) é outro nível', 2, parseFicha('diario:p1,diario:p1:obra').length)
+caso('U16 tipo parecido não passa', [], parseFicha('negociacoes:n1,atividades:a1,colaboradores:c1'))
 caso('U12 a URL decodificada pelo URLSearchParams volta igual', 'recorte:recebido.2026-12,parcela:r1', keys(parseFicha(new URLSearchParams('ficha=recorte%3Arecebido.2026-12%2Cparcela%3Ar1').get('ficha'))))
 
 console.log('\nRegras da pilha\n')

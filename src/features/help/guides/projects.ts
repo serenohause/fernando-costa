@@ -14,6 +14,7 @@ export const projectsGuide: Guide = {
       steps: [
         'No campo Buscar, digite o nome do projeto ou do cliente. Não precisa de acento.',
         'Clique no período para recortar pela data de início do projeto. A tela abre em Todo o período.',
+        'Clique na linha para abrir a ficha do projeto, com tarefas, contrato e financeiro.',
         'Em Filtros, escolha o Responsável (o da negociação) e a Fase do Fluxo do Projeto.',
         'Use os botões Todos, Em desenvolvimento, Em aprovação e Concluídos. O número de cada botão conta os projetos do recorte.',
         'Projetos em Prospecção, Em contrato ou Suspenso só aparecem em Todos.',

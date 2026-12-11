@@ -1,0 +1,70 @@
+import StatusBadge from '@/components/shared/StatusBadge'
+import { DateLead, EntityRow, LateText } from '@/components/shared/detail-window'
+import { WORK_STATUS, labelOf } from '@/lib/enums'
+import { formatDayMonth, weekdayShortBR } from '@/lib/format'
+import { localDay } from '@/lib/recorte-period'
+import { isOverdue } from '../../list'
+import type { ActivityRow } from '../../types'
+
+/*
+  A atividade como LINHA de recorte ou de ficha (o molde de `recRow` do
+  protótipo): o prazo (dd/mm + dia da semana) · descrição · responsável e
+  projeto, e o status à direita. A linha inteira abre a ficha da atividade.
+  `byCompletion` troca a data do prazo pela da conclusão (os recortes de
+  concluídas contam por ela).
+*/
+function minutes(total: number): string {
+  const hours = Math.floor(total / 60)
+  const rest = total % 60
+  return hours > 0 ? `${hours}h ${rest}m` : `${rest}m`
+}
+
+export default function ActivityEntityRow({
+  activity,
+  first = false,
+  byCompletion = false,
+  showPerson = true,
+}: {
+  activity: ActivityRow
+  first?: boolean
+  byCompletion?: boolean
+  showPerson?: boolean
+}) {
+  const date = byCompletion && activity.completed_at ? (localDay(activity.completed_at) ?? activity.end_date) : activity.end_date
+  const late = isOverdue(activity)
+  const parts = [
+    showPerson ? (activity.collaborator?.name ?? 'Sem responsável') : null,
+    activity.project?.name ?? null,
+    byCompletion && activity.total_minutes ? minutes(activity.total_minutes) : null,
+    activity.deleted_at ? 'excluída' : null,
+  ].filter(Boolean)
+
+  return (
+    <EntityRow
+      to={{ kind: 'atividade', id: activity.id }}
+      label={`Abrir atividade ${activity.description}`}
+      first={first}
+      hasBadge
+      hasDate
+      lead={
+        <DateLead
+          day={formatDayMonth(date)}
+          weekday={weekdayShortBR(date)}
+          title={activity.description}
+          meta={
+            <>
+              {parts.join(' · ')}
+              {late ? (
+                <>
+                  {parts.length ? ' · ' : null}
+                  <LateText>em atraso</LateText>
+                </>
+              ) : null}
+            </>
+          }
+        />
+      }
+      side={<StatusBadge status={labelOf(WORK_STATUS, activity.status)} />}
+    />
+  )
+}

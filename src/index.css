@@ -203,7 +203,7 @@
     - "nova tarefa" é a família blue da caixa informativa de
       src/features/team/components/AprovacoesAcesso.tsx (blue-50/200/700);
     - "tarefa em atraso" é o tratamento de prazo vencido de
-      src/features/projects/components/TaskDetailDialog.tsx
+      src/features/projects/components/TaskCard.tsx
       (rose-50/200/600, os mesmos `bg-rose-50` e `text-rose-600` de lá).
 
     Superfície, borda e tinta separadas porque o ladrilho de espécie usa as três

@@ -81,6 +81,7 @@ export default function NegociacaoKanban({
   negotiations,
   onStageChange,
   onEdit,
+  onOpen,
   onDelete,
   canEdit,
   highlight = '',
@@ -88,6 +89,8 @@ export default function NegociacaoKanban({
   negotiations: NegotiationRow[]
   onStageChange: (id: string, stage: FunnelStage) => void
   onEdit: (negotiation: NegotiationRow) => void
+  /* Abrir a ficha (clique no cartão ou no nome). */
+  onOpen: (negotiation: NegotiationRow) => void
   onDelete: (negotiation: NegotiationRow) => void
   /*
     Não existe no original, onde qualquer pessoa que abre a tela arrasta. Aqui a
@@ -166,7 +169,8 @@ export default function NegociacaoKanban({
                             {...dragProvided.draggableProps}
                             {...dragProvided.dragHandleProps}
                             data-tour={negotiation.id === firstId ? 'pipeline-card' : undefined}
-                            className={`${canEdit ? 'cursor-grab active:cursor-grabbing' : ''} bg-card border border-border transition-shadow ${
+                            onClick={() => onOpen(negotiation)}
+                            className={`cursor-pointer ${canEdit ? 'cursor-grab active:cursor-grabbing' : ''} bg-card border border-border transition-shadow ${
                               dragSnapshot.isDragging
                                 ? 'shadow-2xl ring-2 ring-faint'
                                 : 'hover:shadow-md hover:border-faint'
@@ -174,21 +178,21 @@ export default function NegociacaoKanban({
                           >
                             <CardContent className="p-4 space-y-3">
                               <div className="flex items-start justify-between">
-                                {/* O NOME ABRE A NEGOCIAÇÃO. Não há tela de
-                                    detalhe de negociação no sistema: o que
-                                    existe é o formulário, e é para ele que o
-                                    nome leva — o mesmo destino do "Editar" do
-                                    menu, um gesto mais curto. Sem permissão de
-                                    edição não vira link, porque o formulário
-                                    é justamente o que ela governa. */}
+                                {/* O NOME ABRE A FICHA DA NEGOCIAÇÃO na janela
+                                    de detalhe — o mesmo destino do clique no
+                                    cartão; o "Editar" do menu continua indo
+                                    direto ao formulário. */}
                                 <CardLink
-                                  enabled={canEdit}
-                                  onClick={() => onEdit(negotiation)}
+                                  onClick={() => onOpen(negotiation)}
                                   className="font-bold text-foreground text-sm line-clamp-2 flex-1 pr-2"
                                 >
                                   <Highlight text={negotiation.name} query={highlight} />
                                 </CardLink>
                                 {canEdit && (
+                                  <span
+                                    className="contents"
+                                    onClick={(event) => event.stopPropagation()}
+                                  >
                                   <DropdownMenu>
                                     <DropdownMenuTrigger asChild>
                                       <Button
@@ -218,6 +222,7 @@ export default function NegociacaoKanban({
                                       </DropdownMenuItem>
                                     </DropdownMenuContent>
                                   </DropdownMenu>
+                                  </span>
                                 )}
                               </div>
 

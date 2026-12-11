@@ -1,6 +1,5 @@
-import { Link } from 'react-router'
 import { CalendarClock, Check, ChevronRight, FolderOpen, UserPlus } from 'lucide-react'
-import { createPageUrl } from '@/lib/page-url'
+import { useOpenDetail } from '@/components/shared/detail-window'
 import { rotuloDaEspecie, rotuloDeQuando } from '../agrupar'
 import type { NotificationRow } from '../types'
 
@@ -21,21 +20,12 @@ import type { NotificationRow } from '../types'
 */
 
 /*
-  PARA ONDE O CLIQUE LEVA, e por que não abre o diálogo da tarefa.
-
-  O app não tem URL que abra o `TaskDetailDialog`: a tarefa aberta é estado
-  local do quadro (`selectedTaskId` em TaskKanban.tsx), e não existe rota para
-  ela. O que existe é `?focus=<id>`, que rola até o cartão e o destaca por
-  alguns segundos (useFocusParam.ts) — é o MESMO parâmetro que a busca global já
-  usa quando o resultado é uma tarefa (searchHitParam, src/features/search/types.ts).
-
-  Então o sino usa o caminho que o sistema já tem, em vez de inventar rota. Quem
-  clica cai no Fluxo do Projeto com o cartão dele em destaque, e abre o detalhe
-  no clique seguinte.
+  PARA ONDE O CLIQUE LEVA: a FICHA DA TAREFA, na janela de detalhe, sem sair da
+  tela em que a pessoa está (padrão de janelas, prototypes/janelas.html). Antes
+  o sino levava ao Fluxo do Projeto com `?focus=<id>`, porque o cartão aberto
+  era estado local do quadro; desde que ele virou o nível `tarefa` da janela,
+  a tarefa tem endereço próprio (`?ficha=tarefa:<id>`).
 */
-function urlDaTarefa(taskId: string): string {
-  return `${createPageUrl('Tasks')}?focus=${taskId}`
-}
 
 /*
   Cor e ícone de cada espécie, lado a lado, porque é esse par que distingue
@@ -98,7 +88,8 @@ export default function NotificationItem({
     existir: não há cartão para onde ir. O protótipo não desenha este caso; o
     tratamento vem do que o banco garante.
   */
-  const destino = aviso.task_id ? urlDaTarefa(aviso.task_id) : null
+  const destino = aviso.task_id
+  const openDetail = useOpenDetail()
 
   const corpo = (
     <>
@@ -154,7 +145,7 @@ export default function NotificationItem({
 
   return (
     <div
-      className={`group/notif relative flex items-start gap-3 py-3 transition-colors hover:bg-muted has-[a:focus-visible]:inset-ring-1 has-[a:focus-visible]:inset-ring-ring ${
+      className={`group/notif relative flex items-start gap-3 py-3 transition-colors hover:bg-muted has-[[data-notif-alvo]:focus-visible]:inset-ring-1 has-[[data-notif-alvo]:focus-visible]:inset-ring-ring ${
         ultimo ? '' : 'border-b border-border'
       } ${compacto ? 'pl-3.5 pr-2' : 'px-4'} ${destino ? 'cursor-pointer' : ''}`}
     >
@@ -163,13 +154,17 @@ export default function NotificationItem({
       </span>
 
       {destino ? (
-        <Link
-          to={destino}
-          onClick={onAbrir}
-          className="flex-1 min-w-0 block no-underline text-inherit after:absolute after:inset-0 after:content-['']"
+        <button
+          type="button"
+          data-notif-alvo=""
+          onClick={() => {
+            onAbrir()
+            openDetail({ kind: 'tarefa', id: destino })
+          }}
+          className="flex-1 min-w-0 block cursor-pointer border-0 bg-transparent p-0 text-left [font:inherit] text-inherit outline-none after:absolute after:inset-0 after:content-['']"
         >
           {corpo}
-        </Link>
+        </button>
       ) : (
         <span className="flex-1 min-w-0 block">{corpo}</span>
       )}
