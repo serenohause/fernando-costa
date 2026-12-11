@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { DragDropContext, Draggable, Droppable, type DropResult } from '@hello-pangea/dnd'
 import {
-  AlertCircle,
   BookOpen,
   Calendar,
   CheckSquare,
@@ -11,7 +10,6 @@ import {
   RotateCcw,
   Trash2,
   User,
-  X,
 } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import { Badge } from '@/components/ui/badge'
@@ -32,12 +30,11 @@ import { useMenuPermissions } from '@/features/auth/hooks'
 import type { Collaborator } from '@/features/team/types'
 import { EntityLink, useOpenDetail } from '@/components/shared/detail-window'
 import AvatarPicture from '@/features/profile/components/AvatarPicture'
-import { buildChecklistSources } from '../checklist-templates'
 import { useProjectRooms } from '../hooks'
 import { initialsOf } from '../initials'
 import { useKanbanBoard, useOperationalTags } from '@/features/kanban/hooks'
 import KanbanColumnEditDialog from '@/features/settings/components/KanbanColumnEditDialog'
-import { orderedPhaseKeys, phaseLabelIn } from '@/features/kanban/board'
+import { phaseLabelIn } from '@/features/kanban/board'
 import { columnHeaderClass, tagStyleOf } from '@/features/kanban/types'
 import {
   COLLABORATOR_ROLE,
@@ -48,12 +45,13 @@ import {
   type ProjectPhase,
 } from '@/lib/enums'
 import {
-  moveTaskToPhase,
+  decideTaskMove,
   operationalTagOptions,
   tasksInColumn,
   type MoveOutcome,
 } from '../flow'
 import { isTaskOverdue } from '../list'
+import MoveBlockedAlert, { type BlockAlert } from './MoveBlockedAlert'
 import { operationalCandidates } from './TaskForm'
 import { currentChecklist, tagIconOf } from '../task-card-style'
 import type {
@@ -296,8 +294,6 @@ const SCROLLBAR_STYLES = `
   }
 `
 
-type BlockAlert = { fromPhase: PhaseKey; toPhase: PhaseKey; pending: string[] }
-
 
 /*
   A ALTURA DO QUADRO VEM DA CORRENTE DE FLEX, NÃO DE UMA CONTA SOBRE A JANELA.
@@ -413,7 +409,6 @@ export default function TaskKanban({
   const tagColorOf = (key: string) =>
     operationalTags?.find((tag) => tag.key === key)?.color ?? 'slate'
 
-  const orderedKeys = orderedPhaseKeys(boardColumns)
   const phaseLabel = (phase: PhaseKey | null) => phaseLabelIn(boardColumns, phase)
 
   const columns: Column[] = boardQuery.data
@@ -453,13 +448,7 @@ export default function TaskKanban({
     const task = tasks.find((candidate) => candidate.id === result.draggableId)
     if (!task) return
 
-    const outcome: MoveOutcome = moveTaskToPhase(
-      task,
-      fromPhase,
-      toPhase,
-      orderedKeys,
-      buildChecklistSources(boardColumns, rooms),
-    )
+    const outcome: MoveOutcome = decideTaskMove(task, fromPhase, toPhase, boardColumns, rooms)
 
     if (outcome.kind === 'blocked') {
       setBlockAlert(outcome)
@@ -481,31 +470,12 @@ export default function TaskKanban({
       <style>{SCROLLBAR_STYLES}</style>
 
       {blockAlert && (
-        <div className="mb-4 p-4 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 rounded-lg">
-          <div className="flex items-start gap-3">
-            <div className="p-2 bg-rose-100 dark:bg-rose-900/40 rounded-lg">
-              <AlertCircle className="w-5 h-5 text-rose-600 dark:text-rose-400" />
-            </div>
-            <div className="flex-1">
-              <h3 className="font-semibold text-rose-900 dark:text-rose-200 mb-1">
-                Não é possível avançar para "{phaseLabel(blockAlert.toPhase)}"
-              </h3>
-              <p className="text-sm text-rose-700 dark:text-rose-300 mb-2">
-                Complete os itens obrigatórios da etapa "
-                {phaseLabel(blockAlert.fromPhase)}" antes de avançar:
-              </p>
-              <pre className="text-xs text-rose-600 dark:text-rose-400 whitespace-pre-wrap font-medium">
-                {blockAlert.pending.map((title) => `• ${title}`).join('\n')}
-              </pre>
-            </div>
-            <button
-              onClick={() => setBlockAlert(null)}
-              className="p-1 hover:bg-rose-100 dark:hover:bg-rose-900/40 rounded"
-            >
-              <X className="w-4 h-4 text-rose-600 dark:text-rose-400" />
-            </button>
-          </div>
-        </div>
+        <MoveBlockedAlert
+          className="mb-4"
+          alert={blockAlert}
+          phaseLabel={phaseLabel}
+          onClose={() => setBlockAlert(null)}
+        />
       )}
 
       <DragDropContext onDragEnd={handleDragEnd}>

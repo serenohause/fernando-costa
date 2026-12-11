@@ -4,11 +4,12 @@ import type { Collaborator } from '@/features/team/types'
 import {
   describeTaskError,
   useChangeTaskResponsible,
+  useMoveTaskPhase,
   useSetChecklistReviewMark,
   useSetTaskOperationalTag,
   useToggleChecklistItem,
 } from '../hooks'
-import type { TaskChecklistItem, TaskRow } from '../types'
+import type { TaskChecklistItem, TaskPhaseMove, TaskRow } from '../types'
 
 /*
   O EVENTO AUTOMÁTICO QUE NÃO ENTROU, DITO EM VOZ ALTA.
@@ -41,6 +42,7 @@ export function useTaskCardActions(collaborators: Collaborator[]) {
   const setReviewMark = useSetChecklistReviewMark()
   const changeTaskResponsible = useChangeTaskResponsible()
   const setOperationalTag = useSetTaskOperationalTag()
+  const moveTaskPhase = useMoveTaskPhase()
 
   /*
     O NOME DO NOVO RESPONSÁVEL SAI DAQUI, e não do hook: o menu do cartão manda o
@@ -109,7 +111,33 @@ export function useTaskCardActions(collaborators: Collaborator[]) {
     )
   }
 
+  /*
+    MOVER DE ETAPA — o arraste do quadro e o seletor do cartão aberto mandam o
+    mesmo `move` (decidido por `decideTaskMove`, flow.ts) para a mesma gravação,
+    com o mesmo aviso de evento e o mesmo toast de erro. O seletor acrescenta o
+    toast de sucesso pelo `onSuccess` (prototypes/fluxo-etapa.html); o arraste
+    continua sem ele, como sempre foi.
+  */
+  const moveTask = (
+    move: TaskPhaseMove,
+    projectId: string | null,
+    options?: { onSuccess?: () => void; onSettled?: () => void },
+  ) => {
+    moveTaskPhase(
+      { move, projectId },
+      {
+        onSuccess: (result) => {
+          options?.onSuccess?.()
+          warnFailedEvent(result.event)
+        },
+        onError: (error) => toast.error('Erro ao mover: ' + describeTaskError(error)),
+        onSettled: () => options?.onSettled?.(),
+      },
+    )
+  }
+
   return {
+    moveTask,
     changeResponsible,
     setOperationalTag: setTag,
     setReviewMark: setMark,

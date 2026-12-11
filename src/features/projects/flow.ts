@@ -3,8 +3,9 @@ import {
   type PhaseKey,
   type TaskPhase,
 } from '@/lib/enums'
-import { missingItemsForTask, type ChecklistSources } from './checklist-templates'
-import { phaseIndexIn } from '@/features/kanban/board'
+import { buildChecklistSources, missingItemsForTask, type ChecklistSources } from './checklist-templates'
+import { orderedPhaseKeys, phaseIndexIn } from '@/features/kanban/board'
+import type { KanbanColumnWithTags } from '@/features/kanban/types'
 import type { TaskChecklistItem, TaskPhaseMove, TaskRow } from './types'
 
 /*
@@ -162,6 +163,77 @@ export function moveTaskToPhase(
       toPhase,
     },
   }
+}
+
+/*
+  O MESMO GESTO POR DOIS CAMINHOS: arrastar o cartão no quadro e escolher a
+  etapa no seletor do cartão aberto (prototypes/fluxo-etapa.html). Os dois
+  passam por aqui, com a mesma ordem do quadro e as mesmas fontes de objetivos —
+  se cada caminho montasse os argumentos por conta própria, a trava de um podia
+  discordar da do outro.
+*/
+
+/* A coluna em que o cartão está no quadro: concluída mora em "Finalizado",
+   qualquer que seja a etapa em que parou (ver `tasksInColumn`). */
+export function taskColumnOf(task: Pick<TaskRow, 'phase' | 'status'>): PhaseKey {
+  return task.status === 'completed' ? 'finished' : (task.phase as PhaseKey)
+}
+
+export function decideTaskMove(
+  task: TaskRow,
+  fromColumn: PhaseKey,
+  toColumn: PhaseKey,
+  boardColumns: KanbanColumnWithTags[],
+  rooms: Parameters<typeof buildChecklistSources>[1],
+): MoveOutcome {
+  return moveTaskToPhase(
+    task,
+    fromColumn,
+    toColumn,
+    orderedPhaseKeys(boardColumns),
+    buildChecklistSources(boardColumns, rooms),
+  )
+}
+
+/*
+  O QUE O SELETOR OFERECE: as colunas VISÍVEIS do quadro, na ordem dele — as
+  mesmas em que o arraste pode soltar. Etapa oculta não tem coluna, então não é
+  destino; a tarefa que já está numa delas sai, mas não volta (a coluna atual
+  entra na lista só para marcar onde ela está).
+
+  Cada opção já traz o desfecho de `moveTaskToPhase`: é assim que a lista sabe
+  ONDE a tarefa para de poder andar antes de a pessoa escolher.
+*/
+export type StageOption = {
+  key: PhaseKey
+  label: string
+  color: string
+  active: boolean
+  current: boolean
+  outcome: MoveOutcome | null
+}
+
+export function stageOptionsFor(
+  task: TaskRow,
+  boardColumns: KanbanColumnWithTags[],
+  rooms: Parameters<typeof buildChecklistSources>[1],
+): StageOption[] {
+  const current = taskColumnOf(task)
+  return boardColumns
+    .slice()
+    .sort((a, b) => a.display_order - b.display_order)
+    .filter((column) => column.is_active || column.key === current)
+    .map((column) => ({
+      key: column.key as PhaseKey,
+      label: column.label,
+      color: column.color,
+      active: column.is_active,
+      current: column.key === current,
+      outcome:
+        column.key === current
+          ? null
+          : decideTaskMove(task, current, column.key as PhaseKey, boardColumns, rooms),
+    }))
 }
 
 /*
