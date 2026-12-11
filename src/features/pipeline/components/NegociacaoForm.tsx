@@ -32,6 +32,7 @@ import { useServiceTypes } from '@/features/settings/hooks'
 import type { Collaborator } from '@/features/team/types'
 import type { ClientListRow } from '@/features/crm/types'
 import type { NegotiationInput, NegotiationRow } from '../types'
+import { needsValueToWin } from '../filters'
 
 /*
   Porta de projeto-original/src/components/forms/NegociacaoForm.jsx.
@@ -77,7 +78,7 @@ import type { NegotiationInput, NegotiationRow } from '../types'
 */
 
 /* Só uma recusa existe por vez: a validação para na primeira. */
-type InvalidField = 'owner' | 'referrer' | null
+type InvalidField = 'owner' | 'referrer' | 'value' | null
 
 export type NegotiationFormValues = {
   name: string
@@ -203,6 +204,7 @@ export default function NegociacaoForm({
   isLoading,
   clients,
   collaborators,
+  askValue = false,
 }: {
   open: boolean
   onClose: () => void
@@ -211,14 +213,17 @@ export default function NegociacaoForm({
   isLoading?: boolean
   clients: ClientListRow[]
   collaborators: Collaborator[]
+  /* Aberto por "Marcar como ganha" sem valor: já abre com o campo do valor
+     marcado, com a frase que diz por quê (`needsValueToWin`). */
+  askValue?: boolean
 }) {
   const [formData, setFormData] = useState<NegotiationFormValues>(initialData ?? emptyValues())
   const serviceTypes = useServiceTypes().data ?? []
 
   useEffect(() => {
     setFormData(initialData ?? emptyValues())
-    setInvalidField(null)
-  }, [initialData, open])
+    setInvalidField(open && askValue ? 'value' : null)
+  }, [initialData, open, askValue])
 
   const isEditing = Boolean(initialData)
   const showLossFields = formData.status === 'lost'
@@ -238,6 +243,7 @@ export default function NegociacaoForm({
   const [invalidField, setInvalidField] = useState<InvalidField>(null)
   const ownerFieldRef = useRef<HTMLDivElement>(null)
   const referrerFieldRef = useRef<HTMLDivElement>(null)
+  const valueFieldRef = useRef<HTMLDivElement>(null)
 
   const handleClientChange = (clientId: string) => {
     const selected = clients.find((client) => client.id === clientId)
@@ -270,6 +276,18 @@ export default function NegociacaoForm({
 
     if (formData.origin === 'referral' && !formData.referrer_name.trim()) {
       recusar('referrer', referrerFieldRef)
+      return
+    }
+
+    /* Ganha pelo select de status: a mesma exigência do "Marcar como ganha". */
+    if (
+      needsValueToWin({
+        generates_contract: formData.generates_contract,
+        estimated_value: toNumberOrNull(formData.estimated_value),
+      }) &&
+      formData.status === 'won'
+    ) {
+      recusar('value', valueFieldRef)
       return
     }
 
@@ -396,16 +414,27 @@ export default function NegociacaoForm({
             Sem o campo, gravar 50 seria inventar um número que ninguém escolheu
             e mostrá-lo como "50% prob." no cartão do funil.
           */}
-          <div className="space-y-2">
+          <div className="space-y-2" ref={valueFieldRef}>
             <Label htmlFor="estimated_value">Valor Estimado (R$)</Label>
             {/* Número puro no estado, como antes: só a digitação e a exibição
                 mudam. */}
             <MoneyInput
               id="estimated_value"
               value={formData.estimated_value}
-              onValueChange={(valor) => setFormData({ ...formData, estimated_value: valor })}
+              onValueChange={(valor) => {
+                if (invalidField === 'value') setInvalidField(null)
+                setFormData({ ...formData, estimated_value: valor })
+              }}
               placeholder="0,00"
+              aria-invalid={invalidField === 'value'}
+              aria-describedby={invalidField === 'value' ? 'estimated_value_error' : undefined}
+              className={invalidField === 'value' ? 'border-rose-500 focus-visible:ring-rose-500' : undefined}
             />
+            {invalidField === 'value' && (
+              <p id="estimated_value_error" role="alert" className="text-xs text-rose-600 dark:text-rose-400">
+                Informe o valor para marcar como Ganha: o contrato nasce com ele.
+              </p>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-4">

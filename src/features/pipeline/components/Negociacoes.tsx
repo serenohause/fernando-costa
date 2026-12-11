@@ -54,7 +54,7 @@ import { FUNNEL_STAGE, LEAD_ORIGIN, LOSS_REASON, labelOf, optionsOf, type LeadOr
 import { formatCurrencyBRL, formatDateBR } from '@/lib/format'
 import { describeActiveFilters, periodBit, searchBit } from '@/lib/filter-text'
 import { periodLabel, rangeOf, type Period } from '@/lib/period'
-import { VALUE_RANGES, inNegotiationPeriod, type ValueRangeKey } from '../filters'
+import { VALUE_RANGES, inNegotiationPeriod, needsValueToWin, type ValueRangeKey } from '../filters'
 import {
   describeDatabaseError,
   useClientIntakes,
@@ -74,6 +74,7 @@ import IntakeLinkButton from './IntakeLinkButton'
 import NegociacaoForm, { toFormValues, type NegotiationFormValues } from './NegociacaoForm'
 import NegociacaoKanban from './NegociacaoKanban'
 import PipelineHeader from './PipelineHeader'
+import { NEEDS_VALUE_MESSAGE } from './useGanharNegociacao'
 import { useOpenDetail } from '@/components/shared/detail-window'
 import ClientLink from '@/features/crm/components/ClientLink'
 import type { NegotiationInput, NegotiationRow } from '../types'
@@ -169,6 +170,8 @@ export default function Negociacoes() {
   /* Pré-carga do formulário ao marcar como perdida: o original monta um objeto
      "negociação" que não está no banco e abre o formulário com ele. */
   const [formOverride, setFormOverride] = useState<NegotiationFormValues | null>(null)
+  /* O formulário aberto por "Marcar como ganha" sem valor (`needsValueToWin`). */
+  const [askValue, setAskValue] = useState(false)
   const [deleting, setDeleting] = useState<NegotiationRow | null>(null)
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
   const [briefingsOpen, setBriefingsOpen] = useState(false)
@@ -235,6 +238,7 @@ export default function Negociacoes() {
     setShowForm(false)
     setEditing(null)
     setFormOverride(null)
+    setAskValue(false)
   }
 
   const handleSubmit = (data: NegotiationInput) => {
@@ -269,6 +273,7 @@ export default function Negociacoes() {
 
   const handleEdit = (negotiation: NegotiationRow) => {
     setFormOverride(null)
+    setAskValue(false)
     setEditing(negotiation)
     setShowForm(true)
   }
@@ -313,6 +318,15 @@ export default function Negociacoes() {
         'Vincule um cliente à negociação antes de marcá-la como Ganha. ' +
           'O formulário de briefing é enviado para ele.',
       )
+      return
+    }
+
+    /* Gera contrato e está sem valor: não chama o banco, abre a edição com o
+       campo do valor marcado (`needsValueToWin`, useGanharNegociacao). */
+    if (needsValueToWin(negotiation)) {
+      toast.error(NEEDS_VALUE_MESSAGE)
+      handleEdit(negotiation)
+      setAskValue(true)
       return
     }
 
@@ -1090,6 +1104,7 @@ export default function Negociacoes() {
         isLoading={createMutation.isPending || updateMutation.isPending}
         clients={clientsQuery.data ?? []}
         collaborators={collaboratorsQuery.data ?? []}
+        askValue={askValue}
       />
 
       <BriefingReview

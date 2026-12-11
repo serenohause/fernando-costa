@@ -84,3 +84,16 @@ export const VALUE_RANGES = {
 } as const satisfies Record<string, { label: string; gt: number | null; lte: number | null }>
 
 export type ValueRangeKey = keyof typeof VALUE_RANGES
+
+/*
+  GANHAR PEDE VALOR quando a negociação gera contrato (revisão de somas,
+  decisão do usuário). Sem valor, o contrato nascia com R$ 0 e o Gerar
+  Parcelas o tratava como "Bonificação". Nulo é "ninguém estimou"; R$ 0
+  digitado é escolha de quem digitou, e passa. O banco recusa também
+  (`mark_negotiation_won`) — aqui é para a pessoa saber antes, no campo.
+*/
+export function needsValueToWin(
+  row: Pick<NegotiationRow, 'generates_contract' | 'estimated_value'>,
+): boolean {
+  return row.generates_contract && row.estimated_value == null
+}

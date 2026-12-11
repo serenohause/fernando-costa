@@ -19,10 +19,13 @@ import NegociacaoForm, { toFormValues } from './NegociacaoForm'
 export default function EditarNegociacao({
   negotiation,
   lost = false,
+  askValue = false,
   onClose,
 }: {
   negotiation: NegotiationRow
   lost?: boolean
+  /* Veio de "Marcar como ganha" sem valor: o campo abre marcado. */
+  askValue?: boolean
   onClose: () => void
 }) {
   const clientsQuery = useClients('')
@@ -58,6 +61,7 @@ export default function EditarNegociacao({
       isLoading={updateMutation.isPending}
       clients={clientsQuery.data ?? []}
       collaborators={collaboratorsQuery.data ?? []}
+      askValue={askValue}
     />
   )
 }

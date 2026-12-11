@@ -304,8 +304,10 @@ function Responsavel({ negotiation }: { negotiation: NegotiationRow }) {
 
 function Conteudo({ negotiation }: { negotiation: NegotiationRow }) {
   const { canEdit } = useMenuPermissions("pipeline");
-  const ganhar = useGanharNegociacao();
-  const [editando, setEditando] = useState<"edit" | "lost" | null>(null);
+  const [editando, setEditando] = useState<"edit" | "lost" | "value" | null>(
+    null,
+  );
+  const ganhar = useGanharNegociacao(() => setEditando("value"));
   const today = todayLocal();
   const previsaoVencida =
     negotiation.status === "active" &&
@@ -452,6 +454,7 @@ function Conteudo({ negotiation }: { negotiation: NegotiationRow }) {
         <EditarNegociacao
           negotiation={negotiation}
           lost={editando === "lost"}
+          askValue={editando === "value"}
           onClose={() => setEditando(null)}
         />
       ) : null}
