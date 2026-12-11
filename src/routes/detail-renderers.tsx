@@ -9,6 +9,8 @@ import {
   UserRound,
 } from 'lucide-react'
 import { WindowError, type DetailRenderers } from '@/components/shared/detail-window'
+import ContaPagarFicha, { useContaPagarLabel } from '@/features/financial/components/fichas/ContaPagarFicha'
+import ParcelaFicha, { useParcelaLabel } from '@/features/financial/components/fichas/ParcelaFicha'
 import DiarioExterno, { useDiarioLabel } from '@/features/projects/components/fichas/DiarioExterno'
 import TarefaFicha, { useTarefaLabel } from '@/features/projects/components/fichas/TarefaFicha'
 
@@ -35,14 +37,21 @@ function Pendente() {
 
 export const DETAIL_RENDERERS: DetailRenderers = {
   recorte: { word: 'Recorte', icon: ListFilter, size: 'recorte', noun: 'a lista', useLabel: nada, View: Pendente },
-  parcela: { word: 'Parcela', icon: Receipt, size: 'ficha', noun: 'a parcela', useLabel: nada, View: Pendente },
+  parcela: {
+    word: 'Parcela',
+    icon: Receipt,
+    size: 'ficha',
+    noun: 'a parcela',
+    useLabel: useParcelaLabel,
+    View: ParcelaFicha,
+  },
   'conta-pagar': {
     word: 'Conta a pagar',
     icon: ReceiptText,
     size: 'ficha',
     noun: 'a conta',
-    useLabel: nada,
-    View: Pendente,
+    useLabel: useContaPagarLabel,
+    View: ContaPagarFicha,
   },
   contrato: { word: 'Contrato', icon: FileText, size: 'ficha', noun: 'o contrato', useLabel: nada, View: Pendente },
   projeto: { word: 'Projeto', icon: FolderKanban, size: 'ficha', noun: 'o projeto', useLabel: nada, View: Pendente },

@@ -19,12 +19,14 @@ import {
 } from './schemas'
 import type {
   AccountPayable,
+  ContractRef,
   DeleteRecurringOption,
   FinancialCategory,
   FinancialCategoryInput,
   FinancialStatusFilter,
   GeneratedInstallments,
   MonthYear,
+  NamedRef,
   PayableFilters,
   PayableInput,
   PayableRow,
@@ -1326,5 +1328,97 @@ export function useGenerateContractInstallments() {
       void queryClient.invalidateQueries({ queryKey: financialKeys.receivables() })
       void queryClient.invalidateQueries({ queryKey: contractKeys.all })
     },
+  })
+}
+
+/* ── Janela de detalhe (prototypes/janelas.html) ───────────────────────── */
+
+/*
+  A FICHA DA PARCELA lê UMA parcela da view (o `is_overdue` é o mesmo da
+  lista), com o que a seção "Origem" desenha: o contrato com tipo, parcelamento,
+  valor e status; o cliente com tipo e telefone; o projeto pelo nome (a linha
+  dele pede fase e progresso, e isso vem de `useProjectSummary`).
+
+  As chaves ficam DENTRO de `receivables()`/`payables()`: editar, marcar como
+  pago ou emitir cobrança por cima da ficha invalida esses prefixos, e a ficha
+  se atualiza junto com a lista.
+*/
+export type ReceivableContractRef = ContractRef & {
+  contract_type: string
+  installment_count: number | null
+  total_value: number
+  status: string
+  installments_generated: boolean
+}
+
+export type ReceivableClientRef = NamedRef & { client_type: string | null; phone: string }
+
+export type ReceivableDetail = ReceivableRow & {
+  client: ReceivableClientRef | null
+  contract: ReceivableContractRef | null
+}
+
+const RECEIVABLE_DETAIL_SELECT = `
+  *,
+  client:clients!accounts_receivable_client_id_fkey(id, name, client_type, phone),
+  contract:contracts!accounts_receivable_contract_id_fkey(id, contract_number, contract_type, installment_count, total_value, status, installments_generated),
+  project:projects!accounts_receivable_project_id_fkey(id, name)
+`
+
+export function useReceivableDetail(id: string | null | undefined) {
+  return useQuery({
+    queryKey: [...financialKeys.receivables(), 'detail', id] as const,
+    enabled: Boolean(id),
+    queryFn: async (): Promise<ReceivableDetail | null> => {
+      const { data, error } = await supabase
+        .from('accounts_receivable_status')
+        .select(RECEIVABLE_DETAIL_SELECT)
+        .eq('id', id!)
+        .maybeSingle()
+      if (error) throw error
+      return (data ?? null) as unknown as ReceivableDetail | null
+    },
+  })
+}
+
+export function usePayableDetail(id: string | null | undefined) {
+  return useQuery({
+    queryKey: [...financialKeys.payables(), 'detail', id] as const,
+    enabled: Boolean(id),
+    queryFn: async (): Promise<PayableRow | null> => {
+      const { data, error } = await supabase
+        .from('accounts_payable_status')
+        .select(PAYABLES_SELECT)
+        .eq('id', id!)
+        .maybeSingle()
+      if (error) throw error
+      return (data ?? null) as unknown as PayableRow | null
+    },
+  })
+}
+
+/*
+  As parcelas de UM contrato ou de UM projeto, na ordem do vencimento. A ficha
+  do contrato lista as geradas; a do projeto soma recebido/previsto/em atraso a
+  partir delas, com os recortes de `status.ts`.
+*/
+export function useReceivablesOf(by: { contractId?: string | null; projectId?: string | null }) {
+  const column = by.contractId ? 'contract_id' : 'project_id'
+  const value = by.contractId ?? by.projectId ?? null
+  return useQuery({
+    queryKey: [...financialKeys.receivables(), 'of', column, value] as const,
+    enabled: Boolean(value),
+    queryFn: async (): Promise<ReceivableRow[]> =>
+      fetchAllPages<ReceivableRow>(
+        (from, to) =>
+          supabase
+            .from('accounts_receivable_status')
+            .select(RECEIVABLES_SELECT)
+            .eq(column, value!)
+            .order('due_date')
+            .order('installment_number')
+            .order('id')
+            .range(from, to) as unknown as PromiseLike<{ data: ReceivableRow[] | null; error: unknown }>,
+      ),
   })
 }

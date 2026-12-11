@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, type ReactNode } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { ChevronRight, CircleAlert, Info, RotateCw, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -27,6 +27,21 @@ function useMeta(): DetailRenderer {
 
 export const TITLE_ID = 'detail-window-title'
 
+/*
+  O título recebe o foco quando o conteúdo chega. Enquanto a ficha carrega, o
+  foco está no título do esqueleto; quando ele sai da tela, o Radix devolve o
+  foco à própria janela (FocusScope). Este efeito o leva de volta ao título —
+  sem roubar o foco de quem já está num link ou botão da janela.
+*/
+function useTitleFocusOnArrival() {
+  useEffect(() => {
+    const active = document.activeElement
+    if (active === document.body || (active instanceof HTMLElement && active.hasAttribute('data-detail-window'))) {
+      document.getElementById(TITLE_ID)?.focus({ preventScroll: true })
+    }
+  }, [])
+}
+
 /* ── Cabeçalho, corpo, rodapé ──────────────────────────────────────────── */
 
 /* Tipo · título · crachás. `metaFirst` põe os crachás ACIMA do título (ficha
@@ -41,6 +56,7 @@ export function WindowHeader({
   metaFirst?: boolean
 }) {
   const { word, icon: Icon } = useMeta()
+  useTitleFocusOnArrival()
   return (
     <header className="shrink-0 border-b px-6 pt-5 pb-4 pr-14 max-sm:pt-4 max-sm:pr-[3.25rem] max-sm:pb-3.5 max-sm:pl-4">
       <p className="mb-1.5 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
@@ -565,6 +581,7 @@ export function WindowLoading() {
 
 export function WindowError({ onRetry }: { onRetry: () => void }) {
   const { word, icon: Icon, noun } = useMeta()
+  useTitleFocusOnArrival()
   const message = `Não foi possível carregar ${noun}`
   return (
     <>
