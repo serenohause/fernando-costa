@@ -2,7 +2,6 @@ import { useMemo, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
-  CalendarX,
   CircleAlert,
   CircleCheck,
   Flame,
@@ -10,7 +9,6 @@ import {
   OctagonX,
   Siren,
   Target,
-  UserRoundSearch,
   Users,
 } from "lucide-react";
 import { z } from "zod";
@@ -39,11 +37,14 @@ import { COLLABORATOR_ROLE, labelOf } from "@/lib/enums";
 import { presetToPeriod, todayLocal } from "@/lib/period";
 import { cn } from "@/lib/utils";
 import { useExecutiveDashboard } from "../hooks";
-import { OPERATIONAL_ROLES } from "../list";
+import { OPERATIONAL_ROLES, unassignedProjects } from "../list";
 import { computeDelta, plural, type Delta } from "../overview";
 import { serializeProjetosRecorte, type ProjetosRecorte } from "../recortes";
 import type { ExecutiveFilters } from "../types";
-import AttentionTile, { type AttentionStatus } from "./AttentionTile";
+import AttentionTile, {
+  AttentionStrip,
+  type AttentionStatus,
+} from "./AttentionTile";
 import DeltaText from "./DeltaText";
 import { BarList, BarListRow, ChartLegend } from "./chart-parts";
 import { TipRow, TipTitle, usePanelTip } from "./PanelTip";
@@ -133,8 +134,7 @@ export default function DashboardExecutivo() {
   const picked = filter.period ?? periodDefault;
   /* "Personalizado" ainda sem data não recorta: segue o padrão até o primeiro
      dia ser escolhido. */
-  const period =
-    picked.k === "custom" && !picked.from ? periodDefault : picked;
+  const period = picked.k === "custom" && !picked.from ? periodDefault : picked;
 
   const { readsAllActivities } = useActivityReadScope();
   const labels = ACTIVITY_LABELS[readsAllActivities ? "office" : "personal"];
@@ -161,10 +161,15 @@ export default function DashboardExecutivo() {
     attention,
     capacity,
     progress,
+    responsibleByProject,
     loading,
     isError,
     error,
   } = useExecutiveDashboard(filters);
+
+  /* "Sem responsável" da faixa de alerta: a MESMA conta do recorte
+     `projetos.sem-responsavel` e do balde do fim da Capacidade do time. */
+  const unassigned = unassignedProjects(projects, responsibleByProject).length;
 
   /* O recorte de projetos com os filtros da barra, e a ficha do projeto. */
   const projectsCut = (kind: RecorteKind): DetailRef => ({
@@ -283,7 +288,10 @@ export default function DashboardExecutivo() {
               value={picked}
               onChange={filter.setPeriod}
               options={PANEL_PERIOD_OPTIONS}
-              maxMonth={{ y: Number(today.slice(0, 4)), m: Number(today.slice(5, 7)) }}
+              maxMonth={{
+                y: Number(today.slice(0, 4)),
+                m: Number(today.slice(5, 7)),
+              }}
               dateBy="por data da atividade"
               today={today}
               dataTour="executive-period"
@@ -318,60 +326,55 @@ export default function DashboardExecutivo() {
       ) : (
         <div className="flex flex-col gap-6 lg:gap-8 [&>*]:min-w-0">
           {/* 1. FAIXA DE ALERTA */}
-          <section
-            aria-label="Alertas"
-            data-tour="executive-projects"
-            className="grid gap-2 md:grid-cols-4 md:gap-3"
+          <AttentionStrip
+            label="Alertas"
+            cols={5}
+            loading={loading.alerts}
+            dataTour="executive-projects"
           >
-            {loading.alerts ? (
-              [0, 1, 2, 3].map((i) => (
-                <Skeleton key={i} className="h-[4.75rem] rounded-xl" />
-              ))
-            ) : (
-              <>
-                <AttentionTile
-                  status={levelOf(operational.atRisk, "warn")}
-                  icon={Flame}
-                  label="Em risco"
-                  value={operational.atRisk}
-                  sub={`de ${operational.totalProjects} projetos ativos`}
-                  hint="Ver lista"
-                  to={projectsCut({ k: "risco" })}
-                />
-                <AttentionTile
-                  status={levelOf(operational.blocked, "crit")}
-                  icon={OctagonX}
-                  label="Bloqueados"
-                  value={operational.blocked}
-                  sub={plural(operational.blocked, "projeto", "projetos")}
-                  hint="Ver lista"
-                  to={projectsCut({ k: "bloqueados" })}
-                />
-                <AttentionTile
-                  status={levelOf(operational.awaitingClient, "warn")}
-                  icon={UserRoundSearch}
-                  label="Aguardando cliente"
-                  value={operational.awaitingClient}
-                  sub={plural(
-                    operational.awaitingClient,
-                    "projeto",
-                    "projetos",
-                  )}
-                  hint="Ver lista"
-                  to={projectsCut({ k: "aguardando" })}
-                />
-                <AttentionTile
-                  status={levelOf(activity.overdue, "crit")}
-                  icon={CalendarX}
-                  label={labels.lateTile}
-                  value={activity.overdue}
-                  sub={`prazo vencido${asOf}`}
-                  hint="Ver lista"
-                  to={projectsCut({ k: "atividades", period })}
-                />
-              </>
-            )}
-          </section>
+            <>
+              <AttentionTile
+                status={levelOf(operational.atRisk, "warn")}
+                label="Em risco"
+                value={operational.atRisk}
+                sub={`de ${operational.totalProjects} projetos ativos`}
+                hint="Ver lista"
+                to={projectsCut({ k: "risco" })}
+              />
+              <AttentionTile
+                status={levelOf(operational.blocked, "crit")}
+                label="Bloqueados"
+                value={operational.blocked}
+                sub={plural(operational.blocked, "projeto", "projetos")}
+                hint="Ver lista"
+                to={projectsCut({ k: "bloqueados" })}
+              />
+              <AttentionTile
+                status={levelOf(operational.awaitingClient, "warn")}
+                label="Aguardando cliente"
+                value={operational.awaitingClient}
+                sub={plural(operational.awaitingClient, "projeto", "projetos")}
+                hint="Ver lista"
+                to={projectsCut({ k: "aguardando" })}
+              />
+              <AttentionTile
+                status={levelOf(activity.overdue, "crit")}
+                label={labels.lateTile}
+                value={activity.overdue}
+                sub={`prazo vencido${asOf}`}
+                hint="Ver lista"
+                to={projectsCut({ k: "atividades", period })}
+              />
+              <AttentionTile
+                status={levelOf(unassigned, "warn")}
+                label="Sem responsável"
+                value={unassigned}
+                sub="definir no Fluxo"
+                hint="Ver lista"
+                to={projectsCut({ k: "sem-responsavel" })}
+              />
+            </>
+          </AttentionStrip>
 
           {/* 2. PRECISA DE ATENÇÃO */}
           <section
@@ -896,10 +899,16 @@ function rowLink(to: DetailRef, open: (ref: DetailRef) => void) {
 
 /* O nome do cliente abre a ficha dele, por cima da linha (o `EntityLink` não
    deixa o clique virar clique da linha). */
-function ClientName({ client }: { client: { id: string; name: string } | null }) {
+function ClientName({
+  client,
+}: {
+  client: { id: string; name: string } | null;
+}) {
   if (!client) return <>Sem cliente</>;
   return (
-    <EntityLink to={{ kind: "cliente", id: client.id }}>{client.name}</EntityLink>
+    <EntityLink to={{ kind: "cliente", id: client.id }}>
+      {client.name}
+    </EntityLink>
   );
 }
 
