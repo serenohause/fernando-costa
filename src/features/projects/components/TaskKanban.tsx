@@ -30,7 +30,7 @@ import {
 import { useFocusParam } from '@/components/shared/useFocusParam'
 import { useMenuPermissions } from '@/features/auth/hooks'
 import type { Collaborator } from '@/features/team/types'
-import { useOpenDetail } from '@/components/shared/detail-window'
+import { EntityLink, useOpenDetail } from '@/components/shared/detail-window'
 import AvatarPicture from '@/features/profile/components/AvatarPicture'
 import { buildChecklistSources } from '../checklist-templates'
 import { useProjectRooms } from '../hooks'
@@ -363,6 +363,7 @@ export default function TaskKanban({
   /* O cartão abre a ficha `tarefa` na janela de detalhe (TarefaFicha), e o
      Diário, o nível `diario` — os dois moram na URL (`?ficha=`). */
   const openDetail = useOpenDetail()
+  const { canView: canViewProjects } = useMenuPermissions('projects')
   /* Chegada da busca global: `?focus=<id>` rola até a tarefa e a destaca. */
   const { registerFocusRef, focusClassName } = useFocusParam()
 
@@ -852,7 +853,14 @@ export default function TaskKanban({
 
                                       {task.project && (
                                         <p className="text-xs text-muted-foreground mt-1 truncate">
-                                          {task.project.name}
+                                          {/* O nome do projeto abre a ficha DELE;
+                                              o resto do cartão, a da tarefa. */}
+                                          <EntityLink
+                                            to={{ kind: 'projeto', id: task.project.id }}
+                                            enabled={canViewProjects}
+                                          >
+                                            {task.project.name}
+                                          </EntityLink>
                                         </p>
                                       )}
 
