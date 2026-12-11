@@ -249,6 +249,8 @@ export type FunnelStageTotals = {
   stage: FunnelStage
   label: string
   count: number
+  /* As que têm `estimated_value` — o divisor do ticket médio da etapa. */
+  valuedCount: number
   value: number
 }
 

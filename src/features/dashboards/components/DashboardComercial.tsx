@@ -75,7 +75,7 @@ import { TipRow, TipTitle, usePanelTip } from './PanelTip'
   (pipeline/recortes.ts) na mesma régua que o contou:
 
   - Funil agora: Ativas, Valor em negociação e Ticket médio → `ativas` (o
-    ticket é a média dessa lista: valor ÷ quantidade, os dois no resumo da
+    ticket é a média dessa lista: valor ÷ quantidade COM valor, os dois no resumo da
     janela); Em risco → `risco` (previsão vencida, a régua de
     `useFunnelCounts`); cada etapa do funil → `etapa.<etapa>`; o contador das
     paradas → `paradas.30`, e cada linha delas, a ficha da negociação.
@@ -369,7 +369,7 @@ export default function DashboardComercial() {
                                   <TipRow label="Valor" value={formatBRL(s.value)} />
                                   <TipRow
                                     label="Ticket médio"
-                                    value={s.count ? formatBRL(Math.round(s.value / s.count)) : '—'}
+                                    value={s.valuedCount ? formatBRL(Math.round(s.value / s.valuedCount)) : '—'}
                                   />
                                 </>
                               ))}
