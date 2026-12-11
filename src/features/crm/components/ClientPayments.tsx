@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import {
   ChevronRight,
@@ -10,6 +10,9 @@ import {
 } from 'lucide-react'
 import ErrorState from '@/components/shared/ErrorState'
 import { EntityLink, RowHit, useOpenDetail, type DetailRef } from '@/components/shared/detail-window'
+import { FilterEmptyState } from '@/components/shared/filter-bar/FilterEmptyState'
+import { Highlight } from '@/components/shared/filter-bar/Highlight'
+import { ListFilterBar, useListFilter } from '@/components/shared/list-filter'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -21,6 +24,7 @@ import { compareReceivables, isFinancialForecast, isFinancialOverdue, isFinancia
 import type { ReceivableRow } from '@/features/financial/types'
 import { PAYMENT_METHOD, labelOf } from '@/lib/enums'
 import { formatCurrencyBRL, formatDateBR } from '@/lib/format'
+import { cmpDate, type ListFilterConfig } from '@/lib/list-filter'
 import { createPageUrl } from '@/lib/page-url'
 import { todayLocal } from '@/lib/period'
 import { cn } from '@/lib/utils'
@@ -32,7 +36,15 @@ import { cn } from '@/lib/utils'
   AJUSTES APROVADOS SOBRE O PROTÓTIPO (2026-12-11):
   - Só DOIS cartões, "A vencer" e "Em atraso". O "Recebido" saiu: repete o
     "Valor Total Faturado" do Histórico, logo acima.
-  - A lista não tem busca por enquanto (ver `ViewChips`).
+
+  A LISTA USA A BARRA DE FILTRO v2 (prototypes/janelas-filtro-v2.html, PROPOSTA
+  A), fora da janela e com estado local: busca, Projeto, Contrato e Forma de
+  pagamento (só com mais de 5 parcelas no total, regra da peça), ordenar e a
+  linha de leitura. Os chips de visão do protótipo do cliente viraram o menu
+  "Situação" (A receber · Em atraso · A vencer · Recebidas), uma VISÃO da peça:
+  escolha única, sempre à vista, e é ela que decide a ordem padrão e os grupos
+  — "A receber" por vencimento, agrupada em "Em atraso"/"A vencer";
+  "Recebidas" por pagamento, a mais recente antes.
 
   REGRA DOS NÚMEROS: as linhas são as do recorte `cli.` (useClientReceivables),
   e os status são os de financial/status.ts — o cartão "A vencer" abre
@@ -40,20 +52,98 @@ import { cn } from '@/lib/utils'
   tests/janelas-recortes.mjs (casos D) garante que cartão e janela somam o mesmo.
 */
 
-type View = 'receber' | 'atraso' | 'recebidas'
+type View = 'receber' | 'atraso' | 'previsto' | 'recebidas'
 
 /* No máximo 8 linhas na página; passou disso, "Ver as N …" abre o recorte. */
 const LIMIT = 8
 
 const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
 
-const VIEW_RECORTE: Record<View, string> = { receber: 'receber', atraso: 'atraso', recebidas: 'recebido' }
-const VIEW_NOUN: Record<View, string> = { receber: 'a receber', atraso: 'em atraso', recebidas: 'recebidas' }
+const VIEW_RECORTE: Record<View, string> = {
+  receber: 'receber',
+  atraso: 'atraso',
+  previsto: 'previsto',
+  recebidas: 'recebido',
+}
+const VIEW_NOUN: Record<View, string> = {
+  receber: 'a receber',
+  atraso: 'em atraso',
+  previsto: 'a vencer',
+  recebidas: 'recebidas',
+}
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many)
 const sum = (rows: ReceivableRow[]) => rows.reduce((total, row) => total + Number(row.value ?? 0), 0)
 const shortDate = (iso: string) => formatDateBR(iso).slice(0, 5)
 const paidKey = (row: ReceivableRow) => row.payment_date ?? row.due_date
+const contractLabel = (row: ReceivableRow) => (row.contract ? `Contrato ${row.contract.contract_number}` : null)
+const methodLabel = (row: ReceivableRow) => (row.payment_method ? labelOf(PAYMENT_METHOD, row.payment_method) : null)
+const installmentLabel = (row: ReceivableRow) =>
+  row.installment_number
+    ? row.installment_total
+      ? `${row.installment_number}/${row.installment_total}`
+      : String(row.installment_number)
+    : null
+
+const byDue = (a: ReceivableRow, b: ReceivableRow) => compareReceivables(a, b)
+
+const FILTER: ListFilterConfig<ReceivableRow> = {
+  text: (row) => [row.description, installmentLabel(row), row.project?.name, contractLabel(row), methodLabel(row)],
+  dims: [
+    {
+      key: 'situacao',
+      label: 'Situação',
+      many: 'situações',
+      view: true,
+      get: (row) =>
+        isFinancialPaid(row) ? 'recebidas' : isFinancialOverdue(row) ? ['receber', 'atraso'] : ['receber', 'previsto'],
+      options: [
+        { value: 'receber', label: 'A receber', sorts: ['vencimento', 'valor'] },
+        { value: 'atraso', label: 'Em atraso', tone: 'rose', sorts: ['vencimento', 'valor'] },
+        { value: 'previsto', label: 'A vencer', tone: 'blue', sorts: ['vencimento', 'valor'] },
+        { value: 'recebidas', label: 'Recebidas', tone: 'emerald', sorts: ['pagamento', 'vencimento', 'valor'] },
+      ],
+    },
+    {
+      key: 'projeto',
+      label: 'Projeto',
+      many: 'projetos',
+      none: 'projeto',
+      get: (row) => (row.project ? { value: row.project.id, label: row.project.name } : null),
+    },
+    {
+      key: 'contrato',
+      label: 'Contrato',
+      many: 'contratos',
+      none: 'contrato',
+      get: (row) => (row.contract ? { value: row.contract.id, label: contractLabel(row)! } : null),
+    },
+    {
+      key: 'forma',
+      label: 'Forma de pagamento',
+      many: 'formas',
+      none: 'forma',
+      get: (row) => (row.payment_method ? { value: row.payment_method, label: methodLabel(row)! } : null),
+    },
+  ],
+  sorts: [
+    { key: 'vencimento', label: 'Vencimento', dir: 'mais antigo primeiro', cmp: byDue },
+    {
+      key: 'valor',
+      label: 'Valor',
+      dir: 'maior primeiro',
+      cmp: (a, b) => Number(b.value ?? 0) - Number(a.value ?? 0) || byDue(a, b),
+    },
+    {
+      key: 'pagamento',
+      label: 'Pagamento',
+      dir: 'mais recente primeiro',
+      cmp: (a, b) => cmpDate(paidKey(b), paidKey(a)) || b.id.localeCompare(a.id),
+    },
+  ],
+  money: (row) => Number(row.value ?? 0),
+  noun: ['parcela', 'parcelas'],
+}
 
 function Header({ clientName, showLink }: { clientName: string; showLink: boolean }) {
   return (
@@ -103,74 +193,6 @@ function Empty({
   )
 }
 
-/*
-  SELETOR PROVISÓRIO DA VISÃO — os chips do protótipo (A receber · Em atraso ·
-  Recebidas), com estado local e sem busca. A faixa de filtro v2 das janelas
-  (src/components/shared/detail-window/ListFilter.tsx, refeita em paralelo)
-  entra NO LUGAR deste componente quando estiver pronta; até lá ele fica isolado
-  aqui para não conflitar com ela.
-*/
-function ViewChips({
-  view,
-  counts,
-  onChange,
-}: {
-  view: View
-  counts: Record<View, number>
-  onChange: (view: View) => void
-}) {
-  const chips: { key: View; label: string; dot?: string }[] = [
-    { key: 'receber', label: 'A receber' },
-    { key: 'atraso', label: 'Em atraso', dot: 'bg-rose-600 dark:bg-rose-400' },
-    { key: 'recebidas', label: 'Recebidas', dot: 'bg-emerald-600 dark:bg-emerald-400' },
-  ]
-  return (
-    <div
-      role="group"
-      aria-label="Quais parcelas"
-      className="-mx-5 mt-2.5 flex flex-nowrap gap-1.5 overflow-x-auto px-5 py-[2px] [scrollbar-width:none] max-sm:-mx-4 max-sm:mt-2 max-sm:px-4 max-sm:[mask-image:linear-gradient(to_right,#000_calc(100%-2.5rem),transparent)] [&::-webkit-scrollbar]:hidden"
-    >
-      {chips.map((chip) => {
-        const pressed = view === chip.key
-        const n = counts[chip.key]
-        return (
-          <button
-            key={chip.key}
-            type="button"
-            aria-pressed={pressed}
-            onClick={() => onChange(chip.key)}
-            className={cn(
-              'inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-[0.6875rem] py-[0.3125rem] text-[0.8125rem] font-medium whitespace-nowrap transition-colors',
-              pressed
-                ? 'border-primary bg-primary text-primary-foreground'
-                : cn(
-                    'border-border bg-card hover:bg-elevated hover:text-foreground',
-                    n === 0 ? 'text-muted-foreground' : 'text-soft',
-                  ),
-            )}
-          >
-            {chip.dot ? (
-              <span
-                aria-hidden="true"
-                className={cn('size-2 rounded-full ring-2', chip.dot, pressed ? 'ring-primary' : 'ring-card')}
-              />
-            ) : null}
-            {chip.label}
-            <span
-              className={cn(
-                'min-w-5 rounded-full px-1.5 text-center text-xs leading-[1.125rem] font-semibold tabular-nums',
-                pressed ? 'bg-primary-foreground/16 text-primary-foreground' : 'bg-muted text-soft',
-              )}
-            >
-              {n}
-            </span>
-          </button>
-        )
-      })}
-    </div>
-  )
-}
-
 /* Ladrilho de data — o elemento de assinatura: vencimento em "A receber",
    pagamento em "Recebidas"; só a parcela atrasada fica em crit. */
 function DateTile({ iso, crit, today }: { iso: string; crit: boolean; today: string }) {
@@ -193,10 +215,20 @@ function DateTile({ iso, crit, today }: { iso: string; crit: boolean; today: str
   )
 }
 
-function PaymentRow({ row, today, first }: { row: ReceivableRow; today: string; first: boolean }) {
+function PaymentRow({
+  row,
+  today,
+  first,
+  highlight,
+}: {
+  row: ReceivableRow
+  today: string
+  first: boolean
+  highlight: string
+}) {
   const paid = isFinancialPaid(row)
   const overdue = !paid && isFinancialOverdue(row)
-  const method = row.payment_method ? labelOf(PAYMENT_METHOD, row.payment_method) : null
+  const method = methodLabel(row)
   const value = formatCurrencyBRL(row.value)
 
   let state: ReactNode
@@ -262,12 +294,14 @@ function PaymentRow({ row, today, first }: { row: ReceivableRow; today: string; 
         <DateTile iso={paid ? paidKey(row) : row.due_date} crit={overdue} today={today} />
         <div className="min-w-0 max-md:contents">
           <span className="block truncate text-sm font-medium text-foreground max-md:whitespace-normal max-md:[grid-area:title]">
-            {row.description}
+            <Highlight text={row.description} query={highlight} />
           </span>
           <span className="flex min-w-0 gap-[0.3125rem] text-xs whitespace-nowrap text-muted-foreground max-md:flex-wrap max-md:whitespace-normal max-md:[grid-area:meta]">
             <span className="min-w-0 truncate pb-[2px] max-md:overflow-visible">
               {row.project ? (
-                <EntityLink to={{ kind: 'projeto', id: row.project.id }}>{row.project.name}</EntityLink>
+                <EntityLink to={{ kind: 'projeto', id: row.project.id }}>
+                  <Highlight text={row.project.name} query={highlight} />
+                </EntityLink>
               ) : (
                 'Sem projeto'
               )}
@@ -276,7 +310,7 @@ function PaymentRow({ row, today, first }: { row: ReceivableRow; today: string; 
               <span aria-hidden="true">· </span>
               {row.contract ? (
                 <EntityLink to={{ kind: 'contrato', id: row.contract.id }}>
-                  Contrato {row.contract.contract_number}
+                  <Highlight text={contractLabel(row)!} query={highlight} />
                 </EntityLink>
               ) : (
                 'sem contrato'
@@ -315,33 +349,30 @@ function GroupLabel({ crit, children }: { crit?: boolean; children: ReactNode })
   )
 }
 
-function RowList({ rows, today }: { rows: ReceivableRow[]; today: string }) {
+function RowList({ rows, today, highlight }: { rows: ReceivableRow[]; today: string; highlight: string }) {
   return (
     <ul className="m-0 list-none p-0">
       {rows.map((row, i) => (
-        <PaymentRow key={row.id} row={row} today={today} first={i === 0} />
+        <PaymentRow key={row.id} row={row} today={today} first={i === 0} highlight={highlight} />
       ))}
     </ul>
   )
 }
 
 function PaymentList({ clientId, rows, today }: { clientId: string; rows: ReceivableRow[]; today: string }) {
-  const [view, setView] = useState<View>('receber')
+  const filter = useListFilter('parcelas', rows, FILTER)
   const openDetail = useOpenDetail()
+  const rootRef = useRef<HTMLDivElement>(null)
 
-  const lists: Record<View, ReceivableRow[]> = {
-    receber: rows.filter((row) => !isFinancialPaid(row)).sort(compareReceivables),
-    atraso: rows.filter(isFinancialOverdue).sort(compareReceivables),
-    recebidas: rows
-      .filter(isFinancialPaid)
-      .sort((a, b) => paidKey(b).localeCompare(paidKey(a)) || b.id.localeCompare(a.id)),
-  }
-  const list = lists[view]
+  const view = (filter.views[0]?.current.value ?? 'receber') as View
+  const list = filter.shown
+  /* A visão inteira, sem busca nem menus: o que o recorte do "Ver as N" abre. */
+  const scope = filter.scope
   const shown = list.slice(0, LIMIT)
-  const order = view === 'recebidas' ? 'por pagamento' : 'por vencimento'
+  const highlight = filter.state.q
 
   let body: ReactNode
-  if (list.length === 0) {
+  if (scope.length === 0) {
     if (view === 'recebidas') {
       body = (
         <Empty icon={CircleArrowDown} title="Nada recebido deste cliente ainda">
@@ -349,18 +380,24 @@ function PaymentList({ clientId, rows, today }: { clientId: string; rows: Receiv
         </Empty>
       )
     } else {
-      const n = lists.recebidas.length
+      const n = rows.filter(isFinancialPaid).length
+      const title =
+        view === 'atraso'
+          ? 'Nenhuma parcela em atraso'
+          : view === 'previsto'
+            ? 'Nenhuma parcela a vencer'
+            : 'Nada a receber deste cliente'
       body = (
         <Empty
           icon={CircleCheck}
-          title={view === 'atraso' ? 'Nenhuma parcela em atraso' : 'Nada a receber deste cliente'}
+          title={title}
           action={
             n > 0 ? (
               <Button
                 variant="outline"
                 size="sm"
                 className="bg-card text-[0.8125rem]"
-                onClick={() => setView('recebidas')}
+                onClick={() => filter.setView('situacao', 'recebidas')}
               >
                 Ver as recebidas
               </Button>
@@ -369,10 +406,24 @@ function PaymentList({ clientId, rows, today }: { clientId: string; rows: Receiv
         >
           {view === 'atraso'
             ? 'Tudo o que venceu foi pago.'
-            : `${n === 1 ? 'A única parcela' : `As ${n} parcelas`} deste cliente já ${n === 1 ? 'foi recebida' : 'foram recebidas'}.`}
+            : view === 'previsto'
+              ? 'Nada deste cliente vence daqui para a frente.'
+              : `${n === 1 ? 'A única parcela' : `As ${n} parcelas`} deste cliente já ${n === 1 ? 'foi recebida' : 'foram recebidas'}.`}
         </Empty>
       )
     }
+  } else if (list.length === 0) {
+    body = (
+      <FilterEmptyState
+        variant="window"
+        withPeriod={false}
+        description={filter.description}
+        onReset={() => {
+          filter.reset()
+          requestAnimationFrame(() => rootRef.current?.querySelector<HTMLInputElement>('[data-list-search]')?.focus())
+        }}
+      />
+    )
   } else if (view === 'receber') {
     const late = shown.filter(isFinancialOverdue)
     const upcoming = shown.filter((row) => !isFinancialOverdue(row))
@@ -385,7 +436,7 @@ function PaymentList({ clientId, rows, today }: { clientId: string; rows: Receiv
             <GroupLabel crit>
               Em atraso · {lateAll.length} · {formatCurrencyBRL(sum(lateAll))}
             </GroupLabel>
-            <RowList rows={late} today={today} />
+            <RowList rows={late} today={today} highlight={highlight} />
           </>
         ) : null}
         {upcoming.length > 0 ? (
@@ -393,34 +444,28 @@ function PaymentList({ clientId, rows, today }: { clientId: string; rows: Receiv
             <GroupLabel>
               A vencer · {upcomingAll.length} · {formatCurrencyBRL(sum(upcomingAll))}
             </GroupLabel>
-            <RowList rows={upcoming} today={today} />
+            <RowList rows={upcoming} today={today} highlight={highlight} />
           </>
         ) : null}
       </>
     )
   } else {
-    body = <RowList rows={shown} today={today} />
+    body = <RowList rows={shown} today={today} highlight={highlight} />
   }
 
   const more: DetailRef = { kind: 'recorte', id: `cli.${VIEW_RECORTE[view]}.${clientId}` }
 
   return (
     <Card>
-      <div className="border-b border-border px-5 pt-4 pb-3 max-sm:px-4 max-sm:pt-3.5">
-        <div className="flex min-h-9 items-center gap-3">
-          <div className="flex min-w-0 flex-1 items-baseline gap-2">
-            <h4 className="text-xs font-medium tracking-wider whitespace-nowrap text-muted-foreground uppercase">
-              Parcelas
-            </h4>
-            <span className="truncate text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-              {list.length} · {formatCurrencyBRL(sum(list))} · {order}
-            </span>
-          </div>
-        </div>
-        <ViewChips
-          view={view}
-          counts={{ receber: lists.receber.length, atraso: lists.atraso.length, recebidas: lists.recebidas.length }}
-          onChange={setView}
+      <div ref={rootRef} className="border-b border-border px-5 pt-4 pb-3 max-sm:px-4 max-sm:pt-3.5">
+        <h4 className="mb-2.5 text-xs font-medium tracking-wider whitespace-nowrap text-muted-foreground uppercase max-sm:mb-2">
+          Parcelas
+        </h4>
+        <ListFilterBar
+          filter={filter}
+          label="Parcelas"
+          searchIn="descrição, parcela, projeto, contrato, forma"
+          subtitle="Pagamentos do cliente"
         />
       </div>
       <div className="px-3 pt-2 pb-3 max-sm:px-2 max-sm:pt-1.5">
@@ -433,7 +478,7 @@ function PaymentList({ clientId, rows, today }: { clientId: string; rows: Receiv
               className="w-full max-w-[22rem] bg-card text-[0.8125rem]"
               onClick={() => openDetail(more)}
             >
-              Ver as {list.length} {VIEW_NOUN[view]}
+              Ver as {scope.length} {VIEW_NOUN[view]}
               <ChevronRight aria-hidden="true" />
             </Button>
           </div>

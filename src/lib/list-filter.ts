@@ -20,6 +20,12 @@ import { foldText, normalizeSearchTerm } from './search-pattern.ts'
     mostra devolve a NOTA da linha ("parada há 12 dias").
   - LINHA DE LEITURA: limpa, "12 negociações · por valor, maior primeiro";
     filtrada, "5 de 12" e, em lista de dinheiro, a soma do que sobrou.
+  - VISÃO (`view: true`, a "Situação" das parcelas do cliente): escolha ÚNICA,
+    sempre com um valor (a primeira opção é o padrão). Não é filtro, é QUAL
+    lista se olha: aparece mesmo abaixo do limiar, não conta como filtro ativo,
+    não vira chip e "Limpar filtros" não mexe nela. O "M" de "N de M" é o total
+    da visão. A opção pode restringir as ordens (`sorts`, a primeira é a
+    padrão): trocar de visão volta à ordem padrão dela.
 */
 
 export const MIN_FILTER_ITEMS = 5
@@ -29,7 +35,14 @@ export const MAX_VISIBLE_DIMS = 3
 export const MENU_SEARCH_FROM = 8
 
 export type FilterTone = 'rose' | 'blue' | 'emerald' | 'amber' | 'neutral'
-export type FilterOption = { value: string; label: string; tone?: FilterTone }
+export type FilterOption = {
+  value: string
+  label: string
+  tone?: FilterTone
+  /* Só em dimensão `view`: as ordens que valem nesta visão (a primeira é a
+     padrão). Sem isso, todas. */
+  sorts?: string[]
+}
 /* O que a linha devolve para uma dimensão: o valor, ou valor + rótulo (id e
    nome de uma pessoa). Nulo: a linha não tem (fica fora de qualquer opção). */
 export type FilterValue = string | { value: string; label: string }
@@ -57,6 +70,9 @@ export type FilterDim<T> = {
   toggle?: FilterToggle<T>
   /* "Nenhum projeto com “x”" no campo do menu (padrão "item"). */
   none?: string
+  /* Escolha única que define QUAL lista se olha (ver VISÃO no topo). Exige
+     `options`, todas aparecem (mesmo com zero) e a primeira é o padrão. */
+  view?: boolean
 }
 
 export type FilterSort<T> = {
@@ -86,14 +102,47 @@ export type ListFilterState = {
   sel: Record<string, string[]>
   tog: Record<string, boolean>
   sort: string | null
+  /* A opção escolhida de cada dimensão `view` (só existe se a lista tem uma). */
+  view?: Record<string, string>
 }
 
 export function filterEnabled(total: number): boolean {
   return total > MIN_FILTER_ITEMS
 }
 
-export function defaultFilterState<T>(config: Pick<ListFilterConfig<T>, 'sorts'>): ListFilterState {
-  return { q: '', sel: {}, tog: {}, sort: config.sorts?.[0]?.key ?? null }
+type SortsAndDims<T> = Pick<ListFilterConfig<T>, 'sorts' | 'dims'>
+
+function viewDimsOf<T>(config: Pick<ListFilterConfig<T>, 'dims'>): FilterDim<T>[] {
+  return (config.dims ?? []).filter((dim) => dim.view && dim.options?.length)
+}
+
+export function hasViews<T>(config: Pick<ListFilterConfig<T>, 'dims'>): boolean {
+  return viewDimsOf(config).length > 0
+}
+
+/* A opção escolhida da visão (a primeira, se nada foi escolhido). */
+export function viewValue<T>(state: ListFilterState, dim: FilterDim<T>): string {
+  const chosen = state.view?.[dim.key]
+  const options = dim.options ?? []
+  return options.some((o) => o.value === chosen) ? chosen! : (options[0]?.value ?? '')
+}
+
+/* As ordens que valem nas visões escolhidas, na ordem da visão. */
+export function sortsOf<T>(state: ListFilterState, config: SortsAndDims<T>): FilterSort<T>[] {
+  let sorts = config.sorts ?? []
+  for (const dim of viewDimsOf(config)) {
+    const only = dim.options?.find((o) => o.value === viewValue(state, dim))?.sorts
+    if (only) sorts = only.map((key) => sorts.find((s) => s.key === key)).filter((s): s is FilterSort<T> => Boolean(s))
+  }
+  return sorts
+}
+
+export function defaultFilterState<T>(config: SortsAndDims<T>): ListFilterState {
+  const views = viewDimsOf(config)
+  const state: ListFilterState = { q: '', sel: {}, tog: {}, sort: null }
+  if (views.length) state.view = Object.fromEntries(views.map((dim) => [dim.key, dim.options![0].value]))
+  state.sort = sortsOf(state, config)[0]?.key ?? null
+  return state
 }
 
 export function plural(n: number, one: string, many: string): string {
@@ -156,6 +205,10 @@ type Skip = { sel?: string; tog?: string }
 export function passes<T>(item: T, state: ListFilterState, config: ListFilterConfig<T>, skip: Skip = {}): boolean {
   if (!matchesSearch(config.text(item), state.q)) return false
   for (const dim of config.dims ?? []) {
+    if (dim.view) {
+      if (dim.key !== skip.sel && dim.options?.length && !hasAny(dim, item, [viewValue(state, dim)])) return false
+      continue
+    }
     const selected = state.sel[dim.key]
     if (dim.key !== skip.sel && selected?.length && !hasAny(dim, item, selected)) return false
     if (dim.toggle && state.tog[dim.key] && dim.key !== skip.tog && !dim.toggle.test(item)) return false
@@ -163,8 +216,8 @@ export function passes<T>(item: T, state: ListFilterState, config: ListFilterCon
   return true
 }
 
-export function sortOf<T>(state: ListFilterState, config: Pick<ListFilterConfig<T>, 'sorts'>): FilterSort<T> | null {
-  const sorts = config.sorts ?? []
+export function sortOf<T>(state: ListFilterState, config: SortsAndDims<T>): FilterSort<T> | null {
+  const sorts = sortsOf(state, config)
   return sorts.find((s) => s.key === state.sort) ?? sorts[0] ?? null
 }
 
@@ -176,7 +229,7 @@ export function applyListFilter<T>(items: T[], state: ListFilterState, config: L
 }
 
 /* A nota da linha para a ordem escolhida — nula quando a linha já mostra. */
-export function sortNote<T>(item: T, state: ListFilterState, config: Pick<ListFilterConfig<T>, 'sorts'>): string | null {
+export function sortNote<T>(item: T, state: ListFilterState, config: SortsAndDims<T>): string | null {
   return sortOf(state, config)?.note?.(item) ?? null
 }
 
@@ -196,6 +249,7 @@ export type Facet<T> = {
 export function facetsOf<T>(items: T[], state: ListFilterState, config: ListFilterConfig<T>): Facet<T>[] {
   const out: Facet<T>[] = []
   for (const dim of config.dims ?? []) {
+    if (dim.view) continue
     const all = optionsOf(items, dim)
     const options = all.length >= 2 ? all : []
     const others = items.filter((item) => passes(item, state, config, { sel: dim.key }))
@@ -228,6 +282,34 @@ export function facetsOf<T>(items: T[], state: ListFilterState, config: ListFilt
   return out
 }
 
+/* As visões: todas as opções, mesmo com zero; a contagem respeita a busca e os
+   menus (como os chips de visão do protótipo do cliente). */
+export type ViewFacet<T> = {
+  dim: FilterDim<T>
+  options: FacetOption[]
+  current: FacetOption
+}
+
+export function viewsOf<T>(items: T[], state: ListFilterState, config: ListFilterConfig<T>): ViewFacet<T>[] {
+  return viewDimsOf(config).map((dim) => {
+    const others = items.filter((item) => passes(item, state, config, { sel: dim.key }))
+    const value = viewValue(state, dim)
+    const options = dim.options!.map((o) => ({
+      ...o,
+      count: others.filter((item) => valuesOf(dim, item).some((v) => v.value === o.value)).length,
+      on: o.value === value,
+    }))
+    return { dim, options, current: options.find((o) => o.on) ?? options[0] }
+  })
+}
+
+/* Os itens da visão escolhida (a lista inteira, se não há visão). */
+export function scopeOf<T>(items: T[], state: ListFilterState, config: Pick<ListFilterConfig<T>, 'dims'>): T[] {
+  const views = viewDimsOf(config)
+  if (!views.length) return items
+  return items.filter((item) => views.every((dim) => hasAny(dim, item, [viewValue(state, dim)])))
+}
+
 /* Os botões à vista e os que vão para "Mais". */
 export function splitFacets<T>(facets: Facet<T>[]): { visible: Facet<T>[]; more: Facet<T>[] } {
   if (facets.length <= MAX_VISIBLE_DIMS) return { visible: facets, more: [] }
@@ -236,7 +318,8 @@ export function splitFacets<T>(facets: Facet<T>[]): { visible: Facet<T>[]; more:
 
 export function activeCount<T>(state: ListFilterState, config: Pick<ListFilterConfig<T>, 'dims'>): number {
   return (config.dims ?? []).reduce(
-    (acc, dim) => acc + (state.sel[dim.key]?.length ?? 0) + (dim.toggle && state.tog[dim.key] ? 1 : 0),
+    (acc, dim) =>
+      dim.view ? acc : acc + (state.sel[dim.key]?.length ?? 0) + (dim.toggle && state.tog[dim.key] ? 1 : 0),
     0,
   )
 }
@@ -261,6 +344,7 @@ export type FilterChip = {
 export function chipsOf<T>(items: T[], state: ListFilterState, config: ListFilterConfig<T>): FilterChip[] {
   const out: FilterChip[] = []
   for (const dim of config.dims ?? []) {
+    if (dim.view) continue
     const selected = state.sel[dim.key] ?? []
     if (selected.length) {
       const names = selected.map((v) => labelIn(items, dim, v))
@@ -283,6 +367,7 @@ export function chipsOf<T>(items: T[], state: ListFilterState, config: ListFilte
 export function describeListFilter<T>(items: T[], state: ListFilterState, config: ListFilterConfig<T>): string {
   const bits: (string | null)[] = [searchBit(state.q)]
   for (const dim of config.dims ?? []) {
+    if (dim.view) continue
     const selected = state.sel[dim.key] ?? []
     if (selected.length) {
       bits.push(`${dim.label.toLowerCase()} ${selected.map((v) => labelIn(items, dim, v)).join(' ou ')}`)
@@ -311,14 +396,15 @@ export function readLineOf<T>(
   state: ListFilterState,
   config: ListFilterConfig<T>,
 ): ReadLine {
+  const scope = scopeOf(items, state, config).length
   if (isCleanFilter(state, config)) {
-    const total = plural(items.length, config.noun[0], config.noun[1])
+    const total = plural(scope, config.noun[0], config.noun[1])
     const sort = sortOf(state, config)
     return { clean: true, text: sort ? `${total} · por ${sort.label.toLowerCase()}, ${sort.dir}` : total }
   }
   return {
     clean: false,
-    text: `${shown.length} de ${items.length}`,
+    text: `${shown.length} de ${scope}`,
     sum: config.money ? sumOf(shown, config.money) : null,
   }
 }
@@ -339,6 +425,12 @@ export function toggleSwitch(state: ListFilterState, dim: string): ListFilterSta
   if (tog[dim]) delete tog[dim]
   else tog[dim] = true
   return { ...state, tog }
+}
+
+/* Trocar de visão: a ordem volta à padrão da visão nova. Busca e menus ficam. */
+export function setView<T>(state: ListFilterState, config: SortsAndDims<T>, dim: string, value: string): ListFilterState {
+  const next = { ...state, view: { ...state.view, [dim]: value } }
+  return { ...next, sort: sortsOf(next, config)[0]?.key ?? null }
 }
 
 /* "Limpar etapa" (o menu inteiro, interruptor junto) · o × do chip. */

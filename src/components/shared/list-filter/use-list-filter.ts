@@ -9,12 +9,16 @@ import {
   describeListFilter,
   facetsOf,
   filterEnabled,
+  hasViews,
   hrefWithFilter,
   isCleanFilter,
   readLineOf,
   resetFilter,
+  scopeOf,
+  setView,
   sortNote,
   sortOf,
+  sortsOf,
   toggleSwitch,
   toggleValue,
   type Facet,
@@ -24,6 +28,8 @@ import {
   type ListFilterState,
   type ReadLine,
   type ScreenMap,
+  type ViewFacet,
+  viewsOf,
 } from '@/lib/list-filter'
 
 /*
@@ -33,6 +39,10 @@ import {
   NÍVEL (`ListFilterStore`): abrir uma linha e voltar devolve a lista com o
   mesmo filtro, a mesma ordem e a mesma rolagem; fechar a janela descarta. Fora
   da janela (uma lista de página) não há armazém, e o estado vive no componente.
+
+  Abaixo do limiar a lista sai inteira e sem filtro — menos a VISÃO
+  (`view: true`, ver lib/list-filter.ts), que vale sempre: ela escolhe qual
+  lista se olha, e a ordem padrão da visão vem junto.
 */
 
 export type StoredListFilter = { state: ListFilterState; scroll?: number }
@@ -46,8 +56,13 @@ export type ListFilter<T> = {
   state: ListFilterState
   items: T[]
   shown: T[]
+  /* Os itens da visão escolhida, sem busca nem menus (a lista inteira, se não
+     há visão). */
+  scope: T[]
   total: number
   facets: Facet<T>[]
+  /* As visões (escolha única, sempre à vista). */
+  views: ViewFacet<T>[]
   chips: FilterChip[]
   sort: FilterSort<T> | null
   sorts: FilterSort<T>[]
@@ -64,6 +79,7 @@ export type ListFilter<T> = {
   clearMenus: () => void
   reset: () => void
   setSort: (key: string) => void
+  setView: (dim: string, value: string) => void
   screenHref: (href: string, map?: ScreenMap) => string
   /* A rolagem guardada do nível (Voltar). */
   savedScroll: number | undefined
@@ -91,8 +107,9 @@ export function useListFilter<T>(id: string, items: T[], config: ListFilterConfi
   const setQ = useCallback((q: string) => write((prev) => ({ ...prev, q })), [write])
 
   const enabled = filterEnabled(items.length)
-  const active = enabled ? state : { ...defaultFilterState(config), sort: state.sort }
-  const shown = enabled ? applyListFilter(items, active, config) : items
+  const viewed = hasViews(config)
+  const active = enabled ? state : { ...defaultFilterState(config), sort: state.sort, view: state.view }
+  const shown = enabled || viewed ? applyListFilter(items, active, config) : items
   const sort = sortOf(active, config)
 
   return {
@@ -101,11 +118,13 @@ export function useListFilter<T>(id: string, items: T[], config: ListFilterConfi
     state: active,
     items,
     shown,
+    scope: viewed ? scopeOf(items, active, config) : items,
     total: items.length,
     facets: enabled ? facetsOf(items, active, config) : [],
+    views: viewed ? viewsOf(items, active, config) : [],
     chips: enabled ? chipsOf(items, active, config) : [],
     sort,
-    sorts: config.sorts ?? [],
+    sorts: sortsOf(active, config),
     read: readLineOf(items, shown, active, config),
     clean: isCleanFilter(active, config),
     activeCount: activeCount(active, config),
@@ -118,6 +137,7 @@ export function useListFilter<T>(id: string, items: T[], config: ListFilterConfi
     clearMenus: () => write(clearMenus),
     reset: () => write(resetFilter),
     setSort: (key) => write((prev) => ({ ...prev, sort: key })),
+    setView: (dim, value) => write((prev) => setView(prev, config, dim, value)),
     screenHref: (href, map) => hrefWithFilter(href, active, map),
     savedScroll: storeKey ? scope?.store.get(storeKey)?.scroll : undefined,
     saveScroll: (top) => {
