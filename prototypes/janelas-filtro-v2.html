@@ -1,0 +1,5547 @@
+<!doctype html>
+<!--
+  ============================================================================
+  PROTÓTIPO: FILTRO DENTRO DAS JANELAS — v2  (proposta para aprovação)
+  ============================================================================
+
+  Feedback sobre a v1 (janelas-filtro.html, já em produção em
+  src/components/shared/detail-window/ListFilter.tsx):
+    "o filtro dentro do modal não ficou tão bom, só tem busca e o que tem
+     tabs não está fácil o scroll vertical, reveja uma forma com boa
+     usabilidade de fazer um filtro melhor para os modais".
+
+  Três problemas medidos nas capturas reais:
+    1. Chips numa linha só, com rolagem lateral: com mouse não rola, e as
+       etapas do fim ("Em negociação", "Fechamento") ficam escondidas.
+    2. Quase toda lista só tem busca: não dá para pedir "só da Larissa" ou
+       "só PIX" — o que a linha MOSTRA não é filtrável.
+    3. Resumo + faixa + chips empurram a lista; o corpo inteiro rola junto, a
+       faixa gruda só no desktop. No celular a lista começa no meio da tela.
+
+  Este arquivo NÃO redesenha a janela: o <style> é o de janelas-filtro.html
+  (= janelas.html + busca/chips/vazio/tag de filtros.html) copiado sem
+  alteração até o bloco "NOVO v2". Paleta e tipografia: nenhuma nova.
+
+  Alternar (moldura): proposta A/B · janela · estado · tema. Tudo funciona de
+  verdade (digitar, marcar, ×, setas, Esc, "/", clicar uma linha e Voltar).
+  Link direto: #p=a&w=negociacoes&f=filtrado&th=dark
+
+  ----------------------------------------------------------------------------
+  PROPOSTA A (RECOMENDADA): BARRA DE UMA LINHA + MENUS POR DIMENSÃO
+  ----------------------------------------------------------------------------
+  RECORTE (a janela inteira é a lista), desktop:
+
+    ┌──────────────────────────────────────────────────────────┐
+    │ ≡ RECORTE                                              × │  cabeçalho  FIXO
+    │ Negociações ativas   · Todo o funil · status Ativa       │
+    ├──────────────────────────────────────────────────────────┤
+    │ Valor em negociação R$ 1.302.000   Quantidade 12         │  resumo     FIXO (encolhe)
+    │ [🔍 Buscar…      ] [Etapa ▾][Responsável ▾][Origem ▾][Mais ▾]  [⇅ Valor ▾] │ FIXO
+    │ 5 de 12 · R$ 560.000  (Etapa: Proposta, Negociação ×) (Responsável: Helena ×) Limpar filtros │
+    ├──────────────────────────────────────────────────────────┤
+    │ linha                                                    │
+    │ linha                                     ← SÓ ISTO ROLA │
+    │ linha                                                    │
+    ├──────────────────────────────────────────────────────────┤
+    │                                          [Ver no Pipeline ↗] │  rodapé  FIXO
+    └──────────────────────────────────────────────────────────┘
+
+  - Busca: a mesma .search (h-9, "Buscar…", ×, dica "Busca em: …").
+  - Um BOTÃO-MENU POR DIMENSÃO ("Etapa ▾"). Abre um menu com as opções,
+    caixa de marcar (multi-seleção = OU dentro da dimensão, E entre
+    dimensões) e a CONTAGEM de cada opção ao lado. A contagem respeita a
+    busca e as outras dimensões, não a própria (a mesma regra dos chips da
+    v1). Opção com 0 fica apagada mas clicável; opção que não existe na
+    lista inteira não aparece. Com > 7 opções (Projeto, Cliente) o menu
+    ganha um campo "Filtrar projetos…" no topo.
+    Inspiração: Linear (menu de filtro com contagem e marcação múltipla) e
+    GitHub Issues (menus "Author ▾ / Label ▾" com campo de filtro no topo).
+  - No máximo 3 botões de dimensão à vista; o resto vai para "Mais filtros",
+    um menu único com as dimensões em grupos (sem submenu). Botão com filtro
+    ativo ganha o crachá de contagem do FiltersPopover (bg-primary).
+  - "⇅ Valor ▾" à direita, sem borda: ordenação. Menu de escolha única
+    (marca e fecha), cada opção com a direção escrita ("maior primeiro").
+    Inspiração: Notion/Airtable (sort como propriedade + direção legível).
+  - LINHA DE LEITURA embaixo da barra (sempre presente, 1 linha quando
+    limpa): a contagem e, filtrado, os chips removíveis da tela
+    (ActiveFilterChips: "Etapa: Proposta enviada ×") + "Limpar filtros".
+    QUEBRA LINHA, não rola de lado. Limpa: "12 negociações · por valor,
+    maior primeiro". Filtrada: "5 de 12 · R$ 560.000" (soma em lista de
+    dinheiro, como na v1). Inspiração: Stripe (pílula de filtro vira
+    "Status: Pago ×"; totais de topo não mudam) + Linear (chips abaixo).
+  - SÓ A LISTA ROLA: cabeçalho, resumo, barra, linha de leitura e rodapé
+    ficam parados; a lista tem a própria área de rolagem
+    (overscroll-behavior: contain). Ao rolar, a barra ganha borda embaixo.
+  - RESUMO ENCOLHE (decisão): números grandes no topo; ao rolar a lista
+    (> 8px) viram uma linha ("Valor em negociação R$ 1.302.000 · Quantidade
+    12 negociações") e só voltam a crescer com a lista no topo. Não some: é o
+    número do cartão que abriu a janela. Não encolhe se a lista não tem o
+    que rolar (evita pulo). No CELULAR já nasce compacto.
+    Inspiração: cabeçalho que colapsa do Stripe Dashboard.
+
+  FICHA COM LISTA (Projeto › Tarefas do fluxo etc.): a ficha tem outras
+  seções, então o corpo continua rolando inteiro — uma lista com rolagem
+  própria DENTRO de um corpo que rola prende a roda do mouse (scroll trap).
+  O cabeçalho da seção ("TAREFAS DO FLUXO 7/16") rola; a barra + linha de
+  leitura GRUDAM no topo enquanto a seção está à vista, agora também no
+  celular (v1: só desktop).
+
+  CELULAR (< 640px): barra = [🔍 Buscar…] [Filtros (n)]. "Filtros" abre a
+  SHEET de baixo do FilterPanel (alça, título, ×, fundo escurecido) com
+  "Ordenar por" e cada dimensão como lista de marcar com contagem (linhas
+  de 44px). Rodapé da sheet: "Limpar filtros" + "Ver N resultados" (o do
+  FiltersPopover). Aplicação imediata, sem "Aplicar". Chips ativos ficam
+  na linha de leitura, abaixo da busca, quebrando linha.
+
+  ----------------------------------------------------------------------------
+  PROPOSTA B (para comparar): PAINEL LATERAL DE FACETAS
+  ----------------------------------------------------------------------------
+  Recorte em desktop vira janela larga (60rem) com um trilho à esquerda
+  (14,5rem, rolagem própria) listando TODAS as dimensões abertas, cada uma
+  com caixas e contagens ("Mostrar todos (9)" acima de 6), e "Ordenar por"
+  num select no topo. À direita, busca + linha de leitura + lista.
+  Inspiração: facetas do Airtable / filtros laterais de e-commerce.
+  Celular: igual à A (sheet). Ficha com lista: não cabe trilho — usa a A.
+  Por que não é a recomendada: duas formas de filtrar no produto (trilho no
+  recorte, barra na ficha); a janela de recorte deixa de ser estreita e
+  perde a cara de "olhar rápido"; para 6–15 linhas o trilho ocupa mais
+  área que a própria lista. Ganha quando a lista tem 40+ linhas e o
+  usuário quer cruzar muitas facetas — caso que já é da TELA, não da janela.
+
+  ----------------------------------------------------------------------------
+  DIMENSÕES POR JANELA (só campos que as linhas JÁ trazem nos hooks)
+  ----------------------------------------------------------------------------
+  Recorte financeiro a receber (useRecorteRows → ReceivableRow)
+    filtros: Status* · Cliente (client) · Projeto (project) · Forma de
+             pagamento (payment_method)
+    *Status só nos recortes de status misturado ("todas"); em "Recebido em
+     novembro" todas são pagas, então não aparece.
+    ordenar: Data de recebimento/vencimento (a do recorte, padrão) · Valor ·
+             Vencimento · Cliente A–Z
+  Recorte financeiro a pagar (PayableRow)
+    filtros: Status* · Categoria (category) · Projeto (project) · Forma
+             (payment_method) → 4ª vai para "Mais filtros" quando há Status
+    ordenar: Vencimento · Valor · Fornecedor A–Z (supplier_name é texto
+             livre: entra na busca, não vira menu)
+  Recorte de atividades (useActivityRecorteRows → ActivityRow)
+    filtros: Status (Não iniciada · Em andamento + "Só com prazo vencido",
+             interruptor no mesmo menu, E com o resto) · Responsável
+             (collaborator) · Projeto (project)
+    ordenar: Prazo, mais próximo (padrão) · Prazo, mais distante ·
+             Prioridade (priority) · Descrição A–Z
+    Nas concluídas: padrão "Concluída em, mais recente" (completed_at).
+  Recorte de negociações (NegotiationRow)
+    filtros: Etapa (funnel_stage; nas "fechadas" vira Resultado: Ganha ·
+             Perdida) · Responsável (owner) · Origem (origin) · Mais
+             filtros › Tipo de serviço (services[].type)
+    ordenar: Valor, maior primeiro (padrão) · Parado há (daysStalled,
+             de updated_at) · Previsão de fechamento (expected_close_date) ·
+             Nome A–Z
+  Recorte de projetos (ProjectRowSummary)
+    filtros: Fase (current_phase) · Responsável (operational_responsible) ·
+             Status (status)
+    ordenar: Progresso (progress_percent) · Nome A–Z
+    DADO NOVO se quiser "Cliente": o resumo só traz client_id; precisa do
+    embed clients(name) em readProjectSummaries.
+  Recorte de contratos (ContractRow)
+    filtros: Status (status) · Cliente (client) · Tipo (contract_type)
+    ordenar: Valor (total_value) · Assinatura (signature_date) · Número
+  Projeto › Tarefas do fluxo (useProjectTasks → ProjectTaskRow)
+    filtros: Status · Fase (phase) · Responsável (responsible)
+    ordenar: Ordem do fluxo (a do hook: início, prazo) · Prazo · Nome A–Z
+    DADO NOVO se quiser Prioridade: a coluna existe (tasks.priority), mas o
+    select do hook não a traz.
+  Contrato › Parcelas geradas (useReceivablesOf, 3–12 linhas)
+    filtros: Status (Em atraso · Previstas · Pagas) — só um menu.
+    ordenar: Vencimento (padrão) · Valor
+  Cliente › Projetos: Status · Fase.  Cliente › Contratos: Status · Tipo
+    (useClientContracts já traz status e contract_type).
+  Colaborador › Projetos: Fase · Status. DADO NOVO para "Cliente" (mesmo
+    embed do recorte de projetos).
+  LIMIAR mantido: barra só com MAIS DE 5 itens no total.
+
+  ----------------------------------------------------------------------------
+  COMPORTAMENTO
+  ----------------------------------------------------------------------------
+  TECLADO
+  - "/" fora de campo: foco na busca (mantido).
+  - Botão-menu: Enter/Espaço/↓ abre no primeiro item; ↑ abre no último.
+  - No menu: ↑↓ andam (circular), Home/End, Espaço/Enter marca SEM fechar
+    (multi), letra pula para o item que começa com ela (ou cai no campo de
+    filtro do menu, se houver), ←/→ fecham este menu e abrem o vizinho
+    (Linear/GitHub), Tab fecha e devolve o foco ao botão.
+  - Ordenar: Enter escolhe e fecha (escolha única).
+  - Esc em CAMADAS: 1º fecha menu/sheet (foco volta ao botão); com a busca
+    com texto, limpa a busca; com tudo limpo, fecha a janela (os 2 tempos
+    aprovados continuam, o menu só soma uma camada antes).
+  FOCO: anel visível em tudo; item de menu focado = fundo accent + anel.
+    Remover um chip leva o foco ao próximo chip, e ao campo de busca quando
+    não sobra nenhum (ActiveFilterChips).
+  VAZIO: FilterEmptyState na área da lista, com a frase montada:
+    "Nada bate com etapa Fechamento e responsável Larissa Fontes." +
+    "Limpar filtros", que limpa busca e menus daquela lista. A ordenação
+    fica como está (ordenar não esconde linha). O "Limpar filtros" da linha
+    de leitura limpa só os menus, como o ActiveFilterChips da tela.
+  VOLTAR: filtro e rolagem da lista guardados por nível da pilha (aprovado);
+    no protótipo, clique numa linha e use Voltar.
+  ESTADO LOCAL, não vai para ?ficha= (aprovado). O rodapé "Ver na tela de…"
+    leva a busca e os filtros que a tela entende.
+
+  ----------------------------------------------------------------------------
+  PALETA E TIPOGRAFIA (sem nada novo; tokens de src/index.css)
+  ----------------------------------------------------------------------------
+  - --card (janela, barra), --popover (menu, sheet), --border (divisórias),
+    --input (bordas dos botões), --primary (caixa marcada, crachá, botão
+    "Ver N resultados" — o único acento), --accent (hover/foco de item),
+    --muted-foreground (contagens), âmbar só no <mark> da busca.
+  - Sem webfont (o app não carrega nenhuma): ui-sans-serif do sistema.
+  - Botão-menu 0.8125rem/500; contagem 0.75rem tabular-nums; rótulo de
+    grupo 0.6875rem uppercase tracking-wider (PanelCaption).
+
+  ELEMENTO DE ASSINATURA: a LINHA DE LEITURA — "5 de 12 · R$ 560.000
+  (Etapa: Proposta enviada, Em negociação ×) (Responsável: Helena ×)". A
+  janela diz em uma frase o pedaço que você está olhando, enquanto o resumo
+  de cima continua dizendo o recorte inteiro.
+
+  ----------------------------------------------------------------------------
+  AUTOCRÍTICA (o que mudou no caminho)
+  ----------------------------------------------------------------------------
+  - 1º rascunho: só trocar os chips de rolagem por chips que quebram linha.
+    Descartado: resolve o corte, mas 6 chips de etapa em 2 linhas empurram a
+    lista ainda mais, e continua sem filtro por pessoa/origem.
+  - "Filtros" único (popover do FiltersPopover com selects) no desktop:
+    descartado. Select de valor único não marca "Proposta OU Negociação" e
+    esconde a contagem; dentro de janela vira popover sobre modal com 3
+    cliques até filtrar. No celular, ao contrário, a sheet única é o certo.
+  - Pílula Stripe que vira "Etapa: Proposta ×" DENTRO da barra: descartado.
+    A barra mudaria de largura a cada marcação e estouraria os 40rem. Ficou
+    botão estável + crachá, e o valor escrito no chip da linha de leitura.
+  - Lista rolando dentro da ficha: descartado (scroll trap, ver acima).
+  - Resumo sumindo ao rolar: descartado; encolhe para uma linha.
+  - Contagem nos chips de status como na v1 (pílula escura no chip):
+    passou para dentro do menu, alinhada à direita (Linear).
+  - Exibir a chave da ordenação na linha: só quando ela não aparece na
+    linha (ordenar por "Parado há" mostra "parada há 12 dias" na meta;
+    por valor não precisa). Pede aprovação: é microcopy nova na linha.
+-->
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Protótipo · Filtro nas janelas v2 · HausOne</title>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+      /* ===== CSS de janelas-filtro.html (= janelas.html + peças de filtros.html), copiado sem alteração até o bloco NOVO v2 ===== */
+      /* ===== copiado de paineis.html (tokens, base, moldura, casca) ===== */
+      /* ===================================================================
+         TOKENS — valores copiados de src/index.css, sem alteração.
+         =================================================================== */
+      :root {
+        --background: 210 40% 98%;
+        --foreground: 222.2 84% 4.9%;
+        --card: 0 0% 100%;
+        --popover: 0 0% 100%;
+        --primary: 222.2 47.4% 11.2%;
+        --primary-foreground: 210 40% 98%;
+        --muted: 210 40% 96.1%;
+        --muted-foreground: 215.4 16.3% 46.9%;
+        --accent: 210 40% 96.1%;
+        --accent-foreground: 222.2 47.4% 11.2%;
+        --border: 214.3 31.8% 91.4%;
+        --input: 214.3 31.8% 91.4%;
+        --ring: 222.2 84% 4.9%;
+        --elevated: 210 40% 98%;
+        --text-soft: 215.3 19.3% 34.5%;
+        --text-faint: 215 20.2% 65.1%;
+        --radius: 0.5rem;
+
+        --chart-sky: 198.6 88.7% 48.4%;
+        --chart-slate: 215 20.2% 65.1%;
+        --chart-indigo: 238.7 83.5% 66.7%;
+        --chart-axis: 0 0% 40%;
+
+        --sidebar-background: 0 0% 100%;
+        --sidebar-foreground: 215.4 16.3% 36%;
+        --sidebar-primary: 222.2 47.4% 11.2%;
+        --sidebar-primary-foreground: 210 40% 98%;
+        --sidebar-accent: 210 40% 94%;
+        --sidebar-accent-foreground: 222.2 47.4% 11.2%;
+        --sidebar-border: 214.3 31.8% 91.4%;
+
+        /* Estado crítico = o "em atraso" do sino (--species-late-*). */
+        --status-crit-surface: 355.7 100% 97.3%; /* rose-50  */
+        --status-crit-border: 352.7 96.1% 90%; /* rose-200 */
+        --status-crit-ink: 346.8 77.2% 49.8%; /* rose-600 */
+        /* Atenção = amber do StatsCard; tinta no 700 para texto pequeno. */
+        --status-warn-surface: 48 100% 96.1%; /* amber-50  */
+        --status-warn-border: 48 96.6% 76.7%; /* amber-200 */
+        --status-warn-ink: 26 90.5% 37.1%; /* amber-700 */
+        /* Ok = emerald do StatsCard; tinta no 700 para texto pequeno. */
+        --status-ok-surface: 151.8 81% 95.9%; /* emerald-50  */
+        --status-ok-border: 149.3 80.4% 80%; /* emerald-200 */
+        --status-ok-ink: 162.9 93.5% 24.3%; /* emerald-700 */
+      }
+
+      .dark {
+        --background: 222 8% 4.5%;
+        --foreground: 210 14% 96%;
+        --card: 222 8% 8%;
+        --popover: 222 8% 10%;
+        --primary: 210 14% 96%;
+        --primary-foreground: 222 10% 10%;
+        --muted: 222 7% 13%;
+        --muted-foreground: 215 9% 67%;
+        --accent: 222 7% 16%;
+        --accent-foreground: 210 14% 96%;
+        --border: 222 8% 20%;
+        --input: 222 8% 22%;
+        --ring: 213 12% 70%;
+        --elevated: 222 8% 12%;
+        --text-soft: 215 11% 81%;
+        --text-faint: 215 8% 55%;
+        --chart-axis: 215 9% 67%;
+
+        --sidebar-background: 222 8% 6%;
+        --sidebar-foreground: 215 10% 78%;
+        --sidebar-primary: 210 14% 96%;
+        --sidebar-primary-foreground: 222 10% 10%;
+        --sidebar-accent: 222 7% 14%;
+        --sidebar-accent-foreground: 210 14% 96%;
+        --sidebar-border: 222 8% 17%;
+
+        --status-crit-surface: 343.1 87.7% 15.9%;
+        --status-crit-border: 341.5 74.6% 30.4%;
+        --status-crit-ink: 351 95% 71%;
+        --status-warn-surface: 20.9 91.7% 14.1%; /* amber-950 */
+        --status-warn-border: 21.7 77.8% 26.5%; /* amber-900 */
+        --status-warn-ink: 43.3 96.4% 56.3%; /* amber-400 */
+        --status-ok-surface: 165.7 91.3% 9%; /* emerald-950 */
+        --status-ok-border: 164.2 85.7% 16.5%; /* emerald-900 */
+        --status-ok-ink: 158.1 64.4% 51.6%; /* emerald-400 */
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        border-color: hsl(var(--border));
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+        font-size: 16px;
+        line-height: 1.5;
+        background: hsl(var(--background));
+        color: hsl(var(--foreground));
+      }
+      button,
+      select {
+        font-family: inherit;
+      }
+      :focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 1px hsl(var(--ring));
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          transition-duration: 0.01ms !important;
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+          scroll-behavior: auto !important;
+        }
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+      svg.lucide {
+        flex-shrink: 0;
+      }
+      .num {
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* ===================================================================
+         MOLDURA DO PROTÓTIPO — não é produto. Tracejada de propósito.
+         =================================================================== */
+      .proto-bar {
+        position: relative;
+        z-index: 60;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem 1.25rem;
+        padding: 0.5rem 1rem;
+        border-bottom: 1px dashed hsl(var(--text-faint));
+        background: hsl(var(--background));
+        font-size: 0.75rem;
+        color: hsl(var(--text-soft));
+      }
+      .proto-bar__tag {
+        font-size: 0.6875rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+      }
+      .proto-group {
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+      }
+      .proto-seg {
+        display: inline-flex;
+        border: 1px dashed hsl(var(--text-faint));
+        border-radius: calc(var(--radius) - 2px);
+        padding: 2px;
+        gap: 2px;
+      }
+      .proto-seg button {
+        border: 0;
+        background: transparent;
+        color: hsl(var(--text-soft));
+        font-size: 0.75rem;
+        font-weight: 500;
+        padding: 0.1875rem 0.5rem;
+        border-radius: calc(var(--radius) - 4px);
+        cursor: pointer;
+      }
+      .proto-seg button[aria-pressed='true'] {
+        background: hsl(var(--muted));
+        color: hsl(var(--foreground));
+      }
+
+      /* ===================================================================
+         CASCA — AppLayout.tsx: sidebar w-72, header h-16, bottom nav md:hidden.
+         =================================================================== */
+      .sb {
+        position: fixed;
+        top: var(--proto-h, 0px);
+        left: 0;
+        bottom: 0;
+        width: 18rem;
+        max-width: 100%;
+        background: hsl(var(--sidebar-background));
+        border-right: 1px solid hsl(var(--sidebar-border));
+        transform: translateX(-100%);
+        transition: transform 0.3s ease-out;
+        z-index: 70;
+        display: flex;
+        flex-direction: column;
+      }
+      .sb.is-open {
+        transform: none;
+      }
+      .sb__logo {
+        height: 4rem;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        padding: 0 1.5rem;
+        border-bottom: 1px solid hsl(var(--sidebar-border));
+      }
+      .sb__brand {
+        text-align: center;
+        width: 100%;
+        min-width: 0;
+      }
+      .sb__tenant {
+        font-weight: 300;
+        font-size: 1.125rem;
+        letter-spacing: 0.15em;
+        line-height: 1.25;
+        text-transform: uppercase;
+        margin: 0;
+        white-space: nowrap;
+      }
+      .sb__product {
+        font-size: 10px;
+        letter-spacing: 0.3em;
+        color: hsl(var(--muted-foreground));
+        margin: 0.25rem 0 0;
+      }
+      .sb__close {
+        border: 0;
+        background: transparent;
+        padding: 0.375rem;
+        border-radius: var(--radius);
+        color: hsl(var(--muted-foreground));
+        cursor: pointer;
+        display: inline-flex;
+      }
+      .sb__nav {
+        flex: 1;
+        overflow-y: auto;
+        padding: 1.5rem 1rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+      }
+      .nav-item {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.75rem 1rem;
+        border: 0;
+        background: transparent;
+        border-radius: calc(var(--radius) + 4px);
+        font-size: 0.875rem;
+        font-weight: 500;
+        color: hsl(var(--sidebar-foreground));
+        cursor: pointer;
+        text-align: left;
+        text-decoration: none;
+        transition: all 0.2s;
+      }
+      .nav-item svg {
+        width: 1.25rem;
+        height: 1.25rem;
+        color: hsl(var(--text-faint));
+      }
+      .nav-item:hover {
+        background: hsl(var(--sidebar-accent));
+        color: hsl(var(--sidebar-accent-foreground));
+      }
+      .nav-item.is-active {
+        background: hsl(var(--sidebar-primary));
+        color: hsl(var(--sidebar-primary-foreground));
+        box-shadow:
+          0 10px 15px -3px rgb(15 23 42 / 0.2),
+          0 4px 6px -4px rgb(15 23 42 / 0.2);
+      }
+      .nav-item.is-active svg {
+        color: hsl(var(--sidebar-primary-foreground));
+      }
+      .nav-item__chev {
+        margin-left: auto;
+        display: inline-flex;
+      }
+      .nav-item__chev svg {
+        width: 1rem;
+        height: 1rem;
+      }
+      .sb__user {
+        padding: 1rem;
+        border-top: 1px solid hsl(var(--sidebar-border));
+      }
+      .user-card {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.5rem 1rem;
+      }
+      .avatar {
+        width: 36px;
+        height: 36px;
+        border-radius: 9999px;
+        background: hsl(var(--muted));
+        color: hsl(var(--text-soft));
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.75rem;
+        font-weight: 600;
+      }
+      .user-card__name {
+        display: block;
+        font-size: 0.875rem;
+        font-weight: 500;
+      }
+      .user-card__area {
+        display: block;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .scrim {
+        position: fixed;
+        inset: 0;
+        background: rgb(0 0 0 / 0.2);
+        backdrop-filter: blur(4px);
+        z-index: 65;
+      }
+      .scrim[hidden] {
+        display: none;
+      }
+
+      .hdr {
+        position: sticky;
+        top: 0;
+        height: 4rem;
+        background: hsl(var(--card));
+        border-bottom: 1px solid hsl(var(--border));
+        display: flex;
+        align-items: center;
+        padding: 0 1rem;
+        z-index: 20;
+      }
+      .hdr__burger,
+      .icon-button {
+        height: 2.25rem;
+        width: 2.25rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        background: transparent;
+        color: hsl(var(--foreground));
+        border-radius: calc(var(--radius) - 2px);
+        cursor: pointer;
+      }
+      .hdr__burger {
+        color: hsl(var(--text-soft));
+      }
+      .hdr__burger:hover,
+      .icon-button:hover {
+        background: hsl(var(--accent));
+      }
+      .hdr__burger svg,
+      .icon-button svg {
+        width: 1.25rem;
+        height: 1.25rem;
+      }
+      .hdr__spacer {
+        flex: 1;
+      }
+      .hdr__actions {
+        display: flex;
+        gap: 0.5rem;
+      }
+
+      .content {
+        padding: 0.75rem 0.75rem 6rem;
+      }
+      .bnav {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 4rem;
+        background: hsl(var(--card));
+        border-top: 1px solid hsl(var(--border));
+        display: flex;
+        z-index: 20;
+      }
+      .bnav button {
+        flex: 1;
+        border: 0;
+        background: transparent;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        color: hsl(var(--text-faint));
+        font-size: 0.75rem;
+        cursor: pointer;
+      }
+      .bnav button.is-active {
+        color: hsl(var(--foreground));
+      }
+      .bnav svg {
+        width: 1.5rem;
+        height: 1.5rem;
+        margin-bottom: 0.25rem;
+      }
+
+      @media (min-width: 40rem) {
+        .content {
+          padding: 1rem 1rem 6rem;
+        }
+      }
+      @media (min-width: 48rem) {
+        .bnav {
+          display: none;
+        }
+        .content {
+          padding-bottom: 2rem;
+        }
+      }
+      @media (min-width: 64rem) {
+        .sb {
+          transform: none;
+          z-index: 30;
+        }
+        .sb__close,
+        .hdr__burger,
+        .scrim {
+          display: none;
+        }
+        .main {
+          padding-left: 18rem;
+        }
+        .hdr {
+          padding: 0 2rem;
+        }
+        .content {
+          padding: 2rem;
+        }
+      }
+
+      /* ===== famílias de estado (StatusBadge) — copiado de filtros.html ===== */
+      :root {
+        /* Famílias de estado do StatusBadge.tsx: 50 / 200 / 700, ponto 600. */
+        --blue-bg: #eff6ff;
+        --blue-bd: #bfdbfe;
+        --blue-ink: #1d4ed8;
+        --blue-dot: #2563eb;
+        --emerald-bg: #ecfdf5;
+        --emerald-bd: #a7f3d0;
+        --emerald-ink: #047857;
+        --emerald-dot: #059669;
+        --rose-bg: #fff1f2;
+        --rose-bd: #fecdd3;
+        --rose-ink: #be123c;
+        --rose-dot: #e11d48;
+        --amber-bg: #fffbeb;
+        --amber-bd: #fde68a;
+        --amber-ink: #b45309;
+        --amber-dot: #d97706;
+        --neutral-dot: hsl(215 20.2% 65.1%); /* --text-faint */
+        --violet-bg: #f5f3ff;
+        --violet-bd: #ddd6fe;
+        --violet-ink: #6d28d9;
+        --violet-dot: #7c3aed;
+        /* Prioridade (priority-styles.ts): 100 / 700 / 300. */
+        --p-urgent-bg: #ffe4e6;
+        --p-urgent-ink: #be123c;
+        --p-urgent-bd: #fda4af;
+        --p-high-bg: #ffedd5;
+        --p-high-ink: #c2410c;
+        --p-high-bd: #fdba74;
+        --p-medium-bg: #dbeafe;
+        --p-medium-ink: #1d4ed8;
+        --p-medium-bd: #93c5fd;
+        /* Cartões de total do Recebíveis: 600 no claro, 400 no escuro. */
+        --kpi-emerald: #059669;
+        --kpi-blue: #2563eb;
+        --kpi-rose: #e11d48;
+        /* Ladrilho do ícone da linha (gradiente 100 → 200). */
+        --tile-rose-a: #ffe4e6;
+        --tile-rose-b: #fecdd3;
+        --tile-emerald-a: #d1fae5;
+        --tile-emerald-b: #a7f3d0;
+        /* Aviso rosado de atrasadas (Atividades): rose-50/200/900/700. */
+        --alert-bg: #fff1f2;
+        --alert-bd: #fecdd3;
+        --alert-title: #881337;
+        --alert-text: #be123c;
+        /* Botões de execução (BotoesExecucao.tsx). */
+        --exec-blue: #2563eb;
+        --exec-emerald: #059669;
+      }
+      .dark {
+        /* 950/40 · 900 · 400 */
+        --blue-bg: rgb(23 37 84 / 0.4);
+        --blue-bd: #1e3a8a;
+        --blue-ink: #60a5fa;
+        --blue-dot: #60a5fa;
+        --emerald-bg: rgb(2 44 34 / 0.4);
+        --emerald-bd: #064e3b;
+        --emerald-ink: #34d399;
+        --emerald-dot: #34d399;
+        --rose-bg: rgb(76 5 25 / 0.4);
+        --rose-bd: #881337;
+        --rose-ink: #fb7185;
+        --rose-dot: #fb7185;
+        --amber-bg: rgb(69 26 3 / 0.4);
+        --amber-bd: #78350f;
+        --amber-ink: #fbbf24;
+        --amber-dot: #fbbf24;
+        --neutral-dot: hsl(215 8% 55%);
+        --violet-bg: rgb(46 16 101 / 0.4);
+        --violet-bd: #4c1d95;
+        --violet-ink: #a78bfa;
+        --violet-dot: #a78bfa;
+        --p-urgent-bg: rgb(76 5 25 / 0.4);
+        --p-urgent-ink: #fb7185;
+        --p-urgent-bd: #881337;
+        --p-high-bg: rgb(67 20 7 / 0.4);
+        --p-high-ink: #fb923c;
+        --p-high-bd: #7c2d12;
+        --p-medium-bg: rgb(23 37 84 / 0.4);
+        --p-medium-ink: #60a5fa;
+        --p-medium-bd: #1e3a8a;
+        --kpi-emerald: #34d399;
+        --kpi-blue: #60a5fa;
+        --kpi-rose: #fb7185;
+        --tile-rose-a: rgb(76 5 25 / 0.4);
+        --tile-rose-b: rgb(136 19 55 / 0.4);
+        --tile-emerald-a: rgb(2 44 34 / 0.4);
+        --tile-emerald-b: rgb(6 78 59 / 0.4);
+        --alert-bg: rgb(76 5 25 / 0.4);
+        --alert-bd: #881337;
+        --alert-title: #fecdd3;
+        --alert-text: #fda4af;
+      }
+      /* ===== moldura: botão e URL — filtros.html ===== */
+      .proto-btn {
+        border: 0;
+        background: transparent;
+        color: hsl(var(--text-soft));
+        font-size: 0.75rem;
+        font-weight: 500;
+        padding: 0.1875rem 0.5rem;
+        border-radius: calc(var(--radius) - 4px);
+        cursor: pointer;
+      }
+      .proto-btn {
+        border: 1px dashed hsl(var(--text-faint));
+      }
+      .proto-seg button[aria-pressed='true'] {
+        background: hsl(var(--muted));
+        color: hsl(var(--foreground));
+      }
+      .proto-url {
+        flex-basis: 100%;
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        min-width: 0;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.6875rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .proto-url svg {
+        width: 0.75rem;
+        height: 0.75rem;
+      }
+      .proto-url code {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        min-width: 0;
+      }
+      .proto-url b {
+        color: hsl(var(--foreground));
+        font-weight: 500;
+      }
+
+      /* ===== página (paineis.html; .page-head renomeado para .ph) ===== */
+      /* ===================================================================
+         PÁGINA
+         =================================================================== */
+      .crumbs {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-size: 0.875rem;
+        color: hsl(var(--text-soft));
+        margin-bottom: 1rem;
+      }
+      .crumbs svg {
+        width: 0.875rem;
+        height: 0.875rem;
+      }
+      .crumbs strong {
+        color: hsl(var(--foreground));
+        font-weight: 500;
+      }
+      .ph {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        margin-bottom: 1.5rem;
+      }
+      .ph h1 {
+        font-size: 1.5rem;
+        line-height: 2rem;
+        font-weight: 700;
+        letter-spacing: -0.025em;
+        margin: 0;
+      }
+      .ph p {
+        color: hsl(var(--muted-foreground));
+        margin: 0.25rem 0 0;
+      }
+      @media (min-width: 64rem) {
+        .ph {
+          flex-direction: row;
+          align-items: flex-start;
+          justify-content: space-between;
+        }
+      }
+
+      /* BARRA DE FILTROS — igual nos três painéis. Select do shadcn:
+         h-9, border-input, bg-card, rounded-md, text-sm. */
+      .filters {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        flex-shrink: 0;
+      }
+      .select {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+      }
+      .select svg {
+        position: absolute;
+        width: 1rem;
+        height: 1rem;
+        pointer-events: none;
+        color: hsl(var(--text-faint));
+      }
+      .select .select__lead {
+        left: 0.75rem;
+      }
+      .select .select__chev {
+        right: 0.625rem;
+      }
+      .select select {
+        appearance: none;
+        height: 2.25rem;
+        padding: 0 2rem 0 2.25rem;
+        border: 1px solid hsl(var(--input));
+        border-radius: calc(var(--radius) - 2px);
+        background: hsl(var(--card));
+        color: hsl(var(--foreground));
+        font-size: 0.875rem;
+        cursor: pointer;
+        width: 13rem;
+        text-overflow: ellipsis;
+      }
+      @media (max-width: 39.99rem) {
+        .filters .select {
+          flex: 1 1 100%;
+        }
+        .filters .select select {
+          width: 100%;
+        }
+      }
+
+      .stack {
+        display: flex;
+        flex-direction: column;
+        gap: 1.5rem;
+      }
+      @media (min-width: 64rem) {
+        .stack {
+          gap: 2rem;
+        }
+      }
+
+      .block-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 0.25rem 1rem;
+        margin: 0 0 0.75rem;
+      }
+      .block-head h2 {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-size: 1rem;
+        font-weight: 600;
+        margin: 0;
+      }
+      .block-head h2 svg {
+        width: 1.125rem;
+        height: 1.125rem;
+        color: hsl(var(--text-soft));
+      }
+      .block-head p {
+        margin: 0;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .block-label {
+        font-size: 0.75rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+        margin: 0 0 0.75rem;
+      }
+
+      /* Bloco do Comercial: cabeçalho forte, separado do bloco anterior. */
+      .zone + .zone {
+        margin-top: 0.5rem;
+        padding-top: 1.75rem;
+        border-top: 1px solid hsl(var(--border));
+      }
+      .zone__head {
+        margin-bottom: 1rem;
+      }
+      .zone__head h2 {
+        font-size: 1.125rem;
+        font-weight: 700;
+        letter-spacing: -0.015em;
+        margin: 0;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+      .zone__head h2 svg {
+        width: 1.25rem;
+        height: 1.25rem;
+        color: hsl(var(--text-soft));
+      }
+      .zone__head p {
+        margin: 0.125rem 0 0;
+        font-size: 0.8125rem;
+        color: hsl(var(--muted-foreground));
+      }
+
+      /* Card: rounded-xl, bg-card, borda, shadow-sm. */
+      .card {
+        background: hsl(var(--card));
+        border: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) + 4px);
+        box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+        min-width: 0;
+      }
+      .card__head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 1.125rem 1.25rem 0.75rem;
+      }
+      .card__title {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-size: 0.9375rem;
+        font-weight: 600;
+        margin: 0;
+      }
+      .card__title svg {
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-soft));
+      }
+      .card__title .count {
+        font-weight: 400;
+        color: hsl(var(--muted-foreground));
+      }
+      .card__sub {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        margin: 0.125rem 0 0;
+      }
+      .card__body {
+        padding: 0 1.25rem 1.25rem;
+      }
+      .card__foot {
+        border-top: 1px solid hsl(var(--border));
+        padding: 0.625rem 1.25rem;
+        display: flex;
+        justify-content: flex-end;
+      }
+      .link {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        font-size: 0.8125rem;
+        font-weight: 500;
+        color: hsl(var(--text-soft));
+        text-decoration: none;
+        border-radius: calc(var(--radius) - 4px);
+        padding: 0.125rem 0.25rem;
+      }
+      .link:hover {
+        color: hsl(var(--foreground));
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      .link svg {
+        width: 0.875rem;
+        height: 0.875rem;
+      }
+
+      /* ===================================================================
+         FAIXA DE ATENÇÃO — elemento de assinatura.
+         =================================================================== */
+      .attn {
+        display: grid;
+        gap: 0.5rem;
+      }
+      @media (min-width: 48rem) {
+        .attn {
+          grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
+          gap: 0.75rem;
+        }
+      }
+      .attn-item {
+        position: relative;
+        display: grid;
+        grid-template-columns: auto 1fr auto;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.75rem 0.75rem 0.75rem 0.875rem;
+        background: hsl(var(--card));
+        border: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) + 4px);
+        text-align: left;
+        color: inherit;
+        cursor: pointer;
+        width: 100%;
+        transition:
+          background-color 0.15s,
+          border-color 0.15s;
+      }
+      .attn-item:hover {
+        background: hsl(var(--elevated));
+        border-color: hsl(var(--text-faint));
+      }
+      .attn-item__tile {
+        width: 2.25rem;
+        height: 2.25rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: calc(var(--radius) - 2px);
+        border: 1px solid;
+      }
+      .attn-item__tile svg {
+        width: 1.125rem;
+        height: 1.125rem;
+      }
+      .attn-item__text {
+        min-width: 0;
+      }
+      .attn-item__label {
+        display: block;
+        font-size: 0.8125rem;
+        font-weight: 500;
+        color: hsl(var(--text-soft));
+      }
+      .attn-item__value {
+        display: flex;
+        align-items: baseline;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+        margin-top: 0.125rem;
+      }
+      .attn-item__value strong {
+        font-size: 1.375rem;
+        line-height: 1.2;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        font-variant-numeric: tabular-nums;
+      }
+      .attn-item__value span {
+        font-size: 0.8125rem;
+        color: hsl(var(--text-soft));
+        font-variant-numeric: tabular-nums;
+      }
+      .attn-item__chev {
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+      }
+      .attn-item:hover .attn-item__chev {
+        color: hsl(var(--foreground));
+      }
+
+      /* Status: superfície + borda + tinta. Sempre com ícone e palavra. */
+      .st-crit {
+        --s-surface: var(--status-crit-surface);
+        --s-border: var(--status-crit-border);
+        --s-ink: var(--status-crit-ink);
+      }
+      .st-warn {
+        --s-surface: var(--status-warn-surface);
+        --s-border: var(--status-warn-border);
+        --s-ink: var(--status-warn-ink);
+      }
+      .st-ok {
+        --s-surface: var(--status-ok-surface);
+        --s-border: var(--status-ok-border);
+        --s-ink: var(--status-ok-ink);
+      }
+      .st-tile {
+        background: hsl(var(--s-surface));
+        border-color: hsl(var(--s-border));
+        color: hsl(var(--s-ink));
+      }
+      .attn-item__label .st-word {
+        display: flex;
+        margin-bottom: 0.0625rem;
+      }
+      .st-word {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        font-size: 0.6875rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--s-ink));
+      }
+      .st-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        padding: 0.0625rem 0.5rem;
+        border-radius: 9999px;
+        border: 1px solid hsl(var(--s-border));
+        background: hsl(var(--s-surface));
+        color: hsl(var(--s-ink));
+        font-size: 0.75rem;
+        font-weight: 500;
+        white-space: nowrap;
+      }
+      .st-chip svg,
+      .st-inline svg {
+        width: 0.8125rem;
+        height: 0.8125rem;
+      }
+      .st-inline {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        color: hsl(var(--s-ink));
+        font-weight: 500;
+        white-space: nowrap;
+      }
+
+      /* ===================================================================
+         KPI
+         =================================================================== */
+      .kpis {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.75rem;
+      }
+      @media (min-width: 64rem) {
+        .kpis {
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          gap: 1rem;
+        }
+        .kpis--hero-last {
+          grid-template-columns: 1fr 1fr 1fr 1.35fr;
+        }
+        .kpis--hero-2nd {
+          grid-template-columns: 1fr 1.5fr 1fr 1fr;
+        }
+      }
+      .kpi {
+        padding: 1rem 1.125rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+      }
+      @media (min-width: 64rem) {
+        .kpi {
+          padding: 1.25rem 1.5rem;
+        }
+      }
+      .kpi__label {
+        font-size: 0.875rem;
+        font-weight: 500;
+        color: hsl(var(--muted-foreground));
+        margin: 0;
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        flex-wrap: wrap;
+      }
+      .kpi__value {
+        font-size: 1.5rem;
+        line-height: 2rem;
+        font-weight: 700;
+        letter-spacing: -0.025em;
+        font-variant-numeric: tabular-nums;
+        margin: 0;
+        color: hsl(var(--foreground));
+        white-space: nowrap;
+      }
+      .kpi__value small {
+        font-size: 0.875rem;
+        font-weight: 500;
+        letter-spacing: 0;
+        color: hsl(var(--text-soft));
+        margin-left: 0.25rem;
+      }
+      .kpi--hero {
+        background: hsl(var(--elevated));
+      }
+      .kpi--hero .kpi__value {
+        font-size: 2.25rem;
+        line-height: 2.5rem;
+      }
+      .kpi__foot {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        margin: 0;
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        flex-wrap: wrap;
+      }
+      @media (max-width: 63.99rem) {
+        .kpi--hero,
+        .kpi--span-m {
+          grid-column: span 2;
+        }
+        .kpi--hero {
+          order: -1;
+        }
+        .kpi--hero .kpi__value {
+          font-size: 2rem;
+        }
+      }
+
+      /* Delta: a ÚNICA coisa verde/vermelha num KPI. */
+      .delta {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.1875rem;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .delta svg {
+        width: 0.875rem;
+        height: 0.875rem;
+      }
+      .delta--good {
+        color: hsl(var(--status-ok-ink));
+      }
+      .delta--bad {
+        color: hsl(var(--status-crit-ink));
+      }
+      .delta--flat {
+        color: hsl(var(--muted-foreground));
+      }
+      .delta-ref {
+        white-space: nowrap;
+      }
+
+      /* ===================================================================
+         GRÁFICOS
+         =================================================================== */
+      .chart {
+        position: relative;
+        width: 100%;
+      }
+      .chart svg {
+        display: block;
+        overflow: visible;
+      }
+      .chart .grid line {
+        stroke: hsl(var(--border));
+        stroke-width: 1;
+      }
+      .chart .axis text {
+        fill: hsl(var(--chart-axis));
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+      }
+      .chart .hit {
+        fill: transparent;
+        cursor: default;
+      }
+      .chart g.col:hover .hit,
+      .chart g.col:focus .hit,
+      .chart g.col.is-hot .hit {
+        fill: hsl(var(--muted));
+      }
+      .chart g.col:focus {
+        outline: none;
+      }
+      .chart g.col:focus .hit {
+        stroke: hsl(var(--ring));
+        stroke-width: 1;
+      }
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem 1rem;
+        font-size: 0.75rem;
+        color: hsl(var(--text-soft));
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .legend li {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+      }
+      .swatch {
+        width: 0.625rem;
+        height: 0.625rem;
+        border-radius: 2px;
+        flex-shrink: 0;
+      }
+      .note {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        margin: 0.5rem 0 0;
+      }
+
+      .tip {
+        position: fixed;
+        z-index: 100;
+        pointer-events: none;
+        min-width: 10rem;
+        max-width: 16rem;
+        background: hsl(var(--popover));
+        color: hsl(var(--foreground));
+        border: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) - 2px);
+        box-shadow:
+          0 4px 6px -1px rgb(0 0 0 / 0.1),
+          0 2px 4px -2px rgb(0 0 0 / 0.1);
+        padding: 0.5rem 0.625rem;
+        font-size: 0.75rem;
+      }
+      .tip[hidden] {
+        display: none;
+      }
+      .tip__title {
+        font-weight: 600;
+        margin: 0 0 0.25rem;
+      }
+      .tip__row {
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        justify-content: space-between;
+      }
+      .tip__row span:first-child {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        color: hsl(var(--text-soft));
+      }
+      .tip__row strong {
+        font-variant-numeric: tabular-nums;
+        font-weight: 600;
+      }
+      .tip__sep {
+        border-top: 1px solid hsl(var(--border));
+        margin: 0.25rem 0;
+      }
+
+      /* Barra horizontal genérica (fases, capacidade, progresso). */
+      .hbar {
+        position: relative;
+        height: 0.5rem;
+        border-radius: 4px;
+        background: hsl(var(--muted));
+        overflow: hidden;
+        display: flex;
+        gap: 2px;
+      }
+      .hbar > span {
+        display: block;
+        height: 100%;
+        border-radius: 4px;
+      }
+
+      /* ===================================================================
+         VISÃO GERAL
+         =================================================================== */
+      .two-col {
+        display: grid;
+        gap: 1.5rem;
+      }
+      @media (min-width: 64rem) {
+        .two-col {
+          grid-template-columns: 1fr 1fr;
+        }
+        .two-col--wide-left {
+          grid-template-columns: 3fr 2fr;
+        }
+      }
+      .two-col > .card {
+        display: flex;
+        flex-direction: column;
+      }
+      .two-col > .card > .card__body {
+        flex: 1;
+      }
+
+      .mini-kpis {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.75rem;
+      }
+      .mini-kpi__label {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        margin: 0;
+      }
+      .mini-kpi__value {
+        font-size: 1.25rem;
+        line-height: 1.75rem;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        font-variant-numeric: tabular-nums;
+        margin: 0.125rem 0;
+        white-space: nowrap;
+      }
+      .mini-kpi .delta {
+        font-size: 0.75rem;
+      }
+
+      .seg {
+        display: flex;
+        gap: 2px;
+        height: 0.75rem;
+        margin: 0.25rem 0 1rem;
+      }
+      .seg span {
+        display: block;
+        height: 100%;
+      }
+      .seg span:first-child {
+        border-radius: 4px 0 0 4px;
+      }
+      .seg span:last-child {
+        border-radius: 0 4px 4px 0;
+      }
+      .seg-legend {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.75rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .seg-legend li {
+        display: flex;
+        flex-direction: column;
+        gap: 0.125rem;
+      }
+      .seg-legend .lbl {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        font-size: 0.75rem;
+        color: hsl(var(--text-soft));
+      }
+      .seg-legend strong {
+        font-size: 1.25rem;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+      .seg-legend strong small {
+        font-size: 0.75rem;
+        font-weight: 500;
+        color: hsl(var(--muted-foreground));
+        margin-left: 0.25rem;
+      }
+
+      .rows {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: auto 1fr auto;
+        align-items: center;
+        gap: 0.875rem;
+        padding: 0.625rem 0.5rem;
+        border-top: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) - 2px);
+        cursor: pointer;
+      }
+      .row:first-child {
+        border-top: 0;
+      }
+      .row:hover {
+        background: hsl(var(--muted));
+      }
+      .date-chip {
+        width: 2.75rem;
+        text-align: center;
+        line-height: 1.1;
+        padding: 0.25rem 0;
+        border-radius: calc(var(--radius) - 2px);
+        background: hsl(var(--muted));
+      }
+      .date-chip b {
+        display: block;
+        font-size: 1rem;
+        font-variant-numeric: tabular-nums;
+      }
+      .date-chip span {
+        font-size: 0.6875rem;
+        color: hsl(var(--muted-foreground));
+        text-transform: lowercase;
+      }
+      .row__main {
+        min-width: 0;
+      }
+      .row__title {
+        display: block;
+        font-size: 0.875rem;
+        font-weight: 500;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .row__meta {
+        display: block;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .row__side {
+        text-align: right;
+        font-size: 0.8125rem;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .row__side small {
+        display: block;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .empty-line {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-size: 0.875rem;
+        color: hsl(var(--muted-foreground));
+        padding: 0.25rem 0;
+        margin: 0;
+      }
+      .empty-line svg {
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+      }
+
+
+      /* ORDEM NO CELULAR: listas antes de gráficos. */
+      @media (max-width: 47.99rem) {
+        .m-first {
+          order: -1;
+        }
+        .m-mid {
+          order: 5;
+        }
+        .m-late {
+          order: 10;
+        }
+      }
+      .stack > * {
+        min-width: 0;
+      }
+      /* ===== botões, cabeçalho e barra de filtro — filtros.html ===== */
+      /* ===================================================================
+         BOTÕES (shadcn Button: h-9 px-4 rounded-md text-sm font-medium)
+         =================================================================== */
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        height: 2.25rem;
+        padding: 0 1rem;
+        border-radius: calc(var(--radius) - 2px);
+        border: 1px solid transparent;
+        font-size: 0.875rem;
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+        transition:
+          background-color 0.15s,
+          color 0.15s,
+          border-color 0.15s;
+      }
+      .btn svg {
+        width: 1rem;
+        height: 1rem;
+      }
+      .btn--primary {
+        background: hsl(var(--primary));
+        color: hsl(var(--primary-foreground));
+        box-shadow:
+          0 10px 15px -3px rgb(15 23 42 / 0.2),
+          0 4px 6px -4px rgb(15 23 42 / 0.2);
+      }
+      .btn--primary:hover {
+        background: hsl(var(--primary) / 0.9);
+      }
+      .btn--outline {
+        background: hsl(var(--card));
+        border-color: hsl(var(--input));
+        color: hsl(var(--foreground));
+      }
+      .btn--outline:hover {
+        background: hsl(var(--accent));
+      }
+      .btn--ghost {
+        background: transparent;
+        color: hsl(var(--text-soft));
+      }
+      .btn--ghost:hover {
+        background: hsl(var(--accent));
+        color: hsl(var(--foreground));
+      }
+      .btn--sm {
+        height: 2rem;
+        padding: 0 0.75rem;
+        font-size: 0.8125rem;
+      }
+      .btn[disabled] {
+        opacity: 0.5;
+        pointer-events: none;
+      }
+
+      /* ===================================================================
+         CABEÇALHO DA TELA (PageHeader) + BARRA DE FILTRO
+         =================================================================== */
+      .page-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem 1.5rem;
+        margin-bottom: 1.25rem;
+      }
+      .page-head__title {
+        flex: 1 1 14rem;
+        min-width: 0;
+      }
+      .page-head h1 {
+        font-size: 1.5rem;
+        line-height: 2rem;
+        font-weight: 700;
+        letter-spacing: -0.025em;
+        margin: 0;
+      }
+      .page-head__title p {
+        color: hsl(var(--muted-foreground));
+        margin: 0.25rem 0 0;
+      }
+      .page-head__tools {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        min-width: 0;
+      }
+      .fbar {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+      .page-head__action {
+        margin-left: 0.5rem;
+      }
+
+      /* Busca */
+      .search {
+        position: relative;
+        width: 13rem;
+      }
+      .search > svg {
+        position: absolute;
+        left: 0.75rem;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+        pointer-events: none;
+      }
+      .search input {
+        width: 100%;
+        height: 2.25rem;
+        padding: 0 2.25rem 0 2.25rem;
+        border: 1px solid hsl(var(--input));
+        border-radius: calc(var(--radius) - 2px);
+        background: hsl(var(--card));
+        color: hsl(var(--foreground));
+        font-size: 0.875rem;
+      }
+      .search input::-webkit-search-cancel-button {
+        display: none;
+      }
+      .search input::placeholder {
+        color: hsl(var(--muted-foreground));
+      }
+      .search input:focus-visible {
+        border-color: hsl(var(--ring));
+        box-shadow: 0 0 0 1px hsl(var(--ring));
+      }
+      .search__clear {
+        position: absolute;
+        right: 0.25rem;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 1.75rem;
+        height: 1.75rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        border-radius: calc(var(--radius) - 4px);
+        background: transparent;
+        color: hsl(var(--muted-foreground));
+        cursor: pointer;
+      }
+      .search__clear:hover {
+        background: hsl(var(--accent));
+        color: hsl(var(--foreground));
+      }
+      .search__clear svg {
+        width: 0.875rem;
+        height: 0.875rem;
+      }
+      .search__clear[hidden] {
+        display: none;
+      }
+      .search__hint {
+        position: absolute;
+        top: calc(100% + 0.375rem);
+        left: 0;
+        z-index: 40;
+        white-space: nowrap;
+        padding: 0.25rem 0.5rem;
+        border-radius: calc(var(--radius) - 4px);
+        background: hsl(var(--primary));
+        color: hsl(var(--primary-foreground));
+        font-size: 0.75rem;
+        opacity: 0;
+        transform: translateY(-2px);
+        pointer-events: none;
+        transition:
+          opacity 0.12s,
+          transform 0.12s;
+      }
+      .search:has(input:placeholder-shown):focus-within .search__hint,
+      .search:has(input:placeholder-shown):hover .search__hint {
+        opacity: 1;
+        transform: none;
+      }
+
+      /* Âncora dos popovers */
+      .fb-anchor {
+        position: relative;
+      }
+
+      /* Período: ‹ [calendário  Este mês ▾] › — elemento de assinatura */
+      .range {
+        display: inline-flex;
+        align-items: stretch;
+        height: 2.25rem;
+        border: 1px solid hsl(var(--input));
+        border-radius: calc(var(--radius) - 2px);
+        background: hsl(var(--card));
+      }
+      .range__step {
+        width: 2.125rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        background: transparent;
+        color: hsl(var(--text-soft));
+        cursor: pointer;
+      }
+      .range__step:first-child {
+        border-right: 1px solid hsl(var(--input));
+        border-radius: calc(var(--radius) - 3px) 0 0 calc(var(--radius) - 3px);
+      }
+      .range__step:last-child {
+        border-left: 1px solid hsl(var(--input));
+        border-radius: 0 calc(var(--radius) - 3px) calc(var(--radius) - 3px) 0;
+      }
+      .range__step:hover {
+        background: hsl(var(--accent));
+        color: hsl(var(--foreground));
+      }
+      .range__step svg {
+        width: 1rem;
+        height: 1rem;
+      }
+      .range__step[disabled] {
+        color: hsl(var(--text-faint));
+        pointer-events: none;
+      }
+      .trigger {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0 0.75rem;
+        border: 0;
+        background: transparent;
+        color: hsl(var(--foreground));
+        font-size: 0.875rem;
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+        border-radius: calc(var(--radius) - 3px);
+        min-width: 0;
+      }
+      .trigger:hover {
+        background: hsl(var(--accent));
+      }
+      .trigger svg {
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+      }
+      .trigger .trigger__chev {
+        width: 0.875rem;
+        height: 0.875rem;
+        margin-left: -0.125rem;
+      }
+      .trigger__label {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-variant-numeric: tabular-nums;
+      }
+      .range .trigger {
+        border-radius: 0;
+      }
+      .range--solo .trigger {
+        border-radius: calc(var(--radius) - 3px);
+      }
+      .filters-btn {
+        height: 2.25rem;
+        border: 1px solid hsl(var(--input));
+        background: hsl(var(--card));
+        border-radius: calc(var(--radius) - 2px);
+      }
+      .filters-btn[aria-expanded='true'],
+      .range:has(.trigger[aria-expanded='true']) {
+        border-color: hsl(var(--ring));
+      }
+      .count-badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 1.25rem;
+        height: 1.25rem;
+        padding: 0 0.3125rem;
+        border-radius: 9999px;
+        background: hsl(var(--primary));
+        color: hsl(var(--primary-foreground));
+        font-size: 0.6875rem;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* ===================================================================
+         CHIPS DE STATUS (base: fileira do Financeiro)
+         =================================================================== */
+      .status-row {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        margin-bottom: 1rem;
+      }
+      .chips {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.5rem 0.875rem;
+        border-radius: var(--radius);
+        border: 1px solid hsl(var(--border));
+        background: hsl(var(--card));
+        color: hsl(var(--text-soft));
+        font-size: 0.875rem;
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+        transition:
+          background-color 0.15s,
+          color 0.15s;
+      }
+      .chip:hover {
+        background: hsl(var(--elevated));
+        color: hsl(var(--foreground));
+      }
+      .chip[aria-pressed='true'] {
+        background: hsl(var(--primary));
+        border-color: hsl(var(--primary));
+        color: hsl(var(--primary-foreground));
+      }
+      .chip__dot {
+        width: 0.5rem;
+        height: 0.5rem;
+        border-radius: 9999px;
+        background: var(--dot);
+        box-shadow: 0 0 0 2px hsl(var(--card));
+      }
+      .chip[aria-pressed='true'] .chip__dot {
+        box-shadow: 0 0 0 2px hsl(var(--primary));
+      }
+      .chip__n {
+        min-width: 1.375rem;
+        padding: 0 0.375rem;
+        border-radius: 9999px;
+        background: hsl(var(--muted));
+        color: hsl(var(--text-soft));
+        font-size: 0.75rem;
+        font-weight: 600;
+        line-height: 1.25rem;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+      }
+      .chip[aria-pressed='true'] .chip__n {
+        background: hsl(var(--primary-foreground) / 0.16);
+        color: hsl(var(--primary-foreground));
+      }
+      .chip.is-zero:not([aria-pressed='true']) {
+        color: hsl(var(--muted-foreground));
+      }
+      .status-row__aside {
+        flex-shrink: 0;
+        display: flex;
+        gap: 0.5rem;
+        align-self: flex-start;
+      }
+      .viewseg {
+        display: inline-flex;
+        padding: 3px;
+        gap: 2px;
+        border: 1px solid hsl(var(--border));
+        background: hsl(var(--card));
+        border-radius: var(--radius);
+      }
+      .viewseg button {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        height: 1.875rem;
+        padding: 0 0.625rem;
+        border: 0;
+        border-radius: calc(var(--radius) - 3px);
+        background: transparent;
+        color: hsl(var(--text-soft));
+        font-size: 0.8125rem;
+        font-weight: 500;
+        cursor: pointer;
+      }
+      .viewseg button svg {
+        width: 0.9375rem;
+        height: 0.9375rem;
+      }
+      .viewseg button[aria-pressed='true'] {
+        background: hsl(var(--muted));
+        color: hsl(var(--foreground));
+      }
+
+      /* Filtros ativos (só os de dentro de "Filtros") */
+      .active-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.375rem;
+        margin: -0.25rem 0 1rem;
+        font-size: 0.8125rem;
+      }
+      .active-row[hidden] {
+        display: none;
+      }
+      .tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        height: 1.75rem;
+        padding: 0 0.25rem 0 0.625rem;
+        border-radius: 9999px;
+        border: 1px solid hsl(var(--border));
+        background: hsl(var(--muted));
+        color: hsl(var(--foreground));
+        font-size: 0.8125rem;
+        white-space: nowrap;
+      }
+      .tag span {
+        color: hsl(var(--muted-foreground));
+      }
+      .tag button {
+        width: 1.25rem;
+        height: 1.25rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        border-radius: 9999px;
+        background: transparent;
+        color: hsl(var(--text-soft));
+        cursor: pointer;
+      }
+      .tag button:hover {
+        background: hsl(var(--border));
+        color: hsl(var(--foreground));
+      }
+      .tag button svg {
+        width: 0.75rem;
+        height: 0.75rem;
+      }
+      .linkish {
+        border: 0;
+        background: transparent;
+        padding: 0.25rem 0.375rem;
+        border-radius: calc(var(--radius) - 4px);
+        color: hsl(var(--text-soft));
+        font-size: 0.8125rem;
+        font-weight: 500;
+        cursor: pointer;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+        text-decoration-color: hsl(var(--text-faint));
+      }
+      .linkish:hover {
+        color: hsl(var(--foreground));
+      }
+      .linkish[disabled] {
+        opacity: 0.45;
+        pointer-events: none;
+      }
+
+      .desc {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        min-width: 14rem;
+      }
+      .desc__tile {
+        width: 2.5rem;
+        height: 2.5rem;
+        border-radius: calc(var(--radius) + 4px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .desc__tile svg {
+        width: 1.25rem;
+        height: 1.25rem;
+      }
+      .tile-rose {
+        background: linear-gradient(135deg, var(--tile-rose-a), var(--tile-rose-b));
+        color: var(--rose-dot);
+      }
+      .tile-emerald {
+        background: linear-gradient(135deg, var(--tile-emerald-a), var(--tile-emerald-b));
+        color: var(--emerald-dot);
+      }
+      .desc p {
+        margin: 0;
+      }
+      .desc__main {
+        font-weight: 500;
+      }
+      .desc__sub {
+        font-size: 0.875rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .muted {
+        color: hsl(var(--text-faint));
+      }
+      .soft {
+        color: hsl(var(--text-soft));
+      }
+      .date {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      .date svg {
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+      }
+      .is-late {
+        color: var(--rose-dot);
+        font-weight: 500;
+      }
+      .money {
+        font-weight: 600;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        border: 1px solid;
+        border-radius: calc(var(--radius) - 2px);
+        padding: 0.125rem 0.625rem;
+        font-size: 0.75rem;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .b-blue {
+        background: var(--blue-bg);
+        border-color: var(--blue-bd);
+        color: var(--blue-ink);
+      }
+      .b-emerald {
+        background: var(--emerald-bg);
+        border-color: var(--emerald-bd);
+        color: var(--emerald-ink);
+      }
+      .b-rose {
+        background: var(--rose-bg);
+        border-color: var(--rose-bd);
+        color: var(--rose-ink);
+      }
+      .b-amber {
+        background: var(--amber-bg);
+        border-color: var(--amber-bd);
+        color: var(--amber-ink);
+      }
+      .b-neutral {
+        background: hsl(var(--elevated));
+        border-color: hsl(var(--border));
+        color: hsl(var(--text-soft));
+      }
+      .p-urgent {
+        background: var(--p-urgent-bg);
+        border-color: var(--p-urgent-bd);
+        color: var(--p-urgent-ink);
+      }
+      .p-high {
+        background: var(--p-high-bg);
+        border-color: var(--p-high-bd);
+        color: var(--p-high-ink);
+      }
+      .p-medium {
+        background: var(--p-medium-bg);
+        border-color: var(--p-medium-bd);
+        color: var(--p-medium-ink);
+      }
+      .p-low {
+        background: hsl(var(--muted));
+        border-color: hsl(var(--border));
+        color: hsl(var(--text-soft));
+      }
+      .row-menu {
+        width: 2rem;
+        height: 2rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        background: transparent;
+        border-radius: calc(var(--radius) - 2px);
+        color: hsl(var(--foreground));
+        cursor: pointer;
+      }
+      .row-menu:hover {
+        background: hsl(var(--accent));
+      }
+      .row-menu svg {
+        width: 1rem;
+        height: 1rem;
+      }
+
+      .empty {
+        padding: 3rem 1.5rem;
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+      .empty__icon {
+        width: 3rem;
+        height: 3rem;
+        border-radius: 9999px;
+        background: hsl(var(--muted));
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: hsl(var(--text-soft));
+        margin-bottom: 1rem;
+      }
+      .empty__icon svg {
+        width: 1.375rem;
+        height: 1.375rem;
+      }
+      .empty h2 {
+        font-size: 1rem;
+        font-weight: 600;
+        margin: 0;
+      }
+      .empty p {
+        margin: 0.375rem 0 1.25rem;
+        max-width: 28rem;
+        font-size: 0.875rem;
+        color: hsl(var(--muted-foreground));
+      }
+
+      @media (max-width: 39.99rem) {
+        .page-head {
+          gap: 0.75rem;
+        }
+        .page-head__tools {
+          flex: 1 1 100%;
+          flex-direction: column;
+          align-items: stretch;
+        }
+        .page-head__action {
+          order: -1;
+          margin-left: 0;
+          align-self: flex-start;
+        }
+        .fbar {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        }
+        .search {
+          grid-column: 1 / -1;
+          width: 100%;
+        }
+        .search input {
+          height: 2.5rem;
+          font-size: 1rem;
+        }
+        .fb-anchor {
+          position: static;
+          min-width: 0;
+        }
+        .range,
+        .filters-btn {
+          width: 100%;
+          height: 2.5rem;
+        }
+        .range .trigger {
+          flex: 1;
+          justify-content: center;
+          padding: 0 0.375rem;
+        }
+        .range .trigger > svg:first-child {
+          display: none;
+        }
+        .filters-btn {
+          justify-content: center;
+        }
+        .status-row {
+          margin-left: -0.75rem;
+          margin-right: -0.75rem;
+        }
+        .chips {
+          flex-wrap: nowrap;
+          overflow-x: auto;
+          scrollbar-width: none;
+          padding: 2px 0.75rem;
+          scroll-padding: 0 0.75rem;
+          -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 1.5rem), transparent);
+          mask-image: linear-gradient(to right, #000 calc(100% - 1.5rem), transparent);
+        }
+        .chips::-webkit-scrollbar {
+          display: none;
+        }
+        .status-row__aside {
+          padding-right: 0.75rem;
+          align-self: center;
+        }
+        .hide-m {
+          display: none;
+        }
+        .viewseg button {
+          padding: 0 0.5rem;
+        }
+        .totals {
+          gap: 0.75rem;
+        }
+      }
+
+      /* ===================================================================
+         AJUSTES DESTE PROTÓTIPO
+         =================================================================== */
+      :focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 2px hsl(var(--background)), 0 0 0 4px hsl(var(--ring));
+      }
+      .proto-seg {
+        flex-wrap: wrap;
+      }
+      .fcard {
+        background: hsl(var(--card));
+        border-radius: calc(var(--radius) + 4px);
+        box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+        min-width: 0;
+      }
+      .b-violet {
+        background: var(--violet-bg);
+        border-color: var(--violet-bd);
+        color: var(--violet-ink);
+      }
+      .num,
+      .money {
+        font-variant-numeric: tabular-nums;
+      }
+      .muted-t {
+        color: hsl(var(--muted-foreground));
+      }
+
+      /* ===================================================================
+         LINK DE ENTIDADE — nome de cliente/projeto/contrato em qualquer lugar.
+         Base: CardLink.tsx (sublinha no hover). Acréscimo: sublinhado
+         PONTILHADO em repouso, para o nome se anunciar clicável antes do mouse.
+         =================================================================== */
+      .ent {
+        display: inline;
+        padding: 0;
+        margin: 0;
+        border: 0;
+        background: transparent;
+        font: inherit;
+        color: inherit;
+        text-align: left;
+        cursor: pointer;
+        text-decoration: underline dotted hsl(var(--text-faint));
+        text-decoration-thickness: 1px;
+        text-underline-offset: 3px;
+        border-radius: 2px;
+        transition: color 0.15s;
+      }
+      .ent:hover {
+        color: hsl(var(--foreground));
+        text-decoration: underline solid hsl(var(--foreground));
+      }
+
+      /* ===================================================================
+         KPI e barra clicáveis (Visão Geral) — affordance de recorte
+         =================================================================== */
+      button.kpi {
+        position: relative;
+        width: 100%;
+        text-align: left;
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+        transition:
+          background-color 0.15s,
+          border-color 0.15s;
+      }
+      button.kpi:hover {
+        background: hsl(var(--elevated));
+        border-color: hsl(var(--text-faint));
+      }
+      .kpi__go {
+        position: absolute;
+        top: 1rem;
+        right: 1rem;
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+      }
+      button.kpi:hover .kpi__go {
+        color: hsl(var(--foreground));
+      }
+      .kpi--hero.kpi--static {
+        cursor: default;
+      }
+      .chart .hit {
+        cursor: pointer;
+      }
+      .tip__hint {
+        margin: 0.375rem 0 0;
+        color: hsl(var(--muted-foreground));
+        display: flex;
+        align-items: center;
+        gap: 0.25rem;
+      }
+      .tip__hint svg {
+        width: 0.75rem;
+        height: 0.75rem;
+      }
+
+      /* Linha com alvo esticado: a linha inteira abre a ficha; o nome de
+         cliente/projeto dentro dela abre a ficha DELE (fica por cima). */
+      .row {
+        position: relative;
+      }
+      .hit-btn {
+        all: unset;
+        position: absolute;
+        inset: 0;
+        cursor: pointer;
+        border-radius: inherit;
+      }
+      .row:has(.hit-btn:focus-visible),
+      .erow:has(.hit-btn:focus-visible),
+      .prow:has(.hit-btn:focus-visible) {
+        box-shadow: 0 0 0 2px hsl(var(--background)), 0 0 0 4px hsl(var(--ring));
+      }
+      .row .ent,
+      .erow .ent,
+      .prow .ent,
+      .prow .row-menu {
+        position: relative;
+        z-index: 1;
+      }
+
+      /* ===================================================================
+         LISTA DE PROJETOS — linha de Projects.tsx (Card border-0 shadow-xs p-4)
+         =================================================================== */
+      .plist {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+      }
+      .prow {
+        position: relative;
+        padding: 1rem;
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        cursor: pointer;
+        border: 1px solid transparent;
+        transition:
+          border-color 0.15s,
+          background-color 0.15s;
+      }
+      .prow:hover {
+        border-color: hsl(var(--border));
+        background: hsl(var(--elevated));
+      }
+      .prow__grip {
+        width: 1.25rem;
+        height: 1.25rem;
+        color: hsl(var(--text-faint));
+        position: relative;
+        z-index: 1;
+        cursor: grab;
+      }
+      .tile-blue {
+        width: 2.5rem;
+        height: 2.5rem;
+        border-radius: calc(var(--radius) + 4px);
+        background: linear-gradient(135deg, var(--tile-blue-a), var(--tile-blue-b));
+        color: var(--blue-dot);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .tile-blue svg {
+        width: 1.25rem;
+        height: 1.25rem;
+      }
+      :root {
+        --tile-blue-a: #dbeafe;
+        --tile-blue-b: #bfdbfe;
+      }
+      .dark {
+        --tile-blue-a: rgb(23 37 84 / 0.4);
+        --tile-blue-b: rgb(30 58 138 / 0.4);
+      }
+      .prow__main {
+        flex: 1;
+        min-width: 0;
+      }
+      .prow__grid {
+        display: none;
+      }
+      .prow__m {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 0.5rem;
+      }
+      .prow__name {
+        font-weight: 500;
+        margin: 0;
+      }
+      .prow__client {
+        font-size: 0.875rem;
+        color: hsl(var(--muted-foreground));
+        margin: 0;
+      }
+      .prow__badges {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        margin-top: 0.5rem;
+      }
+      .prow__cell {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-size: 0.875rem;
+        color: hsl(var(--text-soft));
+        min-width: 0;
+      }
+      .prow__cell svg {
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+      }
+      .prow__dl {
+        font-size: 0.75rem;
+        color: hsl(var(--text-soft));
+      }
+      @media (min-width: 48rem) {
+        .prow__m {
+          display: none;
+        }
+        .prow__grid {
+          display: grid;
+          grid-template-columns: repeat(7, minmax(0, 1fr));
+          gap: 1rem;
+          align-items: center;
+        }
+        .prow__grid > * {
+          min-width: 0;
+        }
+        .prow__grid > :first-child {
+          grid-column: span 2;
+        }
+        .prow__end {
+          display: flex;
+          align-items: center;
+          justify-content: flex-end;
+          gap: 0.75rem;
+        }
+      }
+
+      /* ===================================================================
+         A JANELA — Dialog do app (bg-card, border, rounded-lg, shadow-lg,
+         overlay bg-black/80). Larguras: recorte 40rem · ficha 45rem ·
+         Diário 60rem. Altura: cresce com o conteúdo até min(88dvh, 54rem),
+         a mesma conta do TaskDetailDialog.
+         =================================================================== */
+      .win-layer {
+        position: fixed;
+        inset: 0;
+        z-index: 200;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1rem;
+      }
+      .win-layer[hidden] {
+        display: none;
+      }
+      .win-scrim {
+        position: absolute;
+        inset: 0;
+        background: rgb(0 0 0 / 0.8);
+        animation: fade-in 0.15s ease-out;
+      }
+      @keyframes fade-in {
+        from {
+          opacity: 0;
+        }
+      }
+      @keyframes win-in {
+        from {
+          opacity: 0;
+          transform: scale(0.97);
+        }
+      }
+      @keyframes level-in {
+        from {
+          opacity: 0;
+          transform: translateX(10px);
+        }
+      }
+      @keyframes level-back {
+        from {
+          opacity: 0;
+          transform: translateX(-10px);
+        }
+      }
+      .win {
+        --win-w: 45rem;
+        position: relative;
+        width: 100%;
+        max-width: var(--win-w);
+        max-height: min(88dvh, 54rem);
+        display: flex;
+        flex-direction: column;
+        background: hsl(var(--card));
+        color: hsl(var(--foreground));
+        border: 1px solid hsl(var(--border));
+        border-radius: var(--radius);
+        box-shadow:
+          0 10px 15px -3px rgb(0 0 0 / 0.1),
+          0 4px 6px -4px rgb(0 0 0 / 0.1);
+        overflow: hidden;
+        animation: win-in 0.18s ease-out;
+        transition: max-width 0.2s ease-out;
+      }
+      .win--recorte {
+        --win-w: 40rem;
+      }
+      .win--ficha {
+        --win-w: 45rem;
+      }
+      .win--diario {
+        --win-w: 60rem;
+        height: min(88dvh, 54rem);
+      }
+      .win__level {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        flex: 1;
+      }
+      .win__level.is-fwd {
+        animation: level-in 0.16s ease-out;
+      }
+      .win__level.is-back {
+        animation: level-back 0.16s ease-out;
+      }
+      .win__close {
+        position: absolute;
+        top: 0.75rem;
+        right: 0.75rem;
+        z-index: 3;
+        color: hsl(var(--muted-foreground));
+      }
+      .win__close:hover {
+        color: hsl(var(--foreground));
+      }
+
+      /* TRILHA — elemento de assinatura: Voltar + caminho percorrido. */
+      .trail {
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        min-height: 3.25rem;
+        padding: 0.5rem 3.5rem 0.5rem 0.75rem;
+        background: hsl(var(--elevated));
+        border-bottom: 1px solid hsl(var(--border));
+      }
+      .trail__back {
+        flex-shrink: 0;
+        height: 2rem;
+        padding: 0 0.625rem 0 0.5rem;
+        gap: 0.375rem;
+      }
+      .trail__sep-v {
+        width: 1px;
+        align-self: stretch;
+        margin: 0.375rem 0.125rem;
+        background: hsl(var(--border));
+      }
+      .crumbs-w {
+        display: flex;
+        align-items: center;
+        gap: 0.125rem;
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        font-size: 0.8125rem;
+        color: hsl(var(--muted-foreground));
+        overflow: hidden;
+      }
+      .crumbs-w li {
+        display: flex;
+        align-items: center;
+        gap: 0.125rem;
+        min-width: 0;
+        flex-shrink: 1;
+      }
+      .crumbs-w li > svg {
+        width: 0.875rem;
+        height: 0.875rem;
+        color: hsl(var(--text-faint));
+        flex-shrink: 0;
+      }
+      .crumb {
+        border: 0;
+        background: transparent;
+        font: inherit;
+        color: inherit;
+        padding: 0.25rem 0.375rem;
+        border-radius: calc(var(--radius) - 4px);
+        cursor: pointer;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 13rem;
+      }
+      .crumb:hover {
+        background: hsl(var(--accent));
+        color: hsl(var(--foreground));
+      }
+      .crumb[aria-current='page'] {
+        color: hsl(var(--foreground));
+        font-weight: 500;
+        cursor: default;
+        background: transparent;
+      }
+      .crumbs-w li:last-child {
+        flex-shrink: 0;
+        max-width: 60%;
+      }
+
+      /* Cabeçalho: tipo · título · crachás */
+      .wh {
+        flex-shrink: 0;
+        padding: 1.25rem 1.5rem 1rem;
+        padding-right: 3.5rem;
+        border-bottom: 1px solid hsl(var(--border));
+      }
+      .wh__type {
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        margin: 0 0 0.375rem;
+        font-size: 0.75rem;
+        font-weight: 500;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+      }
+      .wh__type svg {
+        width: 0.875rem;
+        height: 0.875rem;
+      }
+      .wh__title {
+        margin: 0;
+        font-size: 1.375rem;
+        line-height: 1.3;
+        font-weight: 600;
+        letter-spacing: -0.015em;
+        overflow-wrap: anywhere;
+      }
+      .wh__title:focus {
+        outline: none;
+      }
+      .wh__title:focus-visible {
+        box-shadow: none;
+        text-decoration: underline;
+        text-underline-offset: 4px;
+        text-decoration-color: hsl(var(--text-faint));
+      }
+      .wh__meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.375rem 0.75rem;
+        margin-top: 0.625rem;
+        font-size: 0.875rem;
+        color: hsl(var(--text-soft));
+      }
+      .wh__meta > span {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        min-width: 0;
+      }
+      .wh__meta svg {
+        width: 0.875rem;
+        height: 0.875rem;
+        color: hsl(var(--text-faint));
+      }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        border: 1px solid hsl(var(--border));
+        border-radius: 9999px;
+        padding: 0.0625rem 0.5rem;
+        font-size: 0.75rem;
+        font-weight: 500;
+        color: hsl(var(--text-soft));
+        white-space: nowrap;
+      }
+
+      /* Corpo e rodapé */
+      .wb {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        padding: 1.25rem 1.5rem 1.5rem;
+        display: flex;
+        flex-direction: column;
+        gap: 1.75rem;
+      }
+      .wf {
+        flex-shrink: 0;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 0.5rem;
+        padding: 0.75rem 1.5rem;
+        border-top: 1px solid hsl(var(--border));
+        background: hsl(var(--card));
+      }
+      .wf__start {
+        margin-right: auto;
+        display: flex;
+        gap: 0.25rem;
+      }
+      .btn--danger {
+        background: transparent;
+        color: var(--rose-dot);
+      }
+      .btn--danger:hover {
+        background: var(--rose-bg);
+      }
+
+      /* Seção — a Section do TaskDetailDialog */
+      .sec__head {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        margin-bottom: 0.75rem;
+      }
+      .sec__head h3 {
+        flex: 1;
+        margin: 0;
+        font-size: 0.75rem;
+        font-weight: 500;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+      }
+      .sec__aside {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        font-variant-numeric: tabular-nums;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+
+      /* Campos (DetailRow: rótulo pequeno em cima, valor embaixo) */
+      .fields {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 1rem 1.25rem;
+        margin: 0;
+      }
+      .fields--2 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .fields > div {
+        min-width: 0;
+      }
+      .fields dt {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        margin-bottom: 0.25rem;
+      }
+      .fields dd {
+        margin: 0;
+        font-size: 0.875rem;
+        min-height: 1.5rem;
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        flex-wrap: wrap;
+        overflow-wrap: anywhere;
+      }
+      .fields .wide {
+        grid-column: 1 / -1;
+      }
+      .fields .none {
+        color: hsl(var(--text-faint));
+      }
+      .fields small {
+        color: hsl(var(--muted-foreground));
+        font-size: 0.75rem;
+      }
+
+      /* Progresso (Progress do shadcn: trilho muted, barra primary) */
+      .prog {
+        height: 0.5rem;
+        border-radius: 9999px;
+        background: hsl(var(--muted));
+        overflow: hidden;
+      }
+      .prog > span {
+        display: block;
+        height: 100%;
+        background: hsl(var(--primary));
+        border-radius: 9999px;
+      }
+      .prog--thin {
+        height: 0.25rem;
+      }
+      .prog-line {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+      }
+      .prog-line .prog {
+        flex: 1;
+      }
+      .prog-line strong {
+        font-size: 1.25rem;
+        font-variant-numeric: tabular-nums;
+      }
+      .prog-note {
+        margin: 0.5rem 0 0;
+        font-size: 0.8125rem;
+        color: hsl(var(--text-soft));
+      }
+
+      /* Pessoa (avatar + nome + papel) */
+      .people {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.75rem;
+      }
+      .person {
+        display: flex;
+        align-items: center;
+        gap: 0.625rem;
+        min-width: 0;
+      }
+      .person .avatar {
+        width: 2rem;
+        height: 2rem;
+        font-size: 0.6875rem;
+        flex-shrink: 0;
+      }
+      .person__txt {
+        min-width: 0;
+        font-size: 0.875rem;
+        line-height: 1.3;
+      }
+      .person__txt small {
+        display: block;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+
+      /* LINHA DE ENTIDADE — tudo que abre outra ficha.
+         Affordance: chevron sempre visível + hover com fundo e borda. */
+      .elist {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+      }
+      .erow {
+        position: relative;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.625rem 0.625rem 0.625rem 0.75rem;
+        border-radius: calc(var(--radius) - 2px);
+        border: 1px solid transparent;
+        cursor: pointer;
+        transition:
+          background-color 0.15s,
+          border-color 0.15s;
+      }
+      .elist > li + li .erow {
+        border-top-color: hsl(var(--border));
+        border-top-left-radius: 0;
+        border-top-right-radius: 0;
+      }
+      .erow:hover,
+      .elist > li + li .erow:hover {
+        background: hsl(var(--elevated));
+        border-color: hsl(var(--text-faint));
+        border-radius: calc(var(--radius) - 2px);
+      }
+      .elist:has(> li > .erow--card) {
+        gap: 0.5rem;
+      }
+      .elist > li + li .erow--card {
+        border-color: hsl(var(--border));
+        border-radius: calc(var(--radius) - 2px);
+      }
+      .erow--static {
+        cursor: default;
+      }
+      .erow.erow--static:hover {
+        background: transparent;
+        border-color: transparent;
+      }
+      .elist > li + li .erow--static:hover {
+        border-top-color: hsl(var(--border));
+        border-radius: 0;
+      }
+      .erow--card {
+        border-color: hsl(var(--border));
+      }
+      .erow__lead {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        min-width: 0;
+      }
+      .erow__icon {
+        width: 2rem;
+        height: 2rem;
+        border-radius: calc(var(--radius) - 2px);
+        background: hsl(var(--muted));
+        color: hsl(var(--text-soft));
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .erow__icon svg {
+        width: 1rem;
+        height: 1rem;
+      }
+      .erow__date {
+        width: 3rem;
+        flex-shrink: 0;
+        font-size: 0.8125rem;
+        font-variant-numeric: tabular-nums;
+        color: hsl(var(--text-soft));
+      }
+      .erow__date small {
+        display: block;
+        font-size: 0.6875rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .erow__txt {
+        min-width: 0;
+      }
+      .erow__title {
+        display: block;
+        font-size: 0.875rem;
+        font-weight: 500;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .erow__meta {
+        display: block;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .erow__side {
+        text-align: right;
+        font-size: 0.875rem;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 0.125rem;
+      }
+      .erow__side .badge {
+        font-weight: 600;
+      }
+      .erow__chev {
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+      }
+      .erow:hover .erow__chev {
+        color: hsl(var(--foreground));
+      }
+
+      /* Resumo financeiro do projeto: três portas para recortes */
+      .fin3 {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.625rem;
+      }
+      .fin {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        gap: 0.125rem;
+        padding: 0.75rem 2rem 0.75rem 0.875rem;
+        border: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) + 2px);
+        background: hsl(var(--card));
+        text-align: left;
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+        transition:
+          background-color 0.15s,
+          border-color 0.15s;
+      }
+      .fin:hover {
+        background: hsl(var(--elevated));
+        border-color: hsl(var(--text-faint));
+      }
+      .fin__label {
+        font-size: 0.8125rem;
+        color: hsl(var(--muted-foreground));
+        display: flex;
+        align-items: center;
+        gap: 0.25rem;
+      }
+      .fin__value {
+        font-size: 1.125rem;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .fin__sub {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .fin__chev {
+        position: absolute;
+        top: 50%;
+        right: 0.625rem;
+        transform: translateY(-50%);
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+      }
+      .fin:hover .fin__chev {
+        color: hsl(var(--foreground));
+      }
+      .fin.st-crit {
+        border-color: hsl(var(--status-crit-border));
+      }
+      .fin.st-crit .fin__label {
+        color: hsl(var(--status-crit-ink));
+        font-weight: 500;
+      }
+      .fin.st-crit .fin__label svg {
+        width: 0.8125rem;
+        height: 0.8125rem;
+      }
+
+      /* Recorte: resumo no topo */
+      .cut-sum {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: 0.5rem 2rem;
+      }
+      .cut-sum__n {
+        display: flex;
+        flex-direction: column;
+        gap: 0.125rem;
+      }
+      .cut-sum__n span {
+        font-size: 0.8125rem;
+        color: hsl(var(--muted-foreground));
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+      }
+      .cut-sum__n strong {
+        font-size: 1.75rem;
+        line-height: 1.15;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .cut-sum__n--sm strong {
+        font-size: 1.25rem;
+      }
+      .cut-tabs {
+        display: inline-flex;
+        padding: 3px;
+        gap: 2px;
+        border: 1px solid hsl(var(--border));
+        background: hsl(var(--card));
+        border-radius: var(--radius);
+      }
+      .cut-tabs button {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        height: 1.875rem;
+        padding: 0 0.75rem;
+        border: 0;
+        border-radius: calc(var(--radius) - 3px);
+        background: transparent;
+        color: hsl(var(--text-soft));
+        font-size: 0.8125rem;
+        font-weight: 500;
+        cursor: pointer;
+      }
+      .cut-tabs button[aria-selected='true'] {
+        background: hsl(var(--muted));
+        color: hsl(var(--foreground));
+      }
+      .cut-tabs .chip__n {
+        line-height: 1.125rem;
+      }
+
+      /* Histórico de cobrança: linha do tempo vertical */
+      .tl {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .tl li {
+        position: relative;
+        display: grid;
+        grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+        gap: 0.625rem;
+        padding-bottom: 0.875rem;
+        font-size: 0.875rem;
+      }
+      .tl li:last-child {
+        padding-bottom: 0;
+      }
+      .tl li::before {
+        content: '';
+        position: absolute;
+        left: 0.75rem;
+        top: 1.5rem;
+        bottom: 0;
+        width: 1px;
+        background: hsl(var(--border));
+      }
+      .tl li:last-child::before {
+        display: none;
+      }
+      .tl__dot {
+        width: 1.5rem;
+        height: 1.5rem;
+        border-radius: 9999px;
+        border: 1px solid hsl(var(--border));
+        background: hsl(var(--card));
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: hsl(var(--text-soft));
+      }
+      .tl__dot svg {
+        width: 0.75rem;
+        height: 0.75rem;
+      }
+      .tl__dot.is-ok {
+        background: var(--emerald-bg);
+        border-color: var(--emerald-bd);
+        color: var(--emerald-ink);
+      }
+      .tl__dot.is-crit {
+        background: var(--rose-bg);
+        border-color: var(--rose-bd);
+        color: var(--rose-ink);
+      }
+      .tl small {
+        display: block;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .tl__when {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .note-box {
+        font-size: 0.875rem;
+        color: hsl(var(--text-soft));
+        background: hsl(var(--elevated));
+        border: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) - 2px);
+        padding: 0.75rem 0.875rem;
+        margin: 0;
+        display: flex;
+        gap: 0.5rem;
+      }
+      .note-box svg {
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+        margin-top: 0.125rem;
+      }
+
+      /* Tarefa: o cartão do TaskDetailDialog (conteúdo + lateral de detalhes) */
+      .wb--task {
+        padding: 0;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 15rem;
+        gap: 0;
+        align-items: start;
+      }
+      .task-main {
+        padding: 1.25rem 1.5rem 1.5rem;
+        display: flex;
+        flex-direction: column;
+        gap: 2rem;
+        min-width: 0;
+      }
+      .task-aside {
+        align-self: stretch;
+        padding: 1.25rem 1.25rem;
+        border-left: 1px solid hsl(var(--border));
+        background: hsl(var(--elevated) / 0.4);
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+      }
+      .drow {
+        display: block;
+        width: calc(100% + 1rem);
+        margin: 0 -0.5rem;
+        padding: 0.25rem 0.5rem;
+        border: 0;
+        border-radius: calc(var(--radius) - 2px);
+        background: transparent;
+        text-align: left;
+        font: inherit;
+        color: inherit;
+      }
+      button.drow {
+        cursor: pointer;
+      }
+      button.drow:hover {
+        background: hsl(var(--muted));
+      }
+      .drow__l {
+        display: block;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        margin-bottom: 0.25rem;
+      }
+      .drow__v {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        min-height: 1.5rem;
+        font-size: 0.875rem;
+        min-width: 0;
+      }
+      .drow__v .avatar {
+        width: 1.5rem;
+        height: 1.5rem;
+        font-size: 0.625rem;
+      }
+      .desc-text {
+        margin: 0;
+        font-size: 0.875rem;
+        color: hsl(var(--text-soft));
+        white-space: pre-line;
+      }
+      .check {
+        list-style: none;
+        margin: 0 -0.5rem;
+        padding: 0;
+      }
+      .check li label {
+        display: flex;
+        align-items: center;
+        gap: 0.625rem;
+        padding: 0.375rem 0.5rem;
+        border-radius: calc(var(--radius) - 2px);
+        font-size: 0.875rem;
+        cursor: pointer;
+      }
+      .check li label:hover {
+        background: hsl(var(--elevated));
+      }
+      .check input {
+        width: 1rem;
+        height: 1rem;
+        margin: 0;
+        accent-color: hsl(var(--primary));
+      }
+      .check .is-done span {
+        color: hsl(var(--muted-foreground));
+        text-decoration: line-through;
+      }
+      .check .req {
+        color: hsl(var(--muted-foreground));
+        margin-left: 0.25rem;
+      }
+      .check__due {
+        margin-left: auto;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        font-variant-numeric: tabular-nums;
+      }
+      .legend-req {
+        margin: 0.5rem 0 0;
+        font-size: 0.75rem;
+        color: hsl(var(--text-faint));
+      }
+      .feed {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 0.875rem;
+      }
+      .feed li {
+        display: flex;
+        gap: 0.625rem;
+        font-size: 0.875rem;
+      }
+      .feed .avatar {
+        width: 1.75rem;
+        height: 1.75rem;
+        font-size: 0.625rem;
+        flex-shrink: 0;
+      }
+      .feed small {
+        display: block;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .feed b {
+        font-weight: 500;
+      }
+
+      /* Diário — casca do ProjectDiaryDrawer, agora janela larga */
+      .dh {
+        flex-shrink: 0;
+        padding: 1.25rem 1.5rem 1rem;
+        padding-right: 3.5rem;
+        border-bottom: 1px solid hsl(var(--border));
+      }
+      .dh__top {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+      }
+      .dh__tile {
+        padding: 0.5rem;
+        border-radius: var(--radius);
+        background: hsl(var(--primary));
+        color: hsl(var(--primary-foreground));
+        display: flex;
+      }
+      .dh__tile svg {
+        width: 1rem;
+        height: 1rem;
+      }
+      .dh__meta {
+        margin-top: 1rem;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, auto));
+        justify-content: start;
+        gap: 0.5rem 1.5rem;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .dh__meta > span {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        min-width: 0;
+      }
+      .dh__meta svg {
+        width: 0.75rem;
+        height: 0.75rem;
+      }
+      .dtabs {
+        margin-top: 1rem;
+        display: flex;
+        gap: 0.25rem;
+        overflow-x: auto;
+      }
+      .dtabs button {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        padding: 0.375rem 0.75rem;
+        border: 0;
+        border-radius: var(--radius);
+        background: transparent;
+        color: hsl(var(--muted-foreground));
+        font-size: 0.75rem;
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+      .dtabs button:hover {
+        background: hsl(var(--elevated));
+      }
+      .dtabs button[aria-selected='true'] {
+        background: hsl(var(--primary));
+        color: hsl(var(--primary-foreground));
+      }
+      .dtabs svg {
+        width: 0.875rem;
+        height: 0.875rem;
+      }
+      .stat-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.625rem;
+      }
+      .stat {
+        border: 1px solid hsl(var(--border));
+        border-radius: var(--radius);
+        padding: 0.75rem;
+      }
+      .stat span {
+        display: block;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .stat strong {
+        font-size: 1.25rem;
+        font-variant-numeric: tabular-nums;
+      }
+      .diary-cols {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 1.75rem;
+      }
+
+      /* Carregando / erro dentro da janela */
+      .sk {
+        display: block;
+        background: hsl(var(--muted));
+        border-radius: calc(var(--radius) - 2px);
+        animation: pulse 1.6s ease-in-out infinite;
+      }
+      @keyframes pulse {
+        50% {
+          opacity: 0.5;
+        }
+      }
+      .werr {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        padding: 2.5rem 1.5rem;
+      }
+      .werr__tile {
+        width: 3rem;
+        height: 3rem;
+        border-radius: 9999px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid;
+        margin-bottom: 1rem;
+      }
+      .werr__tile svg {
+        width: 1.375rem;
+        height: 1.375rem;
+      }
+      .werr h3 {
+        margin: 0;
+        font-size: 1rem;
+        font-weight: 600;
+      }
+      .werr p {
+        margin: 0.375rem 0 1.25rem;
+        max-width: 26rem;
+        font-size: 0.875rem;
+        color: hsl(var(--muted-foreground));
+      }
+
+      /* Aviso (toast do sonner) */
+      .toast {
+        position: fixed;
+        left: 50%;
+        bottom: 1.25rem;
+        transform: translateX(-50%);
+        z-index: 400;
+        max-width: calc(100% - 2rem);
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.75rem 1rem;
+        background: hsl(var(--popover));
+        color: hsl(var(--foreground));
+        border: 1px solid hsl(var(--border));
+        border-radius: var(--radius);
+        box-shadow:
+          0 10px 15px -3px rgb(0 0 0 / 0.1),
+          0 4px 6px -4px rgb(0 0 0 / 0.1);
+        font-size: 0.875rem;
+        animation: fade-in 0.15s ease-out;
+      }
+      .toast[hidden] {
+        display: none;
+      }
+      .toast svg {
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-soft));
+      }
+      .toast code {
+        font-size: 0.75rem;
+        overflow-wrap: anywhere;
+      }
+
+      /* ===================================================================
+         RESPONSIVO DA JANELA
+         =================================================================== */
+      @media (max-width: 47.99rem) {
+        .wb--task {
+          display: flex;
+          flex-direction: column;
+        }
+        .task-aside {
+          order: -1;
+          border-left: 0;
+          border-bottom: 1px solid hsl(var(--border));
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 0.5rem 1rem;
+          padding: 1rem 1.5rem;
+        }
+        .fields {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .stat-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .diary-cols {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .dh__meta {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      /* CELULAR: tela cheia; trilha+cabeçalho fixos em cima, ações fixas
+         embaixo, só o corpo rola. */
+      @media (max-width: 39.99rem) {
+        .win-layer {
+          padding: 0;
+        }
+        .win,
+        .win--diario {
+          max-width: none;
+          width: 100%;
+          height: 100dvh;
+          max-height: none;
+          border: 0;
+          border-radius: 0;
+        }
+        .trail {
+          padding-left: 0.5rem;
+        }
+        .crumbs-w li:not(:last-child) {
+          display: none;
+        }
+        .crumbs-w li:last-child {
+          max-width: 100%;
+          flex-shrink: 1;
+        }
+        .crumbs-w li:last-child > svg {
+          display: none;
+        }
+        .wh,
+        .dh {
+          padding: 1rem 3.25rem 0.875rem 1rem;
+        }
+        .wh__title {
+          font-size: 1.1875rem;
+        }
+        .wb,
+        .task-main {
+          padding: 1rem 1rem 1.5rem;
+        }
+        .task-aside {
+          padding: 1rem;
+        }
+        .wf {
+          padding: 0.625rem 1rem calc(0.625rem + env(safe-area-inset-bottom));
+        }
+        .wf > .btn,
+        .wf__end > .btn {
+          flex: 1 1 auto;
+        }
+        .wf__start {
+          margin-right: 0;
+          flex: 1 1 100%;
+          justify-content: center;
+        }
+        .fin3 {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .fields,
+        .fields--2 {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 0.875rem 1rem;
+        }
+        .people {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .fields .wide-m {
+          grid-column: 1 / -1;
+        }
+        /* Linha com crachá: o crachá desce para baixo do texto. */
+        .erow:has(.erow__side .badge) {
+          grid-template-columns: minmax(0, 1fr) auto;
+        }
+        .erow:has(.erow__side .badge) .erow__side {
+          grid-column: 1;
+          grid-row: 2;
+          flex-direction: row;
+          align-items: center;
+          justify-content: flex-start;
+          gap: 0.5rem;
+          padding-left: 2.75rem;
+          margin-top: -0.25rem;
+        }
+        .erow:has(.erow__date) .erow__side {
+          padding-left: 3.25rem;
+        }
+        .erow:has(.erow__side .badge) .erow__chev {
+          grid-column: 2;
+          grid-row: 1 / span 2;
+        }
+        .erow__date {
+          width: 2.5rem;
+        }
+        .cut-sum__n strong {
+          font-size: 1.5rem;
+        }
+      }
+
+      /* ===================================================================
+         NOVO v2: BARRA DE FILTRO DA JANELA (tudo o que é novo está aqui)
+         Busca (.search), crachá (.count-badge), chips removíveis (.tag),
+         .linkish e o vazio (.empty) são os de filtros.html, sem alteração.
+         =================================================================== */
+
+      /* Recorte: só a lista rola. */
+      .wcut {
+        flex-shrink: 0;
+        padding: 1.25rem 1.5rem 0.75rem;
+        transition: padding 0.15s ease-out;
+      }
+      .wcut .cut-sum__n strong {
+        transition: font-size 0.15s ease-out;
+      }
+      .wcut .cut-sum__n span {
+        transition: font-size 0.15s ease-out;
+      }
+      .wcut.is-compact {
+        padding-top: 0.625rem;
+        padding-bottom: 0.375rem;
+      }
+      .wcut.is-compact .cut-sum {
+        align-items: baseline;
+        gap: 0.25rem 1.25rem;
+      }
+      .wcut.is-compact .cut-sum__n {
+        flex-direction: row;
+        align-items: baseline;
+        gap: 0.375rem;
+      }
+      .wcut.is-compact .cut-sum__n span {
+        font-size: 0.75rem;
+      }
+      .wcut.is-compact .cut-sum__n strong,
+      .wcut.is-compact .cut-sum__n--sm strong {
+        font-size: 1rem;
+        letter-spacing: -0.01em;
+      }
+      .wl {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: 0.375rem 1.5rem 1.25rem;
+      }
+
+      /* A barra */
+      .fx {
+        flex-shrink: 0;
+        padding: 0.25rem 1.5rem 0.5rem;
+        background: hsl(var(--card));
+        border-bottom: 1px solid transparent;
+        transition: border-color 0.15s;
+      }
+      .fx.is-scrolled {
+        border-bottom-color: hsl(var(--border));
+      }
+      /* Na ficha: gruda no topo do corpo enquanto a seção está à vista. */
+      .wb .fx {
+        position: sticky;
+        top: -1.25rem;
+        z-index: 2;
+        margin: 0 -1.5rem 0.25rem;
+        padding: 0.5rem 1.5rem 0.5rem;
+      }
+      .fx__bar {
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        min-width: 0;
+      }
+      .fx .search {
+        flex: 1 1 10rem;
+        width: auto;
+        min-width: 8.5rem;
+        margin-right: 0.25rem;
+      }
+      .fx .search__hint {
+        left: auto;
+        right: 0;
+      }
+      .fx__menus {
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        flex-shrink: 0;
+      }
+      /* Ordenar mora na linha de leitura, à direita (GitHub: "Sort ▾" no
+         cabeçalho da lista), e não na barra: a barra é só de filtro. */
+      .fx__sortwrap {
+        flex-shrink: 0;
+        margin: -0.25rem -0.5rem -0.25rem auto;
+      }
+      .fx .fx__mobile {
+        display: none;
+      }
+      .mbtn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        height: 2.25rem;
+        padding: 0 0.5rem 0 0.75rem;
+        border: 1px solid hsl(var(--input));
+        border-radius: calc(var(--radius) - 2px);
+        background: hsl(var(--card));
+        color: hsl(var(--text-soft));
+        font-size: 0.8125rem;
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+        transition:
+          background-color 0.15s,
+          border-color 0.15s,
+          color 0.15s;
+      }
+      .mbtn:hover {
+        background: hsl(var(--accent));
+        color: hsl(var(--foreground));
+      }
+      .mbtn.is-on {
+        color: hsl(var(--foreground));
+      }
+      .mbtn[aria-expanded='true'] {
+        border-color: hsl(var(--ring));
+        color: hsl(var(--foreground));
+      }
+      .mbtn svg {
+        width: 0.875rem;
+        height: 0.875rem;
+        color: hsl(var(--text-faint));
+        flex-shrink: 0;
+      }
+      .mbtn .count-badge {
+        min-width: 1.125rem;
+        height: 1.125rem;
+        font-size: 0.625rem;
+      }
+      /* Ordenar: sem borda — não é filtro, não esconde linha. */
+      .mbtn--sort {
+        border-color: transparent;
+        padding-left: 0.5rem;
+      }
+      .mbtn--sort .mbtn__lead {
+        width: 0.9375rem;
+        height: 0.9375rem;
+      }
+
+      /* Linha de leitura (assinatura): contagem + chips que quebram linha. */
+      .fx__read {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.5rem;
+        margin-top: 0.5rem;
+      }
+      .fx__readmain {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.375rem;
+        min-height: 1.75rem;
+        font-size: 0.8125rem;
+      }
+      .mbtn--sort {
+        height: 2.25rem;
+      }
+      .fx__count {
+        margin-right: 0.25rem;
+        color: hsl(var(--muted-foreground));
+        font-size: 0.75rem;
+        font-variant-numeric: tabular-nums;
+      }
+      .fx__count.is-filtered {
+        color: hsl(var(--foreground));
+        font-size: 0.8125rem;
+        font-weight: 500;
+      }
+      .fx__count .muted-t {
+        font-weight: 400;
+      }
+
+      /* Menu (≥ 640px). Fica fora da .win, posicionado por JS — no React é
+         o Popover do Radix em portal, como o FilterPanel. */
+      .menu {
+        position: fixed;
+        z-index: 260;
+        width: 16.5rem;
+        max-height: 21rem;
+        display: flex;
+        flex-direction: column;
+        background: hsl(var(--popover));
+        color: hsl(var(--foreground));
+        border: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) + 2px);
+        box-shadow:
+          0 10px 15px -3px rgb(0 0 0 / 0.1),
+          0 4px 6px -4px rgb(0 0 0 / 0.1);
+        animation: pop-in 0.12s ease-out;
+      }
+      .menu[hidden] {
+        display: none;
+      }
+      .menu--wide {
+        width: 18.5rem;
+      }
+      @keyframes pop-in {
+        from {
+          opacity: 0;
+          transform: translateY(-4px);
+        }
+      }
+      .menu__cap {
+        margin: 0;
+        padding: 0.625rem 0.75rem 0.25rem;
+        font-size: 0.6875rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+      }
+      .menu__search {
+        position: relative;
+        padding: 0.25rem 0.5rem 0.25rem;
+      }
+      .menu__search svg {
+        position: absolute;
+        left: 1.125rem;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 0.875rem;
+        height: 0.875rem;
+        color: hsl(var(--text-faint));
+        pointer-events: none;
+      }
+      .menu__search input {
+        width: 100%;
+        height: 2rem;
+        padding: 0 0.5rem 0 1.875rem;
+        border: 1px solid hsl(var(--input));
+        border-radius: calc(var(--radius) - 2px);
+        background: hsl(var(--card));
+        color: hsl(var(--foreground));
+        font: inherit;
+        font-size: 0.8125rem;
+      }
+      .menu__search input::placeholder {
+        color: hsl(var(--muted-foreground));
+      }
+      .menu__search input:focus-visible {
+        border-color: hsl(var(--ring));
+        box-shadow: 0 0 0 1px hsl(var(--ring));
+      }
+      .menu__list {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        padding: 0.25rem;
+      }
+      .menu__group {
+        margin: 0;
+        padding: 0.5rem 0.5rem 0.25rem;
+        font-size: 0.6875rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+      }
+      .menu__sep {
+        height: 1px;
+        margin: 0.25rem -0.25rem;
+        background: hsl(var(--border));
+      }
+      .menu__none {
+        margin: 0;
+        padding: 0.75rem 0.5rem;
+        text-align: center;
+        font-size: 0.8125rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .menu__foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        padding: 0.375rem 0.5rem 0.375rem 0.375rem;
+        border-top: 1px solid hsl(var(--border));
+      }
+      .menu__kbd {
+        font-size: 0.6875rem;
+        color: hsl(var(--muted-foreground));
+        white-space: nowrap;
+      }
+      .menu__kbd kbd {
+        font: inherit;
+        padding: 0 0.25rem;
+        border: 1px solid hsl(var(--border));
+        border-radius: 3px;
+        background: hsl(var(--elevated));
+      }
+
+      /* Item de menu / faceta / linha da sheet */
+      .mi {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        min-height: 2rem;
+        padding: 0.25rem 0.5rem;
+        border: 0;
+        border-radius: calc(var(--radius) - 4px);
+        background: transparent;
+        color: hsl(var(--foreground));
+        font: inherit;
+        font-size: 0.8125rem;
+        text-align: left;
+        cursor: pointer;
+      }
+      .mi:hover {
+        background: hsl(var(--accent));
+      }
+      .mi:focus-visible {
+        background: hsl(var(--accent));
+        box-shadow: inset 0 0 0 1px hsl(var(--ring));
+      }
+      .mi__box {
+        flex-shrink: 0;
+        width: 1rem;
+        height: 1rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid hsl(var(--text-faint));
+        border-radius: 4px;
+        background: hsl(var(--card));
+        color: transparent;
+      }
+      .mi__box svg {
+        width: 0.75rem;
+        height: 0.75rem;
+        stroke-width: 3;
+      }
+      .mi[aria-checked='true'] .mi__box {
+        background: hsl(var(--primary));
+        border-color: hsl(var(--primary));
+        color: hsl(var(--primary-foreground));
+      }
+      /* Escolha única (ordenar): só o ✓, sem caixa. */
+      .mi__tick {
+        flex-shrink: 0;
+        width: 1rem;
+        height: 1rem;
+        color: transparent;
+      }
+      .mi[aria-checked='true'] .mi__tick {
+        color: hsl(var(--foreground));
+      }
+      .mi__dot {
+        flex-shrink: 0;
+        width: 0.5rem;
+        height: 0.5rem;
+        border-radius: 9999px;
+        background: var(--dot);
+      }
+      .mi__label {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .mi__label small {
+        display: block;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .mi__n {
+        flex-shrink: 0;
+        min-width: 1.25rem;
+        text-align: right;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        font-variant-numeric: tabular-nums;
+      }
+      .mi.is-zero .mi__label {
+        color: hsl(var(--muted-foreground));
+      }
+      .mi--toggle .mi__label {
+        color: hsl(var(--foreground));
+      }
+
+      /* Sheet de baixo (< 640px) — FilterPanel no celular. */
+      .sheet-scrim {
+        position: fixed;
+        inset: 0;
+        z-index: 270;
+        background: rgb(0 0 0 / 0.35);
+        animation: fade-in 0.15s ease-out;
+      }
+      .sheet-scrim[hidden],
+      .sheet[hidden] {
+        display: none;
+      }
+      .sheet {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 280;
+        max-height: 88dvh;
+        display: flex;
+        flex-direction: column;
+        background: hsl(var(--popover));
+        color: hsl(var(--foreground));
+        border: 1px solid hsl(var(--border));
+        border-bottom: 0;
+        border-radius: 1rem 1rem 0 0;
+        box-shadow: 0 -10px 15px -3px rgb(0 0 0 / 0.1);
+        animation: sheet-in 0.2s ease-out;
+      }
+      @keyframes sheet-in {
+        from {
+          transform: translateY(100%);
+        }
+      }
+      .sheet__grab {
+        display: block;
+        width: 2.5rem;
+        height: 0.25rem;
+        margin: 0.5rem auto 0;
+        border-radius: 9999px;
+        background: hsl(var(--border));
+      }
+      .sheet__head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.5rem 1rem 0.25rem;
+      }
+      .sheet__head h2 {
+        margin: 0;
+        font-size: 1rem;
+        font-weight: 600;
+      }
+      .sheet__head p {
+        margin: 0;
+        font-size: 0.8125rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .sheet__body {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: 0 0.75rem 0.75rem;
+      }
+      .sheet__sec + .sheet__sec {
+        border-top: 1px solid hsl(var(--border));
+      }
+      .sheet__sec h3 {
+        margin: 0;
+        padding: 0.875rem 0.25rem 0.25rem;
+        font-size: 0.6875rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--text-soft));
+      }
+      .sheet .mi {
+        min-height: 2.75rem;
+        font-size: 0.9375rem;
+        padding: 0.25rem;
+      }
+      .sheet .mi__box {
+        width: 1.125rem;
+        height: 1.125rem;
+      }
+      .sheet .mi__n {
+        font-size: 0.8125rem;
+      }
+      .sheet__foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+        border-top: 1px solid hsl(var(--border));
+        background: hsl(var(--popover));
+      }
+      .sheet__foot .btn--primary {
+        flex: 1;
+        height: 2.75rem;
+      }
+
+      /* PROPOSTA B: trilho de facetas */
+      .win--facet {
+        --win-w: 60rem;
+      }
+      .fct {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: 14.5rem minmax(0, 1fr);
+      }
+      .fct__rail {
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: 0.75rem 0.75rem 1.25rem;
+        border-right: 1px solid hsl(var(--border));
+        background: hsl(var(--elevated));
+      }
+      .fct__main {
+        min-height: 0;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+      }
+      .rail__sec + .rail__sec {
+        margin-top: 0.5rem;
+        padding-top: 0.5rem;
+        border-top: 1px solid hsl(var(--border));
+      }
+      .rail__head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        padding: 0.375rem 0.5rem 0.25rem;
+      }
+      .rail__head h3 {
+        margin: 0;
+        font-size: 0.6875rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--text-soft));
+      }
+      .rail__head .linkish {
+        padding: 0 0.25rem;
+        font-size: 0.75rem;
+      }
+      .rail__more {
+        margin: 0.125rem 0 0 0.25rem;
+        font-size: 0.75rem;
+      }
+      .rail__sort {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+        padding: 0.25rem 0.5rem 0.75rem;
+      }
+      .rail__sort span {
+        font-size: 0.6875rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--text-soft));
+      }
+      .selectish {
+        position: relative;
+      }
+      .selectish select {
+        width: 100%;
+        height: 2.25rem;
+        padding: 0 2rem 0 0.625rem;
+        border: 1px solid hsl(var(--input));
+        border-radius: calc(var(--radius) - 2px);
+        background: hsl(var(--card));
+        color: hsl(var(--foreground));
+        font: inherit;
+        font-size: 0.8125rem;
+        font-weight: 400;
+        appearance: none;
+        cursor: pointer;
+      }
+      .selectish svg {
+        position: absolute;
+        right: 0.625rem;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+        pointer-events: none;
+      }
+      .fct .wcut {
+        padding-top: 1rem;
+      }
+
+      /* Peças da v1 que continuam (Highlight, vazio em escala de janela). */
+      .hl {
+        background: var(--amber-bg);
+        color: inherit;
+        border-radius: 2px;
+        box-shadow: 0 0 0 1px var(--amber-bd);
+      }
+      .empty--win {
+        padding: 2rem 1rem 1.5rem;
+      }
+      .empty--win p {
+        margin-bottom: 1rem;
+      }
+      .erow__meta .sortkey {
+        color: hsl(var(--text-soft));
+        font-weight: 500;
+      }
+
+      /* Palco do protótipo: com a janela aberta o fundo não rola (no app,
+         o Dialog do Radix trava a rolagem do body). */
+      body {
+        height: 100dvh;
+        overflow: hidden;
+      }
+      /* Palco do protótipo */
+      .stage {
+        min-height: calc(100dvh - 3rem);
+        padding: 2rem;
+        display: grid;
+        gap: 1rem;
+        align-content: start;
+        max-width: 72rem;
+        margin: 0 auto;
+      }
+      .stage__row {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 1rem;
+      }
+      .stage .ghost {
+        height: 7rem;
+        border-radius: calc(var(--radius) + 4px);
+        background: hsl(var(--card));
+        border: 1px solid hsl(var(--border));
+      }
+      .stage .ghost--tall {
+        height: 22rem;
+      }
+      .proto-note {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .proto-note code {
+        color: hsl(var(--foreground));
+      }
+
+      @media (max-width: 39.99rem) {
+        .wcut {
+          padding: 0.625rem 1rem 0.25rem;
+        }
+        .wl {
+          padding: 0.25rem 1rem 1rem;
+        }
+        .fx {
+          padding: 0.25rem 1rem 0.375rem;
+        }
+        .wb .fx {
+          top: -1rem;
+          margin: 0 -1rem 0.25rem;
+          padding: 0.5rem 1rem 0.375rem;
+        }
+        .fx__menus,
+        .fx__sortwrap {
+          display: none;
+        }
+        .fx .fx__mobile {
+          display: inline-flex;
+          height: 2.5rem;
+          padding: 0 0.75rem;
+          font-size: 0.875rem;
+        }
+        .fx .search input {
+          height: 2.5rem;
+          font-size: 1rem;
+        }
+        .fx .search {
+          margin-right: 0;
+        }
+        .fct {
+          display: flex;
+          flex-direction: column;
+        }
+        .fct__rail {
+          display: none;
+        }
+        .fct__main {
+          flex: 1;
+        }
+        .stage__row {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="proto-bar" aria-label="Controles do protótipo">
+      <span class="proto-bar__tag">Protótipo · Filtro nas janelas v2</span>
+      <div class="proto-group">
+        <span>Proposta:</span>
+        <div class="proto-seg" id="pSeg">
+          <button type="button" data-p="a">A · barra + menus (recomendada)</button>
+          <button type="button" data-p="b">B · painel lateral</button>
+        </div>
+      </div>
+      <div class="proto-group">
+        <span>Janela:</span>
+        <div class="proto-seg" id="wSeg">
+          <button type="button" data-w="negociacoes">Negociações ativas</button>
+          <button type="button" data-w="atividades">Atividades abertas</button>
+          <button type="button" data-w="recebido">Recebido no mês</button>
+          <button type="button" data-w="projeto">Projeto · tarefas</button>
+        </div>
+      </div>
+      <div class="proto-group">
+        <span>Estado:</span>
+        <div class="proto-seg" id="fSeg">
+          <button type="button" data-f="limpo">Sem filtro</button>
+          <button type="button" data-f="menu">Menu aberto</button>
+          <button type="button" data-f="filtrado">2 filtros</button>
+          <button type="button" data-f="vazio">Vazio</button>
+        </div>
+      </div>
+      <div class="proto-group">
+        <span>Tema:</span>
+        <div class="proto-seg" id="themeSeg">
+          <button type="button" data-theme="light" aria-pressed="true">Claro</button>
+          <button type="button" data-theme="dark" aria-pressed="false">Escuro</button>
+        </div>
+      </div>
+      <span class="proto-note" id="protoNote"></span>
+    </div>
+
+    <main class="stage" aria-hidden="true">
+      <div class="stage__row"><div class="ghost"></div><div class="ghost"></div><div class="ghost"></div><div class="ghost"></div></div>
+      <div class="ghost ghost--tall"></div>
+    </main>
+
+    <div class="win-layer" id="winLayer">
+      <div class="win-scrim"></div>
+      <div class="win" id="win" role="dialog" aria-modal="true" aria-labelledby="winTitle"></div>
+      <div class="menu" id="menu" role="menu" hidden></div>
+      <div class="sheet-scrim" id="sheetScrim" hidden></div>
+      <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden></div>
+    </div>
+
+    <script>
+      /* =====================================================================
+         UTILITÁRIOS (os de janelas.html / v1)
+         ===================================================================== */
+      const TODAY = '2026-12-10'
+      const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+      const nf0 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 })
+      const brl = (v) => 'R$ ' + nf0.format(v)
+      const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
+      const brs = (s) => `${s.slice(8, 10)}/${s.slice(5, 7)}`
+      const WD = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
+      const wd = (s) => WD[new Date(s + 'T12:00').getDay()]
+      const fold = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+      const badge = ([label, cls]) => `<span class="badge ${cls}">${esc(label)}</span>`
+      const chev = '<i data-lucide="chevron-right" class="erow__chev"></i>'
+      const isMobile = () => matchMedia('(max-width: 39.99rem)').matches
+      const cmpStr = (a, b) => String(a ?? '').localeCompare(String(b ?? ''), 'pt-BR')
+      const cmpDate = (a, b) => (a ?? '9999').localeCompare(b ?? '9999')
+      const andJoin = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} e ${xs[xs.length - 1]}` : xs[0] || '')
+
+      function hl(text, q) {
+        const t = String(text ?? '')
+        const k = fold(q.trim())
+        if (!k) return esc(t)
+        const i = fold(t).indexOf(k)
+        if (i < 0) return esc(t)
+        return `${esc(t.slice(0, i))}<mark class="hl">${esc(t.slice(i, i + k.length))}</mark>${esc(t.slice(i + k.length))}`
+      }
+      const erow = ({ label, lead, side = '', card = false, open }) =>
+        `<div class="erow ${card ? 'erow--card' : ''}">${lead}<span class="erow__side">${side}</span>${chev}<button type="button" class="hit-btn" aria-label="${esc(label)}" ${open ? `data-open="${esc(open)}"` : ''}></button></div>`
+      const iconLead = (icon, title, meta) =>
+        `<span class="erow__lead"><span class="erow__icon"><i data-lucide="${icon}"></i></span><span class="erow__txt"><span class="erow__title">${title}</span><span class="erow__meta">${meta}</span></span></span>`
+      const dateLead = (d, title, meta) =>
+        `<span class="erow__lead"><span class="erow__date">${brs(d)}<small>${wd(d)}</small></span><span class="erow__txt"><span class="erow__title">${title}</span><span class="erow__meta">${meta}</span></span></span>`
+      const sec = (title, body, aside = '') =>
+        `<section><div class="sec__head"><h3>${title}</h3>${aside ? `<span class="sec__aside">${aside}</span>` : ''}</div>${body}</section>`
+
+      /* Rótulos: os mapas de src/lib/enums.ts */
+      const TEAM = { hv: 'Helena Vasconcelos', lf: 'Larissa Fontes', ra: 'Rafael Antunes', cn: 'Camila Nogueira', jp: 'Juliana Prado', tm: 'Tiago Mello' }
+      const WORK = { not_started: ['Não iniciada', 'b-neutral'], in_progress: ['Em andamento', 'b-blue'], completed: ['Concluída', 'b-emerald'] }
+      const STAGE = { lead_received: 'Lead recebido', qualified: 'Qualificado', proposal_sent: 'Proposta enviada', negotiating: 'Em negociação', closing: 'Fechamento' }
+      const ORIGIN = { instagram: 'Instagram', referral: 'Indicação', website: 'Site', event: 'Evento', other: 'Outro' }
+      const SERVICE = { architecture: 'Arquitetura', interiors: 'Interiores', structural: 'Estrutural' }
+      const PRIORITY = { urgent: 'Urgente', high: 'Alta', medium: 'Média', low: 'Baixa' }
+      const PRIO_RANK = { urgent: 0, high: 1, medium: 2, low: 3 }
+      const METHOD = { pix: 'PIX', boleto: 'Boleto', card: 'Cartão', ted: 'TED', cash: 'Espécie' }
+
+      /* =====================================================================
+         DADOS (o escritório de janelas.html; hoje: quinta, 10/12/2026)
+         ===================================================================== */
+      const NEGOCIACOES = [
+        ['Residência Jardim Europa', 'Gustavo Lemos Bittencourt', 'lead_received', 'hv', null, 'instagram', 3, null, ['architecture']],
+        ['Apartamento Moema — reforma integral', 'Carolina Duarte', 'lead_received', 'lf', 85000, 'website', 9, '2027-03-01', ['architecture', 'interiors']],
+        ['Lead do Instagram — Vila Madalena', null, 'lead_received', 'lf', null, 'instagram', 1, null, ['interiors']],
+        ['Casa de praia Juquehy', 'Família Albuquerque', 'qualified', 'hv', 140000, 'referral', 12, '2027-02-10', ['architecture', 'structural']],
+        ['Consultório de dermatologia Itaim', 'Patrícia Sena', 'qualified', 'lf', 48000, 'referral', 6, '2027-01-20', ['interiors']],
+        ['Loft industrial Barra Funda', 'Eduardo Sampaio Vilhena', 'qualified', 'hv', 54000, 'event', 34, '2026-12-05', ['architecture']],
+        ['Galpão de distribuição Jundiaí', 'Construtora Pedra Alta Ltda', 'proposal_sent', 'hv', 96000, 'referral', 18, '2027-01-15', ['architecture', 'structural']],
+        ['Restaurante Pinheiros — interiores', 'Grupo Sabor da Vila', 'proposal_sent', 'lf', 72000, 'instagram', 4, '2026-12-22', ['interiors']],
+        ['Casa térrea Alphaville 4', 'Marcos e Lívia Prado', 'proposal_sent', 'hv', 118000, 'website', 41, '2026-11-30', ['architecture', 'interiors']],
+        ['Escritório de advocacia — Paulista', 'Teixeira Advogados', 'negotiating', 'hv', 64000, 'referral', 2, '2026-12-18', ['interiors']],
+        ['Pousada em Cunha', 'Roberto Saldanha', 'negotiating', 'lf', 210000, 'event', 7, '2027-01-08', ['architecture', 'structural']],
+        ['Residência Condomínio Tamboré', 'Beatriz Salgado Pinheiro', 'closing', 'hv', 132000, 'referral', 1, '2026-12-15', ['architecture', 'interiors']],
+      ].map(([name, client, stage, owner, value, origin, stalled, close, services]) => ({ name, client, stage, owner, value, origin, stalled, close, services }))
+
+      const ATIVIDADES = [
+        ['2026-12-04', 'Enviar memorial descritivo para a prefeitura', 'ra', 'Galpão logístico Cajamar', 'not_started', 'high'],
+        ['2026-12-07', 'Ligar para a marmoraria sobre o prazo da bancada', 'cn', 'Loja conceito Oscar Freire', 'in_progress', 'medium'],
+        ['2026-12-09', 'Conferir medidas do terraço com o síndico', 'tm', 'Cobertura Vila Nova Conceição', 'in_progress', 'urgent'],
+        ['2026-12-11', 'Revisar quadro de esquadrias do executivo', 'lf', 'Sede administrativa — Vale do Araguaia', 'in_progress', 'high'],
+        ['2026-12-11', 'Cotar porcelanato 120×120 com dois fornecedores', 'cn', 'Interiores Alphaville — Beatriz', 'not_started', 'medium'],
+        ['2026-12-14', 'Montar apresentação do anteprojeto em PDF', 'ra', 'Cobertura Vila Nova Conceição', 'in_progress', 'medium'],
+        ['2026-12-15', 'Agendar visita técnica ao terreno', 'jp', 'Casa de campo Itaipava', 'not_started', 'low'],
+        ['2026-12-16', 'Responder comentários do condomínio sobre a fachada', 'cn', 'Interiores Alphaville — Beatriz', 'in_progress', 'high'],
+        ['2026-12-17', 'Atualizar cronograma de entregas', 'lf', 'Geminadas Cidade Vera Cruz — Horizonte Norte', 'in_progress', 'medium'],
+        ['2026-12-18', 'Levantamento fotográfico do apartamento', 'tm', 'Reforma de apartamento — Eduardo Vilhena', 'not_started', 'low'],
+        ['2026-12-21', 'Compatibilizar projeto elétrico com o forro', 'ra', 'Escritório Faria Lima', 'in_progress', 'high'],
+        ['2026-12-22', 'Briefing de interiores com a Dra. Renata', 'hv', 'Clínica odontológica Jardins', 'not_started', 'medium'],
+        ['2027-01-08', 'Detalhar marcenaria da suíte master', 'jp', 'Cobertura Vila Nova Conceição', 'in_progress', 'medium'],
+        ['2027-01-12', 'Revisar orçamento de esquadrias com a Pedra Alta', 'hv', 'Galpão logístico Cajamar', 'not_started', 'low'],
+      ].map(([end, d, who, project, st, prio]) => ({ end, d, who, project, st, prio, late: end < TODAY }))
+
+      const RECEBIDO_NOV = [
+        ['2026-11-02', '2026-11-01', 'Mariana Rezende Andrade', 'Residência Alto de Pinheiros', 'Parcela 1/6 - 0671', 'pix', 2800],
+        ['2026-11-05', '2026-11-05', 'Paulo Teixeira', 'Cobertura Vila Nova Conceição', 'Parcela 4/8 - 0664', 'boleto', 4500],
+        ['2026-11-09', '2026-11-05', 'Ateliê Lume Ltda', 'Loja conceito Oscar Freire', 'Parcela 2/5 - 0642', 'boleto', 2200],
+        ['2026-11-10', '2026-11-10', 'Beatriz Salgado Pinheiro', 'Interiores Alphaville — Beatriz', 'Parcela 5/10 - 0598', 'pix', 6500],
+        ['2026-11-12', '2026-11-10', 'Construtora Horizonte Norte Ltda', 'Geminadas Cidade Vera Cruz — Horizonte Norte', 'Parcela 3/6 - 0620', 'ted', 21000],
+        ['2026-11-16', '2026-11-15', 'Agropecuária Vale do Araguaia S/A', 'Sede administrativa — Vale do Araguaia', 'Parcela 3/4 - 0633', 'ted', 29500],
+        ['2026-11-17', '2026-11-15', 'Construtora Pedra Alta Ltda', 'Escritório Faria Lima', 'Parcela 6/6 - 0612', 'ted', 18000],
+        ['2026-11-20', '2026-11-20', 'Família Moura', 'Casa de campo Itaipava', 'Parcela 2/3 - 0655', 'pix', 9600],
+        ['2026-11-25', '2026-11-20', 'Construtora Pedra Alta Ltda', 'Galpão logístico Cajamar', 'Parcela 6/6 - 0590', 'boleto', 4000],
+        ['2026-11-26', '2026-11-25', 'Paulo Teixeira', 'Cobertura Vila Nova Conceição', 'Parcela 5/8 - 0664', 'boleto', 4500],
+        ['2026-11-28', '2026-11-28', 'Construtora Pedra Alta Ltda', 'Showroom Pedra Alta — Vila Leopoldina', 'Parcela 2/8 - 0604', 'ted', 5750],
+      ].map(([pay, due, client, project, description, method, value]) => ({ pay, due, client, project, description, method, value }))
+
+      const TAREFAS = [
+        ['Briefing com o cliente', 'Briefing', 'ra', '2026-08-14', 'completed'],
+        ['Levantamento cadastral do apartamento', 'Estudo preliminar', 'tm', '2026-08-28', 'completed'],
+        ['Estudo de layout — planta humanizada', 'Layout', 'jp', '2026-09-25', 'completed'],
+        ['Aprovação do layout pelo cliente', 'Layout', 'ra', '2026-10-02', 'completed'],
+        ['Pesquisa de referências de marcenaria', 'Anteprojeto', 'cn', '2026-10-16', 'completed'],
+        ['Anteprojeto — plantas, cortes e fachada', 'Anteprojeto', 'ra', '2026-11-13', 'completed'],
+        ['Consulta prévia ao condomínio', 'Anteprojeto', 'lf', '2026-11-20', 'completed'],
+        ['Pré-dimensionamento da marcenaria', 'Anteprojeto', 'jp', '2026-12-18', 'in_progress'],
+        ['Compatibilização com a estrutura da cobertura', 'Anteprojeto', 'lf', '2026-12-22', 'in_progress'],
+        ['Revisão do anteprojeto com o cliente', 'Anteprojeto', 'ra', '2026-12-23', 'in_progress'],
+        ['Perspectivas da sala e varanda gourmet', 'Perspectivas', 'cn', '2027-01-15', 'not_started'],
+        ['Perspectivas da suíte master', 'Perspectivas', 'cn', '2027-01-22', 'not_started'],
+        ['Memorial de acabamentos', 'Projeto Executivo', 'jp', '2027-02-12', 'not_started'],
+        ['Detalhamento de marcenaria', 'Projeto Executivo', 'jp', '2027-02-26', 'not_started'],
+        ['Projeto luminotécnico', 'Projeto Executivo', 'cn', '2027-03-05', 'not_started'],
+        ['Caderno de especificações para a obra', 'Projeto Executivo', 'ra', '2027-03-19', 'not_started'],
+      ].map(([title, phase, resp, due, st], i) => ({ title, phase, resp, due, st, i }))
+
+      /* =====================================================================
+         LISTAS FILTRÁVEIS — uma definição por lista.
+         dims: { key, label, many (plural no chip), get, opts [[valor, rótulo, ponto?]] | 'auto',
+                 toggle? { key, label, chip, test } }
+         sorts: { key, label, dir, cmp, show? (o que a linha passa a mostrar) }
+         ===================================================================== */
+      const MIN_ITEMS = 5
+      const MAX_VISIBLE_DIMS = 3
+      const MENU_SEARCH_FROM = 8
+
+      const LISTS = {
+        negociacoes: {
+          label: 'Negociações', noun: ['negociação', 'negociações'], searchIn: 'negociação, cliente, responsável', money: (n) => n.value || 0,
+          items: NEGOCIACOES, text: (n) => [n.name, n.client, TEAM[n.owner]],
+          dims: [
+            { key: 'etapa', label: 'Etapa', many: 'etapas', get: (n) => n.stage, opts: Object.entries(STAGE) },
+            { key: 'resp', label: 'Responsável', many: 'pessoas', get: (n) => n.owner, opts: Object.entries(TEAM) },
+            { key: 'origem', label: 'Origem', many: 'origens', get: (n) => n.origin, opts: Object.entries(ORIGIN) },
+            { key: 'servico', label: 'Tipo de serviço', many: 'tipos', get: (n) => n.services, opts: Object.entries(SERVICE) },
+          ],
+          sorts: [
+            { key: 'valor', label: 'Valor', dir: 'maior primeiro', cmp: (a, b) => (b.value || 0) - (a.value || 0) },
+            { key: 'parado', label: 'Parado há', dir: 'mais tempo primeiro', cmp: (a, b) => b.stalled - a.stalled, show: (n) => `parada há ${plural(n.stalled, 'dia', 'dias')}` },
+            { key: 'previsao', label: 'Previsão de fechamento', dir: 'mais próxima primeiro', cmp: (a, b) => cmpDate(a.close, b.close), show: (n) => (n.close ? `fecha em ${brs(n.close)}` : 'sem previsão') },
+            { key: 'nome', label: 'Nome', dir: 'A a Z', cmp: (a, b) => cmpStr(a.name, b.name) },
+          ],
+          row: (n, q, s) =>
+            erow({
+              label: `Abrir negociação ${n.name}`, open: n.name,
+              lead: iconLead('trending-up', hl(n.name, q), `${n.client ? hl(n.client, q) : 'Sem cliente'} · ${STAGE[n.stage]} · ${hl(TEAM[n.owner], q)}${sortShow(s, n)}`),
+              side: n.value ? brl(n.value) : '—',
+            }),
+          screen: ['Ver no Pipeline', '/Negociacoes?status=ativas'],
+        },
+        atividades: {
+          label: 'Atividades', noun: ['atividade', 'atividades'], searchIn: 'descrição, responsável, projeto',
+          items: ATIVIDADES, text: (a) => [a.d, TEAM[a.who], a.project],
+          dims: [
+            {
+              key: 'status', label: 'Status', many: 'status', get: (a) => a.st,
+              opts: [['not_started', 'Não iniciada', 'neutral'], ['in_progress', 'Em andamento', 'blue']],
+              toggle: { key: 'late', label: 'Só com prazo vencido', chip: 'Prazo vencido', test: (a) => a.late },
+            },
+            { key: 'resp', label: 'Responsável', many: 'pessoas', get: (a) => a.who, opts: Object.entries(TEAM) },
+            { key: 'projeto', label: 'Projeto', many: 'projetos', get: (a) => a.project, opts: 'auto' },
+          ],
+          sorts: [
+            { key: 'prazo', label: 'Prazo', dir: 'mais próximo primeiro', cmp: (a, b) => cmpDate(a.end, b.end) },
+            { key: 'prazo-desc', label: 'Prazo', dir: 'mais distante primeiro', cmp: (a, b) => cmpDate(b.end, a.end) },
+            { key: 'prioridade', label: 'Prioridade', dir: 'urgente primeiro', cmp: (a, b) => PRIO_RANK[a.prio] - PRIO_RANK[b.prio] || cmpDate(a.end, b.end), show: (a) => `prioridade ${PRIORITY[a.prio].toLowerCase()}` },
+            { key: 'descricao', label: 'Descrição', dir: 'A a Z', cmp: (a, b) => cmpStr(a.d, b.d) },
+          ],
+          row: (a, q, s) =>
+            erow({
+              label: `Abrir atividade ${a.d}`, open: a.d,
+              lead: dateLead(a.end, hl(a.d, q), `${hl(TEAM[a.who], q)} · ${hl(a.project, q)}${a.late ? ' · <span class="is-late">em atraso</span>' : ''}${sortShow(s, a)}`),
+              side: badge(WORK[a.st]),
+            }),
+          screen: ['Ver na tela de Atividades', '/Atividades?todos=1'],
+        },
+        recebido: {
+          label: 'Parcelas', noun: ['parcela', 'parcelas'], searchIn: 'cliente, descrição, contrato', money: (r) => r.value,
+          items: RECEBIDO_NOV, text: (r) => [r.client, r.description],
+          dims: [
+            { key: 'cliente', label: 'Cliente', many: 'clientes', get: (r) => r.client, opts: 'auto' },
+            { key: 'projeto', label: 'Projeto', many: 'projetos', get: (r) => r.project, opts: 'auto' },
+            { key: 'forma', label: 'Forma de pagamento', many: 'formas', get: (r) => r.method, opts: Object.entries(METHOD) },
+          ],
+          sorts: [
+            { key: 'pagamento', label: 'Data de recebimento', dir: 'mais antiga primeiro', cmp: (a, b) => cmpDate(a.pay, b.pay) },
+            { key: 'valor', label: 'Valor', dir: 'maior primeiro', cmp: (a, b) => b.value - a.value },
+            { key: 'vencimento', label: 'Vencimento', dir: 'mais antigo primeiro', cmp: (a, b) => cmpDate(a.due, b.due) || cmpDate(a.pay, b.pay), show: (r) => `venceu ${brs(r.due)}` },
+            { key: 'cliente', label: 'Cliente', dir: 'A a Z', cmp: (a, b) => cmpStr(a.client, b.client) || cmpDate(a.pay, b.pay) },
+          ],
+          row: (r, q, s) =>
+            erow({
+              label: `Abrir ${r.description} de ${r.client}`, open: `${r.description}`,
+              lead: dateLead(r.pay, `<button type="button" class="ent">${hl(r.client, q)}</button>`, `${hl(r.description, q)} · ${METHOD[r.method]}${sortShow(s, r)}`),
+              side: brl(r.value),
+            }),
+          screen: ['Ver na tela de Recebíveis', '/AccountsReceivable?status=recebido&mes=2026-11'],
+        },
+        tarefas: {
+          label: 'Tarefas do fluxo', noun: ['tarefa', 'tarefas'], searchIn: 'tarefa, fase, responsável',
+          items: TAREFAS, text: (t) => [t.title, t.phase, TEAM[t.resp]],
+          dims: [
+            { key: 'status', label: 'Status', many: 'status', get: (t) => t.st, opts: [['not_started', 'Não iniciada', 'neutral'], ['in_progress', 'Em andamento', 'blue'], ['completed', 'Concluída', 'emerald']] },
+            { key: 'fase', label: 'Fase', many: 'fases', get: (t) => t.phase, opts: 'auto-ordered' },
+            { key: 'resp', label: 'Responsável', many: 'pessoas', get: (t) => t.resp, opts: Object.entries(TEAM) },
+          ],
+          sorts: [
+            { key: 'fluxo', label: 'Ordem do fluxo', dir: 'como no quadro', cmp: (a, b) => a.i - b.i },
+            { key: 'prazo', label: 'Prazo', dir: 'mais próximo primeiro', cmp: (a, b) => cmpDate(a.due, b.due) },
+            { key: 'nome', label: 'Nome', dir: 'A a Z', cmp: (a, b) => cmpStr(a.title, b.title) },
+          ],
+          row: (t, q) =>
+            erow({
+              label: `Abrir tarefa ${t.title}`, open: t.title,
+              lead: iconLead(t.st === 'completed' ? 'circle-check' : t.st === 'in_progress' ? 'circle-dot' : 'circle', hl(t.title, q), `${hl(t.phase, q)} · ${hl(TEAM[t.resp], q)} · prazo ${brs(t.due)}`),
+              side: badge(WORK[t.st]),
+            }),
+        },
+      }
+
+      function sortShow(s, item) {
+        if (!s) return ''
+        const so = s.L.sorts.find((x) => x.key === s.sort)
+        return so && so.show ? ` · <span class="sortkey">${esc(so.show(item))}</span>` : ''
+      }
+
+      /* Opções presentes na lista inteira (as que não existem não aparecem). */
+      function optsOf(L, d) {
+        if (d._opts) return d._opts
+        let opts
+        if (d.opts === 'auto') opts = [...new Set(L.items.flatMap((i) => [].concat(d.get(i))))].sort(cmpStr).map((v) => [v, v])
+        else if (d.opts === 'auto-ordered') opts = [...new Set(L.items.map((i) => d.get(i)))].map((v) => [v, v])
+        else opts = d.opts.filter(([v]) => L.items.some((i) => [].concat(d.get(i)).includes(v)))
+        d._opts = opts
+        return opts
+      }
+      const labelOf = (L, d, v) => (optsOf(L, d).find((o) => o[0] === v) || [v, v])[1]
+
+      /* =====================================================================
+         ESTADO: por lista, local, guardado por nível da pilha
+         ===================================================================== */
+      const F = {}
+      function st(id) {
+        const L = LISTS[id]
+        if (!F[id]) F[id] = { q: '', sel: {}, tog: {}, sort: L.sorts[0].key }
+        F[id].L = L
+        return F[id]
+      }
+      const selOf = (s, k) => s.sel[k] || (s.sel[k] = new Set())
+      const has = (v, set) => [].concat(v).some((x) => set.has(x))
+      const activeDims = (L, s) => L.dims.filter((d) => (s.sel[d.key] && s.sel[d.key].size) || (d.toggle && s.tog[d.key]))
+      const nActive = (s, d) => (s.sel[d.key] ? s.sel[d.key].size : 0) + (d.toggle && s.tog[d.key] ? 1 : 0)
+      const isClean = (L, s) => !s.q.trim() && !activeDims(L, s).length
+
+      function passes(L, s, item, skip = {}) {
+        const k = fold(s.q.trim())
+        if (k && !L.text(item).some((t) => fold(t).includes(k))) return false
+        for (const d of L.dims) {
+          const set = s.sel[d.key]
+          if (d.key !== skip.sel && set && set.size && !has(d.get(item), set)) return false
+          if (d.toggle && s.tog[d.key] && d.key !== skip.tog && !d.toggle.test(item)) return false
+        }
+        return true
+      }
+      function shownOf(L, s) {
+        const so = L.sorts.find((x) => x.key === s.sort) || L.sorts[0]
+        return L.items.filter((i) => passes(L, s, i)).sort(so.cmp)
+      }
+      const optCount = (L, s, d, v) => L.items.filter((i) => passes(L, s, i, { sel: d.key }) && [].concat(d.get(i)).includes(v)).length
+      const togCount = (L, s, d) => L.items.filter((i) => passes(L, s, i, { tog: d.key }) && d.toggle.test(i)).length
+
+      function describe(L, s) {
+        const bits = []
+        if (s.q.trim()) bits.push(`a busca “${esc(s.q.trim())}”`)
+        for (const d of L.dims) {
+          const set = s.sel[d.key]
+          if (set && set.size) bits.push(`${d.label.toLowerCase()} ${[...set].map((v) => esc(labelOf(L, d, v))).join(' ou ')}`)
+          if (d.toggle && s.tog[d.key]) bits.push(d.toggle.chip.toLowerCase())
+        }
+        return andJoin(bits)
+      }
+
+      /* =====================================================================
+         PEÇAS DA BARRA
+         ===================================================================== */
+      const OPEN = { id: null, key: null, mq: '' }
+      let SHEET = null
+      const RAIL_ALL = new Set()
+
+      function dimBtn(id, d) {
+        const s = st(id)
+        const n = nActive(s, d)
+        const open = OPEN.id === id && OPEN.key === d.key
+        return `<button type="button" class="mbtn ${n ? 'is-on' : ''}" data-menu="${d.key}" aria-haspopup="menu" aria-expanded="${open}" ${open ? 'aria-controls="menu"' : ''} aria-label="${esc(d.label)}${n ? `, ${n} ${n === 1 ? 'marcado' : 'marcados'}` : ''}">${esc(d.label)}${n ? `<span class="count-badge" aria-hidden="true">${n}</span>` : ''}<i data-lucide="chevron-down"></i></button>`
+      }
+      function menusHTML(id) {
+        const L = LISTS[id]
+        const s = st(id)
+        const visible = L.dims.length > MAX_VISIBLE_DIMS ? L.dims.slice(0, MAX_VISIBLE_DIMS) : L.dims
+        const hidden = L.dims.length > MAX_VISIBLE_DIMS ? L.dims.slice(MAX_VISIBLE_DIMS) : []
+        let out = visible.map((d) => dimBtn(id, d)).join('')
+        if (hidden.length) {
+          const n = hidden.reduce((a, d) => a + nActive(s, d), 0)
+          const open = OPEN.id === id && OPEN.key === '__more'
+          out += `<button type="button" class="mbtn ${n ? 'is-on' : ''}" data-menu="__more" aria-haspopup="menu" aria-expanded="${open}" aria-label="Mais filtros${n ? `, ${n} ${n === 1 ? 'marcado' : 'marcados'}` : ''}"><i data-lucide="list-filter" class="mbtn__lead"></i>Mais${n ? `<span class="count-badge" aria-hidden="true">${n}</span>` : ''}<i data-lucide="chevron-down"></i></button>`
+        }
+        return out
+      }
+      function sortBtn(id) {
+        const L = LISTS[id]
+        const so = L.sorts.find((x) => x.key === st(id).sort)
+        const open = OPEN.id === id && OPEN.key === '__sort'
+        return `<button type="button" class="mbtn mbtn--sort" data-menu="__sort" aria-haspopup="menu" aria-expanded="${open}" aria-label="Ordenar: ${esc(so.label)}, ${esc(so.dir)}" title="Ordenar"><i data-lucide="arrow-up-down" class="mbtn__lead"></i>${esc(so.label)}<i data-lucide="chevron-down"></i></button>`
+      }
+      function mobileBtn(id) {
+        const L = LISTS[id]
+        const n = L.dims.reduce((a, d) => a + nActive(st(id), d), 0)
+        return `<button type="button" class="mbtn fx__mobile ${n ? 'is-on' : ''}" data-sheet aria-haspopup="dialog" aria-expanded="${SHEET === id}" aria-label="Filtros e ordenação${n ? `, ${n} ${n === 1 ? 'ativo' : 'ativos'}` : ''}"><i data-lucide="list-filter"></i>Filtros${n ? `<span class="count-badge" aria-hidden="true">${n}</span>` : ''}</button>`
+      }
+
+      /* Linha de leitura: contagem + chips removíveis (ActiveFilterChips) */
+      function readHTML(id) {
+        const L = LISTS[id]
+        const s = st(id)
+        const shown = shownOf(L, s)
+        const total = L.items.length
+        const so = L.sorts.find((x) => x.key === s.sort)
+        let count
+        if (isClean(L, s)) {
+          count = `<span class="fx__count" aria-live="polite">${plural(total, L.noun[0], L.noun[1])} · por ${esc(so.label.toLowerCase())}, ${esc(so.dir)}</span>`
+        } else {
+          const money = L.money ? ` · ${brl(shown.reduce((a, r) => a + L.money(r), 0))}` : ''
+          count = `<span class="fx__count is-filtered" aria-live="polite">${shown.length} de ${total}<span class="muted-t">${money}</span></span>`
+        }
+        const tags = []
+        for (const d of L.dims) {
+          const set = s.sel[d.key]
+          if (set && set.size) {
+            const names = [...set].map((v) => labelOf(L, d, v))
+            const value = names.length <= 2 ? names.join(', ') : `${names.length} ${d.many}`
+            tags.push(`<span class="tag"><span>${esc(d.label)}:</span> ${esc(value)}<button type="button" aria-label="Remover filtro ${esc(d.label)}" data-rm="${d.key}"><i data-lucide="x"></i></button></span>`)
+          }
+          if (d.toggle && s.tog[d.key]) tags.push(`<span class="tag">${esc(d.toggle.chip)}<button type="button" aria-label="Remover filtro ${esc(d.toggle.chip)}" data-rmtog="${d.key}"><i data-lucide="x"></i></button></span>`)
+        }
+        return count + tags.join('') + (tags.length ? '<button type="button" class="linkish" data-clearall>Limpar filtros</button>' : '')
+      }
+
+      function fxHTML(id, { rail = false } = {}) {
+        const L = LISTS[id]
+        const s = st(id)
+        return `<div class="fx" data-list="${id}" role="search" aria-label="Filtrar ${L.label.toLowerCase()}">
+          <div class="fx__bar">
+            <div class="search">
+              <i data-lucide="search"></i>
+              <input type="search" autocomplete="off" placeholder="Buscar…" aria-label="Buscar em ${L.label.toLowerCase()}" aria-describedby="hint-${id}" value="${esc(s.q)}" />
+              <button type="button" class="search__clear" aria-label="Limpar busca" ${s.q ? '' : 'hidden'}><i data-lucide="x"></i></button>
+              <span class="search__hint" id="hint-${id}" role="tooltip">Busca em: ${L.searchIn}</span>
+            </div>
+            ${rail ? '' : `<div class="fx__menus" role="group" aria-label="Filtros" data-menus>${menusHTML(id)}</div>`}
+            <span data-mobile style="display:contents">${mobileBtn(id)}</span>
+          </div>
+          <div class="fx__read"><div class="fx__readmain" data-read>${readHTML(id)}</div>${rail ? '' : `<div class="fx__sortwrap" data-sortwrap>${sortBtn(id)}</div>`}</div>
+        </div>`
+      }
+
+      function bodyHTML(id) {
+        const L = LISTS[id]
+        const s = st(id)
+        const shown = shownOf(L, s)
+        if (shown.length) return `<ul class="elist">${shown.map((r) => `<li>${L.row(r, s.q, s)}</li>`).join('')}</ul>`
+        return `<div class="empty empty--win" role="status">
+          <span class="empty__icon"><i data-lucide="search-x"></i></span>
+          <h2>Nenhum resultado para estes filtros</h2>
+          <p>Nada bate com ${describe(L, s)}. Tente outra busca ou remova algum filtro.</p>
+          <button type="button" class="btn btn--outline" data-reset><i data-lucide="rotate-ccw"></i>Limpar filtros</button>
+        </div>`
+      }
+
+      /* Item de menu (checkbox) — o mesmo na sheet e no trilho da B. */
+      function optItem(id, d, [v, label, dot], role = 'menuitemcheckbox') {
+        const L = LISTS[id]
+        const s = st(id)
+        const on = !!(s.sel[d.key] && s.sel[d.key].has(v))
+        const n = optCount(L, s, d, v)
+        return `<button type="button" class="mi ${n ? '' : 'is-zero'}" role="${role}" aria-checked="${on}" data-dim="${d.key}" data-v="${esc(v)}" ${role === 'menuitemcheckbox' ? 'tabindex="-1"' : ''}><span class="mi__box"><i data-lucide="check"></i></span>${dot ? `<span class="mi__dot" style="--dot:var(--${dot}-dot)" aria-hidden="true"></span>` : ''}<span class="mi__label">${esc(label)}</span><span class="mi__n" aria-label="${plural(n, L.noun[0], L.noun[1])}">${n}</span></button>`
+      }
+      function togItem(id, d, role = 'menuitemcheckbox') {
+        const L = LISTS[id]
+        const s = st(id)
+        const n = togCount(L, s, d)
+        return `<button type="button" class="mi mi--toggle" role="${role}" aria-checked="${!!s.tog[d.key]}" data-tog="${d.key}" ${role === 'menuitemcheckbox' ? 'tabindex="-1"' : ''}><span class="mi__box"><i data-lucide="check"></i></span><span class="mi__label">${esc(d.toggle.label)}</span><span class="mi__n">${n}</span></button>`
+      }
+      function sortItem(id, so, role = 'menuitemradio') {
+        const on = st(id).sort === so.key
+        return `<button type="button" class="mi" role="${role}" aria-checked="${on}" data-sort="${so.key}" ${role === 'menuitemradio' ? 'tabindex="-1"' : ''}><i data-lucide="check" class="mi__tick"></i><span class="mi__label">${esc(so.label)}<small>${esc(so.dir)}</small></span></button>`
+      }
+
+      /* =====================================================================
+         MENU (desktop)
+         ===================================================================== */
+      const menuEl = document.getElementById('menu')
+
+      function menuInner() {
+        const id = OPEN.id
+        const L = LISTS[id]
+        const s = st(id)
+        if (OPEN.key === '__sort') {
+          menuEl.setAttribute('aria-label', 'Ordenar por')
+          menuEl.classList.add('menu--wide')
+          return `<p class="menu__cap">Ordenar por</p><div class="menu__list">${L.sorts.map((so) => sortItem(id, so)).join('')}</div>`
+        }
+        if (OPEN.key === '__more') {
+          menuEl.setAttribute('aria-label', 'Mais filtros')
+          menuEl.classList.add('menu--wide')
+          const hidden = L.dims.slice(MAX_VISIBLE_DIMS)
+          return `<div class="menu__list">${hidden.map((d) => `<p class="menu__group" role="presentation">${esc(d.label)}</p>${optsOf(L, d).map((o) => optItem(id, d, o)).join('')}`).join('')}</div>
+            <div class="menu__foot"><button type="button" class="linkish" data-mclear="__more" ${hidden.some((d) => nActive(s, d)) ? '' : 'disabled'}>Limpar</button></div>`
+        }
+        const d = L.dims.find((x) => x.key === OPEN.key)
+        menuEl.setAttribute('aria-label', d.label)
+        menuEl.classList.remove('menu--wide')
+        const opts = optsOf(L, d)
+        const searchable = opts.length >= MENU_SEARCH_FROM
+        const k = fold(OPEN.mq.trim())
+        const vis = k ? opts.filter((o) => fold(o[1]).includes(k)) : opts
+        return `${searchable ? `<div class="menu__search"><i data-lucide="search"></i><input type="text" data-msearch autocomplete="off" placeholder="Filtrar ${esc(d.many)}…" aria-label="Filtrar ${esc(d.many)}" value="${esc(OPEN.mq)}" /></div>` : `<p class="menu__cap">${esc(d.label)}</p>`}
+          <div class="menu__list">${vis.length ? vis.map((o) => optItem(id, d, o)).join('') : `<p class="menu__none">Nenhum ${d.key === 'projeto' ? 'projeto' : 'item'} com “${esc(OPEN.mq)}”</p>`}${d.toggle ? `<div class="menu__sep" role="separator"></div>${togItem(id, d)}` : ''}</div>
+          <div class="menu__foot"><button type="button" class="linkish" data-mclear="${d.key}" ${nActive(s, d) ? '' : 'disabled'}>Limpar ${esc(d.label.toLowerCase())}</button></div>`
+      }
+
+      const triggerOf = () => (OPEN.id ? document.querySelector(`.fx[data-list="${OPEN.id}"] [data-menu="${OPEN.key}"]`) : null)
+
+      function placeMenu() {
+        const t = triggerOf()
+        if (!t || menuEl.hidden) return
+        const r = t.getBoundingClientRect()
+        const w = menuEl.offsetWidth
+        const alignRight = OPEN.key === '__sort'
+        let left = alignRight ? r.right - w : r.left
+        left = Math.max(8, Math.min(left, innerWidth - w - 8))
+        const top = r.bottom + 6
+        menuEl.style.left = left + 'px'
+        menuEl.style.top = top + 'px'
+        menuEl.style.maxHeight = Math.max(160, Math.min(336, innerHeight - top - 12)) + 'px'
+      }
+
+      function renderMenu(focus) {
+        const prev = document.activeElement
+        const prevKey = prev && menuEl.contains(prev) ? (prev.matches('[data-msearch]') ? '__search' : prev.dataset.v ?? prev.dataset.tog ?? prev.dataset.sort ?? null) : null
+        menuEl.innerHTML = menuInner()
+        lucide.createIcons()
+        placeMenu()
+        const items = [...menuEl.querySelectorAll('.mi')]
+        if (focus === 'first') (menuEl.querySelector('[data-msearch]') || items[0])?.focus({ preventScroll: true })
+        else if (focus === 'last') items[items.length - 1]?.focus({ preventScroll: true })
+        else if (prevKey === '__search') {
+          const inp = menuEl.querySelector('[data-msearch]')
+          inp.focus({ preventScroll: true })
+          inp.setSelectionRange(inp.value.length, inp.value.length)
+        } else if (prevKey != null) {
+          const again = items.find((el) => (el.dataset.v ?? el.dataset.tog ?? el.dataset.sort) === prevKey)
+          ;(again || items[0])?.focus({ preventScroll: true })
+        }
+      }
+
+      function openMenu(id, key, focus = 'first') {
+        closeSheet(false)
+        OPEN.id = id
+        OPEN.key = key
+        OPEN.mq = ''
+        menuEl.hidden = false
+        refreshBar(id)
+        renderMenu(focus)
+      }
+      function closeMenu(returnFocus = true) {
+        if (!OPEN.id) return
+        const t = triggerOf()
+        const id = OPEN.id
+        OPEN.id = OPEN.key = null
+        menuEl.hidden = true
+        menuEl.innerHTML = ''
+        refreshBar(id)
+        if (returnFocus) document.querySelector(`.fx[data-list="${id}"] [data-menu="${t?.dataset.menu}"]`)?.focus({ preventScroll: true })
+      }
+
+      /* =====================================================================
+         SHEET (celular)
+         ===================================================================== */
+      const sheetEl = document.getElementById('sheet')
+      const scrimEl = document.getElementById('sheetScrim')
+      function sheetInner(id) {
+        const L = LISTS[id]
+        const s = st(id)
+        const n = L.dims.reduce((a, d) => a + nActive(s, d), 0)
+        const shown = shownOf(L, s).length
+        return `<span class="sheet__grab" aria-hidden="true"></span>
+          <div class="sheet__head"><div><h2 id="sheetTitle">Filtros</h2><p>${esc(S.v.title)}</p></div><button type="button" class="icon-button" data-sheetclose aria-label="Fechar"><i data-lucide="x"></i></button></div>
+          <div class="sheet__body">
+            <div class="sheet__sec" role="radiogroup" aria-labelledby="sh-sort"><h3 id="sh-sort">Ordenar por</h3>${L.sorts.map((so) => sortItem(id, so, 'radio')).join('')}</div>
+            ${L.dims.map((d) => `<div class="sheet__sec" role="group" aria-labelledby="sh-${d.key}"><h3 id="sh-${d.key}">${esc(d.label)}</h3>${optsOf(L, d).map((o) => optItem(id, d, o, 'checkbox')).join('')}${d.toggle ? togItem(id, d, 'checkbox') : ''}</div>`).join('')}
+          </div>
+          <div class="sheet__foot"><button type="button" class="linkish" data-clearall ${n ? '' : 'disabled'}>Limpar filtros</button><button type="button" class="btn btn--primary" data-sheetclose>Ver ${plural(shown, 'resultado', 'resultados')}</button></div>`
+      }
+      function renderSheet() {
+        const prev = document.activeElement
+        const key = prev && sheetEl.contains(prev) ? prev.dataset.v ?? prev.dataset.tog ?? prev.dataset.sort ?? (prev.hasAttribute('data-clearall') ? '__clear' : null) : null
+        const scroll = sheetEl.querySelector('.sheet__body')?.scrollTop || 0
+        sheetEl.innerHTML = sheetInner(SHEET)
+        lucide.createIcons()
+        sheetEl.querySelector('.sheet__body').scrollTop = scroll
+        if (key != null) {
+          const el = [...sheetEl.querySelectorAll('.mi')].find((x) => (x.dataset.v ?? x.dataset.tog ?? x.dataset.sort) === key)
+          ;(el || sheetEl.querySelector('[data-sheetclose]')).focus()
+        }
+      }
+      function openSheet(id) {
+        closeMenu(false)
+        SHEET = id
+        sheetEl.hidden = scrimEl.hidden = false
+        renderSheet()
+        refreshBar(id)
+        sheetEl.querySelector('.mi')?.focus({ preventScroll: true })
+      }
+      function closeSheet(returnFocus = true) {
+        if (!SHEET) return
+        const id = SHEET
+        SHEET = null
+        sheetEl.hidden = scrimEl.hidden = true
+        refreshBar(id)
+        if (returnFocus) document.querySelector(`.fx[data-list="${id}"] [data-sheet]`)?.focus({ preventScroll: true })
+      }
+
+      /* =====================================================================
+         PROPOSTA B: trilho de facetas
+         ===================================================================== */
+      function railHTML(id) {
+        const L = LISTS[id]
+        const s = st(id)
+        return `<label class="rail__sort"><span>Ordenar por</span><span class="selectish"><select data-sortsel aria-label="Ordenar por">${L.sorts.map((so) => `<option value="${so.key}" ${s.sort === so.key ? 'selected' : ''}>${esc(so.label)} — ${esc(so.dir)}</option>`).join('')}</select><i data-lucide="chevron-down"></i></span></label>
+          ${L.dims
+            .map((d) => {
+              const opts = optsOf(L, d)
+              const all = RAIL_ALL.has(`${id}.${d.key}`)
+              const vis = all ? opts : opts.slice(0, 6)
+              return `<div class="rail__sec" role="group" aria-labelledby="rl-${d.key}"><div class="rail__head"><h3 id="rl-${d.key}">${esc(d.label)}</h3>${nActive(s, d) ? `<button type="button" class="linkish" data-mclear="${d.key}">Limpar</button>` : ''}</div>
+                ${vis.map((o) => optItem(id, d, o, 'checkbox')).join('')}${d.toggle ? togItem(id, d, 'checkbox') : ''}
+                ${opts.length > 6 ? `<button type="button" class="linkish rail__more" data-railall="${d.key}">${all ? 'Mostrar menos' : `Mostrar todos (${opts.length})`}</button>` : ''}</div>`
+            })
+            .join('')}`
+      }
+
+      /* =====================================================================
+         AS JANELAS
+         ===================================================================== */
+      const head = (icon, word, title, meta) =>
+        `<header class="wh"><p class="wh__type"><i data-lucide="${icon}"></i>${word}</p><h2 class="wh__title" id="winTitle" tabindex="-1">${esc(title)}</h2>${meta ? `<div class="wh__meta">${meta}</div>` : ''}</header>`
+      const cutSum = (label, value, qtyLabel, qty) =>
+        `<div class="cut-sum"><div class="cut-sum__n"><span>${label}</span><strong>${value}</strong></div>${qty ? `<div class="cut-sum__n cut-sum__n--sm"><span>${qtyLabel}</span><strong>${qty}</strong></div>` : ''}</div>`
+      const footBtn = (screen) => `<button type="button" class="btn btn--outline" data-screen>${screen[0]}<i data-lucide="arrow-up-right"></i></button>`
+
+      const WINDOWS = {
+        negociacoes: () => ({
+          kind: 'recorte', list: 'negociacoes', title: 'Negociações ativas',
+          head: head('list-filter', 'Recorte', 'Negociações ativas', '<span><i data-lucide="calendar"></i>Todo o funil · status Ativa</span>'),
+          sum: cutSum('Valor em negociação', brl(NEGOCIACOES.reduce((a, n) => a + (n.value || 0), 0)), 'Quantidade', plural(NEGOCIACOES.length, 'negociação', 'negociações')),
+          foot: footBtn(LISTS.negociacoes.screen),
+        }),
+        atividades: () => ({
+          kind: 'recorte', list: 'atividades', title: 'Atividades abertas',
+          head: head('list-filter', 'Recorte', 'Atividades abertas', '<span><i data-lucide="calendar"></i>Todo o período · pelo andamento</span>'),
+          sum: cutSum('Quantidade', plural(ATIVIDADES.length, 'atividade', 'atividades')),
+          foot: footBtn(LISTS.atividades.screen),
+        }),
+        recebido: () => ({
+          kind: 'recorte', list: 'recebido', title: 'Recebido em novembro',
+          head: head('list-filter', 'Recorte', 'Recebido em novembro', '<span><i data-lucide="calendar"></i>Novembro 2026 · por data de recebimento</span>'),
+          sum: cutSum('Recebido', brl(RECEBIDO_NOV.reduce((a, r) => a + r.value, 0)), 'Quantidade', plural(RECEBIDO_NOV.length, 'parcela', 'parcelas')),
+          foot: footBtn(LISTS.recebido.screen),
+        }),
+        projeto: () => ({
+          kind: 'ficha', list: 'tarefas', title: 'Cobertura Vila Nova Conceição',
+          head: head('folder-kanban', 'Projeto', 'Cobertura Vila Nova Conceição', `${badge(['Em desenvolvimento', 'b-blue'])}<span class="pill">Fase: Anteprojeto</span><span><i data-lucide="user"></i><button type="button" class="ent">Paulo Teixeira</button></span><span class="muted-t">Arquitetura + Interiores</span>`),
+          before:
+            sec('Progresso', `<div class="prog-line"><div class="prog" role="img" aria-label="46% concluído"><span style="width:46%"></span></div><strong>46%</strong></div><p class="prog-note">Fase atual: <b>Anteprojeto</b> · 7 de 16 tarefas concluídas</p>`) +
+            sec('Responsáveis', `<div class="people"><div class="person"><span class="avatar">HV</span><span class="person__txt">Helena Vasconcelos<small>Responsável comercial</small></span></div><div class="person"><span class="avatar">RA</span><span class="person__txt">Rafael Antunes<small>Responsável operacional</small></span></div></div>`) +
+            sec('Contrato vinculado', `<ul class="elist"><li>${erow({ label: 'Abrir contrato 0664', card: true, lead: iconLead('file-text', 'Contrato 0664', 'Projeto de Arquitetura + Interiores · 8× R$ 4.500'), side: `R$ 36.000${badge(['Em execução', 'b-blue'])}` })}</li></ul>`),
+          after: sec('Financeiro', `<div class="fin3">
+              <button type="button" class="fin"><span class="fin__label">Recebido</span><span class="fin__value">R$ 18.000</span><span class="fin__sub">4 parcelas</span><i data-lucide="chevron-right" class="fin__chev"></i></button>
+              <button type="button" class="fin"><span class="fin__label">Previsto</span><span class="fin__value">R$ 18.000</span><span class="fin__sub">4 parcelas</span><i data-lucide="chevron-right" class="fin__chev"></i></button>
+              <button type="button" class="fin"><span class="fin__label">Em atraso</span><span class="fin__value">R$ 0</span><span class="fin__sub">0 parcelas</span><i data-lucide="chevron-right" class="fin__chev"></i></button></div>`, 'Contrato 0664 · R$ 36.000'),
+          foot: `<button type="button" class="btn btn--outline"><i data-lucide="book-open"></i>Abrir Diário do Projeto</button><button type="button" class="btn btn--outline"><i data-lucide="pencil"></i>Editar</button>`,
+        }),
+      }
+
+      /* Estados prontos (moldura). sel: listas de valores. open: menu aberto. */
+      const PRESETS = {
+        negociacoes: {
+          menu: { st: { sel: { etapa: ['proposal_sent'] } }, open: 'etapa' },
+          filtrado: { st: { sel: { etapa: ['proposal_sent', 'negotiating'], resp: ['hv'] } } },
+          vazio: { st: { sel: { etapa: ['closing'], resp: ['lf'] } } },
+        },
+        atividades: {
+          menu: { st: {}, open: 'projeto' },
+          filtrado: { st: { sel: { status: ['in_progress'], resp: ['cn'] } } },
+          vazio: { st: { q: 'marmoraria', sel: { resp: ['jp'] } } },
+        },
+        recebido: {
+          menu: { st: { sel: { forma: ['ted'] } }, open: 'forma' },
+          filtrado: { st: { sel: { cliente: ['Construtora Pedra Alta Ltda'], forma: ['ted', 'boleto'] } } },
+          vazio: { st: { sel: { cliente: ['Construtora Pedra Alta Ltda'], forma: ['pix'] } } },
+        },
+        projeto: {
+          menu: { st: {}, open: 'fase' },
+          filtrado: { st: { sel: { status: ['not_started', 'in_progress'], resp: ['cn'] } } },
+          vazio: { st: { sel: { fase: ['Briefing'], status: ['in_progress'] } } },
+        },
+      }
+
+      /* =====================================================================
+         MONTAGEM
+         ===================================================================== */
+      const S = { p: 'a', w: 'negociacoes', f: 'limpo', l2: null, sc: 0 }
+      const win = document.getElementById('win')
+
+      function applyPreset() {
+        for (const k of Object.keys(F)) delete F[k]
+        S.l2 = null
+        S.sc = 0
+        const p = (PRESETS[S.w] || {})[S.f]
+        const id = WINDOWS[S.w]().list
+        const s = st(id)
+        if (p && p.st) {
+          if (p.st.q) s.q = p.st.q
+          for (const [k, vs] of Object.entries(p.st.sel || {})) vs.forEach((v) => selOf(s, k).add(v))
+          Object.assign(s.tog, p.st.tog || {})
+        }
+        return p && p.open
+      }
+
+      const trail = (v) =>
+        `<div class="trail"><button type="button" class="btn btn--ghost btn--sm trail__back" data-back><i data-lucide="arrow-left"></i>Voltar</button><span class="trail__sep-v" aria-hidden="true"></span><ol class="crumbs-w"><li><button type="button" class="crumb" data-back title="${esc(v.title)}">${esc(v.title)}</button></li><li><i data-lucide="chevron-right" aria-hidden="true"></i><button type="button" class="crumb" aria-current="page">${esc(S.l2)}</button></li></ol></div>`
+
+      function render() {
+        closeMenu(false)
+        closeSheet(false)
+        const v = WINDOWS[S.w]()
+        S.v = v
+        const id = v.list
+        const B = S.p === 'b' && v.kind === 'recorte'
+        win.className = `win win--${v.kind === 'ficha' ? 'ficha' : 'recorte'}${B ? ' win--facet' : ''}`
+        let level
+        if (S.l2) {
+          /* Nível 2 (demonstração do Voltar): a linha aberta. */
+          level = `<div class="win__level is-fwd">${trail(v)}${head('file-text', 'Ficha', S.l2, '')}<div class="wb"><p class="prog-note">No app, aqui está a ficha completa desta linha. Use <b>Voltar</b>: a lista volta com os mesmos filtros, a mesma ordenação e a mesma rolagem.</p></div><footer class="wf"><button type="button" class="btn btn--outline" data-back><i data-lucide="arrow-left"></i>Voltar para ${esc(v.title)}</button></footer></div>`
+        } else if (v.kind === 'recorte' && LISTS[id].items.length > MIN_ITEMS) {
+          const main = `<div class="wcut ${isMobile() ? 'is-compact' : ''}" id="wcut">${v.sum}</div>${fxHTML(id, { rail: B })}<div class="wl" id="wl" data-body="${id}" tabindex="-1" aria-label="Lista de ${LISTS[id].label.toLowerCase()}">${bodyHTML(id)}</div>`
+          level = `<div class="win__level ${S.back ? 'is-back' : ''}">${v.head}${B ? `<div class="fct"><aside class="fct__rail" aria-label="Filtros" data-rail="${id}">${railHTML(id)}</aside><div class="fct__main">${main}</div></div>` : main}<footer class="wf">${v.foot}</footer></div>`
+        } else {
+          level = `<div class="win__level ${S.back ? 'is-back' : ''}">${v.head}<div class="wb" id="wb">${v.before}<section class="lb"><div class="sec__head"><h3>${LISTS[id].label}</h3><span class="sec__aside">${TAREFAS.filter((t) => t.st === 'completed').length}/${TAREFAS.length}</span></div>${fxHTML(id)}<div data-body="${id}">${bodyHTML(id)}</div></section>${v.after}</div><footer class="wf">${v.foot}</footer></div>`
+        }
+        win.style.height = ''
+        win.innerHTML = `<button type="button" class="icon-button win__close" aria-label="Fechar" title="Fechar (Esc)"><i data-lucide="x"></i></button>${level}`
+        /* A janela não muda de altura enquanto se filtra (senão a barra
+           pula sob o cursor): mede com a lista inteira e trava. */
+        const wlEl = document.getElementById('wl')
+        if (wlEl && !isMobile()) {
+          const s = st(id)
+          const saved = { q: s.q, sel: s.sel, tog: s.tog }
+          Object.assign(s, { q: '', sel: {}, tog: {} })
+          wlEl.innerHTML = bodyHTML(id)
+          win.style.height = win.offsetHeight + 'px'
+          Object.assign(s, saved)
+          wlEl.innerHTML = bodyHTML(id)
+        }
+        S.back = false
+        for (const [seg, k] of [['#pSeg', 'p'], ['#wSeg', 'w'], ['#fSeg', 'f']]) document.querySelectorAll(`${seg} button`).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset[k] === S[k])))
+        lucide.createIcons()
+        const scroller = document.getElementById('wl') || document.getElementById('wb')
+        if (scroller) {
+          scroller.addEventListener('scroll', onListScroll, { passive: true })
+          if (S.sc) scroller.scrollTop = S.sc
+          if (v.kind === 'ficha' && S.f !== 'limpo' && !S.sc) {
+            const lb = scroller.querySelector('.lb')
+            scroller.scrollTop = lb.offsetTop - scroller.offsetTop - 8
+          }
+          onListScroll()
+        }
+        updateNote()
+      }
+
+      /* Só a lista rola. Resumo encolhe ao rolar e volta no topo. */
+      function onListScroll() {
+        const wl = document.getElementById('wl')
+        const wb = document.getElementById('wb')
+        if (wl) {
+          const fx = document.querySelector('.fx')
+          fx && fx.classList.toggle('is-scrolled', wl.scrollTop > 0)
+          const wcut = document.getElementById('wcut')
+          if (wcut && !isMobile()) {
+            const room = wl.scrollHeight - wl.clientHeight
+            if (wl.scrollTop > 8 && room > 48) wcut.classList.add('is-compact')
+            else if (wl.scrollTop <= 0) wcut.classList.remove('is-compact')
+          }
+        }
+        if (wb) {
+          const fx = wb.querySelector('.fx')
+          if (fx) {
+            const lb = fx.closest('.lb')
+            const top = wb.getBoundingClientRect().top
+            fx.classList.toggle('is-scrolled', wb.scrollTop > 0 && lb.getBoundingClientRect().top < top - 1 && fx.getBoundingClientRect().top <= top + 1)
+          }
+        }
+        placeMenu()
+      }
+
+      /* Atualiza só botões, linha de leitura e lista: o campo de busca não é
+         recriado, então foco e cursor ficam onde estão. */
+      function refreshBar(id) {
+        const fx = document.querySelector(`.fx[data-list="${id}"]`)
+        if (!fx) return
+        const a = document.activeElement
+        const keep = a && fx.contains(a) ? (a.dataset.menu ? `[data-menu="${a.dataset.menu}"]` : a.hasAttribute('data-sheet') ? '[data-sheet]' : null) : null
+        const m = fx.querySelector('[data-menus]')
+        if (m) m.innerHTML = menusHTML(id)
+        const so = fx.querySelector('[data-sortwrap]')
+        if (so) so.innerHTML = sortBtn(id)
+        fx.querySelector('[data-mobile]').innerHTML = mobileBtn(id)
+        lucide.createIcons()
+        if (keep) fx.querySelector(keep)?.focus({ preventScroll: true })
+      }
+      function refreshList(id, { keepFocus } = {}) {
+        const fx = document.querySelector(`.fx[data-list="${id}"]`)
+        const s = st(id)
+        const focusedBtn = document.activeElement && fx && fx.contains(document.activeElement) && document.activeElement.dataset.menu
+        refreshBar(id)
+        fx.querySelector('[data-read]').innerHTML = readHTML(id)
+        document.querySelector(`[data-body="${id}"]`).innerHTML = bodyHTML(id)
+        fx.querySelector('.search__clear').hidden = !s.q
+        const input = fx.querySelector('.search input')
+        if (input.value !== s.q) input.value = s.q
+        const rail = document.querySelector(`[data-rail="${id}"]`)
+        if (rail) {
+          const a = document.activeElement
+          const k = a && rail.contains(a) ? `${a.dataset.dim || ''}|${a.dataset.v ?? a.dataset.tog ?? a.dataset.railall ?? ''}` : null
+          rail.innerHTML = railHTML(id)
+          if (k) [...rail.querySelectorAll('button')].find((b) => `${b.dataset.dim || ''}|${b.dataset.v ?? b.dataset.tog ?? b.dataset.railall ?? ''}` === k)?.focus({ preventScroll: true })
+        }
+        if (OPEN.id === id) renderMenu()
+        if (SHEET === id) renderSheet()
+        lucide.createIcons()
+        if (focusedBtn) fx.querySelector(`[data-menu="${focusedBtn}"]`)?.focus({ preventScroll: true })
+        onListScroll()
+        updateNote()
+      }
+
+      function screenHref() {
+        const L = LISTS[S.v.list]
+        if (!L.screen) return null
+        const s = st(S.v.list)
+        const u = new URL('https://x' + L.screen[1])
+        if (s.q.trim()) u.searchParams.set('q', s.q.trim())
+        return decodeURIComponent(u.pathname + u.search)
+      }
+      function updateNote(msg) {
+        const href = screenHref()
+        document.getElementById('protoNote').innerHTML = msg || `Estado local por nível (não vai para ?ficha=).${href ? ` Rodapé leva <code>${esc(href)}</code>` : ''}`
+      }
+      function setTheme(dark) {
+        document.documentElement.classList.toggle('dark', dark)
+        document.querySelectorAll('#themeSeg button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.theme === 'dark') === dark)))
+      }
+      function writeHash() {
+        history.replaceState(null, '', `#p=${S.p}&w=${S.w}&f=${S.f}${document.documentElement.classList.contains('dark') ? '&th=dark' : ''}`)
+      }
+      function go() {
+        const open = applyPreset()
+        render()
+        if (open && S.p === 'a') {
+          if (isMobile()) openSheet(S.v.list)
+          else openMenu(S.v.list, open, 'none')
+        }
+        writeHash()
+      }
+
+      /* =====================================================================
+         EVENTOS
+         ===================================================================== */
+      function toggleValue(id, dim, v) {
+        const set = selOf(st(id), dim)
+        set.has(v) ? set.delete(v) : set.add(v)
+        refreshList(id)
+      }
+
+      document.addEventListener('click', (e) => {
+        const t = e.target.closest('button')
+        /* Clique fora do menu fecha (sem devolver foco). */
+        if (OPEN.id && !menuEl.contains(e.target) && !(t && t.dataset.menu)) closeMenu(false)
+        if (e.target === scrimEl) return closeSheet()
+        if (!t) return
+        if (t.dataset.p) { S.p = t.dataset.p; return go() }
+        if (t.dataset.w) { S.w = t.dataset.w; return go() }
+        if (t.dataset.f) { S.f = t.dataset.f; return go() }
+        if (t.dataset.theme) { setTheme(t.dataset.theme === 'dark'); return writeHash() }
+
+        const id = (t.closest('[data-list]') || t.closest('[data-rail]') || {}).dataset?.list || t.closest('[data-rail]')?.dataset.rail || (menuEl.contains(t) ? OPEN.id : null) || (sheetEl.contains(t) ? SHEET : null) || S.v.list
+
+        if (t.dataset.menu) {
+          const same = OPEN.id === id && OPEN.key === t.dataset.menu
+          return same ? closeMenu() : openMenu(id, t.dataset.menu, e.detail === 0 ? 'first' : 'none')
+        }
+        if (t.hasAttribute('data-sheet')) return openSheet(id)
+        if (t.hasAttribute('data-sheetclose')) return closeSheet()
+        if (t.dataset.dim) return toggleValue(id, t.dataset.dim, t.dataset.v)
+        if (t.dataset.tog) {
+          const s = st(id)
+          s.tog[t.dataset.tog] = !s.tog[t.dataset.tog]
+          return refreshList(id)
+        }
+        if (t.dataset.sort) {
+          st(id).sort = t.dataset.sort
+          if (menuEl.contains(t)) closeMenu()
+          return refreshList(id)
+        }
+        if (t.dataset.mclear) {
+          const L = LISTS[id]
+          const dims = t.dataset.mclear === '__more' ? L.dims.slice(MAX_VISIBLE_DIMS) : L.dims.filter((d) => d.key === t.dataset.mclear)
+          dims.forEach((d) => { delete st(id).sel[d.key]; delete st(id).tog[d.key] })
+          refreshList(id)
+          if (menuEl.contains(t)) menuEl.querySelector('.mi')?.focus({ preventScroll: true })
+          return
+        }
+        if (t.dataset.railall) {
+          const k = `${id}.${t.dataset.railall}`
+          RAIL_ALL.has(k) ? RAIL_ALL.delete(k) : RAIL_ALL.add(k)
+          return refreshList(id)
+        }
+        if (t.dataset.rm || t.dataset.rmtog) {
+          const s = st(id)
+          if (t.dataset.rm) delete s.sel[t.dataset.rm]
+          else delete s.tog[t.dataset.rmtog]
+          const fx = document.querySelector(`.fx[data-list="${id}"]`)
+          refreshList(id)
+          ;(fx.querySelector('[data-rm], [data-rmtog]') || fx.querySelector('.search input')).focus()
+          return
+        }
+        if (t.hasAttribute('data-clearall')) {
+          const s = st(id)
+          s.sel = {}
+          s.tog = {}
+          refreshList(id)
+          if (sheetEl.contains(t)) sheetEl.querySelector('.mi')?.focus({ preventScroll: true })
+          else document.querySelector(`.fx[data-list="${id}"] .search input`).focus()
+          return
+        }
+        if (t.hasAttribute('data-reset')) {
+          const s = st(id)
+          s.q = ''
+          s.sel = {}
+          s.tog = {}
+          refreshList(id)
+          document.querySelector(`.fx[data-list="${id}"] .search input`).focus()
+          return
+        }
+        if (t.classList.contains('search__clear')) {
+          st(id).q = ''
+          refreshList(id)
+          t.closest('.search').querySelector('input').focus()
+          return
+        }
+        if (t.dataset.open) {
+          const sc = document.getElementById('wl') || document.getElementById('wb')
+          S.sc = sc ? sc.scrollTop : 0
+          S.l2 = t.dataset.open
+          S.lastOpen = t.dataset.open
+          render()
+          document.getElementById('winTitle').focus()
+          return
+        }
+        if (t.hasAttribute('data-back')) {
+          S.l2 = null
+          S.back = true
+          render()
+          const again = [...win.querySelectorAll('[data-open]')].find((b) => b.dataset.open === S.lastOpen)
+          ;(again || win.querySelector('.fx input')).focus({ preventScroll: true })
+          return
+        }
+      })
+
+      document.addEventListener('input', (e) => {
+        if (e.target.matches('[data-msearch]')) {
+          OPEN.mq = e.target.value
+          return renderMenu()
+        }
+        const fx = e.target.closest('.fx')
+        if (!fx) return
+        st(fx.dataset.list).q = e.target.value
+        refreshList(fx.dataset.list)
+      })
+      document.addEventListener('change', (e) => {
+        if (!e.target.matches('[data-sortsel]')) return
+        const id = e.target.closest('[data-rail]').dataset.rail
+        st(id).sort = e.target.value
+        refreshList(id)
+        document.querySelector(`[data-rail="${id}"] [data-sortsel]`).focus()
+      })
+
+      /* TECLADO */
+      document.addEventListener('keydown', (e) => {
+        const a = document.activeElement
+
+        /* Dentro do menu */
+        if (OPEN.id && menuEl.contains(a)) {
+          const items = [...menuEl.querySelectorAll('.mi')]
+          const i = items.indexOf(a)
+          const inSearch = a.matches('[data-msearch]')
+          const move = (n) => { e.preventDefault(); items[(n + items.length) % items.length]?.focus({ preventScroll: true }) }
+          if (e.key === 'ArrowDown') return move(inSearch ? 0 : i + 1)
+          if (e.key === 'ArrowUp') {
+            if (i === 0 && menuEl.querySelector('[data-msearch]')) { e.preventDefault(); return menuEl.querySelector('[data-msearch]').focus() }
+            return move(inSearch ? items.length - 1 : i - 1)
+          }
+          if (e.key === 'Home' && !inSearch) return move(0)
+          if (e.key === 'End' && !inSearch) return move(items.length - 1)
+          if (e.key === 'Escape') { e.preventDefault(); return closeMenu() }
+          if (e.key === 'Tab') { e.preventDefault(); return closeMenu() }
+          if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !inSearch) {
+            e.preventDefault()
+            const btns = [...document.querySelectorAll(`.fx[data-list="${OPEN.id}"] [data-menu]`)]
+            const cur = btns.findIndex((b) => b.dataset.menu === OPEN.key)
+            const next = btns[(cur + (e.key === 'ArrowRight' ? 1 : -1) + btns.length) % btns.length]
+            return openMenu(OPEN.id, next.dataset.menu, 'first')
+          }
+          if (e.key === 'Enter' && inSearch) {
+            e.preventDefault()
+            return items[0]?.click()
+          }
+          if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey && !inSearch) {
+            const s = menuEl.querySelector('[data-msearch]')
+            if (s) return s.focus()
+            const k = fold(e.key)
+            const order = [...items.slice(i + 1), ...items.slice(0, i + 1)]
+            const hit = order.find((el) => fold(el.querySelector('.mi__label').textContent).startsWith(k))
+            if (hit) { e.preventDefault(); hit.focus({ preventScroll: true }) }
+          }
+          return
+        }
+
+        /* Botão-menu: ↓ / ↑ abrem */
+        if (a && a.dataset && a.dataset.menu && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+          e.preventDefault()
+          return openMenu(a.closest('.fx').dataset.list, a.dataset.menu, e.key === 'ArrowDown' ? 'first' : 'last')
+        }
+
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          if (OPEN.id) return closeMenu()
+          if (SHEET) return closeSheet()
+          const fx = a && a.matches('.fx .search input') && a.closest('.fx')
+          if (fx && a.value) {
+            st(fx.dataset.list).q = ''
+            return refreshList(fx.dataset.list)
+          }
+          return updateNote('Esc com tudo limpo: a janela fecharia aqui (o protótipo mantém aberta).')
+        }
+        if (e.key === '/' && !(a && a.matches('input, textarea, select, [contenteditable]'))) {
+          const first = win.querySelector('.fx .search input')
+          if (first) { e.preventDefault(); first.focus() }
+          return
+        }
+        if (e.key !== 'Tab') return
+        const scope = SHEET ? sheetEl : win
+        const f = [...scope.querySelectorAll('button, input, select')].filter((el) => !el.disabled && el.offsetParent !== null && el.tabIndex !== -1)
+        if (!f.length) return
+        const first = f[0], last = f[f.length - 1]
+        if (e.shiftKey && (a === first || !scope.contains(a))) { e.preventDefault(); last.focus() }
+        else if (!e.shiftKey && (a === last || !scope.contains(a))) { e.preventDefault(); first.focus() }
+      })
+      window.addEventListener('resize', () => { placeMenu(); onListScroll() })
+
+      const kv = Object.fromEntries(location.hash.slice(1).split('&').filter(Boolean).map((p) => p.split('=')))
+      if (kv.p === 'b') S.p = 'b'
+      if (kv.w && WINDOWS[kv.w]) S.w = kv.w
+      if (kv.f && ['limpo', 'menu', 'filtrado', 'vazio'].includes(kv.f)) S.f = kv.f
+      setTheme(kv.th === 'dark')
+      go()
+    </script>
+  </body>
+</html>
