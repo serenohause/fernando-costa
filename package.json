@@ -122,7 +122,8 @@
     "seed:asaas": "node supabase/seed/10-asaas-cobranca.mjs",
     "test:painel-geral": "node tests/painel-geral.mjs",
     "test:painel-executivo": "node tests/painel-executivo.mjs",
-    "test:painel-comercial": "node tests/painel-comercial.mjs"
+    "test:painel-comercial": "node tests/painel-comercial.mjs",
+    "test:privacidade": "node tests/privacidade.mjs"
   },
   "dependencies": {
     "@googlemaps/markerclusterer": "^2.6.2",
