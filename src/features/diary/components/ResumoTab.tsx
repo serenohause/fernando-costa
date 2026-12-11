@@ -1,16 +1,4 @@
-import { useMemo, useState, type ComponentType, type ReactNode } from 'react'
-import {
-  Bar,
-  BarChart,
-  Cell,
-  Legend,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
+import { useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import {
   AlertCircle,
   BookOpen,
@@ -32,7 +20,9 @@ import { Button } from '@/components/ui/button'
 import { PeriodPicker } from '@/components/shared/filter-bar'
 import { rangeOf, todayLocal, type Period } from '@/lib/period'
 import ErrorState from '@/components/shared/ErrorState'
-import { AXIS_TICK_FILL } from '@/features/dashboards/chart-theme'
+import { Meter } from '@/components/ui/meter'
+import { BarList, BarListRow, ChartLegend } from '@/features/dashboards/components/chart-parts'
+import { TipRow, TipTitle, usePanelTip } from '@/features/dashboards/components/PanelTip'
 import { formatDateBR } from '@/lib/format'
 import { PROJECT_STATUS, labelOf } from '@/lib/enums'
 import { buildDiarySummary, hasPeriodFilter } from '../resumo'
@@ -42,6 +32,7 @@ import type {
   DiaryEntryRow,
   DiaryPeriod,
   DiaryProject,
+  IssueStatusSlice,
   ProjectIssueRow,
   SiteVisitRow,
 } from '../types'
@@ -77,9 +68,10 @@ import { usePhaseLabel } from '@/features/kanban/hooks'
   4. TRÊS ESTADOS, e não dois: a versão nova só distingue carregando e vazio, e
      falha de leitura deixa a aba com todos os indicadores em zero — que é a
      mesma tela de um projeto sem nenhum registro.
-  5. AS CORES DOS GRÁFICOS vêm de token do tema (`--chart-rose` e companhia em
-     src/index.css) e não de hex dentro do componente, como já foi feito no
-     gráfico do módulo 10. Os valores são os mesmos.
+  5. OS GRÁFICOS seguem prototypes/graficos.html (aprovado): a rosca virou
+     barra segmentada reta de 28px com o número em cada bloco, a taxa de
+     resolução usa o medidor único, e as solicitações viraram barra-lista.
+     Cores só por token do tema (`--chart-*` em src/index.css).
   6. QUEM GERA RELATÓRIO é `useCanWriteProjectDiary()`, que a gaveta já leu e
      passa por prop — a mesma regra de `is_project_diary_writer()` (migration
      0070), e não uma segunda regra escrita aqui.
@@ -127,16 +119,88 @@ function SectionTitle({ children }: { children: string }) {
 }
 
 /*
-  O BALÃO DO TOOLTIP E O TEXTO DOS EIXOS NO TEMA ESCURO — reparo, não redesenho.
-
-  O recharts pinta o balão de branco e o rótulo do eixo com `#666` por atributo
-  embutido, o que no escuro dá um retângulo branco com texto claro dentro. É
-  exatamente o mesmo conserto do módulo 10 (ver DashboardComercial e
-  `AXIS_TICK_FILL`), e no tema claro nada muda: o valor do token é o próprio
-  `#666`.
+  A BARRA "Distribuição por status" (`.tall` de prototypes/graficos.html):
+  blocos retos de 28px com 2px de vão, o número dentro de cada um só quando o
+  bloco tem largura de sobra (24px) — número cortado nunca. Balão por bloco.
 */
-const CHART_TOOLTIP_FIX =
-  'dark:[&_.recharts-default-tooltip]:!border-border dark:[&_.recharts-default-tooltip]:!bg-card'
+function IssueStatusBar({ slices }: { slices: IssueStatusSlice[] }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [narrow, setNarrow] = useState<boolean[]>([])
+  const { bind, node } = usePanelTip()
+  const total = slices.reduce((sum, slice) => sum + slice.value, 0)
+
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const measure = () =>
+      setNarrow(Array.from(el.children, (child) => child.getBoundingClientRect().width < 24))
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [slices])
+
+  return (
+    <>
+      <div
+        ref={ref}
+        className="flex h-7 gap-[2px]"
+        role="img"
+        aria-label={slices.map((slice) => `${slice.name} ${slice.value}`).join(', ')}
+      >
+        {slices.map((slice, i) => (
+          <span
+            key={slice.name}
+            className={`flex h-full cursor-default items-center overflow-hidden px-2 text-xs font-semibold tabular-nums ${slice.fill} ${slice.ink}`}
+            style={{ flex: slice.value }}
+            {...bind(() => (
+              <>
+                <TipTitle>{slice.name}</TipTitle>
+                <TipRow swatch={slice.fill} label="Pendências" value={`${slice.value} de ${total}`} />
+              </>
+            ))}
+          >
+            {narrow[i] ? null : slice.value}
+          </span>
+        ))}
+      </div>
+      <div className="mt-2.5">
+        <ChartLegend items={slices.map((slice) => ({ label: slice.name, swatch: slice.fill }))} />
+      </div>
+      {node}
+    </>
+  )
+}
+
+/* "Principais Solicitações / Alterações" — a barra-lista, sem clique. */
+function TopRequestsList({ rows }: { rows: { name: string; count: number }[] }) {
+  const { bind, node } = usePanelTip()
+  const max = Math.max(0, ...rows.map((row) => row.count))
+  return (
+    <>
+      <BarList>
+        {rows.map((row) => (
+          <BarListRow
+            key={row.name}
+            label={row.name}
+            value={row.count}
+            ratio={max > 0 ? row.count / max : 0}
+            clickable={false}
+            tabIndex={0}
+            aria-label={`${row.name}: ${row.count}`}
+            {...bind(() => (
+              <>
+                <TipTitle>{row.name}</TipTitle>
+                <TipRow swatch="bg-chart-accent" label="Solicitações" value={row.count} />
+              </>
+            ))}
+          />
+        ))}
+      </BarList>
+      {node}
+    </>
+  )
+}
 
 const RESUMO_PERIOD_DEFAULT: Period = { k: 'all' }
 const RESUMO_PERIOD_OPTIONS = { future: false, all: true }
@@ -348,12 +412,7 @@ export default function ResumoTab({
                     <p className="text-xl font-bold text-emerald-600 dark:text-emerald-400">
                       {summary.resolutionRate}%
                     </p>
-                    <div className="mt-2 h-1.5 bg-muted rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-emerald-400 rounded-full transition-all"
-                        style={{ width: `${summary.resolutionRate}%` }}
-                      />
-                    </div>
+                    <Meter className="mt-2" value={summary.resolutionRate} />
                   </>
                 ) : (
                   <p className="text-xs text-faint">—</p>
@@ -374,30 +433,12 @@ export default function ResumoTab({
               </div>
             </div>
 
-            {summary.issuePie.length > 0 && (
-              <div className={`bg-card rounded-xl border border-border p-3 ${CHART_TOOLTIP_FIX}`}>
+            {summary.issueBar.length > 0 && (
+              <div className="bg-card rounded-xl border border-border p-3">
                 <p className="text-xs font-medium text-muted-foreground mb-3">
                   Distribuição por status
                 </p>
-                <ResponsiveContainer width="100%" height={160}>
-                  <PieChart>
-                    <Pie
-                      data={summary.issuePie}
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={40}
-                      outerRadius={65}
-                      dataKey="value"
-                      label={({ value }) => `${value}`}
-                    >
-                      {summary.issuePie.map((slice) => (
-                        <Cell key={slice.name} fill={slice.color} />
-                      ))}
-                    </Pie>
-                    <Legend iconSize={10} wrapperStyle={{ fontSize: '10px' }} />
-                    <Tooltip />
-                  </PieChart>
-                </ResponsiveContainer>
+                <IssueStatusBar slices={summary.issueBar} />
               </div>
             )}
           </div>
@@ -454,31 +495,8 @@ export default function ResumoTab({
       {summary.topRequests.length > 0 && (
         <div>
           <SectionTitle>Principais Solicitações / Alterações</SectionTitle>
-          <div className={`bg-card rounded-xl border border-border p-3 ${CHART_TOOLTIP_FIX}`}>
-            <ResponsiveContainer
-              width="100%"
-              height={Math.max(120, summary.topRequests.length * 28)}
-            >
-              <BarChart
-                data={summary.topRequests}
-                layout="vertical"
-                margin={{ left: 0, right: 20, top: 4, bottom: 4 }}
-              >
-                <XAxis
-                  type="number"
-                  tick={{ fontSize: 10, fill: AXIS_TICK_FILL }}
-                  allowDecimals={false}
-                />
-                <YAxis
-                  type="category"
-                  dataKey="name"
-                  tick={{ fontSize: 9, fill: AXIS_TICK_FILL }}
-                  width={140}
-                />
-                <Tooltip />
-                <Bar dataKey="count" fill="var(--color-chart-indigo)" radius={[0, 4, 4, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+          <div className="bg-card rounded-xl border border-border p-3">
+            <TopRequestsList rows={summary.topRequests} />
           </div>
         </div>
       )}

@@ -304,14 +304,14 @@ export type DiaryPeriod = {
 }
 
 /*
-  UMA FATIA DO GRÁFICO DE PENDÊNCIAS (ResumoTab.jsx:190-195). A cor vem de token
-  do tema e não de hex, como no gráfico do módulo 10 — ver `--chart-rose` e
-  companhia em src/index.css.
+  UM BLOCO DA BARRA DE PENDÊNCIAS POR STATUS (prototypes/graficos.html). As
+  cores são classes de token do tema: o preenchimento e o texto sobre ele.
 */
 export type IssueStatusSlice = {
   name: string
   value: number
-  color: string
+  fill: string
+  ink: string
 }
 
 /* Uma barra do gráfico "Principais Solicitações / Alterações": o título do
@@ -370,7 +370,7 @@ export type DiarySummary = {
      quando nenhuma pendência resolvida tem as duas datas. */
   averageResolutionDays: string | null
 
-  issuePie: IssueStatusSlice[]
+  issueBar: IssueStatusSlice[]
   topRequests: TopRequest[]
 
   /* Estas quatro NÃO são recortadas pelo período, como no original: elas contam

@@ -287,29 +287,39 @@ export function buildDiarySummary({
         ).toFixed(1)
 
   /*
-    A cor de cada fatia vem de token do tema (src/index.css), e não do hex fixo
-    de ResumoTab.jsx:191-194 — mesmo caminho já usado no gráfico do módulo 10. Os
-    valores são os mesmos: rose-500, amber-500, emerald-500 e slate-400.
+    OS BLOCOS DA BARRA "Distribuição por status" (prototypes/graficos.html,
+    aprovado): ênfase, e não quatro cores — abertas e em andamento no acento
+    (o que está pendente salta), resolvidas no cinza e canceladas no
+    recessivo. Fechadas primeiro, pendentes na ponta. O número escrito dentro
+    do bloco usa o par `on-*` de cada preenchimento.
 
-    Fatia com zero fica de fora, como lá: uma legenda com "Canceladas 0" ocupa o
-    mesmo espaço de uma que existe.
+    Bloco com zero fica de fora, como a fatia do original: uma legenda com
+    "Canceladas 0" ocupa o mesmo espaço de uma que existe.
   */
-  const issuePie: IssueStatusSlice[] = [
-    { name: PROJECT_ISSUE_STATUS.open, value: openIssues, color: 'var(--color-chart-rose)' },
-    {
-      name: PROJECT_ISSUE_STATUS.in_progress,
-      value: inProgressIssues,
-      color: 'var(--color-chart-amber)',
-    },
+  const issueBar: IssueStatusSlice[] = [
     {
       name: PROJECT_ISSUE_STATUS.resolved,
       value: resolvedIssues,
-      color: 'var(--color-chart-emerald)',
+      fill: 'bg-chart-neutral',
+      ink: 'text-chart-on-neutral',
     },
     {
       name: PROJECT_ISSUE_STATUS.cancelled,
       value: cancelledIssues,
-      color: 'var(--color-chart-slate)',
+      fill: 'bg-chart-ghost',
+      ink: 'text-chart-on-ghost',
+    },
+    {
+      name: PROJECT_ISSUE_STATUS.in_progress,
+      value: inProgressIssues,
+      fill: 'bg-chart-accent-soft',
+      ink: 'text-chart-on-accent-soft',
+    },
+    {
+      name: PROJECT_ISSUE_STATUS.open,
+      value: openIssues,
+      fill: 'bg-chart-accent',
+      ink: 'text-chart-on-accent',
     },
   ].filter((slice) => slice.value > 0)
 
@@ -346,7 +356,7 @@ export function buildDiarySummary({
         : Math.round((resolvedIssues / filteredIssues.length) * 100),
     averageResolutionDays,
 
-    issuePie,
+    issueBar,
     topRequests: buildTopRequests(filteredEntries),
 
     /* As quatro que ignoram o período — ver o comentário de `DiarySummary`. */

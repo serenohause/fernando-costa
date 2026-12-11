@@ -120,16 +120,9 @@
   --chart-on-accent-soft: 240 4.3% 4.5%;
   --chart-on-neutral: 0 0% 100%;
   --chart-on-ghost: 240 4.3% 4.5%;
-  /* TEMPORÁRIO: a paleta antiga, até os gráficos migrarem (saem no fim). */
-  --chart-sky: 198.6 88.7% 48.4%;
-  --chart-emerald: 160.1 84.1% 39.4%;
-  --chart-rose: 349.7 89.2% 60.2%;
-  --chart-amber: 37.7 92.1% 50.2%;
-  --chart-slate: 215 20.2% 65.1%;
-  --chart-indigo: 238.7 83.5% 66.7%;
 
   /*
-    O TEXTO DOS EIXOS dos três gráficos do módulo 10.
+    O TEXTO DOS EIXOS dos gráficos.
 
     O recharts pinta o rótulo do eixo com `#666` fixo quando ninguém passa
     `tick`, e é assim que o original desenha os três gráficos — este valor é
@@ -413,12 +406,6 @@
   --color-chart-on-accent-soft: hsl(var(--chart-on-accent-soft));
   --color-chart-on-neutral: hsl(var(--chart-on-neutral));
   --color-chart-on-ghost: hsl(var(--chart-on-ghost));
-  --color-chart-sky: hsl(var(--chart-sky));
-  --color-chart-emerald: hsl(var(--chart-emerald));
-  --color-chart-rose: hsl(var(--chart-rose));
-  --color-chart-amber: hsl(var(--chart-amber));
-  --color-chart-slate: hsl(var(--chart-slate));
-  --color-chart-indigo: hsl(var(--chart-indigo));
   --color-chart-axis: hsl(var(--chart-axis));
   --color-sidebar: hsl(var(--sidebar-background));
   --color-sidebar-foreground: hsl(var(--sidebar-foreground));
