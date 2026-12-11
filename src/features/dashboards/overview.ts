@@ -79,7 +79,8 @@ export type ComparisonWindow = {
   /* O recorte comparável (mês em andamento: até hoje) e a base dele. */
   current: DateRange
   previous: DateRange
-  /* A janela das LISTAS por vencimento (o mês inteiro, num recorte de mês). */
+  /* A janela dos NÚMEROS do período (o mês inteiro, num recorte de mês): o
+     Previsto pelo vencimento, o Recebido e o Pago pelo pagamento. */
   currentFull: DateRange
   previousFull: DateRange
   /* "10/12": o fim do recorte do mês corrente. `null` em mês fechado e em
@@ -249,30 +250,54 @@ export function monthOptions(now: Date = new Date()): { value: string; label: st
 
 /* ═══ Dinheiro do mês ════════════════════════════════════════════════════ */
 
-/* O que `summarizeFinancial` precisa e mais a data do pagamento. */
+/*
+  "RECEBIDO" E "PAGO" CONTAM PELA DATA DE PAGAMENTO — decisão do usuário em
+  2026-12-11. Até então os dois somavam a parcela PAGA que VENCE no período (a
+  régua dos cartões das telas do financeiro sem `?por=pagamento`), e uma parcela
+  de dezembro paga adiantada em novembro aparecia como recebida em dezembro.
+  Agora:
+
+  - Recebido = `accounts_receivable` com status `paid` e `payment_date` no
+    período; Pago = `accounts_payable`, mesma regra.
+  - Resultado = Recebido − Pago, os dois pelo pagamento.
+  - Previsto NÃO muda: tudo o que VENCE no período (pago ou não).
+  - As comparações usam as mesmas janelas de `comparisonWindow`: no mês em
+    andamento, o que foi pago de 1 a hoje contra o que foi pago de 1 ao mesmo
+    dia do mês anterior.
+  - O fluxo de caixa reparte pelo MÊS DO PAGAMENTO (`groupByPaymentMonth`).
+
+  PAGA SEM DATA DE PAGAMENTO (só existe em linha importada do base44, ver a
+  migration 0062): NÃO ENTRA em Recebido, Pago, Resultado nem nas barras. É a
+  régua "por pagamento" que o sistema já aplica — a tela de Recebíveis/Contas a
+  Pagar com `?por=pagamento` filtra `payment_date` no banco, e o recorte
+  `recebido.<período>` da janela (`rowInRecorte`) também. Cair no vencimento
+  como reserva faria o número do painel somar linhas que a janela e a tela de
+  destino não mostram, e o número clicado deixaria de bater com a lista. O
+  `paidUntil` antigo, que usava o vencimento de reserva só na base de
+  comparação, saiu junto.
+
+  É a MESMA regra de `rowInRecorte` com `dateBy: 'payment'`; o teste
+  tests/janelas-recortes.mjs confere que as duas somam igual.
+*/
 export type PaidLike = {
   status: string | null
   value: number | null
-  due_date: string | null
   payment_date: string | null
 }
 
-/*
-  QUANTO DAS PARCELAS DO MÊS JÁ TINHA SIDO PAGO ATÉ O CORTE — a base de
-  comparação de "Recebido" e "Pago" no mês em andamento.
+export function isPaidBetween(row: Omit<PaidLike, 'value'>, range: DateRange): boolean {
+  return (
+    row.status === 'paid' &&
+    row.payment_date != null &&
+    row.payment_date >= range.from &&
+    row.payment_date <= range.to
+  )
+}
 
-  O NÚMERO GRANDE NÃO SAI DAQUI. "Recebido" e "Pago" continuam sendo
-  `summarizeFinancial(...).paid` do mês, o mesmo número dos cartões das telas de
-  Recebíveis e Pagamentos. Esta função só responde "quanto de novembro já estava
-  pago no dia 10 de novembro", que é o que torna a comparação justa: em 10/12, o
-  "Recebido" de dezembro é exatamente o que foi pago até hoje.
-
-  A régua é `payment_date`. Parcela paga sem data de pagamento (legado do base44)
-  cai pela data de vencimento, que é a melhor aproximação que o dado oferece.
-*/
-export function paidUntil(rows: PaidLike[], cutoff: string): number {
+/* O total pago dentro do intervalo, pela data de pagamento. */
+export function paidBetween(rows: PaidLike[], range: DateRange): number {
   return rows
-    .filter((row) => row.status === 'paid' && (row.payment_date ?? row.due_date ?? '') <= cutoff)
+    .filter((row) => isPaidBetween(row, range))
     .reduce((total, row) => total + (row.value ?? 0), 0)
 }
 
@@ -509,15 +534,16 @@ export function monthKey({ year, month }: MonthYear): string {
 }
 
 /*
-  O fluxo de caixa lê os seis meses numa consulta só (por vencimento, sem teto)
-  e reparte aqui, pelo mês do vencimento — o mesmo recorte que a tela do
-  financeiro faz mês a mês. Texto `YYYY-MM-DD`, sem fuso no meio.
+  O fluxo de caixa lê os seis meses numa consulta só por lado (pagas, com
+  `payment_date` nos seis meses) e reparte aqui, pelo MÊS DO PAGAMENTO — cada
+  barra é o recorte `recebido.<mês>`/`pago.<mês>` que ela abre. Paga sem data
+  fica de fora, pela regra de `isPaidBetween`. Texto `YYYY-MM-DD`, sem fuso.
 */
-export function groupByDueMonth<T extends { due_date: string | null }>(rows: T[]): Map<string, T[]> {
+export function groupByPaymentMonth<T extends Omit<PaidLike, 'value'>>(rows: T[]): Map<string, T[]> {
   const out = new Map<string, T[]>()
   for (const row of rows) {
-    if (!row.due_date) continue
-    const key = row.due_date.slice(0, 7)
+    if (row.status !== 'paid' || !row.payment_date) continue
+    const key = row.payment_date.slice(0, 7)
     const bucket = out.get(key)
     if (bucket) bucket.push(row)
     else out.set(key, [row])
@@ -553,10 +579,10 @@ export function sixMonthsCaption(end: MonthYear, now: Date = new Date()): string
 }
 
 /*
-  O PERÍODO QUE UM NÚMERO DO PAINEL ABRE NA JANELA DE DETALHE: o recorte das
-  listas por vencimento (`currentFull`) — o mês inteiro num recorte de mês, o
-  intervalo (cortado em hoje) nos outros. É a mesma janela que somou o
-  Recebido, o Previsto, o Pago e os contratos fechados.
+  O PERÍODO QUE UM NÚMERO DO PAINEL ABRE NA JANELA DE DETALHE: `currentFull`
+  — o mês inteiro num recorte de mês, o intervalo (cortado em hoje) nos outros.
+  É a mesma janela que somou o Recebido e o Pago (pela data de pagamento), o
+  Previsto (pelo vencimento) e os contratos fechados.
 */
 export function comparisonRecortePeriod(window: ComparisonWindow): Period {
   if (window.kind === 'month') return { k: 'month', y: window.period.year, m: window.period.month + 1 }

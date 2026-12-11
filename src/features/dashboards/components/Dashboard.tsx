@@ -77,10 +77,13 @@ import { TipHint, TipRow, usePanelTip } from './PanelTip'
   contratos fechados e cada etapa de projeto; a entrega abre a ficha da tarefa.
   A janela sempre tem destino, e o que a pessoa lê nela a RLS decide.
 
-  A RÉGUA É A DO PAINEL, que soma as listas POR VENCIMENTO: o Recebido do mês é
-  a parcela paga que vence no mês (`recebido.<mês>.venc`), o Previsto é tudo o
-  que vence no mês (`todas.<mês>`) e cada barra é o mês do vencimento. Um
-  recorte por data de pagamento somaria outro número.
+  A RÉGUA É A DO PAINEL. Recebido e Pago contam pela DATA DE PAGAMENTO
+  (decisão do usuário em 2026-12-11, regra e caso da parcela paga sem data em
+  overview.ts, `isPaidBetween`): abrem `recebido.<período>`/`pago.<período>`,
+  sem modificador, que somam a mesma coisa e levam `?por=pagamento` para a tela
+  de destino; cada barra do fluxo de caixa é o mês do PAGAMENTO e abre o mesmo
+  recorte daquele mês. O Previsto é tudo o que VENCE no período
+  (`todas.<período>`).
 
   O QUE NÃO CLICA: "Resultado" é conta (recebido − pago), não lista — regra do
   protótipo. "Conversão" e "Negociações paradas" dependem da ficha de
@@ -146,19 +149,16 @@ export default function Dashboard() {
 
   const go = (page: string) => () => navigate(createPageUrl(page))
 
-  /* Os recortes do período escolhido, na régua das listas do painel (ver o
-     cabeçalho): o mês inteiro, por vencimento. */
+  /* Os recortes do período escolhido, na régua de cada número (ver o
+     cabeçalho): Recebido e Pago pelo pagamento, Previsto pelo vencimento. */
   const cut = comparisonRecortePeriod(comparison)
-  const receivedRef = recorte(recorteId({ side: 'receber', status: 'paid', dateBy: 'due', period: cut }, today))
+  const receivedRef = recorte(recorteId({ side: 'receber', status: 'paid', period: cut }, today))
   const forecastRef = recorte(recorteId({ side: 'receber', status: 'all', period: cut }, today))
-  const paidRef = recorte(recorteId({ side: 'pagar', status: 'paid', dateBy: 'due', period: cut }, today))
+  const paidRef = recorte(recorteId({ side: 'pagar', status: 'paid', period: cut }, today))
   const closedRef = recorte(serializeContratosRecorte({ k: 'fechados', period: cut }, today))
   const cashRef = (key: string, series: 'received' | 'paid') =>
     recorte(
-      recorteId(
-        { side: series === 'received' ? 'receber' : 'pagar', status: 'paid', dateBy: 'due', period: monthKeyPeriod(key) },
-        today,
-      ),
+      recorteId({ side: series === 'received' ? 'receber' : 'pagar', status: 'paid', period: monthKeyPeriod(key) }, today),
     )
   const inPeriod = comparison.periodName
 
@@ -197,7 +197,7 @@ export default function Dashboard() {
               onChange={filter.setPeriod}
               options={PANEL_PERIOD_OPTIONS}
               maxMonth={{ y: Number(today.slice(0, 4)), m: Number(today.slice(5, 7)) }}
-              dateBy="por vencimento e fechamento"
+              dateBy="por pagamento, vencimento e fechamento"
               today={today}
               dataTour="overview-period"
             />
@@ -277,7 +277,7 @@ export default function Dashboard() {
                 delta={computeDelta(money.received.value, money.received.previous)}
                 reference={ref}
                 to={receivedRef}
-                hint={`Recebido ${formatBRL(money.received.value)}: ver as parcelas recebidas que vencem em ${inPeriod}`}
+                hint={`Recebido ${formatBRL(money.received.value)}: ver as parcelas recebidas em ${inPeriod}`}
               />
               <Kpi
                 loading={loading.money}
@@ -296,7 +296,7 @@ export default function Dashboard() {
                 delta={computeDelta(money.paid.value, money.paid.previous, { goodWhen: 'down' })}
                 reference={ref}
                 to={paidRef}
-                hint={`Pago ${formatBRL(money.paid.value)}: ver as contas pagas que vencem em ${inPeriod}`}
+                hint={`Pago ${formatBRL(money.paid.value)}: ver as contas pagas em ${inPeriod}`}
               />
               <Kpi
                 loading={loading.money}

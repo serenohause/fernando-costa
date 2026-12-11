@@ -77,7 +77,9 @@ export function filterFinancialByStatus<T extends FinancialLike>(
   meia-noite — o que faz cartão e crachá discordarem por algumas horas por dia.
 
   ATENÇÃO: a Visão Geral (dashboards/list.ts) também chama esta função, mas só
-  lê `total` e `paid` — o "Previsto" do painel é outra métrica, e não muda.
+  lê `total` (o "Previsto" do painel, por vencimento). O Recebido e o Pago do
+  painel contam pela data de pagamento desde 2026-12-11 e não saem daqui
+  (`paidBetween`, dashboards/overview.ts).
 */
 function sum(rows: FinancialLike[]): number {
   return rows.reduce((total, row) => total + (row.value ?? 0), 0)

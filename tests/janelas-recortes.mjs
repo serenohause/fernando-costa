@@ -13,7 +13,8 @@
     Também os recortes de PROJETOS e de CONTRATOS dos painéis
     (src/features/dashboards/recortes.ts) e os modificadores do id financeiro
     (`.venc`, `.p-`, `.q-`, `.rec`): o número clicado tem de abrir a lista que
-    soma ELE, na régua que o contou.
+    soma ELE, na régua que o contou. Desde 2026-12-11 o Recebido e o Pago da
+    Visão Geral contam pela data de pagamento e abrem o id sem `.venc` (casos G).
 */
 
 import {
@@ -42,7 +43,14 @@ import {
   serializeContratosRecorte,
   serializeProjetosRecorte,
 } from '../src/features/dashboards/recortes.ts'
-import { comparisonRecortePeriod, comparisonWindow, monthKeyPeriod } from '../src/features/dashboards/overview.ts'
+import {
+  comparisonRecortePeriod,
+  comparisonWindow,
+  groupByPaymentMonth,
+  monthBounds,
+  monthKeyPeriod,
+  paidBetween,
+} from '../src/features/dashboards/overview.ts'
 
 let ok = 0
 let falhas = 0
@@ -208,6 +216,31 @@ caso('V1  mês: o mês inteiro', { k: 'month', y: 2026, m: 12 }, comparisonRecor
 caso('V2  mês passado', { k: 'month', y: 2026, m: 10 }, comparisonRecortePeriod(comparisonWindow({ k: 'month', y: 2026, m: 10 }, agora)))
 caso('V3  últimos 7 dias: o intervalo', { k: 'custom', from: '2026-12-04', to: '2026-12-10' }, comparisonRecortePeriod(comparisonWindow({ k: 'd7' }, agora)))
 caso('V4  barra do gráfico', { k: 'month', y: 2026, m: 7 }, monthKeyPeriod('2026-07'))
+
+console.log('\nVisão Geral: Recebido e Pago pela data de pagamento, a janela soma o número\n')
+/* As ids que o painel gera (Dashboard.tsx): sem modificador = por pagamento. */
+const idDoPainel = (side, period) => recorteId({ side, status: 'paid', period }, TODAY)
+const linhas = [
+  { status: 'paid', value: 9500, is_overdue: false, due_date: '2026-12-18', payment_date: '2026-11-03', project_id: null },
+  { status: 'paid', value: 9500, is_overdue: false, due_date: '2027-01-18', payment_date: '2026-11-03', project_id: null },
+  { status: 'paid', value: 18255, is_overdue: false, due_date: '2026-11-10', payment_date: '2026-11-10', project_id: null },
+  { status: 'paid', value: 700, is_overdue: false, due_date: '2026-11-20', payment_date: '2026-12-05', project_id: null },
+  { status: 'paid', value: 400, is_overdue: false, due_date: '2026-11-25', payment_date: null, project_id: null },
+  { status: 'forecast', value: 5000, is_overdue: false, due_date: '2026-11-28', payment_date: null, project_id: null },
+  { status: 'forecast', value: 3000, is_overdue: true, due_date: '2026-11-02', payment_date: null, project_id: null },
+]
+const somaJanela = (id) => linhas.filter((r) => rowInRecorte(r, parseRecorte(id), TODAY)).reduce((t, r) => t + r.value, 0)
+const janelaDez = comparisonWindow({ k: 'month', y: 2026, m: 12 }, agora)
+const cortePainel = comparisonRecortePeriod(janelaDez)
+caso('G1  ids do painel: sem `.venc`', ['recebido.2026-12', 'pago.2026-12', 'recebido.2026-11'], [idDoPainel('receber', cortePainel), idDoPainel('pagar', cortePainel), idDoPainel('receber', monthKeyPeriod('2026-11'))])
+caso('G2  cartão Recebido de dezembro = total da janela', [700, 700], [paidBetween(linhas, janelaDez.currentFull), somaJanela(idDoPainel('receber', cortePainel))])
+const novBarra = paidBetween(groupByPaymentMonth(linhas).get('2026-11'), monthBounds({ year: 2026, month: 10 }))
+caso('G3  barra de novembro: vence em dezembro e janeiro, paga em novembro, conta em novembro; = janela', [37255, 37255], [novBarra, somaJanela(idDoPainel('receber', monthKeyPeriod('2026-11')))])
+caso('G4  paga sem data (importada) fica fora do número E da janela', [false, 0], [rowInRecorte(linhas[4], parseRecorte('recebido.2026-11'), TODAY), paidBetween([linhas[4]], { from: '2000-01-01', to: '2099-12-31' })])
+caso('G5  "Ver na tela" leva `por=pagamento`', ['/AccountsReceivable?status=recebido&periodo=mes-anterior&por=pagamento', '/AccountsPayable?status=pago&por=pagamento'], [recorteScreen(parseRecorte('recebido.2026-11'), TODAY).href, recorteScreen(parseRecorte('pago.2026-12'), TODAY).href])
+caso('G6  subtítulo pelo pagamento', ['Novembro 2026 · por data de recebimento', '01/12 – 10/12/2026 · por data de pagamento'], [recorteSubtitle(parseRecorte('recebido.2026-11'), TODAY), recorteSubtitle(parseRecorte('pago.2026-12'), TODAY)])
+caso('G7  Previsto continua por vencimento (`todas.<mês>`)', ['todas.2026-12', 'due'], [recorteId({ side: 'receber', status: 'all', period: cortePainel }, TODAY), parseRecorte(recorteId({ side: 'receber', status: 'all', period: cortePainel }, TODAY)).dateBy])
+caso('G8  `.venc` segue valendo para as telas do financeiro', ['recebido.2026-12.venc', 9500], [recorteId({ side: 'receber', status: 'paid', dateBy: 'due', period: cortePainel }, TODAY), somaJanela('recebido.2026-12.venc')])
 
 console.log(`\n${ok}/${ok + falhas} casos passaram.`)
 if (falhas > 0) process.exit(1)

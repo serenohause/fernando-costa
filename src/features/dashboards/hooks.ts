@@ -55,10 +55,10 @@ import {
   closedContractsBetween,
   comparisonWindow,
   conversionBetween,
-  groupByDueMonth,
+  groupByPaymentMonth,
   monthBounds,
   monthKey,
-  paidUntil,
+  paidBetween,
 } from './overview'
 import { activityWindows, attentionRows, lateAt, phaseBars, teamCapacity, type ActivityWindow } from './executive'
 import {
@@ -593,15 +593,16 @@ export function useOverdueReceivablesTotal() {
       "de N ativos" é o tamanho de `activeFlowProjects`.
     - negociações paradas +30 dias → `velocityMetrics(...).stalled`, a mesma
       lista do Painel Comercial; o valor é a soma de `estimated_value` dela.
-  - DINHEIRO DO PERÍODO → `overviewFinancial` sobre as listas por vencimento
-    do recorte (`receivableListQueryOptions`/`payableListQueryOptions`, as
-    mesmas das telas do financeiro, sem teto). A base de comparação é
-    `comparisonWindow` (+ `paidUntil` no mês em andamento), ver a decisão
-    escrita lá.
-  - FLUXO DE CAIXA → uma lista de seis meses por lado, repartida por mês de
-    vencimento (`groupByDueMonth`): cada barra é o "Recebido"/"Pago" que a tela
-    do financeiro mostraria naquele mês. Os seis meses terminam no mês em que o
-    recorte termina.
+  - DINHEIRO DO PERÍODO → Recebido e Pago pela DATA DE PAGAMENTO
+    (`paidBetween`, decisão do usuário em 2026-12-11, escrita em overview.ts);
+    Previsto pelo vencimento (`overviewFinancial(...).forecastRevenue`). As listas são as
+    das telas do financeiro (`receivableListQueryOptions`/
+    `payableListQueryOptions`, sem teto). A base de comparação é
+    `comparisonWindow`, ver a decisão escrita lá.
+  - FLUXO DE CAIXA → uma lista de seis meses por lado, das pagas no período,
+    repartida pelo mês do PAGAMENTO (`groupByPaymentMonth`): cada barra é o
+    recorte `recebido.<mês>`/`pago.<mês>` que ela abre. Os seis meses terminam
+    no mês em que o recorte termina.
   - COMERCIAL DO MÊS → `closedContractsIn` (contratos) e `closingMetrics`
     (conversão), as duas regras de sempre; o período anterior passa pelas mesmas
     regras via `closedContractsBetween`/`conversionBetween`.
@@ -626,29 +627,48 @@ export function useOverviewDashboard(period: Period) {
   )
 
   /*
-    AS LISTAS POR VENCIMENTO, SEM TETO: as mesmas opções de Recebíveis e
-    Pagamentos com o recorte do padrão de filtro (`fetchAllPages`). Três janelas
-    para cada lado — o recorte, a base de comparação e os seis meses do fluxo de
-    caixa, que terminam no mês em que o recorte termina.
+    AS LISTAS, SEM TETO: as mesmas opções de Recebíveis e Pagamentos com o
+    recorte do padrão de filtro (`fetchAllPages`).
+
+    - POR VENCIMENTO, só a receber: o recorte e a base de comparação inteira —
+      é o Previsto.
+    - POR PAGAMENTO, pagas, dos dois lados: o recorte, a base de comparação
+      (`comparison.previous`, já cortada no mesmo dia no mês em andamento) e os
+      seis meses do fluxo de caixa, que terminam no mês em que o recorte
+      termina. É a MESMA consulta do recorte `recebido.<período>`/`pago.<período>`
+      da janela (`useRecorteRows`: `dateBy: 'payment'`, `status: 'paid'`), então
+      o número clicado e a lista que ele abre somam igual.
   */
   const months = cashFlowMonths(comparison.period)
   const chartRange = {
     from: monthBounds(months[0]).from,
     to: monthBounds(months[months.length - 1]).to,
   }
-  const windows = [comparison.currentFull, comparison.previousFull, chartRange]
+  const paidWindows = [comparison.currentFull, comparison.previous, chartRange]
   const receivableQueries = useQueries({
-    queries: windows.map((range) =>
-      receivableListQueryOptions({ range, search: '', projectId: '' }),
-    ),
+    queries: [
+      ...[comparison.currentFull, comparison.previousFull].map((range) =>
+        receivableListQueryOptions({ range, search: '', projectId: '' }),
+      ),
+      ...paidWindows.map((range) =>
+        receivableListQueryOptions({ range, search: '', projectId: '', dateBy: 'payment', status: 'paid' }),
+      ),
+    ],
   })
   const payableQueries = useQueries({
-    queries: windows.map((range) =>
-      payableListQueryOptions({ range, search: '', projectId: '', recurringOnly: false }),
+    queries: paidWindows.map((range) =>
+      payableListQueryOptions({
+        range,
+        search: '',
+        projectId: '',
+        recurringOnly: false,
+        dateBy: 'payment',
+        status: 'paid',
+      }),
     ),
   })
-  const [currentReceivables, previousReceivables, chartReceivables] = receivableQueries
-  const [currentPayables, previousPayables, chartPayables] = payableQueries
+  const [currentDue, previousDue, currentReceived, previousReceived, chartReceived] = receivableQueries
+  const [currentPaid, previousPaid, chartPaid] = payableQueries
 
   const overdueCountQuery = useOverdueReceivablesCount()
   const overdueTotalQuery = useOverdueReceivablesTotal()
@@ -664,41 +684,39 @@ export function useOverviewDashboard(period: Period) {
   const tasks = useMemo(() => tasksQuery.data ?? [], [tasksQuery.data])
 
   /*
-    SEM `useMemo` NOS DOIS BLOCOS DE DINHEIRO: a conta é uma passada por linha,
-    mais barata que comparar as seis referências e muito mais simples de manter
-    certa.
+    SEM `useMemo` NOS BLOCOS DE DINHEIRO: a conta é uma passada por linha, mais
+    barata que comparar as referências e muito mais simples de manter certa.
+    A regra de cada número está em overview.ts (`isPaidBetween`).
   */
-  const current = overviewFinancial(currentReceivables.data ?? [], currentPayables.data ?? [])
-  const previous = overviewFinancial(previousReceivables.data ?? [], previousPayables.data ?? [])
-  /* Mês em andamento: quanto do mês anterior já estava pago no mesmo dia. Nos
-     outros recortes a base já é a janela anterior inteira. */
-  const cutAtSameDay = comparison.kind === 'month' && comparison.inProgress
-  const previousReceived = cutAtSameDay
-    ? paidUntil(previousReceivables.data ?? [], previousRange.to)
-    : previous.receivedRevenue
-  const previousPaid = cutAtSameDay
-    ? paidUntil(previousPayables.data ?? [], previousRange.to)
-    : previous.paidExpense
+  const received = paidBetween(currentReceived.data ?? [], currentFull)
+  const receivedBefore = paidBetween(previousReceived.data ?? [], previousRange)
+  const paid = paidBetween(currentPaid.data ?? [], currentFull)
+  const paidBefore = paidBetween(previousPaid.data ?? [], previousRange)
 
   const money = {
-    received: { value: current.receivedRevenue, previous: previousReceived },
-    /* Previsto é o plano do RECORTE: no mês em andamento compara mês inteiro com
-       mês inteiro — recortar o previsto até o dia 10 mediria só o que vence nos
-       primeiros dez dias, que não é o que o cartão diz. */
-    forecast: { value: current.forecastRevenue, previous: previous.forecastRevenue },
-    paid: { value: current.paidExpense, previous: previousPaid },
-    result: { value: current.result, previous: previousReceived - previousPaid },
+    received: { value: received, previous: receivedBefore },
+    /* Previsto é o plano do RECORTE, por vencimento: no mês em andamento
+       compara mês inteiro com mês inteiro — recortar o previsto até o dia 10
+       mediria só o que vence nos primeiros dez dias, que não é o que o cartão
+       diz. */
+    forecast: {
+      value: overviewFinancial(currentDue.data ?? [], []).forecastRevenue,
+      previous: overviewFinancial(previousDue.data ?? [], []).forecastRevenue,
+    },
+    paid: { value: paid, previous: paidBefore },
+    result: { value: received - paid, previous: receivedBefore - paidBefore },
   }
 
-  const receivedByMonth = groupByDueMonth(chartReceivables.data ?? [])
-  const paidByMonth = groupByDueMonth(chartPayables.data ?? [])
+  const receivedByMonth = groupByPaymentMonth(chartReceived.data ?? [])
+  const paidByMonth = groupByPaymentMonth(chartPaid.data ?? [])
   const cashFlow = cashFlowSeries(
     months.map((month) => {
       const key = monthKey(month)
+      const bounds = monthBounds(month)
       return {
         period: month,
-        received: overviewFinancial(receivedByMonth.get(key) ?? [], []).receivedRevenue,
-        paid: overviewFinancial([], paidByMonth.get(key) ?? []).paidExpense,
+        received: paidBetween(receivedByMonth.get(key) ?? [], bounds),
+        paid: paidBetween(paidByMonth.get(key) ?? [], bounds),
       }
     }),
   )
@@ -769,11 +787,13 @@ export function useOverviewDashboard(period: Period) {
         atRiskQuery.isLoading ||
         negotiationsQuery.isLoading,
       money:
-        currentReceivables.isLoading ||
-        currentPayables.isLoading ||
-        previousReceivables.isLoading ||
-        previousPayables.isLoading,
-      cashFlow: chartReceivables.isLoading || chartPayables.isLoading,
+        currentDue.isLoading ||
+        previousDue.isLoading ||
+        currentReceived.isLoading ||
+        previousReceived.isLoading ||
+        currentPaid.isLoading ||
+        previousPaid.isLoading,
+      cashFlow: chartReceived.isLoading || chartPaid.isLoading,
       commercial: contractsQuery.isLoading || negotiationsQuery.isLoading,
       stages: projectsQuery.isLoading,
       deliveries: tasksQuery.isLoading,

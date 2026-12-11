@@ -31,13 +31,13 @@ export const dashboardOverviewGuide: Guide = {
     {
       title: 'Ler o dinheiro do período',
       steps: [
-        'Recebido soma o que vence no período em Recebíveis e já foi recebido. Previsto soma tudo o que vence no período, recebido ou não.',
-        'Pago soma o que vence no período em Pagamentos e já foi pago. Resultado é o Recebido menos o Pago.',
+        'Recebido soma o que foi recebido no período, pela data de pagamento, mesmo que a parcela vença em outro mês. Previsto soma tudo o que vence no período, recebido ou não.',
+        'Pago soma o que foi pago no período, pela data de pagamento. Resultado é o Recebido menos o Pago.',
         'Em Este mês, a seta compara com o mesmo período do mês anterior: de 1 a 10 contra 1 a 10. Num mês passado, mês inteiro contra mês inteiro. O Previsto do mês compara sempre o mês inteiro.',
         'Nos outros recortes, a seta compara com o período anterior do mesmo tamanho: Últimos 7 dias contra os 7 dias antes deles, e a tela escreve "vs. os 7 dias anteriores".',
         'Seta verde é melhora, vermelha é piora. Em Pago, cair é melhora.',
         'Clicar em Recebido, Previsto ou Pago abre a lista de contas que somam o número. Resultado é uma conta, e não abre lista.',
-        'Fluxo de caixa mostra o Recebido e o Pago dos 6 meses que terminam no mês do período. O mês em andamento leva um asterisco. Clicar numa barra abre as contas dela.',
+        'Fluxo de caixa mostra o Recebido e o Pago dos 6 meses que terminam no mês do período, cada um no mês do pagamento. O mês em andamento leva um asterisco. Clicar numa barra abre as contas dela.',
       ],
     },
     {

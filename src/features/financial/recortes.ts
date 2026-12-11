@@ -34,10 +34,12 @@ import {
   OS MODIFICADORES, depois do período, em qualquer ordem — o que deixa um número
   JÁ CONTADO por outra régua abrir a lista que soma exatamente ele:
 
-    .venc / .pag      troca o critério de data. A Visão Geral e as telas do
-                      financeiro (sem `?por=pagamento`) contam o recebido e o
-                      pago pelo VENCIMENTO: `recebido.2026-12.venc` é a parcela
-                      paga que vence em dezembro, o número do cartão.
+    .venc / .pag      troca o critério de data. As telas do financeiro (sem
+                      `?por=pagamento`) contam o recebido e o pago pelo
+                      VENCIMENTO: `recebido.2026-12.venc` é a parcela paga que
+                      vence em dezembro, o número do cartão. A Visão Geral conta
+                      pelo PAGAMENTO desde 2026-12-11 e abre o id sem
+                      modificador (`recebido.2026-12`).
     .p-<projeto>      o filtro Projeto da tela (com o período, ao contrário de
                       `proj.`, que é a porta da ficha do projeto).
     .q-<busca>        a busca da tela, com `encodeURIComponent` e o ponto

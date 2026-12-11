@@ -29,11 +29,12 @@ import {
   conversionBetween,
   formatBRL,
   formatBRLShort,
-  groupByDueMonth,
+  groupByPaymentMonth,
+  isPaidBetween,
   monthBounds,
   monthKey,
   monthOptions,
-  paidUntil,
+  paidBetween,
   weekdayShort,
 } from '../src/features/dashboards/overview.ts'
 
@@ -92,16 +93,23 @@ caso('K13 recorte de mês: a lista é do mês inteiro', [{ from: '2026-12-01', t
 const virada = comparisonWindow({ k: 'd7' }, new Date(2027, 0, 3, 9))
 caso('K14 Últimos 7 dias na virada do ano', [{ from: '2026-12-28', to: '2027-01-03' }, { from: '2026-12-21', to: '2026-12-27' }], [virada.current, virada.previous])
 
-console.log('\nPago até o corte\n')
+console.log('\nRecebido e Pago pela data de pagamento (decisão de 2026-12-11)\n')
 const parcelas = [
   { status: 'paid', value: 100, due_date: '2026-11-05', payment_date: '2026-11-04' },
   { status: 'paid', value: 200, due_date: '2026-11-08', payment_date: '2026-11-20' },
+  { status: 'paid', value: 9500, due_date: '2026-12-18', payment_date: '2026-11-03' },
   { status: 'paid', value: 50, due_date: '2026-11-09', payment_date: null },
-  { status: 'paid', value: 70, due_date: '2026-11-25', payment_date: null },
   { status: 'pending', value: 999, due_date: '2026-11-02', payment_date: null },
+  { status: 'paid', value: 30, due_date: '2026-10-20', payment_date: '2026-12-02' },
 ]
-caso('P1  só pago, pela data do pagamento, com vencimento de reserva', 150, paidUntil(parcelas, '2026-11-10'))
-caso('P2  corte no fim do mês pega tudo o que foi pago', 420, paidUntil(parcelas, '2026-11-30'))
+const novInteiro = { from: '2026-11-01', to: '2026-11-30' }
+const dezInteiro = { from: '2026-12-01', to: '2026-12-31' }
+caso('P1  vence em dezembro, paga em novembro: conta em NOVEMBRO', [true, false], [isPaidBetween(parcelas[2], novInteiro), isPaidBetween(parcelas[2], dezInteiro)])
+caso('P2  novembro inteiro: só as pagas com pagamento em novembro', 9800, paidBetween(parcelas, novInteiro))
+caso('P3  dezembro: a vencida em outubro paga em dezembro entra; a de dezembro paga antes, não', 30, paidBetween(parcelas, dezInteiro))
+caso('P4  mês em andamento: base de 1 ao mesmo dia', 9600, paidBetween(parcelas, { from: '2026-11-01', to: '2026-11-10' }))
+caso('P5  paga SEM data (importada) não entra em período nenhum', [false, false], [isPaidBetween(parcelas[3], novInteiro), isPaidBetween(parcelas[3], { from: '2000-01-01', to: '2099-12-31' })])
+caso('P6  não paga com data não entra', false, isPaidBetween({ status: 'forecast', payment_date: '2026-11-10' }, novInteiro))
 
 console.log('\nComercial\n')
 const contratos = [
@@ -146,7 +154,8 @@ caso('S2  rótulos do eixo', ['jul', 'ago', 'set', 'out', 'nov', 'dez*'], serie.
 caso('S3  mês em andamento no tooltip', 'Dezembro 2026 (até 10/12)', serie[5].full)
 caso('S4  seletor: 12 meses, do atual para trás', [12, 'Dezembro 2026', 'Janeiro 2026'], (() => { const o = monthOptions(hoje); return [o.length, o[0].label, o[11].label] })())
 caso('S5  chave do mês', ['2026-12', '2027-01'], [monthKey({ year: 2026, month: 11 }), monthKey({ year: 2027, month: 0 })])
-caso('S6  seis meses de uma lista só, pelo mês do vencimento', [['2026-11', 2], ['2026-12', 1]], (() => { const g = groupByDueMonth([{ due_date: '2026-11-30' }, { due_date: '2026-12-01' }, { due_date: '2026-11-01' }, { due_date: null }]); return [...g.entries()].map(([k, v]) => [k, v.length]) })())
+caso('S6  seis meses de uma lista só, pelo mês do PAGAMENTO', [['2026-11', 3], ['2026-12', 1]], (() => { const g = groupByPaymentMonth(parcelas); return [...g.entries()].map(([k, v]) => [k, v.length]) })())
+caso('S7  barra de novembro = soma das pagas em novembro, mesmo vencendo em dezembro', 9800, paidBetween(groupByPaymentMonth(parcelas).get('2026-11'), novInteiro))
 
 caso('T1  título do resultado', ['Resultado de dezembro/2026', 'Resultado de hoje', 'Resultado dos últimos 7 dias', 'Resultado de 04/12 a 10/12'], [
   resultTitle({ k: 'month', y: 2026, m: 12 }, P({ k: 'month', y: 2026, m: 12 })),
