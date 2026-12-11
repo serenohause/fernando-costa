@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import { WindowError, type DetailRenderers } from '@/components/shared/detail-window'
 import ContratoFicha, { useContratoLabel } from '@/features/contracts/components/fichas/ContratoFicha'
+import ClienteFicha, { useClienteLabel } from '@/features/crm/components/fichas/ClienteFicha'
 import ContaPagarFicha, { useContaPagarLabel } from '@/features/financial/components/fichas/ContaPagarFicha'
 import ParcelaFicha, { useParcelaLabel } from '@/features/financial/components/fichas/ParcelaFicha'
 import DiarioExterno, { useDiarioLabel } from '@/features/projects/components/fichas/DiarioExterno'
@@ -71,7 +72,14 @@ export const DETAIL_RENDERERS: DetailRenderers = {
     useLabel: useProjetoLabel,
     View: ProjetoFicha,
   },
-  cliente: { word: 'Cliente', icon: UserRound, size: 'ficha', noun: 'o cliente', useLabel: nada, View: Pendente },
+  cliente: {
+    word: 'Cliente',
+    icon: UserRound,
+    size: 'ficha',
+    noun: 'o cliente',
+    useLabel: useClienteLabel,
+    View: ClienteFicha,
+  },
   tarefa: {
     word: 'Tarefa',
     icon: SquareCheckBig,

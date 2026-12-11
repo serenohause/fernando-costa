@@ -145,6 +145,35 @@ export function useContractDetail(id: string | null | undefined) {
   })
 }
 
+/* Os contratos de UM cliente, com o que a LINHA de contrato de uma ficha
+   mostra (ficha do cliente). */
+export type ClientContractRow = {
+  id: string
+  contract_number: string
+  contract_type: string
+  installment_count: number | null
+  total_value: number
+  status: string
+  installments_generated: boolean
+}
+
+export function useClientContracts(clientId: string | null | undefined) {
+  return useQuery({
+    queryKey: [...contractKeys.all, 'by-client', clientId] as const,
+    enabled: Boolean(clientId),
+    queryFn: async (): Promise<ClientContractRow[]> => {
+      const { data, error } = await supabase
+        .from('contracts')
+        .select('id, contract_number, contract_type, installment_count, total_value, status, installments_generated')
+        .eq('client_id', clientId!)
+        .order('created_at', { ascending: false })
+        .limit(CONTRACTS_LIST_LIMIT)
+      if (error) throw error
+      return data ?? []
+    },
+  })
+}
+
 /*
   O RECORTE DO PADRÃO DE FILTRO (prototypes/filtros.html) NO BANCO: busca (nº,
   cliente, projeto — sem acento), período por assinatura (ou criação) e
