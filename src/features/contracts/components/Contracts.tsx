@@ -15,6 +15,8 @@ import {
 import { toast } from 'sonner'
 import ClientLink from '@/features/crm/components/ClientLink'
 import PageHeader from '@/components/shared/PageHeader'
+import { N, countPhrase, joinCount } from '@/components/shared/CountLine'
+import { formatBRLShort } from '@/features/dashboards/overview'
 import EmptyState from '@/components/shared/EmptyState'
 import ErrorState from '@/components/shared/ErrorState'
 import StatusBadge from '@/components/shared/StatusBadge'
@@ -165,6 +167,16 @@ const STATUS_PARAMS = [
 ] as const
 type StatusParam = (typeof STATUS_PARAMS)[number]
 
+/* A linha de contagem: o chip muda a frase, e não ganha "de M". */
+const STATUS_NOUN: Record<StatusParam, readonly [string, string]> = {
+  all: ['contrato ou proposta', 'contratos e propostas'],
+  negociacao: ['contrato em negociação', 'contratos em negociação'],
+  aprovados: ['contrato aprovado', 'contratos aprovados'],
+  execucao: ['contrato em execução', 'contratos em execução'],
+  concluidos: ['contrato concluído', 'contratos concluídos'],
+  rescindidos: ['contrato rescindido', 'contratos rescindidos'],
+}
+
 const STATUS_OF: Record<Exclude<StatusParam, 'all'>, ContractStatus> = {
   negociacao: 'negotiating',
   aprovados: 'approved',
@@ -266,6 +278,19 @@ export default function Contracts() {
 
   const contractsQuery = useContracts()
   const matchesQuery = useContractMatches(listFilters, narrows)
+
+  /*
+    O "DE M" DA LINHA DE CONTAGEM (prototypes/contagens.html): busca e Filtros
+    estreitam; período e chip não. M é o mesmo período e o mesmo chip, sem busca
+    e sem Filtros — com período, `useContractMatches` só com ele.
+  */
+  const narrowed = Boolean(listFilters.search || listFilters.ownerId)
+  const baseFilters = useMemo<ContractListFilters>(
+    () => ({ range: listFilters.range, search: '', ownerId: '' }),
+    [listFilters.range],
+  )
+  const baseNeedsQuery = narrowed && Boolean(listFilters.range)
+  const baseQuery = useContractMatches(baseFilters, baseNeedsQuery)
   const clientsQuery = useClients('')
   const collaboratorsQuery = useCollaborators()
 
@@ -313,6 +338,28 @@ export default function Contracts() {
     : narrows && matchesQuery.isError
       ? matchesQuery
       : null
+
+  const baseCount = useMemo(() => {
+    if (!narrowed) return null
+    const ids = baseNeedsQuery ? baseQuery.data : null
+    const scoped = baseNeedsQuery
+      ? ids
+        ? contracts.filter((contract) => ids.has(contract.id))
+        : []
+      : contracts
+    return statusParam === 'all'
+      ? scoped.length
+      : scoped.filter((contract) => contract.status === STATUS_OF[statusParam]).length
+  }, [narrowed, baseNeedsQuery, baseQuery.data, contracts, statusParam])
+  const shownTotal = visibleContracts.reduce((sum, contract) => sum + (contract.total_value ?? 0), 0)
+  const countState = {
+    loading: isListLoading || (baseNeedsQuery && baseQuery.isLoading),
+    error: Boolean(listError) || (baseNeedsQuery && baseQuery.isError),
+    line: joinCount(
+      countPhrase(visibleContracts.length, baseCount, STATUS_NOUN[statusParam]),
+      visibleContracts.length > 0 ? <N>{formatBRLShort(shownTotal)}</N> : null,
+    ),
+  }
 
   const ownerOptions = useMemo(
     () =>
@@ -527,7 +574,7 @@ export default function Contracts() {
     <div>
       <PageHeader
         title="Contratos & Propostas"
-        subtitle="Gerencie contratos e propostas comerciais"
+        count={countState}
         actionLabel={canEdit ? 'Nova Proposta' : undefined}
         actionTour="contracts-new"
         onAction={

@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { Mail, MapPin, MoreVertical, Pencil, Phone, Trash2, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import PageHeader from '@/components/shared/PageHeader'
+import { countPhrase } from '@/components/shared/CountLine'
 import DataTable, { type Column } from '@/components/shared/DataTable'
 import EmptyState from '@/components/shared/EmptyState'
 import ErrorState from '@/components/shared/ErrorState'
@@ -50,6 +51,7 @@ import {
   describeDatabaseError,
   fetchClient,
   useClientCities,
+  useClientCount,
   useClientList,
   useCreateClient,
   useDeleteClient,
@@ -131,6 +133,22 @@ export default function Clients() {
   })
   const clients = clientsQuery.data ?? []
   const citiesQuery = useClientCities()
+
+  /*
+    A LINHA DE CONTAGEM (prototypes/contagens.html): N são os cadastros da lista
+    — as linhas das pessoas vinculadas apontam para um deles e não contam de
+    novo. Busca e Filtros estreitam ("12 de 128 clientes"); o período não: M é o
+    total do mesmo período, contado no banco.
+  */
+  const range = rangeOf(period, today)
+  const narrowed = Boolean(search.trim() || filter.values.cidade || filter.values.origem)
+  const totalQuery = useClientCount(range, narrowed)
+  const shownClients = useMemo(() => clients.filter((row) => !row.person).length, [clients])
+  const countState = {
+    loading: clientsQuery.isLoading || (narrowed && totalQuery.isLoading),
+    error: clientsQuery.isError || (narrowed && totalQuery.isError),
+    line: countPhrase(shownClients, narrowed ? totalQuery.data : null, ['cliente', 'clientes']),
+  }
 
   const cityOptions = useMemo(
     () => (citiesQuery.data ?? []).map((city) => ({ value: city, label: city })),
@@ -430,7 +448,7 @@ export default function Clients() {
     <div>
       <PageHeader
         title="CRM"
-        subtitle="Gerencie sua base de leads e clientes"
+        count={countState}
         actionLabel={canEdit ? 'Novo Lead' : undefined}
         onAction={canEdit ? handleCreateClick : undefined}
         actionTour="crm-new"

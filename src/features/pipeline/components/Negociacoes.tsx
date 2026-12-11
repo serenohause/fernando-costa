@@ -15,6 +15,8 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import PageHeader from '@/components/shared/PageHeader'
+import { N, countPhrase, joinCount } from '@/components/shared/CountLine'
+import { formatBRLShort } from '@/features/dashboards/overview'
 import {
   ActiveFilterChips,
   FilterBar,
@@ -125,6 +127,21 @@ import type { NegotiationInput, NegotiationRow } from '../types'
 const STATUS_PARAMS = ['funil', 'ativas', 'ganhas', 'perdidas'] as const
 type StatusParam = (typeof STATUS_PARAMS)[number]
 
+/* A linha de contagem: o chip muda a frase, e não ganha "de M". Funil e Ativas
+   são as mesmas negociações (as ativas). */
+const STATUS_OF_PARAM: Record<StatusParam, NegotiationRow['status']> = {
+  funil: 'active',
+  ativas: 'active',
+  ganhas: 'won',
+  perdidas: 'lost',
+}
+const STATUS_NOUN: Record<StatusParam, readonly [string, string]> = {
+  funil: ['negociação no funil', 'negociações no funil'],
+  ativas: ['negociação ativa', 'negociações ativas'],
+  ganhas: ['negociação ganha', 'negociações ganhas'],
+  perdidas: ['negociação perdida', 'negociações perdidas'],
+}
+
 const STATUS_LABEL: Record<StatusParam, string> = {
   funil: 'Funil',
   ativas: 'Ativas',
@@ -200,6 +217,22 @@ export default function Negociacoes() {
 
   const negotiationsQuery = useNegotiations()
   const matchesQuery = useNegotiationMatches(listFilters, narrows)
+
+  /*
+    O "DE M" DA LINHA DE CONTAGEM (prototypes/contagens.html): busca e Filtros
+    estreitam; período e chip não. M é o mesmo período, sem busca e sem Filtros —
+    com período, o mesmo recorte de `useNegotiationMatches` só com ele (é a
+    chave que a tela já usou antes de digitar); sem período, a lista inteira.
+  */
+  const narrowed = Boolean(
+    listFilters.search || listFilters.ownerId || listFilters.origin || listFilters.valueRange,
+  )
+  const baseFilters = useMemo<NegotiationListFilters>(
+    () => ({ range: listFilters.range, search: '', ownerId: '', origin: '', valueRange: '' }),
+    [listFilters.range],
+  )
+  const baseNeedsQuery = narrowed && Boolean(listFilters.range)
+  const baseQuery = useNegotiationMatches(baseFilters, baseNeedsQuery)
   const intakesQuery = useClientIntakes()
   const clientsQuery = useClients('')
   const collaboratorsQuery = useCollaborators()
@@ -454,6 +487,17 @@ export default function Negociacoes() {
     perdidas: lostNegotiations,
   }
   const shownRows = statusRows[statusParam]
+
+  const baseCount = useMemo(() => {
+    if (!narrowed) return null
+    const ids = baseNeedsQuery ? baseQuery.data : null
+    const scoped = baseNeedsQuery
+      ? ids
+        ? negotiations.filter((negotiation) => ids.has(negotiation.id))
+        : []
+      : negotiations
+    return scoped.filter((negotiation) => negotiation.status === STATUS_OF_PARAM[statusParam]).length
+  }, [narrowed, baseNeedsQuery, baseQuery.data, negotiations, statusParam])
 
   const filterFields: FilterField[] = [
     {
@@ -809,6 +853,16 @@ export default function Negociacoes() {
     setShowForm(true)
   }
 
+  const shownTotal = shownRows.reduce((sum, n) => sum + (n.estimated_value ?? 0), 0)
+  const countState = {
+    loading: isListLoading || (baseNeedsQuery && baseQuery.isLoading),
+    error: Boolean(listError) || (baseNeedsQuery && baseQuery.isError),
+    line: joinCount(
+      countPhrase(shownRows.length, baseCount, STATUS_NOUN[statusParam]),
+      shownRows.length > 0 ? <N>{formatBRLShort(shownTotal)}</N> : null,
+    ),
+  }
+
   const wonTotal = wonNegotiations.reduce((sum, n) => sum + (n.estimated_value ?? 0), 0)
 
   const tableProps = {
@@ -822,7 +876,7 @@ export default function Negociacoes() {
     <div>
       <PageHeader
         title="Pipeline"
-        subtitle="Gerencie seu funil de vendas e oportunidades"
+        count={countState}
         actionLabel={canEdit ? 'Nova Oportunidade' : undefined}
         onAction={canEdit ? openCreateForm : undefined}
         icon={Plus}
