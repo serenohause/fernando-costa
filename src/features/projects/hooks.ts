@@ -387,6 +387,26 @@ export function useTaskBoard(filters: TaskBoardFilters) {
   })
 }
 
+/*
+  O "DE M" DA LINHA DE CONTAGEM DO FLUXO (prototypes/contagens.html): quantas
+  tarefas há no período (por prazo), sem busca e sem Filtros. `head: true` — só
+  a contagem, nenhuma linha. Mesma tabela e mesma RLS do quadro; só sai quando a
+  busca ou os Filtros estreitam.
+*/
+export function useTaskCount(range: { from: string; to: string } | null, enabled: boolean) {
+  return useQuery({
+    queryKey: [...projectKeys.tasks(), 'count', range] as const,
+    enabled,
+    queryFn: async (): Promise<number> => {
+      let query = supabase.from('tasks').select('id', { count: 'exact', head: true })
+      if (range) query = query.gte('due_date', range.from).lte('due_date', range.to)
+      const { count, error } = await query
+      if (error) throw error
+      return count ?? 0
+    },
+  })
+}
+
 /* ── Efeito colateral compartilhado ────────────────────────────────────── */
 
 /*
