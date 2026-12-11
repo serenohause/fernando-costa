@@ -1,0 +1,1251 @@
+<!doctype html>
+<!--
+  ============================================================================
+  PROTÓTIPO: MODO PRIVACIDADE  (o olho na barra do topo)
+  (proposta para aprovação)
+  ============================================================================
+
+  PEDIDO: "criar na barra do topo, ao lado das notificações, um ícone de olho
+  que é pra exibir ou ocultar dados sensíveis, tipo valores, nomes de clientes;
+  isso será usado quando alguém vai compartilhar tela ou mostrar para alguém
+  que não pode ver certos dados."
+
+  Tela nova, sem original a copiar. Mesma regra do sino
+  (prototypes/notificacoes-sino.html): toda decisão visual sai de algo que JÁ
+  existe no app. Nada de cor nova, fonte nova ou componente novo.
+
+  ----------------------------------------------------------------------------
+  PALETA  (nenhum hex inventado; tudo HSL de src/index.css)
+  ----------------------------------------------------------------------------
+  - Superfície e texto: --background, --card, --popover, --muted, --border,
+    --foreground, --muted-foreground, --text-soft, --text-faint, --elevated.
+  - MODO LIGADO = --primary / --primary-foreground (slate-900 no claro, quase
+    branco no escuro). Monocromático de propósito: violeta já é "sessão
+    assumida" (ImpersonationBanner.tsx), rosa é alerta/atraso, âmbar é espera.
+    Modo privacidade não é alerta nem defeito; é um modo neutro, e o botão
+    preenchido é o mesmo tratamento do item ativo da sidebar
+    (bg-sidebar-primary).
+  - DADO MASCARADO = --muted-foreground. Toda máscara troca de cor junto: é o
+    que faz "R$ ••••" ler como lacuna proposital e não como bug.
+  - Gráfico: --chart-accent (Recebido) e --chart-neutral (Pago), --chart-axis.
+  - Status: --status-crit-* só no "Em atraso" (que continua visível: o estado
+    não é sigiloso, o valor é).
+
+  ----------------------------------------------------------------------------
+  TIPOGRAFIA
+  ----------------------------------------------------------------------------
+  Sem webfont, como todos os protótipos de tela do app (o app não carrega
+  nenhuma). ui-sans-serif/system-ui. A máscara herda tamanho e peso do dado que
+  substitui: um KPI oculto continua com cara de KPI (text-2xl bold), só muda a
+  cor e o conteúdo. Bullets com letter-spacing 0.08em.
+
+  ----------------------------------------------------------------------------
+  ASSINATURA
+  ----------------------------------------------------------------------------
+  O OLHO QUE VIRA PÍLULA. Desligado, é um ícone-botão igual aos vizinhos
+  (ghost icon, h-9 w-9). Ligado, ele se preenche (--primary) e, de sm para
+  cima, cresce para "[olho riscado] Dados ocultos". É o próprio botão que serve
+  de lembrete — um controle só, que diz o estado e desfaz o estado. No celular
+  fica só o ícone preenchido (não há largura para o rótulo).
+
+  ----------------------------------------------------------------------------
+  DECISÕES PRINCIPAIS
+  ----------------------------------------------------------------------------
+  1. SUBSTITUIR, NÃO BORRAR. Blur de texto curto (um valor, um nome) é lido com
+     esforço, e o dado continua no DOM — sai em print, em "inspecionar", no
+     Ctrl+C e no leitor de tela. A máscara troca o TEXTO renderizado.
+  2. VALOR: "R$ ••••" com 4 bullets fixos (comprimento variável revelaria a
+     ordem de grandeza). Moeda fica (diz que ali é dinheiro). Sinal e cor de
+     saldo somem (saldo vermelho = "está negativo").
+  3. NOME: código estável por registro — "Cliente K7F", "Projeto P2A",
+     "Negociação N4C", "Fornecedor F8R". Dá para distinguir linhas e apontar
+     ("esse aqui, o K7F") sem revelar ninguém. Iniciais NÃO: num escritório
+     com 60 clientes, "M. A. M." identifica. Bullets fixos NÃO: a lista vira
+     dez linhas iguais e a tela deixa de ser navegável.
+  4. CONTAGEM NÃO É SIGILOSA. "48 clientes", "5 parcelas em atraso" ficam. A
+     soma em dinheiro na linha de contagem some.
+  5. GRÁFICO: forma fica, números somem (eixo, rótulo de barra, balão).
+  6. FORMULÁRIO: abre com capa "Mostrar só neste formulário".
+  7. MAPA: coberto inteiro (o pino é o endereço).
+  8. PDF/exportação: sai com dados reais, com confirmação antes.
+  9. PERSISTÊNCIA: localStorage por navegador ("hausone:privacidade"), lido
+     antes da primeira pintura.
+  10. ATALHO: Ctrl+Shift+. (⌘⇧. no Mac), por event.code === 'Period'.
+  11. NÃO É SEGURANÇA: protege a TELA, não o dado. Quem não pode ver um dado
+      precisa de permissão negada (RLS), não de modo privacidade.
+
+  ----------------------------------------------------------------------------
+  REPRODUTÍVEL COM O QUE JÁ EXISTE
+  ----------------------------------------------------------------------------
+  Botão: Button variant="ghost" size="icon" + Tooltip (QuickActions.tsx);
+  ligado, Button variant="default" size="sm". Ordem no cabeçalho: sino, OLHO,
+  "?", tema, atalhos. Máscara: um provider (contexto) + componente <Sigilo>
+  e versões "privacy-aware" de formatCurrencyBRL / formatCurrencyWhole
+  (src/lib/format.ts), para que a regra fique num lugar só.
+-->
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Protótipo · Modo privacidade · HausOne</title>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+      /* Lido antes da primeira pintura: é o que o React precisa repetir (no
+         index.html ou na criação do provider) para não piscar dado real ao
+         recarregar a página durante um compartilhamento de tela. */
+      try {
+        if (localStorage.getItem('hausone:privacidade') === '1') document.documentElement.dataset.priv = '1'
+        if (localStorage.getItem('hausone:proto-tema') === 'dark') document.documentElement.classList.add('dark')
+      } catch (e) {}
+    </script>
+    <style>
+      /* ===================================================================
+         TOKENS — valores copiados de src/index.css, sem alteração.
+         =================================================================== */
+      :root {
+        --background: 210 40% 98%;
+        --foreground: 222.2 84% 4.9%;
+        --card: 0 0% 100%;
+        --popover: 0 0% 100%;
+        --popover-foreground: 222.2 84% 4.9%;
+        --primary: 222.2 47.4% 11.2%;
+        --primary-foreground: 210 40% 98%;
+        --muted: 210 40% 96.1%;
+        --muted-foreground: 215.4 16.3% 46.9%;
+        --accent: 210 40% 96.1%;
+        --accent-foreground: 222.2 47.4% 11.2%;
+        --border: 214.3 31.8% 91.4%;
+        --input: 214.3 31.8% 91.4%;
+        --ring: 222.2 84% 4.9%;
+        --elevated: 210 40% 98%;
+        --text-soft: 215.3 19.3% 34.5%;
+        --text-faint: 215 20.2% 65.1%;
+        --radius: 0.5rem;
+        --chart-accent: 226 53.7% 50%;
+        --chart-neutral: 216.4 12.4% 55.7%;
+        --chart-wash: 226.7 64.3% 94.5%;
+        --chart-axis: 0 0% 40%;
+        --sidebar-background: 0 0% 100%;
+        --sidebar-border: 214.3 31.8% 91.4%;
+        --species-new-surface: 213.8 100% 96.9%;
+        --species-new-border: 213.3 96.9% 87.3%;
+        --species-new-ink: 226.2 70.7% 48.4%;
+        --species-late-surface: 355.7 100% 97.3%;
+        --species-late-border: 352.7 96.1% 90%;
+        --species-late-ink: 346.8 77.2% 49.8%;
+        --counter: 349.7 89.2% 60.2%;
+        --status-crit-surface: 355.7 100% 97.3%;
+        --status-crit-border: 352.7 96.1% 90%;
+        --status-crit-ink: 346.8 77.2% 49.8%;
+        --status-warn-surface: 48 100% 96.1%;
+        --status-warn-border: 48 96.6% 76.7%;
+        --status-warn-ink: 26 90.5% 37.1%;
+        --status-ok-surface: 151.8 81% 95.9%;
+        --status-ok-border: 149.3 80.4% 80%;
+        --status-ok-ink: 162.9 93.5% 24.3%;
+      }
+      .dark {
+        --background: 222 8% 4.5%;
+        --foreground: 210 14% 96%;
+        --card: 222 8% 8%;
+        --popover: 222 8% 10%;
+        --popover-foreground: 210 14% 96%;
+        --primary: 210 14% 96%;
+        --primary-foreground: 222 10% 10%;
+        --muted: 222 7% 13%;
+        --muted-foreground: 215 9% 67%;
+        --accent: 222 7% 16%;
+        --accent-foreground: 210 14% 96%;
+        --border: 222 8% 20%;
+        --input: 222 8% 22%;
+        --ring: 213 12% 70%;
+        --elevated: 222 8% 12%;
+        --text-soft: 215 11% 81%;
+        --text-faint: 215 8% 55%;
+        --chart-accent: 229.7 79.6% 71.2%;
+        --chart-neutral: 214.6 10.8% 47.1%;
+        --chart-wash: 227.1 33.3% 16.5%;
+        --chart-axis: 215 9% 67%;
+        --sidebar-background: 222 8% 6%;
+        --sidebar-border: 222 8% 17%;
+        --species-new-surface: 226.2 57% 21%;
+        --species-new-border: 224.4 64.3% 32.9%;
+        --species-new-ink: 213.1 93.9% 67.8%;
+        --species-late-surface: 343.1 87.7% 15.9%;
+        --species-late-border: 341.5 74.6% 30.4%;
+        --species-late-ink: 351 95% 71%;
+        --status-crit-surface: 343.1 87.7% 15.9%;
+        --status-crit-border: 341.5 74.6% 30.4%;
+        --status-crit-ink: 351 95% 71%;
+        --status-warn-surface: 20.9 91.7% 14.1%;
+        --status-warn-border: 21.7 77.8% 26.5%;
+        --status-warn-ink: 43.3 96.4% 56.3%;
+        --status-ok-surface: 165.7 91.3% 9%;
+        --status-ok-border: 164.2 85.7% 16.5%;
+        --status-ok-ink: 158.1 64.4% 51.6%;
+      }
+
+      *, *::before, *::after { box-sizing: border-box; border-color: hsl(var(--border)); }
+      html { -webkit-text-size-adjust: 100%; }
+      body {
+        margin: 0;
+        font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+        font-size: 16px;
+        line-height: 1.5;
+        background: hsl(var(--background));
+        color: hsl(var(--foreground));
+      }
+      h1, h2, h3, p { margin: 0; }
+      button { font-family: inherit; }
+      :focus-visible { outline: none; box-shadow: 0 0 0 2px hsl(var(--ring)); }
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after {
+          transition-duration: 0.01ms !important;
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+          scroll-behavior: auto !important;
+        }
+      }
+      .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+
+      /* ===================================================================
+         MOLDURA DO PROTÓTIPO (não é produto). Tracejada de propósito.
+         =================================================================== */
+      .proto-page { max-width: 90rem; margin: 0 auto; padding: 2rem 1rem 6rem; }
+      @media (min-width: 64rem) { .proto-page { padding: 2.5rem 2rem 6rem; } }
+      .proto-topbar { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+      .proto-title { font-size: 1.125rem; font-weight: 300; letter-spacing: 0.15em; text-transform: uppercase; }
+      .proto-kicker { font-size: 10px; letter-spacing: 0.3em; color: hsl(var(--muted-foreground)); margin-top: 0.25rem; }
+      .proto-lede { max-width: 50rem; font-size: 0.875rem; color: hsl(var(--muted-foreground)); margin-top: 1rem; }
+      .proto-lede kbd, .kbd {
+        font: 500 0.75rem/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+        padding: 0.125rem 0.375rem; border: 1px solid hsl(var(--border)); border-bottom-width: 2px;
+        border-radius: 4px; background: hsl(var(--card)); color: hsl(var(--foreground)); white-space: nowrap;
+      }
+      .proto-tools { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+      .proto-btn {
+        display: inline-flex; align-items: center; gap: 0.375rem; height: 2.25rem; padding: 0 0.875rem;
+        border: 1px solid hsl(var(--border)); border-radius: calc(var(--radius) - 2px);
+        background: hsl(var(--card)); color: hsl(var(--foreground)); font-size: 0.8125rem; font-weight: 500; cursor: pointer;
+      }
+      .proto-btn:hover { background: hsl(var(--accent)); }
+      .proto-btn svg { width: 1rem; height: 1rem; }
+      .proto-nav { display: flex; gap: 0.25rem 1rem; flex-wrap: wrap; margin-top: 1.25rem; font-size: 0.8125rem; }
+      .proto-nav a { color: hsl(var(--text-soft)); text-decoration: none; border-bottom: 1px dashed hsl(var(--border)); }
+      .proto-nav a:hover { color: hsl(var(--foreground)); }
+      .proto-section { margin-top: 3.5rem; scroll-margin-top: 1rem; }
+      .proto-h2 { font-size: 1.25rem; font-weight: 600; letter-spacing: -0.01em; }
+      .proto-sub { font-size: 0.875rem; color: hsl(var(--muted-foreground)); margin-top: 0.25rem; max-width: 52rem; }
+      .proto-label { font-size: 0.75rem; font-weight: 500; text-transform: uppercase; letter-spacing: 0.05em; color: hsl(var(--muted-foreground)); margin: 0 0 0.5rem; display: flex; align-items: center; gap: 0.375rem; }
+      .proto-label svg { width: 0.875rem; height: 0.875rem; }
+      .proto-note { font-size: 0.8125rem; color: hsl(var(--text-soft)); margin-top: 0.75rem; max-width: 52rem; }
+      .proto-frame {
+        border: 1px dashed hsl(var(--border)); border-radius: calc(var(--radius) + 4px);
+        padding: 1rem; background: hsl(var(--background)); max-width: 100%; overflow-x: auto; min-width: 0;
+      }
+      .proto-grid { display: grid; gap: 1.25rem; margin-top: 1.25rem; }
+      @media (min-width: 72rem) { .proto-grid--two { grid-template-columns: minmax(0,1fr) minmax(0,1fr); } }
+      .pair-label--on { color: hsl(var(--foreground)); }
+      .pair-label--on .pill-mini { display: inline-flex; }
+      .pill-mini {
+        display: none; align-items: center; gap: 0.25rem; height: 1.25rem; padding: 0 0.5rem;
+        border-radius: 999px; background: hsl(var(--primary)); color: hsl(var(--primary-foreground));
+        font-size: 0.6875rem; letter-spacing: 0; text-transform: none;
+      }
+      .pill-mini svg { width: 0.75rem; height: 0.75rem; }
+      .scene-title { font-size: 0.9375rem; font-weight: 600; margin: 2.25rem 0 0.25rem; }
+      .scene-title + .proto-sub { margin-bottom: 0; }
+
+      /* ===================================================================
+         CABEÇALHO DO APP — AppLayout.tsx: h-16 bg-card border-b, px-4 lg:px-8,
+         grupo da direita gap-2. Ordem: sino, OLHO, ?, tema, atalhos.
+         =================================================================== */
+      .app-header { height: 4rem; background: hsl(var(--card)); border-bottom: 1px solid hsl(var(--border)); border-radius: var(--radius) var(--radius) 0 0; }
+      .app-header__inner { height: 100%; display: flex; align-items: center; justify-content: space-between; padding: 0 1rem; }
+      .app-header--desk .app-header__inner { padding: 0 2rem; }
+      .app-header__spacer { flex: 1; }
+      .app-header__actions { display: flex; align-items: center; gap: 0.5rem; }
+      /* PROPOSTA MOBILE: abaixo de sm o grupo aperta de gap-2 para gap-1 (8 → 4px).
+         Medido: com o olho, o Arquiteto (8 botões) passa a 384px e cabe em 390. */
+      .app-header--phone .app-header__actions { gap: 0.25rem; }
+      .icon-button {
+        position: relative; height: 2.25rem; width: 2.25rem; flex-shrink: 0;
+        display: inline-flex; align-items: center; justify-content: center;
+        border: 0; padding: 0; background: transparent; color: hsl(var(--foreground));
+        border-radius: calc(var(--radius) - 2px); cursor: pointer; transition: background-color 0.15s ease;
+        -webkit-user-select: none; user-select: none;
+      }
+      .icon-button:hover { background: hsl(var(--accent)); color: hsl(var(--accent-foreground)); }
+      .icon-button svg { width: 1.25rem; height: 1.25rem; }
+      .icon-button--menu svg { color: hsl(var(--text-soft)); }
+      .counter-badge {
+        position: absolute; top: -0.25rem; right: -0.25rem; height: 1.25rem; min-width: 1.25rem; padding: 0 0.25rem;
+        display: inline-flex; align-items: center; justify-content: center; border-radius: calc(var(--radius) - 2px);
+        background: hsl(var(--counter)); color: #fff; font-size: 0.75rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1;
+      }
+
+      /* O OLHO — a assinatura. Desligado: igual aos vizinhos. Ligado: preenchido
+         em --primary e, de sm para cima, pílula com rótulo. */
+      .eye { position: relative; }
+      .eye[aria-pressed='true'] {
+        background: hsl(var(--primary)); color: hsl(var(--primary-foreground));
+      }
+      .eye[aria-pressed='true']:hover { background: hsl(var(--primary) / 0.9); color: hsl(var(--primary-foreground)); }
+      .eye__label { display: none; font-size: 0.75rem; font-weight: 500; white-space: nowrap; }
+      .app-header--desk .eye[aria-pressed='true'] { width: auto; padding: 0 0.75rem 0 0.625rem; gap: 0.375rem; }
+      .app-header--desk .eye[aria-pressed='true'] .eye__label { display: inline; }
+      .app-header--desk .eye[aria-pressed='true'] svg { width: 1rem; height: 1rem; }
+      .eye .i-on { display: none; }
+      .eye[aria-pressed='true'] .i-on { display: inline; }
+      .eye[aria-pressed='true'] .i-off { display: none; }
+
+      /* Tooltip — TooltipContent do shadcn: bg-primary, text-primary-foreground,
+         text-xs, px-3 py-1.5, rounded-md. */
+      .tip {
+        position: absolute; top: calc(100% + 0.5rem); left: 50%; transform: translateX(-50%);
+        background: hsl(var(--primary)); color: hsl(var(--primary-foreground));
+        font-size: 0.75rem; line-height: 1rem; padding: 0.375rem 0.75rem; border-radius: calc(var(--radius) - 2px);
+        white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity 0.15s; z-index: 5;
+        display: flex; align-items: center; gap: 0.5rem;
+      }
+      .tip .kbd { background: transparent; color: inherit; border-color: hsl(var(--primary-foreground) / 0.35); font-size: 0.6875rem; padding: 0.0625rem 0.3125rem; }
+      .eye:hover .tip, .eye:focus-visible .tip, .tip--show { opacity: 1; }
+      .tip--left { left: 0; transform: none; }
+
+      /* ===================================================================
+         MÁSCARA — uma regra só: troca o texto, herda tamanho e peso, muda a cor.
+         =================================================================== */
+      .sig { color: hsl(var(--muted-foreground)); font-variant-numeric: tabular-nums; }
+      .sig-dots { letter-spacing: 0.08em; }
+      .sig-block {
+        display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem;
+        border: 1px dashed hsl(var(--border)); border-radius: calc(var(--radius) - 2px);
+        color: hsl(var(--muted-foreground)); font-size: 0.8125rem;
+      }
+      .sig-block svg { width: 0.875rem; height: 0.875rem; flex-shrink: 0; }
+
+      /* ===================================================================
+         PEÇAS DO APP usadas nas cenas
+         =================================================================== */
+      .scene { container-type: inline-size; min-width: 0; }
+      .page-title { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.025em; }
+      .count-line { font-size: 0.875rem; color: hsl(var(--muted-foreground)); margin-top: 0.25rem; font-variant-numeric: tabular-nums; }
+      .count-line b { color: hsl(var(--text-soft)); font-weight: 600; }
+      .card { background: hsl(var(--card)); border-radius: 0.75rem; box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); border: 1px solid hsl(var(--border) / 0.6); }
+      .card__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 1rem 1.25rem 0; }
+      .card__title { white-space: nowrap; font-size: 1rem; font-weight: 600; display: flex; align-items: center; gap: 0.5rem; }
+      .card__title svg { width: 1rem; height: 1rem; color: hsl(var(--muted-foreground)); }
+      .stack { display: grid; gap: 1rem; margin-top: 1rem; }
+
+      .kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+      @container (min-width: 44rem) { .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+      .kpi { padding: 1rem 1.125rem; display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+      .kpi__label { font-size: 0.875rem; font-weight: 500; color: hsl(var(--muted-foreground)); }
+      .kpi__value { font-size: 1.5rem; line-height: 2rem; font-weight: 700; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .kpi__value--crit { color: hsl(var(--status-crit-ink)); }
+      .kpi__foot { font-size: 0.75rem; color: hsl(var(--muted-foreground)); display: flex; align-items: center; gap: 0.25rem; flex-wrap: wrap; }
+      .delta { display: inline-flex; align-items: center; gap: 0.1875rem; font-weight: 600; font-variant-numeric: tabular-nums; color: hsl(var(--status-ok-ink)); }
+      .delta svg { width: 0.875rem; height: 0.875rem; }
+      .st { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.75rem; font-weight: 500; color: hsl(var(--status-crit-ink)); white-space: nowrap; }
+      .st svg { width: 0.8125rem; height: 0.8125rem; }
+
+      .chart { position: relative; padding: 0.75rem 1.25rem 1rem; }
+      .chart svg { display: block; width: 100%; height: auto; }
+      .legend { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.25rem 1rem; font-size: 0.75rem; color: hsl(var(--muted-foreground)); list-style: none; margin: 0; padding: 0; }
+      .legend li { display: flex; align-items: center; gap: 0.375rem; }
+      .swatch { width: 0.625rem; height: 0.625rem; border-radius: 2px; display: inline-block; }
+      .bars { position: relative; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); height: 13rem; margin: 0.5rem 0 1.5rem; }
+      .bars--masked { grid-template-columns: 0 minmax(0, 1fr); }
+      .bars__axis { position: relative; }
+      .bars__axis span { position: absolute; right: 0.5rem; transform: translateY(-50%); font-size: 0.6875rem; color: hsl(var(--chart-axis)); white-space: nowrap; font-variant-numeric: tabular-nums; }
+      .bars__plot { position: relative; display: flex; align-items: flex-end; justify-content: space-around; gap: 0.5rem; }
+      .bars__grid { position: absolute; left: 0; right: 0; border-top: 1px dashed hsl(var(--border)); }
+      .bars__grid--base { border-top-style: solid; }
+      .bars__g { position: relative; height: 100%; display: flex; align-items: flex-end; gap: 0.1875rem; z-index: 1; }
+      .bars__b { width: clamp(0.5rem, 2.2cqi, 1.375rem); border-radius: 3px 3px 0 0; }
+      .bars__g--hot .bars__b:first-child { box-shadow: 0 0 0 1.5px hsl(var(--foreground)); }
+      .bars__g em { position: absolute; top: calc(100% + 0.25rem); left: 50%; transform: translateX(-50%); font-style: normal; font-size: 0.6875rem; color: hsl(var(--chart-axis)); }
+      .chart-tip {
+        position: absolute; right: calc(1.25rem + 17%); top: 1.75rem; min-width: 10rem; z-index: 3;
+        background: hsl(var(--popover)); color: hsl(var(--popover-foreground)); border: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) - 2px); box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+        padding: 0.5rem 0.75rem; font-size: 0.75rem;
+      }
+      .chart-tip__t { font-weight: 600; margin-bottom: 0.25rem; }
+      .chart-tip__r { display: flex; align-items: center; justify-content: space-between; gap: 1rem; font-variant-numeric: tabular-nums; }
+      .chart-tip__r span:first-child { display: flex; align-items: center; gap: 0.375rem; color: hsl(var(--muted-foreground)); }
+      .axis-note { font-size: 0.6875rem; color: hsl(var(--muted-foreground)); display: inline-flex; align-items: center; gap: 0.25rem; }
+      .axis-note svg { width: 0.75rem; height: 0.75rem; }
+
+      .avatar {
+        width: 2.25rem; height: 2.25rem; border-radius: 999px; flex-shrink: 0;
+        display: inline-flex; align-items: center; justify-content: center;
+        background: hsl(var(--muted)); color: hsl(var(--text-soft)); font-size: 0.75rem; font-weight: 600;
+      }
+      .avatar svg { width: 1rem; height: 1rem; color: hsl(var(--muted-foreground)); }
+      .avatar--sm { width: 1.5rem; height: 1.5rem; font-size: 0.625rem; }
+      .avatar--lg { width: 3.5rem; height: 3.5rem; font-size: 1.125rem; border-radius: 1rem; }
+      .avatar--lg svg { width: 1.5rem; height: 1.5rem; }
+
+      .rows { list-style: none; margin: 0; padding: 0; }
+      .row { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 0.8fr); gap: 1rem; align-items: center; padding: 0.75rem 1.25rem; border-top: 1px solid hsl(var(--border)); font-size: 0.875rem; }
+      .row--head { font-size: 0.75rem; font-weight: 500; color: hsl(var(--muted-foreground)); padding-top: 0.625rem; padding-bottom: 0.625rem; background: hsl(var(--elevated)); }
+      .who { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
+      .who__name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .who__sub { font-size: 0.75rem; color: hsl(var(--muted-foreground)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .who > div { min-width: 0; }
+      .cell-soft { color: hsl(var(--text-soft)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+      .badge { display: inline-flex; align-items: center; height: 1.375rem; padding: 0 0.5rem; border-radius: 999px; font-size: 0.6875rem; font-weight: 500; background: hsl(var(--muted)); color: hsl(var(--text-soft)); white-space: nowrap; }
+      @container (max-width: 40rem) {
+        .row { grid-template-columns: minmax(0, 1fr) auto; }
+        .row > .hide-sm { display: none; }
+        .row--head { display: none; }
+      }
+
+      .detail-head { display: flex; gap: 1rem; align-items: flex-start; padding: 1.25rem; }
+      .detail-head h3 { font-size: 1.375rem; font-weight: 700; letter-spacing: -0.02em; }
+      .detail-head .badges { display: flex; gap: 0.375rem; margin-top: 0.375rem; flex-wrap: wrap; }
+      .info-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.875rem 1.5rem; padding: 0 1.25rem 1.25rem; }
+      @container (min-width: 46rem) { .info-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+      .info { display: flex; gap: 0.5rem; min-width: 0; font-size: 0.875rem; }
+      .info > svg { width: 1rem; height: 1rem; color: hsl(var(--text-faint)); flex-shrink: 0; margin-top: 0.125rem; }
+      .info__l { font-size: 0.75rem; color: hsl(var(--muted-foreground)); }
+      .info__v { overflow-wrap: anywhere; }
+      .sec-title { font-size: 0.75rem; font-weight: 500; text-transform: uppercase; letter-spacing: 0.05em; color: hsl(var(--muted-foreground)); padding: 1rem 1.25rem 0.5rem; border-top: 1px solid hsl(var(--border)); }
+      .person { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 1.25rem; font-size: 0.875rem; }
+      .person .who__sub { white-space: normal; }
+      .pad { padding: 0 1.25rem 1rem; font-size: 0.875rem; color: hsl(var(--text-soft)); }
+      .stats3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; padding: 0 1.25rem 1.25rem; }
+      .mini-stat { padding: 0.75rem; border-radius: 0.75rem; background: hsl(var(--elevated)); border: 1px solid hsl(var(--border) / 0.6); min-width: 0; }
+      .mini-stat p:first-child { font-size: 0.75rem; color: hsl(var(--muted-foreground)); }
+      .mini-stat p:last-child { font-size: 1.125rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+      .kanban { display: grid; grid-template-columns: repeat(2, minmax(15rem, 1fr)); gap: 1rem; overflow-x: auto; }
+      @container (max-width: 34rem) { .kanban { grid-template-columns: minmax(0, 1fr); } }
+      .col { background: hsl(var(--muted) / 0.6); border-radius: 0.75rem; padding: 0.75rem; min-width: 0; }
+      .col__head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; padding: 0 0.25rem 0.625rem; }
+      .col__name { font-size: 0.875rem; font-weight: 600; }
+      .col__meta { font-size: 0.75rem; color: hsl(var(--muted-foreground)); font-variant-numeric: tabular-nums; white-space: nowrap; }
+      .deal { background: hsl(var(--card)); border-radius: 0.625rem; border: 1px solid hsl(var(--border)); padding: 0.75rem; display: grid; gap: 0.375rem; margin-top: 0.5rem; }
+      .deal__name { font-size: 0.875rem; font-weight: 600; }
+      .deal__client { font-size: 0.75rem; color: hsl(var(--muted-foreground)); display: flex; align-items: center; gap: 0.25rem; }
+      .deal__client svg { width: 0.75rem; height: 0.75rem; }
+      .deal__value { font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+      .deal__foot { display: flex; align-items: center; justify-content: space-between; font-size: 0.75rem; color: hsl(var(--muted-foreground)); }
+
+      .fin-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+      @container (min-width: 44rem) { .fin-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+      .fin { padding: 1rem; }
+      .fin p:first-child { font-size: 0.875rem; color: hsl(var(--muted-foreground)); }
+      .fin p:last-child { font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .rec { grid-template-columns: 4.5rem minmax(0, 1.3fr) minmax(0, 1.1fr) minmax(0, 1.6fr) 7.5rem; }
+      @container (max-width: 24rem) { .fin p:last-child { font-size: 1rem; } }
+      .rec .st, .rec .cell-soft { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+      @container (min-width: 40.01rem) { .rec .who__sub { display: none; } }
+      @container (max-width: 40rem) { .rec { grid-template-columns: 3.5rem minmax(0, 1fr) auto; } }
+      .date-tile { font-size: 0.75rem; font-weight: 600; text-align: center; border-radius: 0.5rem; background: hsl(var(--elevated)); border: 1px solid hsl(var(--border)); padding: 0.25rem; font-variant-numeric: tabular-nums; }
+      .date-tile--crit { background: hsl(var(--status-crit-surface)); border-color: hsl(var(--status-crit-border)); color: hsl(var(--status-crit-ink)); }
+      .num { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+      .window { background: hsl(var(--popover)); border: 1px solid hsl(var(--border)); border-radius: 0.75rem; box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1); overflow: hidden; max-width: 34rem; }
+      .window__bar { display: flex; align-items: center; gap: 0.5rem; padding: 0.625rem 0.75rem 0.625rem 1rem; border-bottom: 1px solid hsl(var(--border)); background: hsl(var(--elevated)); }
+      .window__kicker { font-size: 0.6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: hsl(var(--muted-foreground)); flex: 1; }
+      .window__title { font-size: 1.125rem; font-weight: 700; padding: 1rem 1rem 0.25rem; }
+      .window__sub { font-size: 0.8125rem; color: hsl(var(--muted-foreground)); padding: 0 1rem 0.75rem; }
+      .dr { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: 0.75rem; padding: 0.5rem 1rem; font-size: 0.875rem; border-top: 1px solid hsl(var(--border)); }
+      .dr > span:first-child { color: hsl(var(--muted-foreground)); }
+      @container (max-width: 26rem) { .dr { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+      .tags { display: flex; gap: 0.25rem; flex-wrap: wrap; }
+
+      .panel { width: 24rem; max-width: 100%; background: hsl(var(--popover)); border: 1px solid hsl(var(--border)); border-radius: calc(var(--radius) - 2px); box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1); overflow: hidden; }
+      .panel__head { display: flex; align-items: center; padding: 0.75rem 1rem; border-bottom: 1px solid hsl(var(--border)); font-size: 0.875rem; font-weight: 600; }
+      .panel__head span { font-weight: 400; color: hsl(var(--muted-foreground)); margin-left: 0.25rem; }
+      .day-strip { padding: 0.375rem 1rem; background: hsl(var(--elevated)); border-bottom: 1px solid hsl(var(--border)); font-size: 0.6875rem; font-weight: 500; text-transform: uppercase; letter-spacing: 0.05em; color: hsl(var(--muted-foreground)); }
+      .notif { display: flex; gap: 0.75rem; padding: 0.75rem 1rem; border-bottom: 1px solid hsl(var(--border)); }
+      .notif:last-child { border-bottom: 0; }
+      .notif__tile { flex-shrink: 0; width: 2rem; height: 2rem; display: flex; align-items: center; justify-content: center; border-radius: calc(var(--radius) - 2px); border: 1px solid; }
+      .notif__tile svg { width: 1rem; height: 1rem; }
+      .notif--new .notif__tile { background: hsl(var(--species-new-surface)); border-color: hsl(var(--species-new-border)); color: hsl(var(--species-new-ink)); }
+      .notif--late .notif__tile { background: hsl(var(--species-late-surface)); border-color: hsl(var(--species-late-border)); color: hsl(var(--species-late-ink)); }
+      .notif__kind { display: block; font-size: 0.6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+      .notif--new .notif__kind { color: hsl(var(--species-new-ink)); }
+      .notif--late .notif__kind { color: hsl(var(--species-late-ink)); }
+      .notif__task { font-size: 0.875rem; font-weight: 500; }
+      .notif__meta { font-size: 0.75rem; color: hsl(var(--text-soft)); }
+      .notif__time { font-size: 0.75rem; color: hsl(var(--muted-foreground)); }
+
+      .search-dlg { max-width: 36rem; background: hsl(var(--popover)); border: 1px solid hsl(var(--border)); border-radius: 0.75rem; box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1); overflow: hidden; }
+      .search-dlg__in { display: flex; align-items: center; gap: 0.625rem; padding: 0.875rem 1rem; border-bottom: 1px solid hsl(var(--border)); font-size: 0.9375rem; }
+      .search-dlg__in svg { width: 1.125rem; height: 1.125rem; color: hsl(var(--muted-foreground)); }
+      .search-dlg__grp { font-size: 0.6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: hsl(var(--muted-foreground)); padding: 0.625rem 1rem 0.25rem; }
+      .hit { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 1rem; font-size: 0.875rem; }
+      .hit > svg { width: 1rem; height: 1rem; color: hsl(var(--text-faint)); flex-shrink: 0; }
+      .hit:first-of-type { background: hsl(var(--accent)); }
+      .hit mark { background: hsl(var(--status-warn-surface)); color: inherit; border-radius: 2px; }
+
+      .dialog { max-width: 30rem; background: hsl(var(--card)); border: 1px solid hsl(var(--border)); border-radius: 0.75rem; box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1); overflow: hidden; }
+      .dialog__head { padding: 1.25rem 1.25rem 0.75rem; }
+      .dialog__head h4 { margin: 0; font-size: 1.125rem; font-weight: 600; }
+      .dialog__body { padding: 0 1.25rem 1.25rem; display: grid; gap: 0.75rem; }
+      .field label { display: block; font-size: 0.875rem; font-weight: 500; margin-bottom: 0.25rem; }
+      .input { height: 2.5rem; border: 1px solid hsl(var(--input)); border-radius: calc(var(--radius) - 2px); padding: 0 0.75rem; display: flex; align-items: center; font-size: 0.875rem; background: hsl(var(--card)); }
+      .cover { display: grid; justify-items: center; text-align: center; gap: 0.5rem; padding: 2rem 1.25rem; border: 1px dashed hsl(var(--border)); border-radius: 0.75rem; background: hsl(var(--elevated)); }
+      .cover__tile { width: 3rem; height: 3rem; border-radius: 0.75rem; display: flex; align-items: center; justify-content: center; background: hsl(var(--muted)); color: hsl(var(--text-soft)); }
+      .cover__tile svg { width: 1.5rem; height: 1.5rem; }
+      .cover h5 { margin: 0.25rem 0 0; font-size: 1rem; font-weight: 600; }
+      .cover p { font-size: 0.875rem; color: hsl(var(--muted-foreground)); max-width: 24rem; }
+      .btns { display: flex; gap: 0.5rem; justify-content: center; flex-wrap: wrap; margin-top: 0.5rem; }
+      .btn { display: inline-flex; align-items: center; gap: 0.375rem; height: 2.25rem; padding: 0 1rem; border-radius: calc(var(--radius) - 2px); font-size: 0.875rem; font-weight: 500; border: 1px solid hsl(var(--input)); background: hsl(var(--card)); color: hsl(var(--foreground)); cursor: pointer; }
+      .btn svg { width: 1rem; height: 1rem; }
+      .btn--primary { background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); border-color: transparent; }
+
+      .map { position: relative; height: 15rem; border-radius: 0.75rem; overflow: hidden; border: 1px solid hsl(var(--border));
+        background:
+          linear-gradient(hsl(var(--border)) 1px, transparent 1px) 0 0 / 2.5rem 2.5rem,
+          linear-gradient(90deg, hsl(var(--border)) 1px, transparent 1px) 0 0 / 2.5rem 2.5rem,
+          hsl(var(--elevated)); }
+      .pin { position: absolute; color: hsl(var(--chart-accent)); }
+      .pin svg { width: 1.5rem; height: 1.5rem; fill: hsl(var(--card)); }
+      .pin-label { position: absolute; font-size: 0.6875rem; font-weight: 500; background: hsl(var(--card)); border: 1px solid hsl(var(--border)); border-radius: 4px; padding: 0 0.375rem; white-space: nowrap; }
+      .map .cover { position: absolute; inset: 0; border: 0; border-radius: 0; background: hsl(var(--card)); align-content: center; }
+
+      .toast { display: flex; align-items: center; gap: 0.625rem; max-width: 22rem; padding: 0.875rem 1rem; background: hsl(var(--popover)); border: 1px solid hsl(var(--border)); border-radius: 0.5rem; box-shadow: 0 4px 12px rgb(0 0 0 / 0.1); font-size: 0.8125rem; font-weight: 500; }
+      .toast svg { width: 1rem; height: 1rem; color: hsl(var(--status-ok-ink)); flex-shrink: 0; }
+
+      /* Tabelas da proposta (regras, inventário) */
+      .tbl-wrap { overflow-x: auto; border: 1px solid hsl(var(--border)); border-radius: 0.75rem; background: hsl(var(--card)); }
+      table.tbl { width: 100%; border-collapse: collapse; font-size: 0.8125rem; }
+      .tbl th { text-align: left; font-size: 0.6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: hsl(var(--muted-foreground)); background: hsl(var(--elevated)); padding: 0.5rem 0.75rem; border-bottom: 1px solid hsl(var(--border)); white-space: nowrap; }
+      .tbl td { padding: 0.625rem 0.75rem; border-bottom: 1px solid hsl(var(--border)); vertical-align: top; }
+      .tbl tr:last-child td { border-bottom: 0; }
+      .tbl code { font: 0.75rem ui-monospace, SFMono-Regular, Menlo, monospace; color: hsl(var(--text-soft)); overflow-wrap: anywhere; }
+      .tbl .where { color: hsl(var(--muted-foreground)); font-size: 0.75rem; }
+      .tbl .ex { font-variant-numeric: tabular-nums; white-space: nowrap; }
+      .verdict { display: inline-flex; align-items: center; gap: 0.25rem; height: 1.375rem; padding: 0 0.5rem; border-radius: 999px; font-size: 0.6875rem; font-weight: 600; white-space: nowrap; border: 1px solid; }
+      .verdict svg { width: 0.75rem; height: 0.75rem; }
+      .verdict--hide { background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); border-color: transparent; }
+      .verdict--keep { background: hsl(var(--card)); color: hsl(var(--text-soft)); border-color: hsl(var(--border)); }
+      .verdict--ask { background: hsl(var(--status-warn-surface)); color: hsl(var(--status-warn-ink)); border-color: hsl(var(--status-warn-border)); }
+      .inv-cat { font-size: 0.9375rem; font-weight: 600; margin: 1.75rem 0 0.5rem; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+      .inv-cat small { font-weight: 400; font-size: 0.75rem; color: hsl(var(--muted-foreground)); }
+      .inv-sum { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
+
+      .rules { display: grid; gap: 0.75rem; margin-top: 1.25rem; }
+      @media (min-width: 64rem) { .rules { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+      .rule { padding: 1rem 1.125rem; }
+      .rule h3 { font-size: 0.9375rem; font-weight: 600; display: flex; align-items: center; gap: 0.5rem; }
+      .rule h3 svg { width: 1rem; height: 1rem; color: hsl(var(--muted-foreground)); }
+      .rule p, .rule li { font-size: 0.8125rem; color: hsl(var(--text-soft)); margin-top: 0.375rem; }
+      .rule ul { margin: 0.25rem 0 0; padding-left: 1.125rem; }
+
+      .decisions { counter-reset: d; list-style: none; padding: 0; margin: 1.25rem 0 0; display: grid; gap: 0.75rem; }
+      .decision { padding: 1rem 1.125rem; display: grid; gap: 0.375rem; }
+      .decision h3 { font-size: 0.9375rem; font-weight: 600; display: flex; gap: 0.5rem; }
+      .decision h3::before { counter-increment: d; content: counter(d) '.'; color: hsl(var(--muted-foreground)); font-variant-numeric: tabular-nums; }
+      .decision p { font-size: 0.8125rem; color: hsl(var(--text-soft)); }
+      .decision .rec { color: hsl(var(--foreground)); }
+      .decision .rec b { font-weight: 600; }
+
+      .phones { display: flex; gap: 1.25rem; flex-wrap: wrap; margin-top: 1.25rem; }
+      .phone { width: 392px; max-width: 100%; border: 1px dashed hsl(var(--border)); border-radius: 1.25rem; overflow: hidden; background: hsl(var(--background)); flex-shrink: 0; }
+      .phone__cap { font-size: 0.75rem; color: hsl(var(--muted-foreground)); padding: 0.5rem 0.75rem; border-bottom: 1px dashed hsl(var(--border)); }
+      .phone .app-header { border-radius: 0; }
+      .phone__body { padding: 0.75rem; }
+      .measure { font-size: 0.6875rem; color: hsl(var(--muted-foreground)); padding: 0.375rem 0.75rem; border-top: 1px dashed hsl(var(--border)); font-variant-numeric: tabular-nums; }
+
+      .live { margin-top: 1rem; border: 1px solid hsl(var(--border)); border-radius: 0.75rem; overflow: hidden; }
+      .live .app-header { border-radius: 0; }
+      .live__body { padding: 1.25rem; background: hsl(var(--background)); }
+      .states { display: flex; gap: 2.5rem; flex-wrap: wrap; align-items: flex-start; margin-top: 1rem; }
+      .states > div { display: grid; gap: 0.5rem; }
+      .tip-demo { position: relative; height: 4.5rem; }
+    </style>
+  </head>
+  <body>
+    <div class="proto-page">
+      <header class="proto-topbar">
+        <div>
+          <h1 class="proto-title">Modo privacidade</h1>
+          <p class="proto-kicker">HAUSONE · PROPOSTA PARA APROVAÇÃO</p>
+          <p class="proto-lede">
+            Um olho na barra do topo, logo depois do sino, esconde valores, nomes de clientes e fornecedores,
+            contatos, documentos e endereços para compartilhar a tela ou mostrar o celular. Atalho
+            <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>.</kbd> (no Mac <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>.</kbd>).
+            A tela continua navegável: contagens, datas, status, etapas e equipe ficam.
+          </p>
+          <nav class="proto-nav" aria-label="Seções do protótipo">
+            <a href="#barra">1. Barra do topo</a>
+            <a href="#mascara">2. Como mascarar</a>
+            <a href="#contexto">3. Exemplos em contexto</a>
+            <a href="#celular">4. Celular 390</a>
+            <a href="#regras">5. Comportamento</a>
+            <a href="#inventario">6. Inventário</a>
+            <a href="#decisoes">7. Decisões para o usuário</a>
+          </nav>
+        </div>
+        <div class="proto-tools">
+          <button class="proto-btn" type="button" id="themeBtn"><i data-lucide="moon"></i><span>Tema escuro</span></button>
+        </div>
+      </header>
+
+      <!-- ============================================================== -->
+      <section class="proto-section" id="barra" aria-labelledby="h-barra">
+        <h2 class="proto-h2" id="h-barra">1. O botão na barra do topo</h2>
+        <p class="proto-sub">
+          Ao vivo: clique no olho (ou <span class="kbd">Ctrl</span> <span class="kbd">Shift</span> <span class="kbd">.</span>) e a Visão Geral abaixo
+          se mascara. O estado fica gravado neste navegador: recarregue a página e ele continua.
+        </p>
+        <div class="live" id="live">
+          <div id="liveHeader"></div>
+          <div class="live__body" id="liveScene"></div>
+        </div>
+        <p class="sr-only" aria-live="polite" id="announce"></p>
+
+        <p class="scene-title">Os dois estados</p>
+        <div class="proto-frame">
+          <div class="states">
+            <div>
+              <span class="proto-label">Mostrando · ghost icon, igual aos vizinhos</span>
+              <div class="tip-demo" id="stateOff"></div>
+            </div>
+            <div>
+              <span class="proto-label">Ocultando · preenchido + rótulo “Dados ocultos”</span>
+              <div class="tip-demo" id="stateOn"></div>
+            </div>
+          </div>
+        </div>
+        <p class="proto-note">
+          <b>Onde:</b> logo depois do sino (o sino continua o primeiro do grupo, decisão já tomada), antes do “?”.
+          <b>Acessível:</b> <code>aria-pressed</code>, rótulo “Ocultar dados sensíveis” / “Mostrar dados sensíveis”,
+          anúncio por <code>aria-live</code> ao alternar (“Dados sensíveis ocultos”). Sem toast: a própria pílula é o retorno visual.
+          <b>Lembrete:</b> ligado, a pílula “Dados ocultos” fica no topo de toda tela, então quem compartilha a tela vê o estado o tempo todo.
+        </p>
+      </section>
+
+      <!-- ============================================================== -->
+      <section class="proto-section" id="mascara" aria-labelledby="h-mascara">
+        <h2 class="proto-h2" id="h-mascara">2. Como mascarar</h2>
+        <p class="proto-sub">
+          <b>Substituir, não borrar.</b> Blur em texto curto é legível com esforço, e o dado continua no HTML: sai em print,
+          em “inspecionar”, no Ctrl+C e no leitor de tela. A máscara troca o texto renderizado e herda tamanho e peso
+          do original; só a cor muda (<code>--muted-foreground</code>), para ler como lacuna proposital.
+        </p>
+        <div class="tbl-wrap" style="margin-top:1rem">
+          <table class="tbl" id="maskTable">
+            <thead><tr><th>Dado</th><th>Normal</th><th>Oculto</th><th>Por quê</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ============================================================== -->
+      <section class="proto-section" id="contexto" aria-labelledby="h-contexto">
+        <h2 class="proto-h2" id="h-contexto">3. Exemplos em contexto</h2>
+        <p class="proto-sub">Lado a lado: normal à esquerda, modo ligado à direita. Abaixo de 1150px as duas versões empilham.</p>
+        <div id="pairs"></div>
+      </section>
+
+      <!-- ============================================================== -->
+      <section class="proto-section" id="celular" aria-labelledby="h-celular">
+        <h2 class="proto-h2" id="h-celular">4. No celular (390px)</h2>
+        <p class="proto-sub">
+          O olho fica no topo também no celular — é lá que “mostrar o celular para alguém” acontece. Sem rótulo:
+          o ícone preenchido é o lembrete. Para caber, o grupo da direita aperta de <code>gap-2</code> para
+          <code>gap-1</code> abaixo de <code>sm</code>; sem isso o Arquiteto (que tem dois atalhos próprios) estoura 390px.
+        </p>
+        <div class="phones" id="phones"></div>
+      </section>
+
+      <!-- ============================================================== -->
+      <section class="proto-section" id="regras" aria-labelledby="h-regras">
+        <h2 class="proto-h2" id="h-regras">5. Comportamento</h2>
+        <div class="rules">
+          <div class="card rule">
+            <h3><i data-lucide="hard-drive"></i>Persistência</h3>
+            <p>Grava em <code>localStorage</code> (<code>hausone:privacidade</code>), por navegador. Sobrevive a recarregar e a fechar a aba.
+              Lido <b>antes da primeira pintura</b> (script no <code>index.html</code> ou inicializador síncrono do provider): sem isso, recarregar
+              durante um compartilhamento pisca o dado real por um quadro. Não vai ao banco: o modo é do contexto (esta tela, agora), não da pessoa.</p>
+          </div>
+          <div class="card rule">
+            <h3><i data-lucide="keyboard"></i>Atalho</h3>
+            <p><span class="kbd">Ctrl</span> <span class="kbd">Shift</span> <span class="kbd">.</span> / <span class="kbd">⌘</span> <span class="kbd">⇧</span> <span class="kbd">.</span>,
+              lido por <code>event.code === 'Period'</code> (no teclado ABNT2, Shift+. vira “&gt;” em <code>event.key</code>). Funciona até dentro de campo de texto: é atalho de emergência.
+              O app hoje só tem “/” (busca da janela) como atalho global. Descartados: Ctrl+Shift+H (abre o Histórico no Firefox), Ctrl+Shift+P (janela privativa no Firefox),
+              Ctrl+Shift+O (favoritos no Chrome).</p>
+          </div>
+          <div class="card rule">
+            <h3><i data-lucide="chart-column"></i>Gráficos</h3>
+            <p>Somem: rótulos do eixo de valor, rótulos sobre barras, números no balão (vira “R$ ••••”). Ficam: a forma das barras/linhas, meses, legenda.
+              A forma mostra proporção, não valor. Risco: quem já sabe um número consegue estimar os outros. Ver decisão 3.</p>
+          </div>
+          <div class="card rule">
+            <h3><i data-lucide="square-pen"></i>Formulários</h3>
+            <p>Formulário com dado (editar cliente, conta, contrato, e os de criação que listam clientes ou fornecedores num seletor) abre com uma capa:
+              “Este formulário mostra os dados reais.” + <b>Mostrar só neste formulário</b>. Fechou, voltou a máscara. Campo mascarado não dá para editar, e desligar o modo inteiro para editar um campo é o caminho que faz esquecer de religar.</p>
+          </div>
+          <div class="card rule">
+            <h3><i data-lucide="file-down"></i>PDF e exportação</h3>
+            <p>Sai com os dados reais (contrato, relatório de visita, recebíveis e contas a pagar são documentos para mandar a alguém; PDF mascarado não serve e pode ser enviado por engano).
+              Com o modo ligado, o botão pede confirmação antes: “O PDF sai com os dados reais e pode abrir nesta tela.”</p>
+          </div>
+          <div class="card rule">
+            <h3><i data-lucide="copy"></i>Copiar</h3>
+            <p>Selecionar e Ctrl+C copia a máscara (o texto real não está na tela). Botões explícitos de copiar (PIX copia-e-cola, link do formulário do cliente) copiam o real: é gesto deliberado e não aparece na tela.
+              O toast de confirmação vem mascarado.</p>
+          </div>
+          <div class="card rule">
+            <h3><i data-lucide="message-square-text"></i>Balões, dicas, toasts, title e aria-label</h3>
+            <p>Tudo que pinta texto na tela passa pela máscara: balão de gráfico, dica (i) com valor, toast (“Cliente K7F entrou no Pipeline.”), atributo <code>title</code> (aparece no hover) e
+              <code>aria-label</code> — hoje o FinancialStatCard monta <code>aria-label</code> com o valor (“Recebido R$ 151.200”).</p>
+          </div>
+          <div class="card rule">
+            <h3><i data-lucide="search"></i>Busca e filtros</h3>
+            <p>A busca continua achando pelo dado real; o resultado aparece mascarado e sem o realce do trecho (o realce revelaria o nome).
+              O termo digitado fica visível: foi a própria pessoa que escreveu. Chips de filtro ativo (“Cliente: …”, “Valor acima de R$ …”) e listas de opção de filtro por cliente/fornecedor também mascaram.</p>
+          </div>
+          <div class="card rule">
+            <h3><i data-lucide="panel-top"></i>Título da aba, breadcrumb, sino</h3>
+            <p>Título da aba hoje é “HausOne + nome do escritório” e o breadcrumb só tem nome de tela: nada a mudar. Se algum dia o título levar nome de cliente, passa pela máscara.
+              O sino mostra o projeto da tarefa, que costuma levar o nome do cliente: o projeto mascara; tarefa e colaborador ficam.</p>
+          </div>
+          <div class="card rule">
+            <h3><i data-lucide="shield-alert"></i>Não é controle de acesso</h3>
+            <p>O modo protege a tela, não o dado: o navegador ainda recebeu tudo (cache do React Query, rede). Quem não pode ver um dado precisa de permissão negada no banco, não deste botão.
+              Vale em todo o shell do escritório, janelas, popovers e diálogos. Não aparece no login nem na área da equipe HausOne (Leads), que não tem esta barra.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================== -->
+      <section class="proto-section" id="inventario" aria-labelledby="h-inv">
+        <h2 class="proto-h2" id="h-inv">6. Inventário do dado sigiloso</h2>
+        <p class="proto-sub">
+          Varredura do React (<code>src/features/**</code>, <code>src/components/**</code>) e do schema (<code>src/lib/database.types.ts</code>).
+          <span class="verdict verdict--hide">OCULTAR</span> mascara sempre;
+          <span class="verdict verdict--keep">NÃO OCULTAR</span> fica como está;
+          <span class="verdict verdict--ask">DECISÃO DO USUÁRIO</span> tem recomendação na seção 7.
+        </p>
+        <div class="inv-sum" id="invSum"></div>
+        <div id="inv"></div>
+      </section>
+
+      <!-- ============================================================== -->
+      <section class="proto-section" id="decisoes" aria-labelledby="h-dec">
+        <h2 class="proto-h2" id="h-dec">7. Decisões para o usuário</h2>
+        <p class="proto-sub">Cada item tem uma recomendação. Aprovar o protótipo sem comentar um item = aceitar a recomendação dele.</p>
+        <ol class="decisions" id="decisions"></ol>
+      </section>
+    </div>
+
+    <script>
+      /* ================================================================
+         DADOS (copy real do domínio)
+         ================================================================ */
+      const KEY = 'hausone:privacidade'
+      const brl = (v) => 'R$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      const brl0 = (v) => 'R$ ' + v.toLocaleString('pt-BR', { maximumFractionDigits: 0 })
+      const KIND = { client: 'Cliente', project: 'Projeto', deal: 'Negociação', supplier: 'Fornecedor', person: 'Pessoa' }
+
+      /* ---- máscaras: uma função por tipo de dado ---- */
+      const money = (v, m, fmt = brl) => (m ? '<span class="sig">R$ <span class="sig-dots">••••</span></span>' : fmt(v))
+      const name = (txt, code, kind, m) => (m ? `<span class="sig">${KIND[kind]} ${code}</span>` : txt)
+      const dots = (fmt) => `<span class="sig"><span class="sig-dots">${fmt}</span></span>`
+      const email = (v, m) => (m ? dots('•••••@•••••') : v)
+      const phone = (v, m) => (m ? dots('(••) •••••-••••') : v)
+      const cpf = (v, m) => (m ? dots('•••.•••.•••-••') : v)
+      const cnpj = (v, m) => (m ? dots('••.•••.•••/••••-••') : v)
+      const bday = (v, m) => (m ? dots('••/••/••••') : v)
+      const pct = (v, m) => (m ? dots('••%') : v)
+      const street = (v, city, m) => (m ? `${dots('••••••••, •••')} · ${city}` : `${v} · ${city}`)
+      const note = (v, m, label = 'Observação oculta') => (m ? `<div class="sig-block"><i data-lucide="eye-off"></i>${label}</div>` : v)
+      const avatar = (ini, m, cls = '') => `<span class="avatar ${cls}">${m ? '<i data-lucide="user"></i>' : ini}</span>`
+
+      const clients = [
+        { code: 'K7F', name: 'Mariana Alves Moreira', ini: 'MA', email: 'mariana.moreira@gmail.com', phone: '(85) 99812-4410', city: 'Fortaleza – CE', origem: 'Indicação', proj: 2 },
+        { code: 'Q3D', name: 'Construtora Pedra Alta Ltda', ini: 'CP', email: 'obras@pedraalta.com.br', phone: '(85) 3261-0098', city: 'Eusébio – CE', origem: 'Instagram', proj: 3 },
+        { code: 'H9M', name: 'Gustavo Lemos Bittencourt', ini: 'GL', email: 'gustavo.bittencourt@outlook.com', phone: '(85) 98877-1203', city: 'Fortaleza – CE', origem: 'Site', proj: 1 },
+        { code: 'T4C', name: 'Beatriz Salgado Prado', ini: 'BS', email: 'bia.prado@icloud.com', phone: '(88) 99640-3371', city: 'Aquiraz – CE', origem: 'Indicação', proj: 1 },
+        { code: 'R2W', name: 'Ricardo e Helena Albuquerque', ini: 'RA', email: 'ricardo.alb@gmail.com', phone: '(85) 99105-7782', city: 'Fortaleza – CE', origem: 'Arquiteto parceiro', proj: 0 },
+      ]
+
+      /* ================================================================
+         CABEÇALHO
+         ================================================================ */
+      function header({ on, desk = true, role = 'director', id = '', tip = false }) {
+        const roleBtns = {
+          director: ['trending-up'],
+          architect: ['square-check', 'columns-3'],
+          coordinator: ['columns-3'],
+        }[role]
+        const label = on ? 'Mostrar dados sensíveis' : 'Ocultar dados sensíveis'
+        return `
+        <header class="app-header ${desk ? 'app-header--desk' : 'app-header--phone'}">
+          <div class="app-header__inner">
+            ${desk ? '' : '<button class="icon-button icon-button--menu" type="button" aria-label="Abrir menu"><i data-lucide="menu"></i></button>'}
+            <div class="app-header__spacer"></div>
+            <div class="app-header__actions" data-actions>
+              <button class="icon-button" type="button" aria-label="Notificações, 3 não lidas"><i data-lucide="bell"></i><span class="counter-badge">3</span></button>
+              <button class="icon-button eye" type="button" ${id ? `id="${id}"` : ''} aria-pressed="${on}" aria-label="${label}" aria-keyshortcuts="Control+Shift+Period">
+                <i data-lucide="eye" class="i-off"></i><i data-lucide="eye-off" class="i-on"></i>
+                <span class="eye__label">Dados ocultos</span>
+                <span class="tip ${tip ? 'tip--show tip--left' : ''}" role="tooltip">${label} <span class="kbd">Ctrl Shift .</span></span>
+              </button>
+              <button class="icon-button" type="button" aria-label="Tour guiado desta tela"><i data-lucide="circle-help"></i></button>
+              <button class="icon-button" type="button" aria-label="Alternar tema"><i data-lucide="moon"></i></button>
+              <button class="icon-button" type="button" aria-label="Buscar"><i data-lucide="search"></i></button>
+              ${roleBtns.map((i) => `<button class="icon-button" type="button" aria-label="Atalho"><i data-lucide="${i}"></i></button>`).join('')}
+              <button class="icon-button" type="button" aria-label="Criar"><i data-lucide="plus"></i></button>
+            </div>
+          </div>
+        </header>`
+      }
+
+      /* ================================================================
+         CENAS — cada uma recebe m (modo ligado?)
+         ================================================================ */
+      function sceneOverview(m) {
+        const months = ['jun', 'jul', 'ago', 'set', 'out', 'nov']
+        const rec = [62, 71, 48, 90, 78, 86.4]
+        const pag = [28, 31, 35, 30, 33, 31.9]
+        const ticks = [100, 75, 50, 25, 0]
+        let svg = `<div class="bars ${m ? 'bars--masked' : ''}" role="img" aria-label="Fluxo de caixa, junho a novembro${m ? ', valores ocultos' : ''}">
+          <div class="bars__axis">${ticks.map((t) => `<span style="top:${100 - t}%">${m ? '' : t ? 'R$ ' + t + ' mil' : 'R$ 0'}</span>`).join('')}</div>
+          <div class="bars__plot">${ticks.map((t) => `<i class="bars__grid ${t ? '' : 'bars__grid--base'}" style="top:${100 - t}%"></i>`).join('')}
+            ${months.map((mo, i) => `<div class="bars__g ${i === 5 ? 'bars__g--hot' : ''}"><span class="bars__b" style="height:${rec[i]}%;background:hsl(var(--chart-accent))"></span><span class="bars__b" style="height:${pag[i]}%;background:hsl(var(--chart-neutral))"></span><em>${mo}</em></div>`).join('')}
+          </div></div>`
+        return `<div class="scene">
+          <h3 class="page-title">Visão Geral</h3>
+          <p class="count-line"><b>48</b> clientes · <b>12</b> projetos ativos · <b>2</b> parcelas em atraso</p>
+          <div class="stack">
+            <div class="kpis">
+              <div class="card kpi"><p class="kpi__label">Recebido em novembro</p><p class="kpi__value">${money(86400, m, brl0)}</p>
+                <p class="kpi__foot">${m ? '<span class="sig">••%</span> vs. outubro' : '<span class="delta"><i data-lucide="trending-up"></i>+10,8%</span> vs. outubro'}</p></div>
+              <div class="card kpi"><p class="kpi__label">A receber em 30 dias</p><p class="kpi__value">${money(142380, m, brl0)}</p><p class="kpi__foot">7 parcelas</p></div>
+              <div class="card kpi"><p class="kpi__label">Em atraso</p><p class="kpi__value ${m ? '' : 'kpi__value--crit'}">${money(38400, m, brl0)}</p>
+                <p class="kpi__foot"><span class="st"><i data-lucide="circle-alert"></i>2 parcelas</span></p></div>
+              <div class="card kpi"><p class="kpi__label">A pagar em 30 dias</p><p class="kpi__value">${money(31920, m, brl0)}</p><p class="kpi__foot">9 contas</p></div>
+            </div>
+            <div class="card">
+              <div class="card__head"><h4 class="card__title"><i data-lucide="chart-column"></i>Fluxo de caixa</h4>
+                <ul class="legend"><li><span class="swatch" style="background:hsl(var(--chart-accent))"></span>Recebido</li><li><span class="swatch" style="background:hsl(var(--chart-neutral))"></span>Pago</li>${m ? '<li class="axis-note"><i data-lucide="eye-off"></i>Valores ocultos</li>' : ''}</ul></div>
+              <div class="chart">${svg}
+                <div class="chart-tip" aria-hidden="true"><p class="chart-tip__t">Novembro</p>
+                  <div class="chart-tip__r"><span><i class="swatch" style="background:hsl(var(--chart-accent))"></i>Recebido</span><span>${money(86400, m, brl0)}</span></div>
+                  <div class="chart-tip__r"><span><i class="swatch" style="background:hsl(var(--chart-neutral))"></i>Pago</span><span>${money(31900, m, brl0)}</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>`
+      }
+
+      function sceneCrm(m) {
+        return `<div class="scene">
+          <h3 class="page-title">CRM</h3>
+          <p class="count-line"><b>48</b> clientes · <b>5</b> com negociação aberta</p>
+          <div class="card" style="margin-top:1rem;overflow:hidden">
+            <div class="row row--head"><span>Cliente</span><span class="hide-sm">Telefone</span><span class="hide-sm">Cidade</span><span>Origem</span></div>
+            ${clients.map((c) => `<div class="row">
+              <div class="who">${avatar(c.ini, m)}<div><p class="who__name">${name(c.name, c.code, 'client', m)}</p><p class="who__sub">${email(c.email, m)}</p></div></div>
+              <span class="cell-soft hide-sm">${phone(c.phone, m)}</span>
+              <span class="cell-soft hide-sm">${c.city}</span>
+              <span><span class="badge">${c.origem}</span></span></div>`).join('')}
+          </div></div>`
+      }
+
+      function sceneClient(m) {
+        const c = clients[0]
+        return `<div class="scene"><div class="card">
+          <div class="detail-head">${avatar(c.ini, m, 'avatar--lg')}<div style="min-width:0">
+            <h3>${name(c.name, c.code, 'client', m)}</h3>
+            <div class="badges"><span class="badge">Pessoa física</span><span class="badge">Cliente</span><span class="badge">2 projetos</span></div></div></div>
+          <div class="info-grid">
+            <div class="info"><i data-lucide="mail"></i><div><p class="info__l">E-mail</p><p class="info__v">${email(c.email, m)}</p></div></div>
+            <div class="info"><i data-lucide="phone"></i><div><p class="info__l">Telefone</p><p class="info__v">${phone(c.phone, m)}</p></div></div>
+            <div class="info"><i data-lucide="id-card"></i><div><p class="info__l">CPF</p><p class="info__v">${cpf('052.318.447-09', m)}</p></div></div>
+            <div class="info"><i data-lucide="cake"></i><div><p class="info__l">Nascimento</p><p class="info__v">${bday('14/03/1986', m)}</p></div></div>
+            <div class="info"><i data-lucide="house"></i><div><p class="info__l">Endereço residencial</p><p class="info__v">${street('R. Silva Jatahy, 1180, ap. 1402 · Meireles', 'Fortaleza – CE', m)}</p></div></div>
+            <div class="info"><i data-lucide="user-plus"></i><div><p class="info__l">Indicação</p><p class="info__v">${name('Paulo Teixeira', 'J2T', 'person', m)}</p></div></div>
+          </div>
+          <p class="sec-title">Titulares e contatos</p>
+          <div class="person">${avatar('RM', m, 'avatar--sm')}<div><p class="who__name">${name('Rafael Moreira', 'P5J', 'person', m)}</p><p class="who__sub">Cônjuge · assina o contrato · ${phone('(85) 99733-0291', m)}</p></div></div>
+          <p class="sec-title">Endereço de obra</p>
+          <p class="pad">${street('Alameda das Palmeiras, 320 · Lote 14, Qd. C · Alphaville Fortaleza', 'Eusébio – CE', m)}</p>
+          <p class="sec-title">Observações</p>
+          <div class="pad">${note('Prefere reunião aos sábados. Orçamento da marcenaria acima do previsto; aguardar retorno do Rafael até dia 20.', m)}</div>
+          <p class="sec-title">Pagamentos</p>
+          <div class="stats3">
+            <div class="mini-stat"><p>Recebido</p><p>${money(151200, m, brl0)}</p></div>
+            <div class="mini-stat"><p>A vencer</p><p>${money(39780, m, brl0)}</p></div>
+            <div class="mini-stat"><p>Em atraso</p><p style="${m ? '' : 'color:hsl(var(--status-crit-ink))'}">${money(19200, m, brl0)}</p></div>
+          </div></div></div>`
+      }
+
+      function scenePipeline(m) {
+        const deal = (n, nc, c, cc, v, p, d, own) => `<div class="deal">
+          <p class="deal__name">${name(n, nc, 'deal', m)}</p>
+          <p class="deal__client"><i data-lucide="user"></i>${name(c, cc, 'client', m)}</p>
+          <p class="deal__value">${money(v, m, brl0)}</p>
+          <div class="deal__foot"><span>Fecha ${d} · ${p}</span><span class="avatar avatar--sm" title="${own}">${own.split(' ').map((s) => s[0]).join('')}</span></div></div>`
+        return `<div class="scene"><h3 class="page-title">Pipeline</h3>
+          <p class="count-line"><b>14</b> negociações abertas${m ? '' : ' · <b>R$ 1,2 mi</b> em jogo'}</p>
+          <div class="kanban" style="margin-top:1rem">
+            <div class="col"><div class="col__head"><span class="col__name">Proposta enviada</span><span class="col__meta">2 · ${money(318000, m, brl0)}</span></div>
+              ${deal('Residência Alves Moreira', 'N4C', 'Mariana Alves Moreira', 'K7F', 186000, '60%', '19/12', 'Ana Ribeiro')}
+              ${deal('Casa de praia Prado — Porto das Dunas', 'N8B', 'Beatriz Salgado Prado', 'T4C', 132000, '40%', '10/01', 'Lucas Freire')}</div>
+            <div class="col"><div class="col__head"><span class="col__name">Negociação</span><span class="col__meta">1 · ${money(94500, m, brl0)}</span></div>
+              ${deal('Sede Pedra Alta — interiores', 'N2Q', 'Construtora Pedra Alta Ltda', 'Q3D', 94500, '75%', '15/12', 'Ana Ribeiro')}</div>
+          </div></div>`
+      }
+
+      function sceneReceivables(m) {
+        const r = [
+          ['10/11', true, clients[0], 'Parcela 2/5 · Contrato 0688', 19200, 'Em atraso há 31 dias'],
+          ['28/11', true, clients[1], 'Parcela 4/6 · Contrato 0671', 19200, 'Em atraso há 13 dias'],
+          ['18/12', false, clients[2], 'Parcela 1/3 · Contrato 0702', 14500, 'vence em 7 dias'],
+          ['05/01', false, clients[3], 'Parcela 3/4 · Contrato 0695', 8750, 'vence em 25 dias'],
+        ]
+        return `<div class="scene"><h3 class="page-title">Recebíveis</h3>
+          <p class="count-line"><b>23</b> parcelas no período${m ? '' : ' · <b>R$ 178.180,00</b>'}</p>
+          <div class="stack"><div class="fin-stats">
+            <div class="card fin"><p>Total</p><p>${money(178180, m)}</p></div>
+            <div class="card fin"><p>Recebido</p><p style="${m ? '' : 'color:hsl(var(--status-ok-ink))'}">${money(101600, m)}</p></div>
+            <div class="card fin"><p>Previsto</p><p>${money(38180, m)}</p></div>
+            <div class="card fin"><p>Em atraso</p><p style="${m ? '' : 'color:hsl(var(--status-crit-ink))'}">${money(38400, m)}</p></div></div>
+            <div class="card" style="overflow:hidden">
+              <div class="row rec row--head"><span>Venc.</span><span>Cliente</span><span class="hide-sm">Descrição</span><span class="hide-sm">Situação</span><span class="num">Valor</span></div>
+              ${r.map(([d, late, c, desc, v, s]) => `<div class="row rec"><span class="date-tile ${late ? 'date-tile--crit' : ''}">${d}</span>
+                <div style="min-width:0"><p class="who__name">${name(c.name, c.code, 'client', m)}</p><p class="who__sub">${desc}</p></div>
+                <span class="cell-soft hide-sm">${desc}</span>
+                <span class="hide-sm">${late ? `<span class="st"><i data-lucide="circle-alert"></i>${s}</span>` : `<span class="cell-soft">${s}</span>`}</span>
+                <span class="num">${money(v, m)}</span></div>`).join('')}
+            </div></div></div>`
+      }
+
+      function sceneFicha(m) {
+        return `<div class="scene"><div class="window" role="dialog" aria-label="Ficha do fornecedor">
+          <div class="window__bar"><span class="window__kicker">Fornecedor</span>
+            <button class="icon-button" type="button" aria-label="Abrir na página"><i data-lucide="external-link"></i></button>
+            <button class="icon-button" type="button" aria-label="Fechar"><i data-lucide="x"></i></button></div>
+          <p class="window__title">${name('Marcenaria Atelier Cariri', 'F8R', 'supplier', m)}</p>
+          <p class="window__sub">Marcenaria · Ativo · Parceiro ouro${m ? '' : ''}</p>
+          <div class="dr"><span>Contato</span><span>${name('Jorge Lima', 'L6V', 'person', m)}</span></div>
+          <div class="dr"><span>WhatsApp</span><span>${phone('(85) 98120-5547', m)}</span></div>
+          <div class="dr"><span>E-mail</span><span>${email('comercial@ateliercariri.com.br', m)}</span></div>
+          <div class="dr"><span>Endereço</span><span>${street('Av. Godofredo Maciel, 2900 · Maraponga', 'Fortaleza – CE', m)}</span></div>
+          <div class="dr"><span>Marcas</span><span class="tags"><span class="badge">Duratex</span><span class="badge">Guararapes</span><span class="badge">Blum</span></span></div>
+          <div class="dr"><span>Comissão</span><span>${pct('8%', m)} · paga em 30 dias${m ? '' : ''}</span></div>
+          <div class="dr"><span>Desconto padrão</span><span>${pct('12%', m)}</span></div>
+          <div class="dr"><span>Comissões</span><span>${money(18400, m)} no total · ${money(9200, m)} recebido · 6 itens</span></div>
+          <div class="dr"><span>Último pedido</span><span>02/12/2026</span></div>
+        </div></div>`
+      }
+
+      function sceneBell(m) {
+        const n = (kind, task, proj, pc, who, time) => `<div class="notif notif--${kind}">
+          <span class="notif__tile"><i data-lucide="${kind === 'new' ? 'list-plus' : 'clock-alert'}"></i></span>
+          <div style="min-width:0"><span class="notif__kind">${kind === 'new' ? 'Nova tarefa' : 'Tarefa em atraso'}</span>
+            <p class="notif__task">${task}</p>
+            <p class="notif__meta">${name(proj, pc, 'project', m)}${who ? ' · ' + who : ''}</p>
+            <p class="notif__time">${time}</p></div></div>`
+        return `<div class="scene"><div class="panel">
+          <div class="panel__head">Notificações<span>· 3 não lidas</span></div>
+          <div class="day-strip">Hoje</div>
+          ${n('new', 'Detalhamento da cozinha', 'Residência Alves Moreira', 'P2A', 'Ana Ribeiro atribuiu', 'hoje às 09:12')}
+          ${n('late', 'Planta de forro — revisão', 'Sede Pedra Alta — interiores', 'P7K', '', 'venceu ontem')}
+          <div class="day-strip">Ontem</div>
+          ${n('new', 'Memorial descritivo', 'Casa de praia Prado — Porto das Dunas', 'P3H', 'Lucas Freire atribuiu', '10/12 às 17:40')}
+        </div></div>`
+      }
+
+      function sceneSearch(m) {
+        const hl = (s) => (m ? s : s.replace(/(alves)/i, '<mark>$1</mark>'))
+        return `<div class="scene"><div class="search-dlg" role="dialog" aria-label="Buscar">
+          <div class="search-dlg__in"><i data-lucide="search"></i><span>alves</span></div>
+          <p class="search-dlg__grp">Clientes</p>
+          <div class="hit"><i data-lucide="user"></i><div style="min-width:0"><p class="who__name">${m ? name('', 'K7F', 'client', m) : hl('Mariana Alves Moreira')}</p><p class="who__sub">${email('mariana.moreira@gmail.com', m)}</p></div></div>
+          <p class="search-dlg__grp">Projetos</p>
+          <div class="hit"><i data-lucide="folder-kanban"></i><div><p class="who__name">${m ? name('', 'P2A', 'project', m) : hl('Residência Alves Moreira')}</p><p class="who__sub">Anteprojeto</p></div></div>
+          <p class="search-dlg__grp">Negociações</p>
+          <div class="hit"><i data-lucide="handshake"></i><div><p class="who__name">${m ? name('', 'N4C', 'deal', m) : hl('Residência Alves Moreira')}</p><p class="who__sub">Proposta enviada · ${money(186000, m, brl0)}</p></div></div>
+          <p class="search-dlg__grp">Contas a receber</p>
+          <div class="hit"><i data-lucide="receipt"></i><div><p class="who__name">Parcela 2/5 · Contrato 0688</p><p class="who__sub">${m ? name('', 'K7F', 'client', m) : hl('Mariana Alves Moreira')} · ${money(19200, m)}</p></div></div>
+        </div></div>`
+      }
+
+      function sceneForm(m) {
+        if (!m) return `<div class="scene"><div class="dialog"><div class="dialog__head"><h4>Editar cliente</h4></div><div class="dialog__body">
+          <div class="field"><label>Nome</label><div class="input">Mariana Alves Moreira</div></div>
+          <div class="field"><label>E-mail</label><div class="input">mariana.moreira@gmail.com</div></div>
+          <div class="field"><label>CPF</label><div class="input">052.318.447-09</div></div></div></div></div>`
+        return `<div class="scene"><div class="dialog"><div class="dialog__head"><h4>Editar cliente</h4></div><div class="dialog__body">
+          <div class="cover"><span class="cover__tile"><i data-lucide="eye-off"></i></span><h5>Dados ocultos</h5>
+            <p>Este formulário mostra os dados reais do cadastro. Mostrar só aqui? Ao fechar, a máscara volta.</p>
+            <div class="btns"><button class="btn" type="button">Cancelar</button><button class="btn btn--primary" type="button"><i data-lucide="eye"></i>Mostrar só neste formulário</button></div></div>
+        </div></div></div>`
+      }
+
+      function sceneMap(m) {
+        const pins = `<span class="pin" style="left:22%;top:30%"><i data-lucide="map-pin"></i></span><span class="pin-label" style="left:calc(22% + 1.75rem);top:32%">Residência Alves Moreira</span>
+          <span class="pin" style="left:58%;top:55%"><i data-lucide="map-pin"></i></span><span class="pin-label" style="left:calc(58% + 1.75rem);top:57%">Casa de praia Prado</span>
+          <span class="pin" style="left:40%;top:72%"><i data-lucide="map-pin"></i></span>`
+        return `<div class="scene"><div class="map" role="img" aria-label="Mapa de propriedades">${m ? '' : pins}
+          ${m ? `<div class="cover"><span class="cover__tile"><i data-lucide="map"></i></span><h5>Mapa oculto</h5>
+            <p>No modo privacidade o pino revela o endereço. 31 propriedades no mapa.</p>
+            <div class="btns"><button class="btn" type="button"><i data-lucide="eye"></i>Mostrar mapa</button></div></div>` : ''}
+        </div></div>`
+      }
+
+      function sceneToast(m) {
+        return `<div class="scene" style="display:grid;gap:.75rem">
+          <div class="toast" role="status"><i data-lucide="circle-check"></i><span>${name('Mariana Alves Moreira', 'K7F', 'client', m)} entrou no Pipeline.</span></div>
+          <div class="toast" role="status"><i data-lucide="circle-check"></i><span>Link copiado! Envie ao cliente: ${m ? dots('https://••••••••') : 'https://app.hausone.com.br/f/7Qx2…'}</span></div>
+        </div>`
+      }
+
+      /* ================================================================
+         PARES
+         ================================================================ */
+      const SCENES = [
+        ['Visão Geral — cartões e fluxo de caixa', 'Contagens ficam (48 clientes, 2 parcelas). Valor, delta % de dinheiro e cor vermelha do “Em atraso” somem; o “2 parcelas” com ícone continua dizendo que há atraso. Gráfico: forma fica, eixo e balão perdem os números.', sceneOverview],
+        ['CRM — lista', 'Código estável no lugar do nome, avatar sem iniciais, contatos no formato com bullets. Cidade e origem ficam.', sceneCrm],
+        ['Detalhe do cliente', 'Tudo que identifica a pessoa some; o que descreve a relação (tipo, número de projetos, “cônjuge · assina o contrato”) fica. Observação livre vira uma linha “Observação oculta”.', sceneClient],
+        ['Pipeline — cards do kanban', 'Nome da negociação mascara (carrega o nome do cliente). Probabilidade, data e dono ficam. Soma da coluna e o “em jogo” da linha de contagem somem.', scenePipeline],
+        ['Recebíveis — tabela', 'Descrição “Parcela 2/5 · Contrato 0688” fica (número de contrato é código interno). Situação e ladrilho vermelho de atraso ficam: o estado não é sigiloso.', sceneReceivables],
+        ['Janela-ficha — fornecedor', 'Nome, contato, endereço, comissão e desconto somem. Categoria, tier, marcas e datas ficam.', sceneFicha],
+        ['Sino aberto', 'O projeto mascara (é o nome do cliente). Tarefa, espécie, colaborador e hora ficam.', sceneBell],
+        ['Busca global', 'A busca acha pelo dado real; o resultado sai mascarado e sem realce. O termo digitado fica.', sceneSearch],
+        ['Formulário de edição', 'Capa com “Mostrar só neste formulário”.', sceneForm],
+        ['Mapa de propriedades', 'O pino é o endereço: o mapa cobre inteiro, com a contagem.', sceneMap],
+        ['Toasts', 'Mensagem com nome ou link passa pela máscara.', sceneToast],
+      ]
+
+      function renderPairs() {
+        document.getElementById('pairs').innerHTML = SCENES.map(([t, sub, fn], i) => `
+          <h3 class="scene-title" id="sc-${i}">${t}</h3><p class="proto-sub">${sub}</p>
+          <div class="proto-grid proto-grid--two">
+            <div><span class="proto-label">Normal</span><div class="proto-frame">${fn(false)}</div></div>
+            <div><span class="proto-label pair-label--on">Modo ligado <span class="pill-mini"><i data-lucide="eye-off"></i>Dados ocultos</span></span><div class="proto-frame">${fn(true)}</div></div>
+          </div>`).join('')
+      }
+
+      function renderPhones() {
+        const ph = (cap, role, on, body) => `<div class="phone"><p class="phone__cap">${cap}</p>${header({ on, desk: false, role })}
+          <div class="phone__body">${body}</div><p class="measure" data-measure></p></div>`
+        document.getElementById('phones').innerHTML =
+          ph('Diretor · modo desligado', 'director', false, sceneOverview(false)) +
+          ph('Diretor · modo ligado', 'director', true, sceneOverview(true)) +
+          ph('Arquiteto (8 botões) · modo ligado', 'architect', true, sceneCrm(true))
+      }
+
+      /* ================================================================
+         TABELA "COMO MASCARAR"
+         ================================================================ */
+      const MASK_RULES = [
+        ['Valor em dinheiro', 'R$ 186.000', money(1, true), '4 bullets fixos: comprimento variável revelaria a ordem de grandeza. “R$” fica para dizer que ali é dinheiro. Sinal e cor de saldo somem.'],
+        ['Percentual comercial (comissão, desconto, delta de valor)', '8%', pct('', true), 'Condição comercial e variação de faturamento. Percentual de progresso de projeto NÃO entra.'],
+        ['Nome de cliente', 'Mariana Alves Moreira', name('', 'K7F', 'client', true), 'Código estável de 3 caracteres, derivado do id: o mesmo cliente tem o mesmo código em toda tela. Dá para distinguir linhas e apontar sem identificar.'],
+        ['Nome de projeto / negociação', 'Residência Alves Moreira', name('', 'P2A', 'project', true), 'No escritório o projeto leva o nome do cliente. Código próprio de cada registro.'],
+        ['Nome de fornecedor', 'Marcenaria Atelier Cariri', name('', 'F8R', 'supplier', true), 'Pedido explícito do usuário.'],
+        ['Pessoa vinculada, indicação, contato', 'Rafael Moreira', name('', 'P5J', 'person', true), 'Mesmo critério do cliente.'],
+        ['Avatar com iniciais (cliente)', avatar('MA', false, 'avatar--sm'), avatar('MA', true, 'avatar--sm'), 'Iniciais identificam numa carteira pequena. Avatar de colaborador fica.'],
+        ['E-mail', 'mariana.moreira@gmail.com', email('', true), 'Formato fica para o campo continuar reconhecível.'],
+        ['Telefone / WhatsApp', '(85) 99812-4410', phone('', true), 'Idem.'],
+        ['CPF / CNPJ', '052.318.447-09', cpf('', true) + ' ' + cnpj('', true), 'Idem.'],
+        ['Data de nascimento', '14/03/1986', bday('', true), 'Dado pessoal. Datas de trabalho (vencimento, prazo) ficam.'],
+        ['Endereço', 'R. Silva Jatahy, 1180 · Fortaleza – CE', street('', 'Fortaleza – CE', true), 'Rua, número, complemento, bairro, CEP, lote somem. Cidade/UF ficam (não identificam).'],
+        ['Texto livre (observações, briefing)', 'Prefere reunião aos sábados…', note('', true), 'Pode conter qualquer coisa. Vira uma linha de altura fixa.'],
+        ['Contagem', '48 clientes', '48 clientes', 'NÃO é sigilosa. Fica.'],
+      ]
+      function renderMaskTable() {
+        document.querySelector('#maskTable tbody').innerHTML = MASK_RULES.map(([a, b, c, d]) => `<tr><td><b>${a}</b></td><td class="ex">${b}</td><td class="ex">${c}</td><td class="where" style="font-size:.8125rem">${d}</td></tr>`).join('')
+      }
+
+      /* ================================================================
+         INVENTÁRIO — H = ocultar, K = não ocultar, A = decisão do usuário
+         ================================================================ */
+      const INV = [
+        ['Valores monetários', 'circle-dollar-sign', [
+          ['H', 'Valor estimado da negociação', 'negotiations.estimated_value, negotiation_stage_history.estimated_value', 'NegociacaoKanban, PipelineHeader (soma por etapa), Negociacoes, NegociacaoFicha, NegotiationEntityRow, NegociacoesRecorteFicha, histórico do lead'],
+          ['H', 'Valor do contrato', 'contracts.total_value', 'Contracts, ContractKanban, ContratoFicha, ContractEntityRow, GerarParcelasDialog, ContratosRecorteFicha'],
+          ['H', 'Valor do projeto', 'projects.total_value', 'ProjetoFicha, Projects, DashboardExecutivo'],
+          ['H', 'Parcelas e totais a receber', 'accounts_receivable.value, accounts_receivable_overdue_totals.overdue_total', 'AccountsReceivable, FinancialStatCard, ParcelaFicha, RecorteFicha, rows.tsx, ClientPayments (detalhe do cliente), MarkAsPaidDialog, BaixaDeParcela'],
+          ['H', 'Contas a pagar', 'accounts_payable.value', 'AccountsPayable, ContaPagarFicha, FinancialStatCard, RecorteFicha'],
+          ['H', 'Cobrança Asaas (valor, líquido, juros, original)', 'asaas_charges.value, net_value, interest_value, original_value', 'PainelDaCobranca, CobrancaSituacao, FaixaDaCobranca'],
+          ['H', 'Orçamento por cliente (estimado, aprovado, cotação)', 'budget_checklist_items.estimated_value, approved_value, budget_item_quotes.value, budget_checklist_totals', 'BudgetChecklists, BudgetChecklistDetail, BudgetItemDrawer'],
+          ['H', 'Comissão e desconto de fornecedor (valor e %)', 'budget_checklist_items.commission_*, suppliers.commission_percent, standard_discount_percent, supplier_commission_totals, budget_checklists.curation_percent', 'Suppliers, FornecedorFicha, BudgetItemDrawer, BudgetChecklistDetail'],
+          ['H', 'Painéis: KPIs, fluxo de caixa, ticket, receita, delta % de valor', '(derivados)', 'Dashboard, DashboardComercial, DashboardExecutivo, StatsCard, CashFlowChart, WonLostChart, DeltaText, PanelTip (dicas com valor)'],
+          ['H', 'Soma em dinheiro na linha de contagem e em chip de filtro', '(derivados)', 'CountLine, ListFilterBar, ActiveFilterChips, FiltersPopover'],
+          ['H', 'Valores no histórico do cliente', '(eventos)', 'ClientHistory, pipeline/history.ts'],
+          ['A', 'Probabilidade de fechamento', 'negotiations.close_probability', 'NegociacaoKanban, NegociacaoFicha — recomendação: NÃO ocultar (é gestão do funil, não dinheiro)'],
+        ]],
+        ['Nomes de clientes e pessoas', 'users', [
+          ['H', 'Nome do cliente, razão social, nome fantasia', 'clients.name, company_legal_name, company_trade_name, contracts.client_legal_name, accounts_receivable_status.client_name, map_properties.client_label', 'Quase toda tela: Clients, ClientDetail, ClientLink, ClienteFicha, Pipeline, Contratos, Recebíveis, Projetos, Atividades, MinhasAtividades, Orçamento, Diário (ResumoTab), Mapa, Busca, listas dos painéis'],
+          ['H', 'Nome de projeto, negociação e “nome do projeto” do contrato', 'projects.name, negotiations.name, contracts.project_name, map_properties.project_label, notifications.project_name', 'Projects, TaskKanban (cabeçalho do card), ProjetoFicha, Pipeline, Contracts, NotificationItem, Busca'],
+          ['H', 'Pessoas vinculadas', 'client_people.name (relationship fica)', 'ClientPeople, ClientPersonDialog'],
+          ['H', 'Indicação', 'clients.referrer_name, negotiations.referrer_name, contracts.referrer_name', 'ClientDetail, ClienteFicha, NegociacaoFicha, Contracts, ContratoFicha'],
+          ['H', 'Quem preencheu o formulário do cliente', 'client_intakes.full_name, filled_by_name', 'BriefingReview, FormularioCliente'],
+          ['H', 'Avatar com iniciais do cliente', '(derivado do nome)', 'Clients, ClienteFicha, ClientDetail'],
+          ['K', 'Leads do produto HausOne', 'product_leads.*', 'LeadsShell — área da equipe HausOne, sem esta barra. Fora do modo.'],
+        ]],
+        ['Fornecedores', 'truck', [
+          ['H', 'Nome do fornecedor', 'suppliers.name, accounts_payable.supplier_name, budget_checklist_items.chosen_supplier_id', 'Suppliers, FornecedorFicha, AccountsPayable, ContaPagarFicha, MarkAsPaidDialog, BudgetChecklistDetail'],
+          ['H', 'Pessoa de contato e site do fornecedor', 'suppliers.contact_name, website', 'Suppliers, FornecedorFicha (o site revela o nome)'],
+          ['H', 'Prazo de pagamento da comissão', 'suppliers.commission_payment_term', 'FornecedorFicha'],
+          ['H', 'Descrição da conta a pagar', 'accounts_payable.description', 'AccountsPayable, ContaPagarFicha — texto livre, costuma ter nome (“Pró-labore …”, “Aluguel sala …”). Categoria fica.'],
+          ['A', 'Marcas representadas', 'supplier_brands.name', 'Suppliers, FornecedorFicha — recomendação: NÃO ocultar (marca é pública e ajuda a navegar)'],
+          ['A', 'Modelo e nível de parceria', 'suppliers.partnership_model, partnership_tier', 'Suppliers, FornecedorFicha — recomendação: NÃO ocultar (classificação interna, sem número)'],
+        ]],
+        ['Contatos', 'contact', [
+          ['H', 'E-mail de cliente, pessoa vinculada, formulário', 'clients.email, client_people.email, client_intakes.email, contracts.client_email', 'Clients, ClientDetail, ClienteFicha, ClientPeople, BriefingReview'],
+          ['H', 'Telefone / WhatsApp de cliente, pessoa, fornecedor', 'clients.phone, client_people.phone, client_intakes.phone, suppliers.phone, contact_whatsapp, contact_email', 'Clients, ClientEntityRow, PhoneText, ClientPeople, Suppliers, FornecedorFicha'],
+          ['H', 'Conta Google conectada', 'google_calendar_connections.google_account_email', 'IntegrationsSection (Configurações)'],
+          ['A', 'E-mail e telefone de colaborador', 'collaborators.email, phone', 'Collaborators, ColaboradorFicha, Perfil — recomendação: NÃO ocultar (contato de trabalho da própria equipe)'],
+          ['A', 'Solicitações de acesso (nome, e-mail)', 'access_requests.name, email', 'AprovacoesAcesso (só Diretor) — recomendação: NÃO ocultar'],
+        ]],
+        ['Documentos e identificadores', 'id-card', [
+          ['H', 'CPF / CNPJ', 'clients.tax_id, client_people.tax_id, contracts.client_tax_id, client_intakes.tax_id', 'ClientDetail, ClienteFicha, ClientPeople, ClientPersonDialog, ContractForm, BriefingReview'],
+          ['H', 'Inscrição estadual', 'clients.company_state_registration', 'ClientDetail, ClientForm'],
+          ['H', 'Data de nascimento', 'clients.birth_date, client_people.birth_date, contracts.client_birth_date, client_intakes.birth_date', 'ClientDetail, ClientPeople, ContractForm, BriefingReview'],
+          ['H', 'PIX copia-e-cola, links de boleto e fatura, nº da nota', 'asaas_charges.pix_payload, bank_slip_url, invoice_url, invoice_number', 'TiraDeCopiar, PainelDaCobranca (o PIX traz valor e nome do recebedor)'],
+          ['H', 'Link do formulário do cliente', 'client_intakes.token', 'IntakeLinkButton, Negociacoes (toast “Link copiado! …”) — o link dá acesso ao formulário'],
+          ['K', 'Número do contrato', 'contracts.contract_number', 'Código interno, ajuda a referir a linha'],
+          ['K', 'Prefixo da chave de API', 'integration_api_keys.key_prefix', 'IntegrationsSection — prefixo não autentica'],
+        ]],
+        ['Endereços e localização', 'map-pin', [
+          ['H', 'Endereço residencial / comercial', 'clients.address_*, company_address_*, contracts.client_address_*, client_intakes.address_*', 'ClientDetail, ClienteFicha, ContractForm, BriefingReview (cidade/UF ficam)'],
+          ['H', 'Endereço da obra', 'clients.site_*, projects.site_address_text, projects.location, contracts.site_*, client_intakes.site_*', 'ClientSiteAddresses, ProjetoFicha, ProjectForm, ContratoFicha'],
+          ['H', 'Loteamento, quadra, lote', 'projects.subdivision_*, map_properties.subdivision_*', 'ProjetoFicha, PropertySummaryModal, PropertyPopup'],
+          ['H', 'Endereço do fornecedor', 'suppliers.address', 'FornecedorFicha, Suppliers'],
+          ['A', 'Mapa de propriedades (pinos, lat/lng)', 'map_properties.address, lat, lng, projects.site_lat/lng', 'MapaProjetos, MapaGoogle, PropertyPopup — recomendação: cobrir o mapa inteiro'],
+          ['K', 'Áreas do terreno e do projeto', 'land_area_m2, project_area_m2', 'Não identificam'],
+        ]],
+        ['Textos livres', 'text', [
+          ['H', 'Observações (cliente, pessoa, contrato, negociação, fornecedor, orçamento, cotação)', 'clients.notes, client_people.notes, contracts.notes, negotiations.loss_notes, suppliers.notes, budget_*.notes', 'ClientDetail, ClientPeople, ContratoFicha, NegociacaoFicha, FornecedorFicha, BudgetItemDrawer'],
+          ['H', 'Briefing / respostas do formulário do cliente', 'client_intakes.*', 'BriefingReview'],
+          ['A', 'Diário de obra (descrição de entrada, visita, pendência)', 'project_diary_entries.description, project_site_visits.notes/summary, project_issues.description', 'ProjectDiary, ObraTab, PendenciasTab — recomendação: NÃO ocultar (é o trabalho; títulos ficam)'],
+          ['A', 'Título e descrição de tarefa e atividade', 'tasks.title/description, activities.description/notes', 'TaskCard, TaskKanban, Atividades, MinhasAtividades — recomendação: NÃO ocultar'],
+          ['K', 'Motivo de perda (lista fixa)', 'negotiations.loss_reason', 'Categoria, não texto livre'],
+        ]],
+        ['Fotos e arquivos', 'image', [
+          ['A', 'Fotos do diário de obra', 'project_diary_files (file_kind foto)', 'FotosTab, DiaryPhoto, PhotoLightbox — recomendação: OCULTAR (fachada identifica a casa)'],
+          ['H', 'Fotos da propriedade do mapa', 'map_property_photos', 'PropertyPhotos, PropertyPhotoLightbox (junto com o mapa)'],
+          ['H', 'Nome de arquivo anexado', 'budget_file_name, quote_file_name, project_diary_files.file_name', 'BudgetItemDrawer, DiaryAttachmentLink — “Orcamento_Alves.pdf” vira “Arquivo PDF”'],
+          ['K', 'Foto de perfil do colaborador', 'collaborators.avatar_path', 'Equipe, não cliente'],
+        ]],
+        ['Equipe e escritório', 'briefcase', [
+          ['K', 'Nome do colaborador', 'collaborators.name, actor_name', 'Em toda parte. A equipe não é o segredo: quem assiste a tela é cliente, parceiro ou visita, e já conhece quem atende. Esconder tiraria o sentido de “quem faz o quê”.'],
+          ['K', 'Função, área, carga horária, produtividade', 'collaborators.role, area, weekly_hours, activities.total_minutes', 'Collaborators, RelatorioProdutividade'],
+          ['K', 'Salário / custo de colaborador', '— não existe no schema', 'Pró-labore e folha entram como conta a pagar: já cobertos por valor + descrição'],
+          ['K', 'Nome do escritório', 'tenants.name', 'Sidebar e título da aba'],
+        ]],
+      ]
+
+      function renderInventory() {
+        const tag = { H: ['hide', 'OCULTAR', 'eye-off'], K: ['keep', 'NÃO OCULTAR', 'eye'], A: ['ask', 'DECISÃO DO USUÁRIO', 'circle-help'] }
+        const tot = { H: 0, K: 0, A: 0 }
+        document.getElementById('inv').innerHTML = INV.map(([cat, icon, items]) => {
+          const c = { H: 0, K: 0, A: 0 }
+          items.forEach(([s]) => { c[s]++; tot[s]++ })
+          return `<h3 class="inv-cat"><i data-lucide="${icon}" style="width:1rem;height:1rem;color:hsl(var(--muted-foreground))"></i>${cat}
+            <small>${items.length} itens · ${c.H} ocultar · ${c.K} não · ${c.A} decisão</small></h3>
+            <div class="tbl-wrap"><table class="tbl"><thead><tr><th style="width:10rem">Veredito</th><th>Dado</th><th>Campos</th><th>Onde aparece</th></tr></thead><tbody>
+            ${items.map(([s, what, cols, where]) => `<tr><td><span class="verdict verdict--${tag[s][0]}"><i data-lucide="${tag[s][2]}"></i>${tag[s][1]}</span></td><td><b>${what}</b></td><td><code>${cols}</code></td><td class="where">${where}</td></tr>`).join('')}
+            </tbody></table></div>`
+        }).join('')
+        const n = INV.reduce((a, [, , i]) => a + i.length, 0)
+        document.getElementById('invSum').innerHTML = `<span class="badge">${n} itens em ${INV.length} categorias</span>
+          <span class="verdict verdict--hide"><i data-lucide="eye-off"></i>${tot.H} ocultar</span>
+          <span class="verdict verdict--keep"><i data-lucide="eye"></i>${tot.K} não ocultar</span>
+          <span class="verdict verdict--ask"><i data-lucide="circle-help"></i>${tot.A} decisão</span>`
+      }
+
+      /* ================================================================
+         DECISÕES
+         ================================================================ */
+      const DECISIONS = [
+        ['Como mascarar nome', 'Opções: (a) código estável “Cliente K7F”; (b) bullets fixos “••••• ••••”; (c) iniciais “M. A.”.', 'Recomendo <b>(a)</b>. (b) deixa a lista com dez linhas iguais e a tela para de servir; (c) identifica numa carteira de poucas dezenas de clientes.'],
+        ['Nome de projeto e negociação', 'Ocultar sempre, ou só quando contém o nome do cliente.', 'Recomendo <b>ocultar sempre</b>. Não há como saber de forma confiável se “Casa de praia — Porto das Dunas” identifica alguém.'],
+        ['Forma dos gráficos', 'Manter barras/linhas (sem números) ou cobrir o gráfico inteiro.', 'Recomendo <b>manter a forma</b>: é o que se costuma querer mostrar (tendência). Risco: quem já sabe um número estima os outros.'],
+        ['Formulário com o modo ligado', '(a) capa “Mostrar só neste formulário”; (b) formulário abre normal, sem máscara; (c) campos mascarados e travados.', 'Recomendo <b>(a)</b>. (b) mostra tudo sem aviso; (c) impede o trabalho e empurra a pessoa a desligar o modo inteiro.'],
+        ['Mapa de propriedades', 'Cobrir o mapa inteiro, ou manter o mapa e esconder só rótulos e balão.', 'Recomendo <b>cobrir inteiro</b>, com botão “Mostrar mapa”. Pino sem rótulo ainda é o endereço.'],
+        ['Fotos de obra e de propriedade', 'Cobrir com “Foto oculta” ou mostrar.', 'Recomendo <b>cobrir</b> as fotos do diário e do mapa: fachada e interior identificam a casa.'],
+        ['Texto do diário e das tarefas', 'Ocultar descrições ou deixar.', 'Recomendo <b>deixar</b>. É o conteúdo do trabalho; mascarar tira o sentido das telas de projeto. Observações de cadastro e briefing continuam ocultos.'],
+        ['PDF e exportação com o modo ligado', '(a) sai com dados reais, com confirmação antes; (b) sai mascarado.', 'Recomendo <b>(a)</b>. Documento mascarado não serve e pode ser enviado por engano.'],
+        ['Cidade e UF', 'Mostrar ou ocultar junto com o endereço.', 'Recomendo <b>mostrar</b>: não identificam e ajudam a navegar.'],
+        ['Persistência', '(a) por navegador (localStorage); (b) por usuário (banco).', 'Recomendo <b>(a)</b>: o modo é do momento e do aparelho. (b) faria o celular abrir oculto porque o notebook estava compartilhando ontem.'],
+        ['Atalho', 'Ctrl+Shift+. (⌘⇧.) ou outro.', 'Recomendo <b>Ctrl+Shift+.</b>: sem conflito conhecido nos navegadores; Ctrl+Shift+H abre o Histórico no Firefox.'],
+        ['Espaço no topo do celular', '(a) grupo da direita com gap-1 abaixo de sm; (b) tema sai do topo e vai para a sidebar no celular.', 'Recomendo <b>(a)</b>: nenhum botão muda de lugar. Medido: Arquiteto passa a 384px em 390. Em 360px o Arquiteto já estoura hoje, sem o olho (fora do escopo deste pedido).'],
+        ['Sinal e cor de saldo / atraso', 'Manter vermelho no valor em atraso, ou tirar.', 'Recomendo <b>tirar a cor do número</b> e manter o “2 parcelas” com ícone: o estado fica, o tamanho do buraco não.'],
+        ['Probabilidade, marcas, parceria, contato da equipe', 'Itens amarelos do inventário.', 'Recomendo <b>não ocultar</b> nenhum deles (justificativa em cada linha).'],
+      ]
+      function renderDecisions() {
+        document.getElementById('decisions').innerHTML = DECISIONS.map(([t, o, r]) => `<li class="card decision"><h3>${t}</h3><p>${o}</p><p class="rec">${r}</p></li>`).join('')
+      }
+
+      /* ================================================================
+         ESTADO AO VIVO
+         ================================================================ */
+      let on = document.documentElement.dataset.priv === '1'
+      function renderLive() {
+        document.getElementById('liveHeader').innerHTML = header({ on, id: 'liveEye' })
+        document.getElementById('liveScene').innerHTML = sceneOverview(on)
+        document.getElementById('liveEye').addEventListener('click', toggle)
+        lucide.createIcons()
+      }
+      function toggle() {
+        on = !on
+        try { localStorage.setItem(KEY, on ? '1' : '0') } catch (e) {}
+        document.getElementById('announce').textContent = on ? 'Dados sensíveis ocultos' : 'Dados sensíveis visíveis'
+        renderLive()
+        document.getElementById('liveEye').focus()
+      }
+      document.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.code === 'Period') { e.preventDefault(); toggle() }
+      })
+
+      function renderStates() {
+        document.getElementById('stateOff').innerHTML = `<div style="display:inline-block">${header({ on: false, tip: true })}</div>`
+        document.getElementById('stateOn').innerHTML = `<div style="display:inline-block">${header({ on: true, tip: true })}</div>`
+        document.querySelectorAll('#stateOff .app-header, #stateOn .app-header').forEach((h) => {
+          h.querySelectorAll('[data-actions] > button').forEach((b, i) => { if (i > 2) b.remove() })
+          h.style.borderRadius = 'var(--radius)'
+        })
+      }
+
+      function measure() {
+        document.querySelectorAll('.phone').forEach((p) => {
+          const hdr = p.querySelector('.app-header__inner')
+          const kids = [...hdr.children].filter((k) => !k.classList.contains('app-header__spacer'))
+          const need = Math.round(kids.reduce((a, k) => a + k.getBoundingClientRect().width, 0) + 32)
+          p.querySelector("[data-measure]").textContent = `Barra: ${need}px de botões + margens em ${hdr.clientWidth}px de tela · ${need <= hdr.clientWidth ? 'cabe' : 'ESTOURA'}`
+        })
+      }
+
+      /* tema */
+      const themeBtn = document.getElementById('themeBtn')
+      function paintTheme() {
+        const dark = document.documentElement.classList.contains('dark')
+        themeBtn.innerHTML = `<i data-lucide="${dark ? 'sun' : 'moon'}"></i><span>${dark ? 'Tema claro' : 'Tema escuro'}</span>`
+        lucide.createIcons()
+      }
+      themeBtn.addEventListener('click', () => {
+        const dark = document.documentElement.classList.toggle('dark')
+        try { localStorage.setItem('hausone:proto-tema', dark ? 'dark' : 'light') } catch (e) {}
+        paintTheme()
+      })
+
+      renderMaskTable()
+      renderPairs()
+      renderPhones()
+      renderInventory()
+      renderDecisions()
+      renderStates()
+      renderLive()
+      paintTheme()
+      lucide.createIcons()
+      requestAnimationFrame(measure)
+    </script>
+  </body>
+</html>
