@@ -1,4 +1,4 @@
-import { Fragment, useMemo, type ReactNode } from 'react'
+import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { z } from 'zod'
 import { useQueryClient } from '@tanstack/react-query'
 import {
@@ -44,7 +44,8 @@ import {
   type Delta,
 } from '../overview'
 import DeltaText from './DeltaText'
-import GroupedBarChart, { type BarSeries } from './GroupedBarChart'
+import WonLostChart from './WonLostChart'
+import { ChartDataTable, ChartLegend, HeadTools, TableToggle } from './chart-parts'
 import { TipRow, TipTitle, usePanelTip } from './PanelTip'
 
 /*
@@ -119,9 +120,10 @@ function negCut(def: Pick<NegRecorteDef, 'kind'> & Partial<NegRecorteDef>): Deta
   return { kind: 'recorte', id: serializeNegRecorte(full) }
 }
 
-const WON_LOST_SERIES: BarSeries<WonLostPoint>[] = [
-  { key: 'won', label: 'Ganho', fill: 'var(--color-chart-sky)', swatch: 'bg-chart-sky', value: (d) => d.won },
-  { key: 'lost', label: 'Perdido', fill: 'var(--color-chart-slate)', swatch: 'bg-chart-slate', value: (d) => d.lost },
+/* A legenda do Ganho x perdido: quadrado reto, a marca é barra. */
+const WON_LOST_LEGEND = [
+  { label: 'Ganho', swatch: 'bg-chart-accent' },
+  { label: 'Perdido', swatch: 'bg-chart-neutral' },
 ]
 
 export default function DashboardComercial() {
@@ -155,6 +157,7 @@ export default function DashboardComercial() {
 
   const openDetail = useOpenDetail()
   const { bind: bindFunnelTip, node: funnelTipNode } = usePanelTip()
+  const [wonLostTable, setWonLostTable] = useState(false)
 
   /* "dezembro/2026", "últimos 7 dias" — o título do bloco B e o subtítulo das
      gavetas do período. */
@@ -372,12 +375,12 @@ export default function DashboardComercial() {
                               ))}
                             >
                               <span className="text-[0.875rem] font-medium">{s.label}</span>
-                              <span className="col-span-full row-start-2 flex h-4 items-center md:col-span-1 md:row-start-auto md:h-6">
+                              <span className="col-span-full row-start-2 flex h-3.5 items-center border-l border-faint md:col-span-1 md:row-start-auto md:h-6">
                                 {s.count === 0 ? (
-                                  <span className="block h-full w-6 rounded-[4px] border border-dashed border-faint" />
+                                  <span className="block h-px w-3 bg-faint" />
                                 ) : (
                                   <span
-                                    className="block h-full min-w-1 rounded-[4px] bg-chart-sky"
+                                    className="block h-2.5 min-w-[2px] bg-chart-accent"
                                     style={{ width: `${(s.count / maxStage) * 100}%` }}
                                   />
                                 )}
@@ -618,33 +621,32 @@ export default function DashboardComercial() {
               </div>
 
               <section aria-labelledby="h-hist" className={CARD} data-tour="commercial-history">
-                <div className={CARD_HEAD}>
+                <div className={CHART_HEAD}>
                   <div>
                     <h2 id="h-hist" className={CARD_TITLE}>
                       <ChartColumn className={CARD_TITLE_ICON} aria-hidden="true" />
                       Ganho x perdido
                     </h2>
-                    <p className={CARD_SUB}>Valor por mês, {sixMonthsCaption(comparison.period).replace(/^Ú/, 'ú')}</p>
+                    <p className={CARD_SUB}>
+                      Valor por mês, {sixMonthsCaption(comparison.period).replace(/^Ú/, 'ú')} · ganho
+                      acima da linha, perdido abaixo
+                    </p>
                   </div>
-                  <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-[0.75rem] text-soft">
-                    {WON_LOST_SERIES.map((s) => (
-                      <li key={s.key} className="inline-flex items-center gap-1.5">
-                        <span className={cn('size-2.5 shrink-0 rounded-[2px]', s.swatch)} />
-                        {s.label}
-                      </li>
-                    ))}
-                  </ul>
+                  <HeadTools>
+                    <ChartLegend items={WON_LOST_LEGEND} />
+                    <TableToggle pressed={wonLostTable} onToggle={() => setWonLostTable((on) => !on)} />
+                  </HeadTools>
                 </div>
                 <div className={CARD_BODY}>
                   {loading.negotiations ? (
-                    <Skeleton className="h-[240px] w-full max-[500px]:h-[200px]" />
-                  ) : (
-                    <GroupedBarChart
-                      data={wonLost}
-                      series={WON_LOST_SERIES}
-                      open={barRef}
-                      openHint="ver as negociações"
+                    <Skeleton className="h-[260px] w-full max-[500px]:h-[220px]" />
+                  ) : wonLostTable ? (
+                    <ChartDataTable
+                      columns={['Mês', 'Ganho', 'Perdido']}
+                      rows={wonLost.map((d) => [d.full, formatBRL(d.won), formatBRL(d.lost)])}
                     />
+                  ) : (
+                    <WonLostChart data={wonLost} open={barRef} />
                   )}
                   {inProgressMonth ? (
                     <p className="mt-2 text-[0.75rem] text-muted-foreground">
@@ -670,6 +672,9 @@ const CARD_TITLE = 'm-0 flex items-center gap-2 text-[0.9375rem] font-semibold'
 const CARD_TITLE_ICON = 'size-4 shrink-0 text-soft'
 const CARD_SUB = 'mt-0.5 text-[0.75rem] text-muted-foreground'
 const CARD_BODY = 'px-5 pb-5'
+/* `.card__head` de prototypes/graficos.html: a legenda e o botão "Tabela"
+   quebram para baixo do título quando não cabem ao lado. */
+const CHART_HEAD = 'flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-5 pt-[1.125rem] pb-3'
 /* `.stack` do protótipo. */
 const STACK = 'flex flex-col gap-6 lg:gap-8 [&>*]:min-w-0'
 const ZONE_ICON = 'size-5 shrink-0 text-soft'

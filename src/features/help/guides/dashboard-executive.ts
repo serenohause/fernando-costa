@@ -50,8 +50,8 @@ export const dashboardExecutiveGuide: Guide = {
     {
       title: 'Acompanhar fases e progresso',
       steps: [
-        'Distribuição por fase mostra só as fases com projeto, da maior para a menor. As fases vazias ficam na nota embaixo. Clique numa barra para ver os projetos.',
-        'Progresso dos projetos mostra o progresso médio e quantos estão abaixo de 30% ou acima de 80%. Clique nesses números para ver a lista.',
+        'Distribuição por fase mostra só as fases com projeto, da maior para a menor. As fases vazias ficam na nota embaixo. Clique numa fase para ver os projetos.',
+        'Progresso dos projetos mostra o progresso médio e quantos estão abaixo de 30% ou acima de 80%. Clique nesses números para ver a lista. As duas marcas em cada barra ficam em 30% e 80%.',
         'A lista vem do menor progresso para o maior. Clique num projeto para abri-lo.',
       ],
     },
@@ -97,7 +97,7 @@ export const dashboardExecutiveGuide: Guide = {
     {
       target: 'executive-phases',
       title: 'Distribuição por fase',
-      body: 'Só as fases com projeto. Clique numa barra para ver os projetos daquela fase.',
+      body: 'Só as fases com projeto. Clique numa fase para ver os projetos dela.',
     },
     {
       target: 'executive-progress',
