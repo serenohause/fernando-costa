@@ -1,6 +1,6 @@
 import { FileText } from 'lucide-react'
 import StatusBadge from '@/components/shared/StatusBadge'
-import { EntityRow, IconLead } from '@/components/shared/detail-window'
+import { EntityRow, IconLead, SortNote } from '@/components/shared/detail-window'
 import { Highlight } from '@/components/shared/filter-bar/Highlight'
 import { CONTRACT_STATUS, CONTRACT_TYPE, labelOf, type ContractStatus, type ContractType } from '@/lib/enums'
 import { formatCurrencyWhole } from '@/lib/format'
@@ -33,11 +33,14 @@ export default function ContractEntityRow({
   card = true,
   first = false,
   highlight = '',
+  note = null,
 }: {
   contract: ContractRowData
   card?: boolean
   first?: boolean
   highlight?: string
+  /* A nota da ordenação da lista ("assinado em 12/11/2026"). */
+  note?: string | null
 }) {
   return (
     <EntityRow
@@ -58,6 +61,7 @@ export default function ContractEntityRow({
             <>
               <Highlight text={labelOf(CONTRACT_TYPE, contract.contract_type as ContractType)} query={highlight} />
               {` · ${contractPlanText(contract)}`}
+              <SortNote note={note} />
             </>
           }
         />

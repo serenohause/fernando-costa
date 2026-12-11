@@ -1259,6 +1259,7 @@ function summaryOf(
     status: project.status,
     current_phase: project.current_phase,
     client_id: project.client_id,
+    client: project.client,
     operational_responsible: responsible,
     progress_percent: progressPercent,
   }

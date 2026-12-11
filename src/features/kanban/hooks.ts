@@ -241,6 +241,14 @@ export function usePhaseLabel() {
   return (phase: string | null | undefined) => phaseLabelIn(columns, phase)
 }
 
+/* As etapas na ORDEM DO QUADRO, para o menu Fase do filtro de lista
+   (prototypes/janelas-filtro-v2.html). Etapa que não está no quadro entra no
+   fim do menu, com o rótulo de `usePhaseLabel`. */
+export function usePhaseOptions(): { value: string; label: string }[] {
+  const { data } = useKanbanBoard('project_flow')
+  return (data?.columns ?? []).map((column) => ({ value: column.key, label: column.label }))
+}
+
 /* ── Status operacional ──────────────────────────────────────────────────── */
 
 /*

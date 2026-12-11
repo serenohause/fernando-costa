@@ -1,6 +1,6 @@
 import { TrendingUp } from 'lucide-react'
 import StatusBadge from '@/components/shared/StatusBadge'
-import { EntityRow, IconLead, joinHighlighted } from '@/components/shared/detail-window'
+import { EntityRow, IconLead, SortNote, joinHighlighted } from '@/components/shared/detail-window'
 import { Highlight } from '@/components/shared/filter-bar/Highlight'
 import { FUNNEL_STAGE, NEGOTIATION_STATUS, labelOf } from '@/lib/enums'
 import { formatCurrencyWhole, formatDateBR } from '@/lib/format'
@@ -17,11 +17,14 @@ export default function NegotiationEntityRow({
   first = false,
   showStatus = false,
   highlight = '',
+  note = null,
 }: {
   negotiation: NegotiationRow
   first?: boolean
   showStatus?: boolean
   highlight?: string
+  /* A nota da ordenação da lista ("parada há 12 dias"). */
+  note?: string | null
 }) {
   const closed = negotiation.status !== 'active'
   const meta = joinHighlighted(
@@ -45,7 +48,18 @@ export default function NegotiationEntityRow({
       label={`Abrir negociação ${negotiation.name}`}
       first={first}
       hasBadge={showStatus}
-      lead={<IconLead icon={TrendingUp} title={<Highlight text={negotiation.name} query={highlight} />} meta={meta} />}
+      lead={
+        <IconLead
+          icon={TrendingUp}
+          title={<Highlight text={negotiation.name} query={highlight} />}
+          meta={
+            <>
+              {meta}
+              <SortNote note={note} />
+            </>
+          }
+        />
+      }
       side={
         <>
           {negotiation.estimated_value != null ? formatCurrencyWhole(negotiation.estimated_value) : '—'}

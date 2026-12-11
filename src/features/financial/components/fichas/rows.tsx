@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import StatusBadge from '@/components/shared/StatusBadge'
-import { DateLead, EntityLink, EntityRow, LateText } from '@/components/shared/detail-window'
+import { DateLead, EntityLink, EntityRow, LateText, SortNote } from '@/components/shared/detail-window'
 import { Highlight } from '@/components/shared/filter-bar/Highlight'
 import { EXPENSE_CATEGORY, FINANCIAL_STATUS, PAYMENT_METHOD, labelOf } from '@/lib/enums'
 import { formatCurrencyWhole, formatDateBR, formatDayMonth, weekdayShortBR } from '@/lib/format'
@@ -44,6 +44,7 @@ export function ReceivableEntityRow({
   showStatus = false,
   first = false,
   highlight = '',
+  note = null,
 }: {
   row: ReceivableRow
   today: string
@@ -52,6 +53,8 @@ export function ReceivableEntityRow({
   showStatus?: boolean
   first?: boolean
   highlight?: string
+  /* A nota da ordenação da lista ("venceu 05/11"). */
+  note?: string | null
 }) {
   const date = (dateBy === 'payment' ? row.payment_date : row.due_date) ?? row.due_date
   const late = row.is_overdue ? (
@@ -88,7 +91,19 @@ export function ReceivableEntityRow({
       first={first}
       hasBadge={showStatus}
       hasDate
-      lead={<DateLead day={formatDayMonth(date)} weekday={weekdayShortBR(date)} title={title} meta={meta} />}
+      lead={
+        <DateLead
+          day={formatDayMonth(date)}
+          weekday={weekdayShortBR(date)}
+          title={title}
+          meta={
+            <>
+              {meta}
+              <SortNote note={note} />
+            </>
+          }
+        />
+      }
       side={
         <>
           {formatCurrencyWhole(row.value)}
@@ -105,12 +120,14 @@ export function PayableEntityRow({
   showStatus = false,
   first = false,
   highlight = '',
+  note = null,
 }: {
   row: PayableRow
   dateBy?: 'payment' | 'due'
   showStatus?: boolean
   first?: boolean
   highlight?: string
+  note?: string | null
 }) {
   const date = (dateBy === 'payment' ? row.payment_date : row.due_date) ?? row.due_date
   return (
@@ -130,6 +147,7 @@ export function PayableEntityRow({
               <Highlight text={row.description} query={highlight} />
               {' · '}
               <Highlight text={labelOf(EXPENSE_CATEGORY, row.category)} query={highlight} />
+              <SortNote note={note} />
             </>
           }
         />
