@@ -103,7 +103,7 @@ function Conteudo({ def, rows }: { def: ContratosRecorte; rows: ContractRow[] })
         subtitle={contratosRecorteTitle(def).title}
         summary={
           <CutSummary>
-            <CutNumber label="Valor fechado" value={formatCurrencyWhole(total)} />
+            <CutNumber label="Valor fechado" value={formatCurrencyWhole(total)} dica="jr-contratos" />
             <CutNumber small label="Contratos fechados" value={rows.length} />
           </CutSummary>
         }

@@ -3,6 +3,7 @@ import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { ChevronRight, CircleAlert, Info, RotateCw, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Meter } from '@/components/ui/meter'
+import { InfoTip, TipLabel, type InfoTipProps } from '@/components/shared/info-tip'
 import { cn } from '@/lib/utils'
 import { FICHA_ATTR, useOpenDetail } from './context'
 import { refKey, type DetailRef } from './refs'
@@ -178,16 +179,27 @@ export function FooterDangerButton({ className, ...props }: React.ComponentProps
 export function Section({
   title,
   aside,
+  dica,
   children,
 }: {
   title: string
   aside?: ReactNode
+  /* A dica "i" do título da seção (prototypes/dicas.html): 13px, texto de 12px. */
+  dica?: InfoTipProps['dica']
   children: ReactNode
 }) {
   return (
     <section>
       <div className="mb-3 flex items-center gap-3">
-        <h3 className="m-0 flex-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">{title}</h3>
+        <h3 className="m-0 flex-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+          {dica ? (
+            <TipLabel dica={dica} size="sm">
+              {title}
+            </TipLabel>
+          ) : (
+            title
+          )}
+        </h3>
         {aside !== undefined && aside !== null && aside !== '' ? (
           <span className="flex items-center gap-2 text-xs tabular-nums text-muted-foreground">{aside}</span>
         ) : null}
@@ -468,7 +480,21 @@ export function CutSummary({ children }: { children: ReactNode }) {
   )
 }
 
-export function CutNumber({ label, value, small = false }: { label: ReactNode; value: ReactNode; small?: boolean }) {
+export function CutNumber({
+  label,
+  value,
+  small = false,
+  dica,
+  dicaLabel,
+}: {
+  label: ReactNode
+  value: ReactNode
+  small?: boolean
+  /* A dica "i" depois do rótulo do número (prototypes/dicas.html). */
+  dica?: InfoTipProps['dica']
+  /* O "Sobre: …" quando o rótulo não é texto (ex.: "Em atraso" com ícone). */
+  dicaLabel?: string
+}) {
   const compact = useContext(CutCompact)
   return (
     <div className={cn('flex', compact ? 'flex-row items-baseline gap-1.5' : 'flex-col gap-0.5')}>
@@ -478,7 +504,18 @@ export function CutNumber({ label, value, small = false }: { label: ReactNode; v
           compact ? 'text-xs' : 'text-[0.8125rem]',
         )}
       >
-        {label}
+        {!dica ? (
+          label
+        ) : typeof label === 'string' ? (
+          <TipLabel dica={dica} label={dicaLabel}>
+            {label}
+          </TipLabel>
+        ) : (
+          <>
+            {label}
+            <InfoTip dica={dica} label={dicaLabel} />
+          </>
+        )}
       </span>
       <strong
         className={cn(

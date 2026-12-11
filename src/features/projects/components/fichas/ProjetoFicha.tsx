@@ -231,7 +231,7 @@ function Financeiro({ project }: { project: ProjectDetail }) {
     : undefined
 
   return (
-    <Section title="Financeiro" aside={aside}>
+    <Section title="Financeiro" dica="jf-projeto" aside={aside}>
       {rowsQuery.isError ? (
         <EmptyLine>Não foi possível carregar as parcelas do projeto.</EmptyLine>
       ) : (

@@ -20,6 +20,7 @@ import {
   type ListFilterConfig,
   type ScreenMap,
 } from '@/components/shared/detail-window'
+import { DICAS, type Dica, type DicaId } from '@/components/shared/info-tip'
 import { useClient } from '@/features/crm/hooks'
 import { useProjectSummary } from '@/features/projects/hooks'
 import { EXPENSE_CATEGORY, PAYMENT_METHOD, labelOf } from '@/lib/enums'
@@ -37,6 +38,31 @@ import {
   type RecorteDef,
 } from '../../recortes'
 import type { PayableRow, ReceivableRow } from '../../types'
+
+/*
+  A DICA "i" DO NÚMERO GRANDE (prototypes/dicas.html, `jr-*`), pela régua do
+  recorte (`rowInRecorte`). O inventário escreveu o Recebido/Pago pela data do
+  pagamento e o Total pelo vencimento; os cartões de Recebíveis e Contas a Pagar
+  também abrem o recorte pela OUTRA data (o filtro "por vencimento/pagamento"),
+  e aí a frase acompanha a data de verdade. `open` (A receber/Em aberto, só na
+  porta do cliente) não está no inventário e fica sem dica.
+*/
+function cutDica(def: RecorteDef): Dica | DicaId | undefined {
+  const byPayment = def.dateBy === 'payment'
+  if (def.status === 'paid') {
+    return byPayment
+      ? 'jr-recebido'
+      : { ...DICAS['jr-recebido'], texto: 'Soma do que foi pago, com vencimento no intervalo escrito acima.' }
+  }
+  if (def.status === 'pending') return 'jr-previsto'
+  if (def.status === 'overdue') return 'jr-atraso'
+  if (def.status === 'all') {
+    return byPayment
+      ? { ...DICAS['jr-todas'], texto: 'Soma do que foi pago, pela data do pagamento, no intervalo escrito acima.' }
+      : 'jr-todas'
+  }
+  return undefined
+}
 import { PayableEntityRow, ReceivableEntityRow, plural } from './rows'
 
 /*
@@ -252,6 +278,8 @@ function Conteudo({ def, rows, today }: { def: RecorteDef; rows: ReceivableRow[]
             <CutNumber
               label={def.status === 'overdue' ? <CritInline>{label}</CritInline> : label}
               value={formatCurrencyWhole(total)}
+              dica={cutDica(def)}
+              dicaLabel={label}
             />
             <CutNumber small label="Quantidade" value={plural(rows.length, one, many)} />
           </CutSummary>

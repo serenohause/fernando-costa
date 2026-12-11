@@ -76,7 +76,7 @@ function Atividades({ collaborator }: { collaborator: Collaborator }) {
   const loading = openQuery.isLoading
 
   return (
-    <Section title="Atividades" aside={rows.length ? plural(rows.length, 'aberta', 'abertas') : undefined}>
+    <Section title="Atividades" dica="jf-colab" aside={rows.length ? plural(rows.length, 'aberta', 'abertas') : undefined}>
       {openQuery.isError ? (
         <EmptyLine>Não foi possível carregar as atividades.</EmptyLine>
       ) : (

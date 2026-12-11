@@ -170,7 +170,17 @@ function Conteudo({ def, rows, today }: { def: NegRecorteDef; rows: NegotiationR
         subtitle={title.title}
         summary={
           <CutSummary>
-            <CutNumber label={negRecorteLabel(def)} value={formatCurrencyWhole(total)} />
+            <CutNumber
+              label={negRecorteLabel(def)}
+              value={formatCurrencyWhole(total)}
+              dica={
+                def.kind === 'ganhas' || def.kind === 'perdidas'
+                  ? 'jr-neg-ganho'
+                  : def.kind === 'fechadas'
+                    ? 'jr-neg-fechado'
+                    : 'jr-neg-ativas'
+              }
+            />
             <CutNumber small label="Quantidade" value={plural(rows.length, 'negociação', 'negociações')} />
           </CutSummary>
         }
