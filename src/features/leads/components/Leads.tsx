@@ -25,6 +25,7 @@ import {
 import EmptyState from '@/components/shared/EmptyState'
 import ErrorState from '@/components/shared/ErrorState'
 import PageHeader from '@/components/shared/PageHeader'
+import { countPhrase } from '@/components/shared/CountLine'
 import { optionsOf, PRODUCT_LEAD_STATUS, type ProductLeadStatus } from '@/lib/enums'
 import { filterLeads, linkWhatsapp } from '../fila'
 import {
@@ -60,6 +61,15 @@ import type { LeadFilters, ProductLead } from '../types'
 */
 
 const ESTADOS = optionsOf(PRODUCT_LEAD_STATUS)
+
+/* A linha de contagem: a situação escolhida muda a frase, e não ganha "de M". */
+const SUBSTANTIVO: Record<ProductLeadStatus | 'all', readonly [string, string]> = {
+  all: ['lead', 'leads'],
+  new: ['lead novo', 'leads novos'],
+  contacted: ['lead contatado', 'leads contatados'],
+  qualified: ['lead qualificado', 'leads qualificados'],
+  discarded: ['lead descartado', 'leads descartados'],
+}
 
 /*
   Mapa próprio em vez de StatusBadge: aquele componente é porta do original e é
@@ -100,6 +110,12 @@ export default function Leads() {
 
   const leads = leadsQuery.data ?? []
   const filtrados = useMemo(() => filterLeads(leads, filters), [leads, filters])
+  /* M da linha de contagem: a mesma situação, sem a busca. */
+  const buscando = filters.search.trim() !== ''
+  const daSituacao = useMemo(
+    () => (filters.status === 'all' ? leads.length : leads.filter((lead) => lead.status === filters.status).length),
+    [leads, filters.status],
+  )
 
   /* Os contadores são o que faz a fila ser varrida de relance, e por isso são
      clicáveis: contar e filtrar é a mesma pergunta feita duas vezes. */
@@ -166,7 +182,15 @@ export default function Leads() {
     <div className="p-4 sm:p-8">
       <PageHeader
         title="Leads do HausOne"
-        subtitle="Quem deixou e-mail na página de venda do sistema"
+        count={{
+          loading: leadsQuery.isLoading,
+          error: leadsQuery.isError,
+          line: countPhrase(
+            filtrados.length,
+            buscando ? daSituacao : null,
+            SUBSTANTIVO[filters.status as ProductLeadStatus | 'all'],
+          ),
+        }}
       />
 
       <div className="flex flex-wrap gap-2 mb-6">
