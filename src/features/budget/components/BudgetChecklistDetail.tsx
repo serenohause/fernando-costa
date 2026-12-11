@@ -496,7 +496,7 @@ export default function BudgetChecklistDetail({
       */}
       <div className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] md:bottom-0 left-0 right-0 lg:left-72 bg-card border-t border-border px-6 py-4 z-10">
         <div className="flex flex-wrap items-center justify-between gap-4 max-w-6xl mx-auto">
-          <div className="flex gap-6 text-sm">
+          <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:flex sm:gap-6">
             <div>
               <p className="text-faint text-xs">Total de itens</p>
               <p className="font-semibold text-foreground">{totals.item_count}</p>
@@ -548,8 +548,9 @@ export default function BudgetChecklistDetail({
       </div>
 
       {/* Espaço para o rodapé — os 80px do original, mais a barra de navegação
-          inferior enquanto ela existe (ver o rodapé acima). */}
-      <div className="h-36 md:h-20" />
+          inferior enquanto ela existe (ver o rodapé acima). No celular os seis
+          totais ficam em duas colunas (três linhas), e o espaço cresce junto. */}
+      <div className="h-60 sm:h-36 md:h-20" />
 
       <BudgetItemDrawer
         open={itemDrawerOpen}

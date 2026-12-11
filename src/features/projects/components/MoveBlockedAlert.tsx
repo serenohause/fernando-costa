@@ -36,7 +36,7 @@ const MoveBlockedAlert = forwardRef<
           <p className="text-sm text-rose-700 dark:text-rose-300 mb-2">
             Complete os itens obrigatórios da etapa "{phaseLabel(alert.fromPhase)}" antes de avançar:
           </p>
-          <pre className="text-xs text-rose-600 dark:text-rose-400 whitespace-pre-wrap font-medium">
+          <pre className="font-sans text-xs text-rose-600 dark:text-rose-400 whitespace-pre-wrap font-medium">
             {alert.pending.map((title) => `• ${title}`).join('\n')}
           </pre>
         </div>
