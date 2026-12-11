@@ -1,0 +1,2382 @@
+<!doctype html>
+<!--
+  ============================================================================
+  PROTÓTIPO: GRÁFICOS ANALÍTICOS  (proposta para aprovação)
+  ============================================================================
+
+  PEDIDO: o cliente achou os gráficos "meio infantis" (torres gordas, cantos
+  arredondados, cores). Repensar TODOS os gráficos do sistema com cara de
+  produto financeiro/BI: sóbrio, analítico, moderno. Só os gráficos mudam:
+  cartões KPI, faixa de atenção, seções, títulos e copy ficam como estão
+  (prototypes/paineis.html continua valendo para tudo que não é marca de dado).
+
+  Referências: Stripe Dashboard (linha fina, crosshair, número acima do
+  gráfico), Vercel/Linear (monocromático + 1 acento, zero raio nas marcas,
+  rótulo 11px muted), Plausible (lista com barra embutida), Tremor (BarList,
+  medidor fino), boas práticas de finanças (uma pergunta por gráfico; caixa
+  como movimento: entradas x saídas e o vão entre elas é o resultado).
+
+  ----------------------------------------------------------------------------
+  PALETA  (tokens novos --chart-*; HSL no formato de src/index.css)
+  ----------------------------------------------------------------------------
+                         claro                  escuro
+  --chart-accent         226 53.7% 50%  #3b5bc4 229.7 79.6% 71.2% #7b8ff0
+      série principal (Recebido, Ganho, funil, fases, progresso, "Aberta")
+  --chart-accent-soft    228.3 67.4% 74.7% #93a4ea 227.4 46.3% 42.4% #3a4f9e
+      degrau fraco do acento (Não iniciado, "Em andamento" no Diário)
+  --chart-accent-strong  226.6 56.3% 42.2% #2f4aa8 228.8 74.1% 77.3% #9aaaf0
+      degrau forte do acento (Finalizado). soft → accent → strong é a rampa
+      ORDINAL das etapas (validada com --ordinal nos dois temas).
+  --chart-wash           226.7 64.3% 94.5% #e8ecfa 227.1 33.3% 16.5% #1c2238
+      lavado do acento: faixa entre as linhas, trilho do medidor, barra-lista
+  --chart-neutral        216.4 12.4% 55.7% #808b9c 214.6 10.8% 47.1% #6b7685
+      série de comparação (Pago, Perdido, atividades em dia, "Resolvida")
+  --chart-ghost          212.7 26.8% 83.9% #cbd5e1 220 11.1% 21.2% #30343c
+      parte recessiva ("Cancelada")
+  Reaproveitados: --chart-axis (rótulo de eixo), --border (grade, hairline
+  sólida), --text-faint (linha de base / zero), --status-crit-ink (atrasadas:
+  é STATUS, sempre com ícone + palavra ao lado).
+  Saem dos gráficos: --chart-sky, --chart-slate, --chart-indigo, --chart-rose,
+  --chart-amber, --chart-emerald (ficam no CSS até ninguém mais usar).
+
+  TIPOGRAFIA: a do app (ui-sans-serif/system-ui, sem webfont — mesma exceção
+  dos outros protótipos: o app não carrega fonte). Eixo 11px --chart-axis
+  tabular-nums; rótulo direto 11px --text-soft; balão 12px.
+
+  MARCAS: raio 0 em toda marca de dado (barra, segmento, medidor). Barra no
+  máx. 16px de espessura; linha 2px com junção redonda; ponto r 3.5 com anel
+  de 2px na cor do cartão; vão de 2px entre marcas que se tocam; grade de
+  hairline sólida. Cartões continuam rounded-xl (não são marca de dado).
+
+  ----------------------------------------------------------------------------
+  ELEMENTO DE ASSINATURA
+  ----------------------------------------------------------------------------
+  O FLUXO DE CAIXA COMO DUAS LINHAS COM O VÃO PINTADO: Recebido (acento) e
+  Pago (cinza) em linha fina, e a faixa lavada entre elas É o resultado do
+  mês. Crosshair vertical que encaixa no mês e um balão com as três linhas.
+  O mês em andamento sai tracejado e com ponto vazado (dado parcial).
+
+  ----------------------------------------------------------------------------
+  AUTOCRÍTICA
+  ----------------------------------------------------------------------------
+  - 1ª ideia: Recebido azul x Pago laranja. Descartado: duas cores fortes
+    competem, e o leitor quer o vão, não as séries. Ficou acento x cinza
+    (forma "ênfase" do skill de dataviz).
+  - 1º cinza de comparação era slate-500 (#64748b): no claro ficou a 13,7 de
+    distância do acento (piso 15). Clareado para #808b9c (18,8).
+  - Pizza do Diário ia virar rampa de 4 azuis: dois degraus vizinhos ficaram
+    abaixo do piso de visão normal. Virou ênfase: abertas/andamento em azul,
+    resolvidas/canceladas em cinza — o que está pendente salta.
+  - Vermelho/verde para Ganho/Perdido: descartado. São SÉRIES, não status;
+    a polaridade fica na posição (acima/abaixo do zero), não na cor.
+  - Pontilhado na grade (estilo Stripe): descartado. Tracejado lê como
+    "projeção"; o tracejado fica reservado ao mês parcial.
+-->
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Protótipo · Gráficos analíticos · HausOne</title>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+      /* ===================================================================
+         TOKENS — superfície/texto copiados de src/index.css; --chart-* novos.
+         =================================================================== */
+      :root {
+        --background: 210 40% 98%;
+        --foreground: 222.2 84% 4.9%;
+        --card: 0 0% 100%;
+        --popover: 0 0% 100%;
+        --muted: 210 40% 96.1%;
+        --muted-foreground: 215.4 16.3% 46.9%;
+        --border: 214.3 31.8% 91.4%;
+        --ring: 222.2 84% 4.9%;
+        --elevated: 210 40% 98%;
+        --text-soft: 215.3 19.3% 34.5%;
+        --text-faint: 215 20.2% 65.1%;
+        --radius: 0.5rem;
+        --chart-axis: 0 0% 40%;
+
+        --status-crit-surface: 355.7 100% 97.3%;
+        --status-crit-border: 352.7 96.1% 90%;
+        --status-crit-ink: 346.8 77.2% 49.8%;
+        --status-warn-surface: 48 100% 96.1%;
+        --status-warn-border: 48 96.6% 76.7%;
+        --status-warn-ink: 26 90.5% 37.1%;
+        --status-ok-ink: 162.9 93.5% 24.3%;
+
+        /* NOVOS */
+        --chart-accent: 226 53.7% 50%;
+        --chart-accent-soft: 228.3 67.4% 74.7%;
+        --chart-accent-strong: 226.6 56.3% 42.2%;
+        --chart-wash: 226.7 64.3% 94.5%;
+        --chart-neutral: 216.4 12.4% 55.7%;
+        --chart-ghost: 212.7 26.8% 83.9%;
+        /* Texto dentro de um preenchimento: branco ou quase-preto por
+           luminância (APCA). Não é token do app: é regra do componente. */
+        --on-accent: #ffffff;
+        --on-accent-soft: #0b0b0c;
+        --on-neutral: #ffffff;
+        --on-ghost: #0b0b0c;
+
+        /* Só do antes (descrição): as cores atuais, para a amostra. */
+        --old-sky: 198.6 88.7% 48.4%;
+        --old-slate: 215 20.2% 65.1%;
+        --old-indigo: 238.7 83.5% 66.7%;
+      }
+      .dark {
+        --background: 222 8% 4.5%;
+        --foreground: 210 14% 96%;
+        --card: 222 8% 8%;
+        --popover: 222 8% 10%;
+        --muted: 222 7% 13%;
+        --muted-foreground: 215 9% 67%;
+        --border: 222 8% 20%;
+        --ring: 213 12% 70%;
+        --elevated: 222 8% 12%;
+        --text-soft: 215 11% 81%;
+        --text-faint: 215 8% 55%;
+        --chart-axis: 215 9% 67%;
+
+        --status-crit-surface: 343.1 87.7% 15.9%;
+        --status-crit-border: 341.5 74.6% 30.4%;
+        --status-crit-ink: 351 95% 71%;
+        --status-warn-surface: 20.9 91.7% 14.1%;
+        --status-warn-border: 21.7 77.8% 26.5%;
+        --status-warn-ink: 43.3 96.4% 56.3%;
+        --status-ok-ink: 158.1 64.4% 51.6%;
+
+        --chart-accent: 229.7 79.6% 71.2%;
+        --chart-accent-soft: 227.4 46.3% 42.4%;
+        --chart-accent-strong: 228.8 74.1% 77.3%;
+        --chart-wash: 227.1 33.3% 16.5%;
+        --chart-neutral: 214.6 10.8% 47.1%;
+        --chart-ghost: 220 11.1% 21.2%;
+        --on-accent: #0b0b0c;
+        --on-accent-soft: #ffffff;
+        --on-neutral: #ffffff;
+        --on-ghost: #ffffff;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        border-color: hsl(var(--border));
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+        color-scheme: light;
+      }
+      html.dark {
+        color-scheme: dark;
+      }
+      body {
+        margin: 0;
+        font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+        font-size: 16px;
+        line-height: 1.5;
+        background: hsl(var(--background));
+        color: hsl(var(--foreground));
+      }
+      button {
+        font-family: inherit;
+      }
+      :focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 1px hsl(var(--ring));
+      }
+      svg :focus-visible,
+      svg [tabindex]:focus {
+        outline: none;
+        box-shadow: none;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          transition-duration: 0.01ms !important;
+          animation-duration: 0.01ms !important;
+        }
+      }
+      svg.lucide {
+        flex-shrink: 0;
+      }
+      .num {
+        font-variant-numeric: tabular-nums;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+      }
+
+      /* ===================================================================
+         MOLDURA DO PROTÓTIPO — não é produto. Tracejada de propósito.
+         =================================================================== */
+      .proto-bar {
+        position: sticky;
+        top: 0;
+        z-index: 60;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem 1.25rem;
+        padding: 0.5rem 1rem;
+        border-bottom: 1px dashed hsl(var(--text-faint));
+        background: hsl(var(--background));
+        font-size: 0.75rem;
+        color: hsl(var(--text-soft));
+      }
+      .proto-bar__tag {
+        font-size: 0.6875rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+      }
+      .proto-seg {
+        display: inline-flex;
+        border: 1px dashed hsl(var(--text-faint));
+        border-radius: calc(var(--radius) - 2px);
+        padding: 2px;
+        gap: 2px;
+      }
+      .proto-seg button {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        border: 0;
+        background: transparent;
+        color: hsl(var(--text-soft));
+        font-size: 0.75rem;
+        font-weight: 500;
+        padding: 0.1875rem 0.5rem;
+        border-radius: calc(var(--radius) - 4px);
+        cursor: pointer;
+      }
+      .proto-seg button svg {
+        width: 0.875rem;
+        height: 0.875rem;
+      }
+      .proto-seg button[aria-pressed='true'] {
+        background: hsl(var(--muted));
+        color: hsl(var(--foreground));
+      }
+      .proto-nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem 0.75rem;
+      }
+      .proto-nav a {
+        color: hsl(var(--text-soft));
+        text-decoration: none;
+        border-radius: 2px;
+      }
+      .proto-nav a:hover {
+        color: hsl(var(--foreground));
+        text-decoration: underline;
+      }
+
+      .page {
+        max-width: 80rem;
+        margin: 0 auto;
+        padding: 1.5rem 1rem 4rem;
+      }
+      @media (min-width: 64rem) {
+        .page {
+          padding: 2rem 2rem 5rem;
+        }
+      }
+      .page h1 {
+        margin: 0;
+        font-size: 1.5rem;
+        line-height: 2rem;
+        font-weight: 700;
+        letter-spacing: -0.025em;
+      }
+      .page__lead {
+        margin: 0.25rem 0 0;
+        color: hsl(var(--muted-foreground));
+        max-width: 48rem;
+      }
+
+      /* Princípios + paleta (moldura, não produto). */
+      .rules {
+        display: grid;
+        gap: 1rem;
+        margin: 1.5rem 0 0;
+      }
+      @media (min-width: 64rem) {
+        .rules {
+          grid-template-columns: 1.1fr 1fr;
+        }
+      }
+      .note {
+        border: 1px dashed hsl(var(--text-faint));
+        border-radius: var(--radius);
+        padding: 0.875rem 1rem;
+        font-size: 0.8125rem;
+        color: hsl(var(--text-soft));
+      }
+      .note h2 {
+        margin: 0 0 0.5rem;
+        font-size: 0.6875rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: hsl(var(--muted-foreground));
+      }
+      .note ul {
+        margin: 0;
+        padding-left: 1.1rem;
+      }
+      .note li + li {
+        margin-top: 0.25rem;
+      }
+      .swatches {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+        gap: 0.5rem 0.75rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .swatches li {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        min-width: 0;
+      }
+      .swatches i {
+        width: 1.5rem;
+        height: 1rem;
+        flex-shrink: 0;
+      }
+      .swatches b {
+        display: block;
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: hsl(var(--foreground));
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.6875rem;
+      }
+      .swatches span {
+        display: block;
+        font-size: 0.6875rem;
+        color: hsl(var(--muted-foreground));
+      }
+
+      /* Seção por tela */
+      .screen {
+        margin-top: 3rem;
+        scroll-margin-top: 4rem;
+      }
+      .screen__head {
+        border-bottom: 1px solid hsl(var(--border));
+        padding-bottom: 0.75rem;
+        margin-bottom: 1.25rem;
+      }
+      .screen__head h2 {
+        margin: 0;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-size: 1.125rem;
+        font-weight: 700;
+        letter-spacing: -0.015em;
+      }
+      .screen__head h2 svg {
+        width: 1.25rem;
+        height: 1.25rem;
+        color: hsl(var(--text-soft));
+      }
+      .screen__head p {
+        margin: 0.125rem 0 0;
+        font-size: 0.8125rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .stack {
+        display: flex;
+        flex-direction: column;
+        gap: 1.5rem;
+      }
+      @media (min-width: 64rem) {
+        .stack {
+          gap: 2rem;
+        }
+      }
+      .two-col {
+        display: grid;
+        gap: 1.5rem;
+      }
+      @media (min-width: 64rem) {
+        .two-col {
+          grid-template-columns: 1fr 1fr;
+        }
+        .two-col--3-2 {
+          grid-template-columns: 3fr 2fr;
+        }
+      }
+      .two-col > * {
+        min-width: 0;
+      }
+      /* Na tela real o cartão divide a linha com "Comercial do mês". */
+      @media (min-width: 64rem) {
+        .half {
+          width: calc(50% - 0.75rem);
+          margin-left: auto;
+        }
+      }
+
+      /* "Antes": descrição curta do gráfico de hoje. Moldura, não produto. */
+      .before {
+        display: flex;
+        gap: 0.625rem;
+        align-items: flex-start;
+        border: 1px dashed hsl(var(--text-faint));
+        border-radius: var(--radius);
+        padding: 0.5rem 0.75rem;
+        margin-bottom: 0.5rem;
+        font-size: 0.75rem;
+        color: hsl(var(--text-soft));
+      }
+      .before svg {
+        width: 0.875rem;
+        height: 0.875rem;
+        margin-top: 0.1875rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .before b {
+        color: hsl(var(--foreground));
+        font-weight: 600;
+      }
+      .before em {
+        font-style: normal;
+        font-weight: 600;
+        color: hsl(var(--foreground));
+      }
+      .tag {
+        display: inline-block;
+        font-size: 0.625rem;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        padding: 0 0.375rem;
+        border-radius: 2px;
+        margin-right: 0.25rem;
+        background: hsl(var(--muted));
+        color: hsl(var(--muted-foreground));
+      }
+      .tag--new {
+        background: hsl(var(--chart-wash));
+        color: hsl(var(--foreground));
+      }
+      .pair + .pair {
+        margin-top: 0;
+      }
+
+      /* ===================================================================
+         CARTÃO — igual ao de prototypes/paineis.html.
+         =================================================================== */
+      .card {
+        background: hsl(var(--card));
+        border: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) + 4px);
+        box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+        min-width: 0;
+      }
+      .card__head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 0.5rem 0.75rem;
+        padding: 1.125rem 1.25rem 0.75rem;
+      }
+      .card__title {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-size: 0.9375rem;
+        font-weight: 600;
+        margin: 0;
+      }
+      .card__title svg {
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-soft));
+      }
+      .card__title .count {
+        font-weight: 400;
+        color: hsl(var(--muted-foreground));
+      }
+      .card__sub {
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        margin: 0.125rem 0 0;
+      }
+      .card__body {
+        padding: 0 1.25rem 1.25rem;
+      }
+      .card__foot {
+        border-top: 1px solid hsl(var(--border));
+        padding: 0.625rem 1.25rem;
+        display: flex;
+        justify-content: flex-end;
+      }
+      .link {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        font-size: 0.8125rem;
+        font-weight: 500;
+        color: hsl(var(--text-soft));
+        text-decoration: none;
+      }
+      .link svg {
+        width: 0.875rem;
+        height: 0.875rem;
+      }
+      .foot-note {
+        margin: 0.5rem 0 0;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+
+      /* ===================================================================
+         PEÇAS DE GRÁFICO (novas)
+         =================================================================== */
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem 1rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        font-size: 0.75rem;
+        color: hsl(var(--text-soft));
+      }
+      .legend li {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+      }
+      /* Legenda espelha a marca: quadrado reto para barra/área, traço para linha. */
+      .key {
+        width: 0.625rem;
+        height: 0.625rem;
+        flex-shrink: 0;
+      }
+      .key--line {
+        width: 0.875rem;
+        height: 2px;
+      }
+      .key--line-dash {
+        width: 0.875rem;
+        height: 0;
+        border-top: 2px dashed hsl(var(--text-faint));
+      }
+      .head-tools {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.5rem 1rem;
+      }
+      .table-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        border: 1px solid hsl(var(--border));
+        background: transparent;
+        color: hsl(var(--text-soft));
+        font-size: 0.75rem;
+        font-weight: 500;
+        padding: 0.125rem 0.5rem;
+        border-radius: calc(var(--radius) - 4px);
+        cursor: pointer;
+      }
+      .table-toggle svg {
+        width: 0.8125rem;
+        height: 0.8125rem;
+      }
+      .table-toggle[aria-pressed='true'] {
+        background: hsl(var(--muted));
+        color: hsl(var(--foreground));
+      }
+      .chart {
+        position: relative;
+        width: 100%;
+      }
+      .chart svg {
+        display: block;
+        overflow: visible;
+      }
+      .chart text {
+        font-family: inherit;
+      }
+      .hit {
+        cursor: pointer;
+        fill: transparent;
+      }
+      .hit:focus-visible {
+        stroke: hsl(var(--ring));
+        stroke-width: 1;
+      }
+      .data-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.8125rem;
+        font-variant-numeric: tabular-nums;
+      }
+      .data-table th,
+      .data-table td {
+        border-bottom: 1px solid hsl(var(--border));
+        padding: 0.375rem 0.5rem;
+        text-align: right;
+        white-space: nowrap;
+      }
+      .data-table th:first-child,
+      .data-table td:first-child {
+        text-align: left;
+      }
+      .data-table th {
+        font-size: 0.75rem;
+        font-weight: 500;
+        color: hsl(var(--muted-foreground));
+      }
+      .table-wrap {
+        overflow-x: auto;
+      }
+
+      /* Balão — o PanelTip de hoje; a chave da série vira traço (linha) ou
+         quadrado reto (barra), nunca quadradinho arredondado. */
+      .tip {
+        position: fixed;
+        z-index: 100;
+        pointer-events: none;
+        min-width: 11rem;
+        max-width: 16rem;
+        background: hsl(var(--popover));
+        color: hsl(var(--foreground));
+        border: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) - 2px);
+        box-shadow:
+          0 4px 6px -1px rgb(0 0 0 / 0.1),
+          0 2px 4px -2px rgb(0 0 0 / 0.1);
+        padding: 0.5rem 0.625rem;
+        font-size: 0.75rem;
+      }
+      .tip[hidden] {
+        display: none;
+      }
+      .tip__title {
+        font-weight: 600;
+        margin: 0 0 0.25rem;
+      }
+      .tip__row {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        justify-content: space-between;
+      }
+      .tip__row > span {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        color: hsl(var(--text-soft));
+      }
+      .tip__row strong {
+        font-variant-numeric: tabular-nums;
+        font-weight: 600;
+      }
+      .tip__sep {
+        border-top: 1px solid hsl(var(--border));
+        margin: 0.25rem 0;
+      }
+      .tip__hint {
+        display: flex;
+        align-items: center;
+        gap: 0.25rem;
+        margin: 0.375rem 0 0;
+        color: hsl(var(--muted-foreground));
+      }
+      .tip__hint svg {
+        width: 0.75rem;
+        height: 0.75rem;
+      }
+
+      /* Aviso de clique (no app, abre a janela do recorte). */
+      .toast {
+        position: fixed;
+        left: 50%;
+        bottom: 1.25rem;
+        transform: translateX(-50%);
+        z-index: 110;
+        max-width: calc(100% - 2rem);
+        background: hsl(var(--foreground));
+        color: hsl(var(--card));
+        font-size: 0.8125rem;
+        padding: 0.5rem 0.875rem;
+        border-radius: calc(var(--radius) - 2px);
+        box-shadow: 0 4px 12px rgb(0 0 0 / 0.2);
+      }
+      .toast[hidden] {
+        display: none;
+      }
+
+      /* ---- Barra segmentada fina (Projetos por etapa) ------------------- */
+      .seg {
+        display: flex;
+        gap: 2px;
+        height: 8px;
+        margin: 0.25rem 0 1rem;
+      }
+      .seg > span {
+        display: block;
+        height: 100%;
+        cursor: pointer;
+      }
+      .seg > span:hover {
+        filter: brightness(1.08);
+      }
+      .stage-legend {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.75rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .stage-legend button {
+        width: calc(100% + 0.75rem);
+        margin: -0.375rem;
+        padding: 0.375rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.125rem;
+        text-align: left;
+        border: 1px solid transparent;
+        border-radius: calc(var(--radius) - 2px);
+        background: transparent;
+        color: inherit;
+        cursor: pointer;
+      }
+      .stage-legend button:hover {
+        border-color: hsl(var(--text-faint));
+        background: hsl(var(--elevated));
+      }
+      .stage-legend__label {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        font-size: 0.75rem;
+        color: hsl(var(--text-soft));
+      }
+      .stage-legend__label svg {
+        width: 0.875rem;
+        height: 0.875rem;
+        margin-left: auto;
+        color: hsl(var(--text-faint));
+      }
+      .stage-legend strong {
+        font-size: 1.25rem;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+      .stage-legend small {
+        margin-left: 0.25rem;
+        font-size: 0.75rem;
+        font-weight: 500;
+        color: hsl(var(--muted-foreground));
+      }
+
+      /* ---- Capacidade do time ------------------------------------------- */
+      .cap-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 0.375rem 1rem;
+        padding: 0.625rem 0.5rem;
+        border-top: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) - 2px);
+        cursor: pointer;
+      }
+      .cap-row:first-child {
+        border-top: 0;
+      }
+      .cap-row:hover {
+        background: hsl(var(--muted));
+      }
+      @media (max-width: 39.99rem) {
+        .cap-row {
+          grid-template-columns: 1fr;
+        }
+      }
+      .cap-row__name {
+        font-size: 0.875rem;
+        font-weight: 500;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .cap-row__name small {
+        margin-left: 0.375rem;
+        font-size: 0.75rem;
+        font-weight: 400;
+        color: hsl(var(--muted-foreground));
+      }
+      .cap-row__nums {
+        display: inline-flex;
+        justify-content: flex-end;
+        gap: 0.625rem;
+        font-size: 0.75rem;
+        color: hsl(var(--text-soft));
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      @media (max-width: 39.99rem) {
+        .cap-row__nums {
+          justify-content: flex-start;
+        }
+      }
+      .cap-row__nums b {
+        font-weight: 600;
+        color: hsl(var(--foreground));
+      }
+      .late {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        font-weight: 500;
+        color: hsl(var(--status-crit-ink));
+      }
+      .late svg {
+        width: 0.8125rem;
+        height: 0.8125rem;
+      }
+      .zero {
+        color: hsl(var(--muted-foreground));
+      }
+      .cap-bar {
+        grid-column: 1 / -1;
+        display: flex;
+        gap: 2px;
+        height: 6px;
+      }
+      .cap-bar > span {
+        display: block;
+        height: 100%;
+      }
+
+      /* ---- Barra-lista (Plausible): fases, solicitações ----------------- */
+      .blist {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .blist li {
+        position: relative;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 0.75rem;
+        height: 1.875rem;
+        padding: 0 0.5rem;
+        font-size: 0.8125rem;
+        cursor: pointer;
+        isolation: isolate;
+      }
+      .blist__fill {
+        position: absolute;
+        inset: 0 auto 0 0;
+        background: hsl(var(--chart-wash));
+        z-index: -1;
+      }
+      /* O fio: 2px de acento na base da barra — dá a leitura exata do
+         comprimento, que o lavado sozinho não dá, sem cruzar o texto. */
+      .blist__fill::after {
+        content: '';
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 2px;
+        background: hsl(var(--chart-accent));
+      }
+      .blist li:hover .blist__fill,
+      .blist li:focus-visible .blist__fill {
+        background: hsl(var(--chart-accent) / 0.22);
+      }
+      .blist__label {
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        color: hsl(var(--foreground));
+      }
+      .blist__value {
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      .blist-scale {
+        display: flex;
+        justify-content: space-between;
+        margin: 0.375rem 0.5rem 0;
+        font-size: 0.6875rem;
+        color: hsl(var(--chart-axis));
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* ---- Medidor (progresso) ------------------------------------------ */
+      .meter {
+        position: relative;
+        height: 4px;
+        background: hsl(var(--chart-wash));
+      }
+      .meter--6 {
+        height: 6px;
+      }
+      .meter > span {
+        display: block;
+        height: 100%;
+        background: hsl(var(--chart-accent));
+      }
+      .meter--crit > span {
+        background: hsl(var(--status-crit-ink));
+      }
+      .meter__tick {
+        position: absolute;
+        top: -3px;
+        bottom: -3px;
+        width: 1px;
+        background: hsl(var(--text-faint));
+      }
+      .prog-summary {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem 1.5rem;
+        margin-bottom: 0.75rem;
+        padding: 0.75rem 1rem;
+        border: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) - 2px);
+        background: hsl(var(--elevated));
+        font-size: 0.875rem;
+        color: hsl(var(--text-soft));
+      }
+      .prog-summary b {
+        font-size: 1rem;
+        color: hsl(var(--foreground));
+        font-variant-numeric: tabular-nums;
+      }
+      .prog-row {
+        display: grid;
+        grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(6rem, 1.4fr) 2.75rem;
+        align-items: center;
+        gap: 1rem;
+        padding: 0.5rem;
+        border-top: 1px solid hsl(var(--border));
+        font-size: 0.8125rem;
+        border-radius: calc(var(--radius) - 2px);
+        cursor: pointer;
+      }
+      .prog-row:first-child {
+        border-top: 0;
+      }
+      .prog-row:hover {
+        background: hsl(var(--muted));
+      }
+      .prog-row b {
+        display: block;
+        font-size: 0.875rem;
+        font-weight: 500;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .prog-row small {
+        display: block;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .prog-row .cell {
+        color: hsl(var(--text-soft));
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .prog-row .pct {
+        text-align: right;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      @media (max-width: 47.99rem) {
+        .prog-row {
+          grid-template-columns: 1fr 2.75rem;
+          gap: 0.25rem 0.75rem;
+        }
+        .prog-row .cell {
+          display: none;
+        }
+        .prog-row .meter {
+          grid-column: 1 / -1;
+          grid-row: 2;
+        }
+        .prog-row .pct {
+          grid-column: 2;
+          grid-row: 1;
+        }
+      }
+      .ticks-legend {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        font-size: 0.75rem;
+        color: hsl(var(--text-soft));
+      }
+      .ticks-legend i {
+        width: 1px;
+        height: 0.75rem;
+        background: hsl(var(--text-faint));
+      }
+
+      /* ---- Funil por etapa ---------------------------------------------- */
+      .funnel {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .f-row {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-items: center;
+        gap: 0.25rem 0.75rem;
+        padding: 0.5rem;
+        border-radius: calc(var(--radius) - 2px);
+        cursor: pointer;
+      }
+      .f-row:hover {
+        background: hsl(var(--muted));
+      }
+      @media (min-width: 48rem) {
+        .f-row {
+          grid-template-columns: 9.5rem 1fr 11rem;
+          gap: 1rem;
+        }
+      }
+      .f-row__name {
+        font-size: 0.875rem;
+        font-weight: 500;
+      }
+      .f-row__track {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        display: flex;
+        align-items: center;
+        height: 0.875rem;
+        border-left: 1px solid hsl(var(--text-faint));
+      }
+      @media (min-width: 48rem) {
+        .f-row__track {
+          grid-column: auto;
+          grid-row: auto;
+          height: 1.5rem;
+        }
+      }
+      .f-row__bar {
+        display: block;
+        height: 10px;
+        min-width: 2px;
+        background: hsl(var(--chart-accent));
+      }
+      .f-row__nil {
+        display: block;
+        width: 0.75rem;
+        height: 1px;
+        background: hsl(var(--text-faint));
+      }
+      .f-row__nums {
+        display: flex;
+        align-items: baseline;
+        justify-content: flex-end;
+        gap: 0.75rem;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      .f-row__nums b {
+        font-size: 1rem;
+      }
+      .f-row__nums span {
+        font-size: 0.8125rem;
+        color: hsl(var(--text-soft));
+        text-align: right;
+      }
+      @media (min-width: 48rem) {
+        .f-row__nums span {
+          min-width: 5.5rem;
+        }
+      }
+      .f-conv {
+        display: grid;
+        padding: 0 0.5rem;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+      @media (min-width: 48rem) {
+        .f-conv {
+          grid-template-columns: 9.5rem 1fr 11rem;
+          gap: 1rem;
+        }
+        .f-conv > span {
+          grid-column: 2;
+        }
+      }
+      .f-conv > span {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        line-height: 1.25rem;
+      }
+      .f-conv svg {
+        width: 0.8125rem;
+        height: 0.8125rem;
+        color: hsl(var(--text-faint));
+      }
+      .f-conv b {
+        color: hsl(var(--foreground));
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* ---- Barra segmentada alta (Diário: status das pendências) -------- */
+      .tall {
+        display: flex;
+        gap: 2px;
+        height: 28px;
+      }
+      .tall > span {
+        display: flex;
+        align-items: center;
+        padding: 0 0.5rem;
+        height: 100%;
+        font-size: 0.75rem;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        overflow: hidden;
+        cursor: default;
+      }
+      .diary {
+        max-width: 34rem;
+      }
+      .diary__box {
+        background: hsl(var(--card));
+        border: 1px solid hsl(var(--border));
+        border-radius: calc(var(--radius) + 4px);
+        padding: 0.75rem;
+      }
+      .diary__label {
+        margin: 0 0 0.75rem;
+        font-size: 0.75rem;
+        font-weight: 500;
+        color: hsl(var(--muted-foreground));
+      }
+      .diary-title {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin: 0 0 0.75rem;
+      }
+      .diary-title::before,
+      .diary-title::after {
+        content: '';
+        height: 1px;
+        flex: 1;
+        background: hsl(var(--border));
+      }
+      .diary-title span {
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: hsl(var(--text-faint));
+      }
+      .diary-pair {
+        display: flex;
+        gap: 1rem;
+      }
+      .diary-pair > div {
+        flex: 1;
+      }
+      .diary-pair p {
+        margin: 0;
+      }
+
+      /* ---- Medidores pelo sistema --------------------------------------- */
+      .meters {
+        display: grid;
+        gap: 1rem;
+      }
+      @media (min-width: 48rem) {
+        .meters {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      .meter-demo {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+        padding: 1rem 1.25rem;
+      }
+      .meter-demo h3 {
+        margin: 0;
+        font-size: 0.875rem;
+        font-weight: 600;
+      }
+      .meter-demo p {
+        margin: 0;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .meter-line {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+      }
+      .meter-line .meter {
+        flex: 1;
+      }
+      .meter-line strong {
+        font-size: 1.25rem;
+        font-variant-numeric: tabular-nums;
+      }
+      .overdue-note {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        font-size: 0.75rem;
+        font-weight: 500;
+        color: hsl(var(--status-crit-ink));
+      }
+      .overdue-note svg {
+        width: 0.8125rem;
+        height: 0.8125rem;
+      }
+      .empty-line {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin: 0;
+        font-size: 0.875rem;
+        color: hsl(var(--muted-foreground));
+      }
+      .empty-line svg {
+        width: 1rem;
+        height: 1rem;
+        color: hsl(var(--text-faint));
+      }
+    </style>
+  </head>
+  <body>
+    <div class="proto-bar" role="region" aria-label="Controles do protótipo">
+      <span class="proto-bar__tag">Protótipo · gráficos</span>
+      <span class="proto-seg" role="group" aria-label="Tema">
+        <button type="button" data-theme="light" aria-pressed="true"><i data-lucide="sun"></i>Claro</button>
+        <button type="button" data-theme="dark" aria-pressed="false"><i data-lucide="moon"></i>Escuro</button>
+      </span>
+      <nav class="proto-nav" aria-label="Telas">
+        <a href="#geral">Visão Geral</a>
+        <a href="#executivo">Painel Executivo</a>
+        <a href="#comercial">Painel Comercial</a>
+        <a href="#diario">Diário do Projeto</a>
+        <a href="#medidores">Barras de progresso</a>
+        <a href="#produtividade">Produtividade</a>
+      </nav>
+    </div>
+
+    <main class="page">
+      <h1>Gráficos analíticos</h1>
+      <p class="page__lead">
+        Proposta para todos os gráficos do sistema. Só a marca de dado muda; cartões, KPIs, títulos e textos
+        continuam como estão. Em cada gráfico, a caixa tracejada descreve o de hoje.
+      </p>
+
+      <div class="rules">
+        <section class="note" aria-labelledby="h-rules">
+          <h2 id="h-rules">Regras dos gráficos novos</h2>
+          <ul>
+            <li>Série no tempo vira <b>linha fina</b> com crosshair; comparação vira <b>barra horizontal fina</b>; parte-todo vira <b>barra segmentada</b>.</li>
+            <li>Nenhuma marca de dado arredondada. Barra no máximo 16px; 2px de vão entre marcas que se tocam.</li>
+            <li>Uma cor de destaque (índigo ardósia). Comparação em cinza. Vermelho só para atraso, sempre com ícone e palavra.</li>
+            <li>Grade em hairline sólida e recessiva; eixo 11px; números tabulares; legenda quando há 2 séries ou mais.</li>
+            <li>Tudo que abre recorte hoje continua abrindo (cursor de mão + balão com a dica). Os pontos e as barras também recebem foco pelo teclado.</li>
+          </ul>
+        </section>
+        <section class="note" aria-labelledby="h-pal">
+          <h2 id="h-pal">Tokens novos (claro / escuro)</h2>
+          <ul class="swatches" id="swatches"></ul>
+        </section>
+      </div>
+
+      <!-- =============================================================== -->
+      <!-- VISÃO GERAL                                                      -->
+      <!-- =============================================================== -->
+      <section class="screen" id="geral" aria-labelledby="s-geral">
+        <div class="screen__head">
+          <h2 id="s-geral"><i data-lucide="layout-dashboard"></i>Visão Geral</h2>
+          <p>Faixa de atenção, Dinheiro do mês, Comercial do mês e Próximas entregas: sem mudança.</p>
+        </div>
+        <div class="stack">
+          <div class="pair">
+            <p class="before">
+              <i data-lucide="history"></i>
+              <span><span class="tag">Antes</span><b>Fluxo de caixa:</b> colunas agrupadas (Recebido sky, Pago slate), 16px com o topo arredondado, 6 meses. Balão por coluna com Recebido, Pago e Resultado. Cada barra abre o recorte do mês (contas recebidas / pagas).</span>
+            </p>
+            <section class="card" aria-labelledby="h-cash">
+              <div class="card__head">
+                <div>
+                  <h2 class="card__title" id="h-cash"><i data-lucide="chart-line"></i>Fluxo de caixa</h2>
+                  <p class="card__sub">Últimos 6 meses · clique num ponto para ver as contas</p>
+                </div>
+                <div class="head-tools">
+                  <ul class="legend">
+                    <li><span class="key key--line" style="background: hsl(var(--chart-accent))"></span>Recebido</li>
+                    <li><span class="key key--line" style="background: hsl(var(--chart-neutral))"></span>Pago</li>
+                    <li><span class="key" style="background: hsl(var(--chart-wash)); box-shadow: inset 0 0 0 1px hsl(var(--chart-accent) / 0.35)"></span>Resultado</li>
+                  </ul>
+                  <button type="button" class="table-toggle" aria-pressed="false" data-table-for="cash"><i data-lucide="table-2"></i>Tabela</button>
+                </div>
+              </div>
+              <div class="card__body">
+                <!-- Clique num ponto: abre ?ficha=recorte:<receber|pagar, pagas, mês>
+                     (o mesmo recorte que cada barra abre hoje). -->
+                <div class="chart" id="chart-cash" data-chart="cash"></div>
+                <div class="table-wrap" id="table-cash" hidden></div>
+                <p class="foot-note">* Dezembro em andamento, até 10/12. Trecho tracejado = mês parcial.</p>
+              </div>
+            </section>
+          </div>
+
+          <div class="half">
+            <div class="pair">
+              <p class="before">
+                <i data-lucide="history"></i>
+                <span><span class="tag">Antes</span><b>Projetos por etapa:</b> barra segmentada de 12px com pontas arredondadas, três cores sem ordem (slate, sky, índigo). Cada segmento e cada número abrem o recorte da etapa.</span>
+              </p>
+              <section class="card" aria-labelledby="h-stage">
+                <div class="card__head">
+                  <div>
+                    <h2 class="card__title" id="h-stage"><i data-lucide="folder-kanban"></i>Projetos por etapa <span class="count num">· 15</span></h2>
+                    <p class="card__sub">Cada projeto em uma etapa só</p>
+                  </div>
+                </div>
+                <div class="card__body">
+                  <!-- Segmento e número abrem ?ficha=recorte:projetos.etapa.<nao-iniciado|andamento|finalizado>. -->
+                  <div class="seg" id="stage-seg" role="img"></div>
+                  <ul class="stage-legend" id="stage-legend"></ul>
+                </div>
+                <div class="card__foot"><span class="link">Ver painel executivo <i data-lucide="arrow-right"></i></span></div>
+              </section>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =============================================================== -->
+      <!-- PAINEL EXECUTIVO                                                 -->
+      <!-- =============================================================== -->
+      <section class="screen" id="executivo" aria-labelledby="s-exec">
+        <div class="screen__head">
+          <h2 id="s-exec"><i data-lucide="briefcase-business"></i>Painel Executivo</h2>
+          <p>Faixa de alerta, Precisa de atenção e Produtividade das atividades: sem mudança (não têm gráfico).</p>
+        </div>
+        <div class="stack">
+          <div class="two-col two-col--3-2">
+            <div class="pair">
+              <p class="before">
+                <i data-lucide="history"></i>
+                <span><span class="tag">Antes</span><b>Capacidade do time:</b> barra empilhada de 8px por pessoa, segmentos com raio 4px (em dia sky, atrasadas rosa). A linha abre a ficha da pessoa.</span>
+              </p>
+              <section class="card" aria-labelledby="h-cap">
+                <div class="card__head">
+                  <div>
+                    <h2 class="card__title" id="h-cap"><i data-lucide="users"></i>Capacidade do time</h2>
+                    <p class="card__sub">Atividades abertas por pessoa, mais carregado primeiro</p>
+                  </div>
+                  <ul class="legend">
+                    <li><span class="key" style="background: hsl(var(--chart-neutral))"></span>Em dia</li>
+                    <li><span class="key" style="background: hsl(var(--status-crit-ink))"></span>Atrasadas</li>
+                  </ul>
+                </div>
+                <!-- Linha abre ?ficha=colaborador:<id>. -->
+                <div class="card__body" id="cap-list"></div>
+              </section>
+            </div>
+            <div class="pair">
+              <p class="before">
+                <i data-lucide="history"></i>
+                <span><span class="tag">Antes</span><b>Distribuição por fase:</b> barra sky de 8px arredondada sobre trilho cinza, entre o nome e o número. A linha abre o recorte da fase.</span>
+              </p>
+              <section class="card" aria-labelledby="h-phase">
+                <div class="card__head">
+                  <div>
+                    <h2 class="card__title" id="h-phase"><i data-lucide="layers"></i>Distribuição por fase</h2>
+                    <p class="card__sub">Projetos ativos por fase atual</p>
+                  </div>
+                </div>
+                <div class="card__body">
+                  <!-- Linha abre ?ficha=recorte:projetos.fase.<fase>. -->
+                  <ul class="blist" id="phase-list"></ul>
+                  <p class="foot-note" id="phase-empty"></p>
+                </div>
+              </section>
+            </div>
+          </div>
+
+          <div class="pair">
+            <p class="before">
+              <i data-lucide="history"></i>
+              <span><span class="tag">Antes</span><b>Progresso dos projetos:</b> barra sky de 8px arredondada sobre trilho cinza. A linha abre a ficha do projeto; o resumo abre o recorte por faixa.</span>
+            </p>
+            <section class="card" aria-labelledby="h-prog">
+              <div class="card__head">
+                <div>
+                  <h2 class="card__title" id="h-prog"><i data-lucide="target"></i>Progresso dos projetos</h2>
+                  <p class="card__sub">Menor progresso primeiro</p>
+                </div>
+                <span class="ticks-legend"><i></i>marcas em 30% e 80%</span>
+              </div>
+              <div class="card__body">
+                <div class="prog-summary">
+                  <span>Progresso médio <b>58%</b></span>
+                  <span><b>3</b> abaixo de 30%</span>
+                  <span><b>3</b> acima de 80%</span>
+                </div>
+                <!-- Linha abre ?ficha=projeto:<id>. -->
+                <div role="list" id="prog-list"></div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <!-- =============================================================== -->
+      <!-- PAINEL COMERCIAL                                                 -->
+      <!-- =============================================================== -->
+      <section class="screen" id="comercial" aria-labelledby="s-com">
+        <div class="screen__head">
+          <h2 id="s-com"><i data-lucide="handshake"></i>Painel Comercial</h2>
+          <p>KPIs do funil e do resultado e Negociações paradas: sem mudança.</p>
+        </div>
+        <div class="stack">
+          <div class="pair">
+            <p class="before">
+              <i data-lucide="history"></i>
+              <span><span class="tag">Antes</span><b>Funil por etapa:</b> barra sky de 24px arredondada por etapa; etapa vazia vira um quadradinho tracejado. Conversão escrita entre as barras. A linha abre o recorte da etapa.</span>
+            </p>
+            <section class="card" aria-labelledby="h-funnel">
+              <div class="card__head">
+                <div>
+                  <h2 class="card__title" id="h-funnel"><i data-lucide="filter"></i>Funil por etapa</h2>
+                  <p class="card__sub">Quantidade e valor em cada etapa; entre as barras, quanto avança para a etapa seguinte (últimos 12 meses)</p>
+                </div>
+              </div>
+              <div class="card__body">
+                <!-- Linha abre ?ficha=recorte:neg.etapa.<etapa>. -->
+                <ol class="funnel" id="funnel"></ol>
+              </div>
+            </section>
+          </div>
+
+          <div class="pair">
+            <p class="before">
+              <i data-lucide="history"></i>
+              <span><span class="tag">Antes</span><b>Ganho x perdido:</b> o mesmo gráfico de colunas agrupadas do caixa (Ganho sky, Perdido slate), topo arredondado. Cada barra abre o recorte de ganhas / perdidas do mês.</span>
+            </p>
+            <section class="card" aria-labelledby="h-hist">
+              <div class="card__head">
+                <div>
+                  <h2 class="card__title" id="h-hist"><i data-lucide="chart-column"></i>Ganho x perdido</h2>
+                  <p class="card__sub">Valor por mês, últimos 6 meses · ganho acima da linha, perdido abaixo</p>
+                </div>
+                <div class="head-tools">
+                  <ul class="legend">
+                    <li><span class="key" style="background: hsl(var(--chart-accent))"></span>Ganho</li>
+                    <li><span class="key" style="background: hsl(var(--chart-neutral))"></span>Perdido</li>
+                  </ul>
+                  <button type="button" class="table-toggle" aria-pressed="false" data-table-for="wl"><i data-lucide="table-2"></i>Tabela</button>
+                </div>
+              </div>
+              <div class="card__body">
+                <!-- Barra abre ?ficha=recorte:neg.<ganhas|perdidas>.<mês>. -->
+                <div class="chart" id="chart-wl"></div>
+                <div class="table-wrap" id="table-wl" hidden></div>
+                <p class="foot-note">* Dezembro em andamento, até 10/12.</p>
+              </div>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <!-- =============================================================== -->
+      <!-- DIÁRIO DO PROJETO — aba Resumo                                   -->
+      <!-- =============================================================== -->
+      <section class="screen" id="diario" aria-labelledby="s-diary">
+        <div class="screen__head">
+          <h2 id="s-diary"><i data-lucide="notebook-pen"></i>Diário do Projeto · aba Resumo</h2>
+          <p>Gaveta estreita (≈34rem). Indicadores, Obra, Histórico de revisões, Linha do tempo e Tempo por etapa: sem mudança.</p>
+        </div>
+        <div class="stack diary">
+          <div class="pair">
+            <p class="before">
+              <i data-lucide="history"></i>
+              <span><span class="tag">Antes</span><b>Pendências:</b> rosca (recharts) com 4 cores (rosa, âmbar, esmeralda, slate) e número em cada fatia; legenda de 10px. Taxa de resolução numa barrinha verde arredondada.</span>
+            </p>
+            <div class="diary-title"><span>Pendências</span></div>
+            <div class="diary-pair" style="margin-bottom: 1rem">
+              <div class="diary__box">
+                <p style="font-size: 0.75rem; color: hsl(var(--muted-foreground)); margin-bottom: 0.25rem">Taxa de resolução</p>
+                <p style="font-size: 1.25rem; font-weight: 700" class="num">53%</p>
+                <div class="meter" style="margin-top: 0.5rem"><span style="width: 53%"></span></div>
+              </div>
+              <div class="diary__box">
+                <p style="font-size: 0.75rem; color: hsl(var(--muted-foreground)); margin-bottom: 0.25rem">Tempo médio resolução</p>
+                <p style="font-size: 1.25rem; font-weight: 700" class="num">6</p>
+                <p style="font-size: 10px; color: hsl(var(--text-faint))">dias</p>
+              </div>
+            </div>
+            <div class="diary__box">
+              <p class="diary__label">Distribuição por status</p>
+              <div class="tall" id="issue-bar" role="img"></div>
+              <ul class="legend" id="issue-legend" style="margin-top: 0.625rem"></ul>
+            </div>
+          </div>
+
+          <div class="pair">
+            <p class="before">
+              <i data-lucide="history"></i>
+              <span><span class="tag">Antes</span><b>Principais solicitações / alterações:</b> barras horizontais índigo (recharts) com ponta arredondada, eixo numérico embaixo e nome em 9px.</span>
+            </p>
+            <div class="diary-title"><span>Principais Solicitações / Alterações</span></div>
+            <div class="diary__box">
+              <ul class="blist" id="req-list"></ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =============================================================== -->
+      <!-- BARRAS DE PROGRESSO PELO SISTEMA                                 -->
+      <!-- =============================================================== -->
+      <section class="screen" id="medidores" aria-labelledby="s-meters">
+        <div class="screen__head">
+          <h2 id="s-meters"><i data-lucide="gauge"></i>Barras de progresso pelo sistema</h2>
+          <p>Um medidor só, reto, com trilho lavado do acento. Vale para fichas, Suas atividades, Orçamentos, cartão de tarefa e Central de ajuda.</p>
+        </div>
+        <div class="meters">
+          <div>
+            <p class="before">
+              <i data-lucide="history"></i>
+              <span><span class="tag">Antes</span><b>Fichas (ProgressBar):</b> pílula arredondada de 8px (4px no fino) em <em>--primary</em> (quase preto no claro, quase branco no escuro).</span>
+            </p>
+            <div class="card meter-demo">
+              <h3>Ficha do contrato · recebido</h3>
+              <div class="meter"><span style="width: 62%"></span></div>
+              <p class="num">R$ 74.400 recebidos de R$ 120.000 · 62%</p>
+            </div>
+          </div>
+          <div>
+            <p class="before">
+              <i data-lucide="history"></i>
+              <span><span class="tag">Antes</span><b>Ficha do projeto (ProgressLine):</b> a mesma pílula de 8px com o percentual ao lado.</span>
+            </p>
+            <div class="card meter-demo">
+              <h3>Progresso</h3>
+              <div class="meter-line">
+                <div class="meter meter--6"><span style="width: 75%"></span></div>
+                <strong>75%</strong>
+              </div>
+              <p>9 de 12 tarefas concluídas</p>
+            </div>
+          </div>
+          <div>
+            <p class="before">
+              <i data-lucide="history"></i>
+              <span><span class="tag">Antes</span><b>Suas atividades:</b> pílula de 6px violeta, rosa quando o projeto tem tarefa atrasada (só a cor avisa).</span>
+            </p>
+            <div class="card meter-demo">
+              <h3>Interiores Alphaville — Beatriz</h3>
+              <div class="meter meter--crit"><span style="width: 75%"></span></div>
+              <p>Progresso: 75% · <span class="overdue-note"><i data-lucide="circle-alert"></i>tarefa atrasada</span></p>
+            </div>
+          </div>
+          <div>
+            <p class="before">
+              <i data-lucide="history"></i>
+              <span><span class="tag">Antes</span><b>Orçamentos, cartão de tarefa, Central de ajuda (Progress do shadcn):</b> pílula arredondada em <em>--primary</em> sobre trilho <em>primary/20</em>.</span>
+            </p>
+            <div class="card meter-demo">
+              <h3>Checklist de orçamento · Casa de campo Itaipava</h3>
+              <div class="meter meter--6"><span style="width: 40%"></span></div>
+              <p class="num">8 de 20 itens cotados · 40%</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =============================================================== -->
+      <!-- PRODUTIVIDADE                                                    -->
+      <!-- =============================================================== -->
+      <section class="screen" id="produtividade" aria-labelledby="s-prod">
+        <div class="screen__head">
+          <h2 id="s-prod"><i data-lucide="activity"></i>Relatório de Produtividade</h2>
+          <p>Hoje não tem gráfico: quatro KPIs e três tabelas (Ranking, Por projeto, Detalhamento). Nada muda nesta proposta.</p>
+        </div>
+        <p class="empty-line"><i data-lucide="circle-check"></i>Sem gráfico para redesenhar.</p>
+      </section>
+    </main>
+
+    <div class="tip" id="tip" role="status" hidden></div>
+    <div class="toast" id="toast" role="status" hidden></div>
+
+    <script>
+      /* =====================================================================
+         DADOS — os mesmos de prototypes/paineis.html (seed realista).
+         ===================================================================== */
+      const D = {
+        cash: [
+          { m: 'jul', full: 'Julho 2026', received: 72400, paid: 51200 },
+          { m: 'ago', full: 'Agosto 2026', received: 88100, paid: 49800 },
+          { m: 'set', full: 'Setembro 2026', received: 64900, paid: 58300 },
+          { m: 'out', full: 'Outubro 2026', received: 101300, paid: 55100 },
+          { m: 'nov', full: 'Novembro 2026', received: 93600, paid: 60400 },
+          { m: 'dez*', full: 'Dezembro 2026 (até 10/12)', received: 38400, paid: 21150, partial: true },
+        ],
+        stages: [
+          { key: 'notStarted', label: 'Não iniciado', n: 2, color: '--chart-accent-soft', cut: 'nao-iniciado' },
+          { key: 'inProgress', label: 'Em andamento', n: 9, color: '--chart-accent', cut: 'andamento' },
+          { key: 'finished', label: 'Finalizado', n: 4, color: '--chart-accent-strong', cut: 'finalizado' },
+        ],
+        team: [
+          { name: 'Camila Nogueira', role: 'Arquiteta', projects: 3, open: 11, late: 3 },
+          { name: 'Larissa Fontes', role: 'Coordenadora', projects: 3, open: 9, late: 2 },
+          { name: 'Rafael Antunes', role: 'Arquiteto', projects: 3, open: 7, late: 1 },
+          { name: 'Juliana Prado', role: 'Arquiteta', projects: 2, open: 5, late: 0 },
+          { name: 'Tiago Mello', role: 'Estagiário', projects: 0, open: 3, late: 0 },
+        ],
+        phases: [
+          ['Não iniciado', 2], ['Briefing', 1], ['Estudo preliminar', 0], ['Layout', 0], ['Anteprojeto', 2],
+          ['Perspectivas', 1], ['Revisão', 0], ['Projeto Legal', 1], ['Aprovação Condomínio', 1],
+          ['Projeto Executivo', 2], ['Projetos Complementares', 0], ['Alvará de Construção', 1],
+          ['Em Obra', 0], ['Aguardando Cliente', 0],
+        ],
+        projects: [
+          { name: 'Clínica odontológica Jardins', client: 'Renata Okamoto', phase: 'Não iniciado', resp: 'Camila Nogueira', p: 5 },
+          { name: 'Residência Alto de Pinheiros', client: 'Mariana Rezende Andrade', phase: 'Não iniciado', resp: 'Juliana Prado', p: 12 },
+          { name: 'Reforma de apartamento — Eduardo Vilhena', client: 'Eduardo Sampaio Vilhena', phase: 'Briefing', resp: 'Larissa Fontes', p: 18 },
+          { name: 'Casa de campo Itaipava', client: 'Família Moura', phase: 'Anteprojeto', resp: 'Juliana Prado', p: 38 },
+          { name: 'Cobertura Vila Nova Conceição', client: 'Paulo Teixeira', phase: 'Anteprojeto', resp: 'Rafael Antunes', p: 41 },
+          { name: 'Loja conceito Oscar Freire', client: 'Ateliê Lume Ltda', phase: 'Perspectivas', resp: 'Camila Nogueira', p: 55 },
+          { name: 'Escritório Faria Lima', client: 'Construtora Pedra Alta Ltda', phase: 'Projeto Legal', resp: 'Rafael Antunes', p: 63 },
+          { name: 'Interiores Alphaville — Beatriz', client: 'Beatriz Salgado Pinheiro', phase: 'Aprovação Condomínio', resp: 'Camila Nogueira', p: 75 },
+          { name: 'Geminadas Cidade Vera Cruz — Horizonte Norte', client: 'Construtora Horizonte Norte Ltda', phase: 'Projeto Executivo', resp: 'Larissa Fontes', p: 84 },
+          { name: 'Sede administrativa — Vale do Araguaia', client: 'Agropecuária Vale do Araguaia S/A', phase: 'Projeto Executivo', resp: 'Larissa Fontes', p: 90 },
+          { name: 'Galpão logístico Cajamar', client: 'Construtora Pedra Alta Ltda', phase: 'Alvará de Construção', resp: 'Rafael Antunes', p: 93 },
+        ],
+        funnel: [
+          { stage: 'Lead recebido', n: 2, value: 92000 },
+          { stage: 'Qualificado', n: 3, value: 280000 },
+          { stage: 'Proposta enviada', n: 1, value: 340000 },
+          { stage: 'Em negociação', n: 0, value: 0 },
+          { stage: 'Fechamento', n: 6, value: 590000 },
+        ],
+        conv: [64, 58, 71, 80],
+        history: [
+          { m: 'jul', full: 'Julho 2026', won: 210000, lost: 60000 },
+          { m: 'ago', full: 'Agosto 2026', won: 145000, lost: 180000 },
+          { m: 'set', full: 'Setembro 2026', won: 320000, lost: 40000 },
+          { m: 'out', full: 'Outubro 2026', won: 95000, lost: 120000 },
+          { m: 'nov', full: 'Novembro 2026', won: 260000, lost: 75000 },
+          { m: 'dez*', full: 'Dezembro 2026 (até 10/12)', won: 85000, lost: 48000 },
+        ],
+        // Diário: pendências do projeto "Interiores Alphaville — Beatriz".
+        // Ordem dos blocos: fechadas primeiro, pendentes na ponta (validada).
+        issues: [
+          { label: 'Resolvida', n: 9, color: '--chart-neutral', on: '--on-neutral' },
+          { label: 'Cancelada', n: 1, color: '--chart-ghost', on: '--on-ghost' },
+          { label: 'Em andamento', n: 3, color: '--chart-accent-soft', on: '--on-accent-soft' },
+          { label: 'Aberta', n: 4, color: '--chart-accent', on: '--on-accent' },
+        ],
+        requests: [
+          ['Alteração de layout da cozinha', 4],
+          ['Troca de revestimento do banheiro social', 3],
+          ['Ajuste no forro de gesso da sala', 2],
+          ['Mudança de ponto elétrico na suíte', 2],
+          ['Inclusão de nicho no living', 1],
+        ],
+      }
+
+      /* =====================================================================
+         FORMATAÇÃO (a de src/features/dashboards/overview.ts)
+         ===================================================================== */
+      const nf0 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 })
+      const nf1 = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+      const brl = (v) => (v < 0 ? '−' : '') + 'R$ ' + new Intl.NumberFormat('pt-BR').format(Math.abs(v))
+      function brlShort(value) {
+        const sign = value < 0 ? '−' : ''
+        const v = Math.abs(value)
+        if (v === 0) return 'R$ 0'
+        if (v >= 1e6) return `${sign}R$ ${nf1.format(v / 1e6)} mi`
+        if (v >= 1e5) return `${sign}R$ ${nf0.format(v / 1e3)} mil`
+        if (v >= 1e3) {
+          const k = v / 1e3
+          return `${sign}R$ ${Number.isInteger(k) ? nf0.format(k) : nf1.format(k)} mil`
+        }
+        return `${sign}R$ ${nf0.format(v)}`
+      }
+      function niceStep(max, count) {
+        if (max <= 0) return 1
+        const raw = max / count
+        const p = Math.pow(10, Math.floor(Math.log10(raw)))
+        const f = raw / p
+        const nice = f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10
+        return nice * p
+      }
+      const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
+      const c = (token, alpha) => (alpha == null ? `hsl(var(${token}))` : `hsl(var(${token}) / ${alpha})`)
+      const NS = 'http://www.w3.org/2000/svg'
+      function el(tag, attrs = {}, parent) {
+        const node = document.createElementNS(NS, tag)
+        for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v)
+        if (parent) parent.appendChild(node)
+        return node
+      }
+      function h(tag, attrs = {}, text) {
+        const node = document.createElement(tag)
+        for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v)
+        if (text != null) node.textContent = text
+        return node
+      }
+
+      /* =====================================================================
+         BALÃO + AVISO DE CLIQUE
+         ===================================================================== */
+      const tip = document.getElementById('tip')
+      function tipShow(model, x, y) {
+        tip.replaceChildren()
+        tip.appendChild(h('p', { class: 'tip__title' }, model.title))
+        for (const row of model.rows) {
+          if (row === 'sep') {
+            tip.appendChild(h('div', { class: 'tip__sep' }))
+            continue
+          }
+          const r = h('div', { class: 'tip__row' })
+          const left = h('span')
+          if (row.key) {
+            const k = h('span', { class: row.keyKind === 'line' ? 'key key--line' : 'key' })
+            k.style.background = c(row.key)
+            left.appendChild(k)
+          }
+          left.appendChild(document.createTextNode(row.label))
+          r.appendChild(left)
+          r.appendChild(h('strong', {}, row.value))
+          tip.appendChild(r)
+        }
+        if (model.hint) {
+          const p = h('p', { class: 'tip__hint' })
+          p.innerHTML = '<i data-lucide="mouse-pointer-click"></i>'
+          p.appendChild(document.createTextNode(model.hint))
+          tip.appendChild(p)
+          lucide.createIcons({ nodes: [p] })
+        }
+        tip.hidden = false
+        const r = tip.getBoundingClientRect()
+        let left = x + 14
+        let top = y + 14
+        if (left + r.width > window.innerWidth - 8) left = x - r.width - 14
+        if (top + r.height > window.innerHeight - 8) top = y - r.height - 14
+        tip.style.left = Math.max(8, left) + 'px'
+        tip.style.top = Math.max(8, top) + 'px'
+      }
+      const tipHide = () => (tip.hidden = true)
+
+      const toast = document.getElementById('toast')
+      let toastTimer
+      function openCut(text) {
+        toast.textContent = 'No app, abre a janela: ' + text
+        toast.hidden = false
+        clearTimeout(toastTimer)
+        toastTimer = setTimeout(() => (toast.hidden = true), 2600)
+      }
+      function bindRow(node, model, cut) {
+        node.tabIndex = 0
+        node.addEventListener('pointermove', (e) => tipShow(model(), e.clientX, e.clientY))
+        node.addEventListener('pointerleave', tipHide)
+        node.addEventListener('focus', () => {
+          const r = node.getBoundingClientRect()
+          tipShow(model(), r.left + r.width / 2, r.top + r.height / 2)
+        })
+        node.addEventListener('blur', tipHide)
+        node.addEventListener('click', () => openCut(cut))
+        node.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            openCut(cut)
+          }
+        })
+      }
+
+      /* =====================================================================
+         1. FLUXO DE CAIXA — duas linhas + vão lavado + crosshair
+         ===================================================================== */
+      function drawCash(box) {
+        const data = D.cash
+        const W = box.clientWidth
+        const narrow = W < 500
+        const H = narrow ? 200 : 240
+        const padL = 64
+        const padR = narrow ? 12 : 84
+        const padT = 10
+        const padB = 24
+        const innerW = W - padL - padR
+        const innerH = H - padT - padB
+        const max = Math.max(...data.flatMap((d) => [d.received, d.paid]))
+        const step = niceStep(max, 4)
+        const top = Math.ceil(max / step) * step
+        const ticks = []
+        for (let v = 0; v <= top + 1e-9; v += step) ticks.push(v)
+        const band = innerW / data.length
+        const x = (i) => padL + band * i + band / 2
+        const y = (v) => padT + innerH - (v / top) * innerH
+
+        box.replaceChildren()
+        const svg = el('svg', { width: W, height: H, role: 'group', 'aria-label': 'Recebido e Pago por mês, últimos 6 meses' }, box)
+
+        // grade: hairline sólida, recessiva
+        for (const t of ticks) {
+          if (t === 0) continue
+          el('line', { x1: padL, x2: W - padR, y1: y(t), y2: y(t), stroke: c('--border'), 'stroke-width': 1, 'shape-rendering': 'crispEdges' }, svg)
+          const tx = el('text', { x: padL - 8, y: y(t) + 4, 'text-anchor': 'end', fill: c('--chart-axis'), 'font-size': 11, class: 'num' }, svg)
+          tx.textContent = brlShort(t)
+        }
+        const t0 = el('text', { x: padL - 8, y: y(0) + 4, 'text-anchor': 'end', fill: c('--chart-axis'), 'font-size': 11 }, svg)
+        t0.textContent = 'R$ 0'
+
+        // o vão entre as linhas = resultado (lavado do acento)
+        const full = data.filter((d) => !d.partial)
+        const areaPts = [
+          ...data.map((d, i) => `${x(i)},${y(d.received)}`),
+          ...data.map((d, i) => `${x(i)},${y(d.paid)}`).reverse(),
+        ].join(' ')
+        el('polygon', { points: areaPts, fill: c('--chart-wash'), stroke: 'none' }, svg)
+
+        // linha de base (zero)
+        el('line', { x1: padL, x2: W - padR, y1: y(0), y2: y(0), stroke: c('--text-faint'), 'stroke-width': 1, 'shape-rendering': 'crispEdges' }, svg)
+
+        // meses
+        data.forEach((d, i) => {
+          const t = el('text', { x: x(i), y: H - 6, 'text-anchor': 'middle', fill: c('--chart-axis'), 'font-size': 11 }, svg)
+          t.textContent = d.m
+        })
+
+        // crosshair (atrás das linhas)
+        const cross = el('line', { x1: 0, x2: 0, y1: padT, y2: y(0), stroke: c('--text-faint'), 'stroke-width': 1, 'shape-rendering': 'crispEdges', visibility: 'hidden' }, svg)
+
+        const SERIES = [
+          { key: 'paid', label: 'Pago', color: '--chart-neutral', side: 'pagar', what: 'contas pagas' },
+          { key: 'received', label: 'Recebido', color: '--chart-accent', side: 'receber', what: 'parcelas recebidas' },
+        ]
+        const lastFull = full.length - 1
+        for (const s of SERIES) {
+          const solid = full.map((d, i) => `${i ? 'L' : 'M'}${x(i)},${y(d[s.key])}`).join('')
+          el('path', { d: solid, fill: 'none', stroke: c(s.color), 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, svg)
+          // mês parcial: tracejado
+          const p = data.length - 1
+          el('path', { d: `M${x(lastFull)},${y(data[lastFull][s.key])}L${x(p)},${y(data[p][s.key])}`, fill: 'none', stroke: c(s.color), 'stroke-width': 2, 'stroke-dasharray': '4 3', 'stroke-linecap': 'round' }, svg)
+        }
+        // pontos: anel de 2px na cor do cartão; o parcial é vazado
+        const dots = []
+        for (const s of SERIES) {
+          data.forEach((d, i) => {
+            const dot = el('circle', {
+              cx: x(i), cy: y(d[s.key]), r: 3.5,
+              fill: d.partial ? c('--card') : c(s.color),
+              stroke: d.partial ? c(s.color) : c('--card'),
+              'stroke-width': 2,
+            }, svg)
+            dots.push({ dot, i, s })
+          })
+        }
+        // rótulo direto: só o fim de cada linha (o mês corrente), à direita
+        if (!narrow) {
+          const p = data.length - 1
+          const yr = y(data[p].received), yp = y(data[p].paid)
+          const gap = Math.abs(yr - yp) < 14 ? 7 - Math.abs(yr - yp) / 2 : 0
+          for (const [s, yy] of [[SERIES[1], yr - gap], [SERIES[0], yp + gap]]) {
+            const t = el('text', { x: x(p) + 10, y: yy + 4, fill: c('--text-soft'), 'font-size': 11, class: 'num' }, svg)
+            t.textContent = brlShort(data[p][s.key])
+          }
+        }
+
+        function model(i) {
+          const d = data[i]
+          return {
+            title: d.full,
+            rows: [
+              { key: '--chart-accent', keyKind: 'line', label: 'Recebido', value: brl(d.received) },
+              { key: '--chart-neutral', keyKind: 'line', label: 'Pago', value: brl(d.paid) },
+              'sep',
+              { key: '--chart-wash', label: 'Resultado', value: brl(d.received - d.paid) },
+            ],
+            hint: 'Clique num ponto para ver as contas',
+          }
+        }
+        function focusCol(i) {
+          cross.setAttribute('x1', x(i))
+          cross.setAttribute('x2', x(i))
+          cross.setAttribute('visibility', 'visible')
+          for (const o of dots) o.dot.setAttribute('r', o.i === i ? 5 : 3.5)
+        }
+        function clear() {
+          cross.setAttribute('visibility', 'hidden')
+          for (const o of dots) o.dot.setAttribute('r', 3.5)
+          tipHide()
+        }
+        const nearestI = (px) => Math.max(0, Math.min(data.length - 1, Math.floor((px - padL) / band)))
+        // camada do ponteiro: o crosshair acha o mês; o clique abre a série mais perto do ponteiro
+        const layer = el('rect', { x: padL, y: padT, width: innerW, height: innerH, fill: 'transparent', style: 'cursor:pointer' }, svg)
+        layer.addEventListener('pointermove', (e) => {
+          const r = svg.getBoundingClientRect()
+          const i = nearestI(e.clientX - r.left)
+          focusCol(i)
+          tipShow(model(i), e.clientX, e.clientY)
+        })
+        layer.addEventListener('pointerleave', clear)
+        layer.addEventListener('click', (e) => {
+          const r = svg.getBoundingClientRect()
+          const i = nearestI(e.clientX - r.left)
+          const py = e.clientY - r.top
+          const s = Math.abs(py - y(data[i].received)) <= Math.abs(py - y(data[i].paid)) ? SERIES[1] : SERIES[0]
+          openCut(`${s.label} · ${data[i].full} (${s.what})`)
+        })
+        // teclado: cada ponto é um botão (alvo de 24px), mês + série + valor no rótulo
+        for (const s of [SERIES[1], SERIES[0]]) {
+          data.forEach((d, i) => {
+            const hit = el('circle', {
+              cx: x(i), cy: y(d[s.key]), r: 12, class: 'hit', tabindex: 0, role: 'button',
+              'aria-label': `${d.full}: ${s.label} ${brl(d[s.key])}. Clique para ver as contas`,
+            }, svg)
+            hit.style.pointerEvents = 'none'
+            hit.addEventListener('focus', () => {
+              focusCol(i)
+              const r = hit.getBoundingClientRect()
+              tipShow(model(i), r.right, r.bottom)
+            })
+            hit.addEventListener('blur', clear)
+            hit.addEventListener('keydown', (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                openCut(`${s.label} · ${d.full} (${s.what})`)
+              }
+            })
+          })
+        }
+      }
+
+      /* =====================================================================
+         2. GANHO x PERDIDO — colunas divergentes finas
+         ===================================================================== */
+      function drawWonLost(box) {
+        const data = D.history
+        const W = box.clientWidth
+        const narrow = W < 500
+        const H = narrow ? 220 : 260
+        const padL = 64
+        const padR = 12
+        const padT = 10
+        const padB = 24
+        const innerW = W - padL - padR
+        const innerH = H - padT - padB
+        const maxWon = Math.max(...data.map((d) => d.won))
+        const maxLost = Math.max(...data.map((d) => d.lost))
+        const step = niceStep(Math.max(maxWon, maxLost), 3)
+        const top = Math.ceil(maxWon / step) * step
+        const bottom = Math.ceil(maxLost / step) * step
+        const y = (v) => padT + ((top - v) / (top + bottom)) * innerH
+        const y0 = y(0)
+        const band = innerW / data.length
+        const bw = Math.max(6, Math.min(16, band * 0.28))
+
+        box.replaceChildren()
+        const svg = el('svg', { width: W, height: H, role: 'group', 'aria-label': 'Ganho e perdido por mês, últimos 6 meses' }, box)
+        for (let v = -bottom; v <= top + 1e-9; v += step) {
+          if (v === 0) continue
+          el('line', { x1: padL, x2: W - padR, y1: y(v), y2: y(v), stroke: c('--border'), 'stroke-width': 1, 'shape-rendering': 'crispEdges' }, svg)
+          const t = el('text', { x: padL - 8, y: y(v) + 4, 'text-anchor': 'end', fill: c('--chart-axis'), 'font-size': 11, class: 'num' }, svg)
+          t.textContent = brlShort(Math.abs(v))
+        }
+        const tz = el('text', { x: padL - 8, y: y0 + 4, 'text-anchor': 'end', fill: c('--chart-axis'), 'font-size': 11 }, svg)
+        tz.textContent = 'R$ 0'
+
+        const SERIES = [
+          { key: 'won', label: 'Ganho', color: '--chart-accent', cut: 'ganhas' },
+          { key: 'lost', label: 'Perdido', color: '--chart-neutral', cut: 'perdidas' },
+        ]
+        data.forEach((d, i) => {
+          const cx = padL + band * i + band / 2
+          const g = el('g', {}, svg)
+          const hl = el('rect', { x: padL + band * i + 2, y: padT, width: band - 4, height: innerH, fill: 'transparent' }, g)
+          // vão de 1px de cada lado da linha do zero (as duas barras "se tocam" nela)
+          const wonH = Math.max(0, y0 - y(d.won) - 1)
+          const lostH = Math.max(0, y(-d.lost) - y0 - 1)
+          el('rect', { x: cx - bw / 2, y: y(d.won), width: bw, height: wonH, fill: c('--chart-accent') }, g)
+          el('rect', { x: cx - bw / 2, y: y0 + 1, width: bw, height: lostH, fill: c('--chart-neutral') }, g)
+          const t = el('text', { x: cx, y: H - 6, 'text-anchor': 'middle', fill: c('--chart-axis'), 'font-size': 11 }, g)
+          t.textContent = d.m
+          const model = () => ({
+            title: d.full,
+            rows: [
+              { key: '--chart-accent', label: 'Ganho', value: brl(d.won) },
+              { key: '--chart-neutral', label: 'Perdido', value: brl(d.lost) },
+            ],
+            hint: 'Clique numa barra para ver as negociações',
+          })
+          // alvo por série: metade de cima (ganho) e de baixo (perdido) da coluna
+          for (const s of SERIES) {
+            const above = s.key === 'won'
+            const hit = el('rect', {
+              x: padL + band * i + 2,
+              y: above ? padT : y0,
+              width: band - 4,
+              height: above ? y0 - padT : padT + innerH - y0,
+              class: 'hit', tabindex: 0, role: 'button',
+              'aria-label': `${d.full}: ${s.label} ${brl(d[s.key])}. Clique para ver as negociações`,
+            }, g)
+            const on = (px, py) => {
+              hl.setAttribute('fill', c('--muted'))
+              tipShow(model(), px, py)
+            }
+            const off = () => {
+              hl.setAttribute('fill', 'transparent')
+              tipHide()
+            }
+            hit.addEventListener('pointermove', (e) => on(e.clientX, e.clientY))
+            hit.addEventListener('pointerleave', off)
+            hit.addEventListener('focus', () => {
+              const r = hit.getBoundingClientRect()
+              on(r.right, r.top + r.height / 2)
+            })
+            hit.addEventListener('blur', off)
+            const go = () => openCut(`Negociações ${s.cut} · ${d.full}`)
+            hit.addEventListener('click', go)
+            hit.addEventListener('keydown', (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                go()
+              }
+            })
+          }
+        })
+        el('line', { x1: padL, x2: W - padR, y1: y0, y2: y0, stroke: c('--text-faint'), 'stroke-width': 1, 'shape-rendering': 'crispEdges' }, svg)
+      }
+
+      /* Tabela gêmea (acessível) dos dois gráficos no tempo. */
+      function buildTable(id) {
+        const wrap = document.getElementById('table-' + id)
+        const t = h('table', { class: 'data-table' })
+        const head = h('tr')
+        const cols = id === 'cash' ? ['Mês', 'Recebido', 'Pago', 'Resultado'] : ['Mês', 'Ganho', 'Perdido']
+        for (const col of cols) head.appendChild(h('th', { scope: 'col' }, col))
+        t.appendChild(h('thead')).appendChild(head)
+        const body = t.appendChild(h('tbody'))
+        const rows = id === 'cash' ? D.cash.map((d) => [d.full, brl(d.received), brl(d.paid), brl(d.received - d.paid)]) : D.history.map((d) => [d.full, brl(d.won), brl(d.lost)])
+        for (const r of rows) {
+          const tr = h('tr')
+          for (const v of r) tr.appendChild(h('td', {}, v))
+          body.appendChild(tr)
+        }
+        wrap.replaceChildren(t)
+      }
+      document.querySelectorAll('[data-table-for]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.tableFor
+          const on = btn.getAttribute('aria-pressed') !== 'true'
+          btn.setAttribute('aria-pressed', String(on))
+          document.getElementById('table-' + id).hidden = !on
+          document.getElementById('chart-' + id).hidden = on
+          if (on) buildTable(id)
+        })
+      })
+
+      /* =====================================================================
+         3. PROJETOS POR ETAPA — barra segmentada fina, rampa ordinal
+         ===================================================================== */
+      function renderStages() {
+        const total = D.stages.reduce((a, s) => a + s.n, 0)
+        const seg = document.getElementById('stage-seg')
+        seg.setAttribute('aria-label', D.stages.map((s) => `${s.label} ${s.n}`).join(', '))
+        const legend = document.getElementById('stage-legend')
+        for (const s of D.stages) {
+          const part = h('span')
+          part.style.flex = s.n
+          part.style.background = c(s.color)
+          part.addEventListener('pointermove', (e) =>
+            tipShow({ title: s.label, rows: [{ key: s.color, label: 'Projetos', value: `${s.n} de ${total}` }], hint: 'Clique para ver os projetos' }, e.clientX, e.clientY),
+          )
+          part.addEventListener('pointerleave', tipHide)
+          part.addEventListener('click', () => openCut(`Projetos · ${s.label}`))
+          seg.appendChild(part)
+
+          const li = h('li')
+          const b = h('button', { type: 'button', 'aria-label': `${s.label}: ${plural(s.n, 'projeto', 'projetos')}. Ver os projetos` })
+          const lab = h('span', { class: 'stage-legend__label' })
+          const k = h('span', { class: 'key' })
+          k.style.background = c(s.color)
+          lab.append(k, document.createTextNode(s.label))
+          lab.insertAdjacentHTML('beforeend', '<i data-lucide="chevron-right"></i>')
+          const strong = h('strong', {}, String(s.n))
+          strong.appendChild(h('small', {}, Math.round((s.n / total) * 100) + '%'))
+          b.append(lab, strong)
+          b.addEventListener('click', () => openCut(`Projetos · ${s.label}`))
+          li.appendChild(b)
+          legend.appendChild(li)
+        }
+      }
+
+      /* =====================================================================
+         4. CAPACIDADE DO TIME
+         ===================================================================== */
+      function renderCapacity() {
+        const box = document.getElementById('cap-list')
+        const maxOpen = Math.max(...D.team.map((t) => t.open))
+        for (const t of D.team) {
+          const row = h('div', { class: 'cap-row', 'aria-label': `Abrir ficha de ${t.name}` })
+          const name = h('span', { class: 'cap-row__name' }, t.name)
+          name.appendChild(h('small', {}, t.role))
+          const nums = h('span', { class: 'cap-row__nums' })
+          nums.innerHTML = `<span><b>${t.projects}</b> ${t.projects === 1 ? 'projeto' : 'projetos'}</span><span><b>${t.open}</b> ${t.open === 1 ? 'aberta' : 'abertas'}</span>` +
+            (t.late > 0 ? `<span class="late"><i data-lucide="circle-alert"></i>${t.late} ${t.late === 1 ? 'atrasada' : 'atrasadas'}</span>` : `<span class="zero">0 atrasadas</span>`)
+          const bar = h('div', { class: 'cap-bar', 'aria-hidden': 'true' })
+          const ok = h('span')
+          ok.style.width = ((t.open - t.late) / maxOpen) * 100 + '%'
+          ok.style.background = c('--chart-neutral')
+          bar.appendChild(ok)
+          if (t.late) {
+            const late = h('span')
+            late.style.width = (t.late / maxOpen) * 100 + '%'
+            late.style.background = c('--status-crit-ink')
+            bar.appendChild(late)
+          }
+          row.append(name, nums, bar)
+          bindRow(row, () => ({
+            title: t.name,
+            rows: [
+              { label: 'Projetos ativos', value: String(t.projects) },
+              { key: '--chart-neutral', label: 'Em dia', value: String(t.open - t.late) },
+              { key: '--status-crit-ink', label: 'Atrasadas', value: String(t.late) },
+            ],
+          }), `Ficha de ${t.name}`)
+          box.appendChild(row)
+        }
+      }
+
+      /* =====================================================================
+         5. BARRA-LISTA (fases, solicitações)
+         ===================================================================== */
+      function renderBarList(listId, rows, opts) {
+        const ul = document.getElementById(listId)
+        const max = Math.max(...rows.map((r) => r[1]))
+        for (const [label, n] of rows) {
+          const li = h('li', { 'aria-label': opts.aria(label, n) })
+          const fill = h('span', { class: 'blist__fill', 'aria-hidden': 'true' })
+          fill.style.width = (n / max) * 100 + '%'
+          li.append(fill, h('span', { class: 'blist__label' }, label), h('span', { class: 'blist__value' }, String(n)))
+          if (opts.cut) bindRow(li, () => ({ title: label, rows: [{ key: '--chart-accent', label: opts.unit, value: String(n) }], hint: opts.hint }), opts.cut(label))
+          else {
+            li.style.cursor = 'default'
+            li.tabIndex = 0
+            li.addEventListener('pointermove', (e) => tipShow({ title: label, rows: [{ key: '--chart-accent', label: opts.unit, value: String(n) }] }, e.clientX, e.clientY))
+            li.addEventListener('pointerleave', tipHide)
+          }
+          ul.appendChild(li)
+        }
+      }
+
+      /* =====================================================================
+         6. PROGRESSO DOS PROJETOS — medidor com marcas de 30% e 80%
+         ===================================================================== */
+      function renderProgress() {
+        const box = document.getElementById('prog-list')
+        for (const p of D.projects) {
+          const row = h('div', { class: 'prog-row', role: 'listitem', 'aria-label': `Abrir projeto ${p.name}` })
+          const nameCell = h('span', { style: 'min-width:0' })
+          nameCell.append(h('b', {}, p.name), h('small', {}, p.client))
+          const meter = h('div', { class: 'meter', 'aria-hidden': 'true' })
+          const fill = h('span')
+          fill.style.width = p.p + '%'
+          meter.appendChild(fill)
+          for (const t of [30, 80]) {
+            const tk = h('i', { class: 'meter__tick' })
+            tk.style.left = t + '%'
+            meter.appendChild(tk)
+          }
+          row.append(nameCell, h('span', { class: 'cell' }, p.phase), h('span', { class: 'cell' }, p.resp), meter, h('span', { class: 'pct' }, p.p + '%'))
+          row.tabIndex = 0
+          row.addEventListener('click', () => openCut(`Ficha do projeto ${p.name}`))
+          box.appendChild(row)
+        }
+      }
+
+      /* =====================================================================
+         7. FUNIL POR ETAPA — barra fina com linha de base
+         ===================================================================== */
+      function renderFunnel() {
+        const ol = document.getElementById('funnel')
+        const max = Math.max(...D.funnel.map((s) => s.n))
+        D.funnel.forEach((s, i) => {
+          const li = h('li', { class: 'f-row', 'aria-label': `${s.stage}: ${s.n} ${s.n === 1 ? 'negociação' : 'negociações'}, ${brl(s.value)}. Ver as negociações da etapa` })
+          const track = h('span', { class: 'f-row__track' })
+          if (s.n === 0) track.appendChild(h('span', { class: 'f-row__nil' }))
+          else {
+            const bar = h('span', { class: 'f-row__bar' })
+            bar.style.width = (s.n / max) * 100 + '%'
+            track.appendChild(bar)
+          }
+          const nums = h('span', { class: 'f-row__nums' })
+          nums.append(h('b', {}, String(s.n)), h('span', {}, s.n === 0 ? '—' : brlShort(s.value)))
+          li.append(h('span', { class: 'f-row__name' }, s.stage), track, nums)
+          bindRow(li, () => ({
+            title: s.stage,
+            rows: [
+              { label: 'Negociações', value: String(s.n) },
+              { label: 'Valor', value: brl(s.value) },
+              { label: 'Ticket médio', value: s.n ? brl(Math.round(s.value / s.n)) : '—' },
+            ],
+          }), `Negociações · etapa ${s.stage}`)
+          ol.appendChild(li)
+          if (i < D.funnel.length - 1) {
+            const conv = h('li', { class: 'f-conv', 'aria-label': `${D.conv[i]}% avançam para ${D.funnel[i + 1].stage}` })
+            const sp = h('span')
+            sp.innerHTML = '<i data-lucide="arrow-down"></i>'
+            sp.append(h('b', {}, D.conv[i] + '%'), document.createTextNode(' avançam para ' + D.funnel[i + 1].stage))
+            conv.appendChild(sp)
+            ol.appendChild(conv)
+          }
+        })
+      }
+
+      /* =====================================================================
+         8. DIÁRIO — barra segmentada alta (status das pendências)
+         ===================================================================== */
+      function renderIssues() {
+        const bar = document.getElementById('issue-bar')
+        const legend = document.getElementById('issue-legend')
+        const total = D.issues.reduce((a, s) => a + s.n, 0)
+        bar.setAttribute('aria-label', D.issues.map((s) => `${s.label} ${s.n}`).join(', '))
+        bar.replaceChildren()
+        legend.replaceChildren()
+        for (const s of D.issues) {
+          const part = h('span')
+          part.style.flex = s.n
+          part.style.background = c(s.color)
+          part.style.color = `var(${s.on})`
+          part.textContent = String(s.n)
+          part.addEventListener('pointermove', (e) =>
+            tipShow({ title: s.label, rows: [{ key: s.color, label: 'Pendências', value: `${s.n} de ${total}` }] }, e.clientX, e.clientY),
+          )
+          part.addEventListener('pointerleave', tipHide)
+          bar.appendChild(part)
+          const li = h('li')
+          const k = h('span', { class: 'key' })
+          k.style.background = c(s.color)
+          li.append(k, document.createTextNode(s.label))
+          legend.appendChild(li)
+        }
+        // número só onde cabe com folga (nunca cortado)
+        requestAnimationFrame(() => {
+          for (const part of bar.children) {
+            const w = part.getBoundingClientRect().width
+            if (w < 24) part.textContent = ''
+          }
+        })
+      }
+
+      /* =====================================================================
+         PALETA (moldura)
+         ===================================================================== */
+      function renderSwatches() {
+        const list = [
+          ['--chart-accent', '#3b5bc4 / #7b8ff0', 'série principal'],
+          ['--chart-accent-soft', '#93a4ea / #3a4f9e', 'degrau fraco'],
+          ['--chart-accent-strong', '#2f4aa8 / #9aaaf0', 'degrau forte'],
+          ['--chart-wash', '#e8ecfa / #1c2238', 'vão, trilho, lista'],
+          ['--chart-neutral', '#808b9c / #6b7685', 'comparação'],
+          ['--chart-ghost', '#cbd5e1 / #30343c', 'recessivo'],
+          ['--status-crit-ink', 'existente', 'atraso (status)'],
+          ['--border', 'existente', 'grade'],
+        ]
+        const ul = document.getElementById('swatches')
+        for (const [token, hex, role] of list) {
+          const li = h('li')
+          const i = h('i')
+          i.style.background = c(token)
+          if (token === '--border' || token === '--chart-wash') i.style.boxShadow = 'inset 0 0 0 1px hsl(var(--text-faint) / .4)'
+          const div = h('div', { style: 'min-width:0' })
+          div.append(h('b', {}, token), h('span', {}, `${role} · ${hex}`))
+          li.append(i, div)
+          ul.appendChild(li)
+        }
+      }
+
+      /* =====================================================================
+         MONTAGEM
+         ===================================================================== */
+      renderSwatches()
+      renderStages()
+      renderCapacity()
+      const phases = D.phases.filter((p) => p[1] > 0).sort((a, b) => b[1] - a[1])
+      renderBarList('phase-list', phases, {
+        unit: 'Projetos',
+        aria: (l, n) => `${l}: ${plural(n, 'projeto', 'projetos')}. Ver os projetos`,
+        cut: (l) => `Projetos · fase ${l}`,
+      })
+      const empty = D.phases.filter((p) => p[1] === 0).map((p) => p[0])
+      document.getElementById('phase-empty').textContent = `${plural(empty.length, 'fase sem projeto', 'fases sem projeto')}: ${empty.join(', ')}.`
+      renderProgress()
+      renderFunnel()
+      renderIssues()
+      renderBarList('req-list', D.requests, { unit: 'Solicitações', aria: (l, n) => `${l}: ${n}` })
+
+      const charts = [
+        [document.getElementById('chart-cash'), drawCash],
+        [document.getElementById('chart-wl'), drawWonLost],
+      ]
+      const ro = new ResizeObserver((entries) => {
+        for (const e of entries) {
+          const hit = charts.find(([b]) => b === e.target)
+          if (hit) hit[1](hit[0])
+        }
+      })
+      for (const [b] of charts) ro.observe(b)
+
+      /* Tema: começa pelo do sistema; o botão manda. */
+      const root = document.documentElement
+      function setTheme(t) {
+        root.classList.toggle('dark', t === 'dark')
+        document.querySelectorAll('[data-theme]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.theme === t)))
+      }
+      const params = new URLSearchParams(location.search)
+      setTheme(params.get('tema') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'))
+      document.querySelectorAll('[data-theme]').forEach((b) => b.addEventListener('click', () => setTheme(b.dataset.theme)))
+      window.addEventListener('scroll', tipHide, { passive: true })
+
+      lucide.createIcons()
+    </script>
+  </body>
+</html>
