@@ -20,6 +20,7 @@ import StatusBadge from '@/components/shared/StatusBadge'
 import { EntityLink, useOpenDetail, type DetailRef } from '@/components/shared/detail-window'
 import {
   ActiveFilterChips,
+  DateBasisSwitch,
   FilterBar,
   FilterEmptyState,
   Highlight,
@@ -168,6 +169,10 @@ const STATUS_RECORTE: Record<StatusParam, RecorteStatus> = {
   recebido: 'paid',
 }
 
+const DATE_BASIS = [
+  { value: 'vencimento', label: 'Vencimento' },
+  { value: 'pagamento', label: 'Pagamento' },
+] as const
 const STATUS_PARAMS = ['all', 'atraso', 'previsto', 'recebido'] as const
 type StatusParam = (typeof STATUS_PARAMS)[number]
 
@@ -631,6 +636,14 @@ export default function AccountsReceivable() {
               dateBy={porPagamento ? 'por pagamento' : 'por vencimento'}
               today={today}
               dataTour="receivables-period"
+              header={
+                <DateBasisSwitch
+                  label="Data do período"
+                  value={porPagamento ? 'pagamento' : 'vencimento'}
+                  options={DATE_BASIS}
+                  onChange={(basis) => filter.set({ por: basis === 'pagamento' ? 'pagamento' : '' })}
+                />
+              }
             />
             <FiltersPopover
               fields={filterFields}
