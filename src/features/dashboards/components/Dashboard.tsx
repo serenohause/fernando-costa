@@ -1,6 +1,6 @@
-import { useMemo, useState, type ReactNode } from "react";
-import { useNavigate } from "react-router";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState, type ReactNode } from 'react'
+import { useNavigate } from 'react-router'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   ArrowRight,
   Briefcase,
@@ -11,10 +11,10 @@ import {
   FolderKanban,
   TriangleAlert,
   Wallet,
-} from "lucide-react";
-import { format, parseISO } from "date-fns";
-import { z } from "zod";
-import ErrorState from "@/components/shared/ErrorState";
+} from 'lucide-react'
+import { format, parseISO } from 'date-fns'
+import { z } from 'zod'
+import ErrorState from '@/components/shared/ErrorState'
 import {
   ClickableStat,
   EntityLink,
@@ -22,24 +22,17 @@ import {
   refKey,
   useOpenDetail,
   type DetailRef,
-} from "@/components/shared/detail-window";
-import {
-  FilterBar,
-  PeriodPicker,
-  useFilterParams,
-} from "@/components/shared/filter-bar";
-import { Skeleton } from "@/components/ui/skeleton";
-import { useMenuPermissions } from "@/features/auth/hooks";
-import { recorteId } from "@/features/financial/recortes";
-import {
-  STALLED_DEFAULT,
-  serializeNegRecorte,
-} from "@/features/pipeline/recortes";
-import { TASK_PRIORITY, labelOf, type TaskPriority } from "@/lib/enums";
-import { createPageUrl } from "@/lib/page-url";
-import { presetToPeriod, todayLocal } from "@/lib/period";
-import { cn } from "@/lib/utils";
-import { useOverviewDashboard } from "../hooks";
+} from '@/components/shared/detail-window'
+import { FilterBar, PeriodPicker, useFilterParams } from '@/components/shared/filter-bar'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useMenuPermissions } from '@/features/auth/hooks'
+import { recorteId } from '@/features/financial/recortes'
+import { STALLED_DEFAULT, serializeNegRecorte } from '@/features/pipeline/recortes'
+import { TASK_PRIORITY, labelOf, type TaskPriority } from '@/lib/enums'
+import { createPageUrl } from '@/lib/page-url'
+import { presetToPeriod, todayLocal } from '@/lib/period'
+import { cn } from '@/lib/utils'
+import { useOverviewDashboard } from '../hooks'
 import {
   comparisonRecortePeriod,
   computeDelta,
@@ -50,22 +43,14 @@ import {
   sixMonthsCaption,
   weekdayShort,
   type Delta,
-} from "../overview";
-import { STALLED_DAYS } from "../list";
-import { serializeContratosRecorte, type ProjectStageKey } from "../recortes";
-import AttentionTile, {
-  AttentionStrip,
-  type AttentionStatus,
-} from "./AttentionTile";
-import CashFlowChart from "./CashFlowChart";
-import {
-  ChartDataTable,
-  ChartLegend,
-  HeadTools,
-  TableToggle,
-} from "./chart-parts";
-import DeltaText from "./DeltaText";
-import { ChartKey, TipHint, TipRow, TipTitle, usePanelTip } from "./PanelTip";
+} from '../overview'
+import { STALLED_DAYS } from '../list'
+import { serializeContratosRecorte, type ProjectStageKey } from '../recortes'
+import AttentionTile, { AttentionStrip, type AttentionStatus } from './AttentionTile'
+import CashFlowChart from './CashFlowChart'
+import { ChartDataTable, ChartLegend, HeadTools, TableToggle } from './chart-parts'
+import DeltaText from './DeltaText'
+import { ChartKey, TipHint, TipRow, TipTitle, usePanelTip } from './PanelTip'
 
 /*
   "VISÃO GERAL" — o redesenho aprovado em prototypes/paineis.html (tela #geral),
@@ -115,57 +100,51 @@ import { ChartKey, TipHint, TipRow, TipTitle, usePanelTip } from "./PanelTip";
   PeriodPicker sem busca, sem "Todo o período" e sem "Próximos" — painel olha o
   que já aconteceu. Padrão "Este mês"; o recorte vive na URL.
 */
-const PANEL_PERIOD_OPTIONS = { future: false, all: false };
-const NO_FIELDS = z.object({});
-const NO_DEFAULTS = {};
+const PANEL_PERIOD_OPTIONS = { future: false, all: false }
+const NO_FIELDS = z.object({})
+const NO_DEFAULTS = {}
 
 /* As três etapas na rampa ORDINAL do acento (prototypes/graficos.html):
    soft → accent → strong. */
 const STAGES: {
-  key: "notStarted" | "inProgress" | "completed";
-  label: string;
-  swatch: string;
-  recorte: ProjectStageKey;
+  key: 'notStarted' | 'inProgress' | 'completed'
+  label: string
+  swatch: string
+  recorte: ProjectStageKey
 }[] = [
   {
-    key: "notStarted",
-    label: "Não iniciado",
-    swatch: "bg-chart-accent-soft",
-    recorte: "nao-iniciado",
+    key: 'notStarted',
+    label: 'Não iniciado',
+    swatch: 'bg-chart-accent-soft',
+    recorte: 'nao-iniciado',
   },
   {
-    key: "inProgress",
-    label: "Em andamento",
-    swatch: "bg-chart-accent",
-    recorte: "andamento",
+    key: 'inProgress',
+    label: 'Em andamento',
+    swatch: 'bg-chart-accent',
+    recorte: 'andamento',
   },
   {
-    key: "completed",
-    label: "Finalizado",
-    swatch: "bg-chart-accent-strong",
-    recorte: "finalizado",
+    key: 'completed',
+    label: 'Finalizado',
+    swatch: 'bg-chart-accent-strong',
+    recorte: 'finalizado',
   },
-];
+]
 
-const recorte = (id: string): DetailRef => ({ kind: "recorte", id });
+const recorte = (id: string): DetailRef => ({ kind: 'recorte', id })
 
 export default function Dashboard() {
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const today = todayLocal();
-  const periodDefault = useMemo(
-    () => presetToPeriod("este-mes", today),
-    [today],
-  );
-  const periodConfig = useMemo(
-    () => ({ default: periodDefault, options: PANEL_PERIOD_OPTIONS }),
-    [periodDefault],
-  );
-  const filter = useFilterParams(NO_FIELDS, NO_DEFAULTS, periodConfig);
-  const picked = filter.period ?? periodDefault;
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const today = todayLocal()
+  const periodDefault = useMemo(() => presetToPeriod('este-mes', today), [today])
+  const periodConfig = useMemo(() => ({ default: periodDefault, options: PANEL_PERIOD_OPTIONS }), [periodDefault])
+  const filter = useFilterParams(NO_FIELDS, NO_DEFAULTS, periodConfig)
+  const picked = filter.period ?? periodDefault
   /* "Personalizado" ainda sem data não recorta nada: os números seguem o
      padrão até o primeiro dia ser escolhido. */
-  const period = picked.k === "custom" && !picked.from ? periodDefault : picked;
+  const period = picked.k === 'custom' && !picked.from ? periodDefault : picked
 
   const {
     comparison,
@@ -179,92 +158,74 @@ export default function Dashboard() {
     loading,
     isError,
     error,
-  } = useOverviewDashboard(period);
+  } = useOverviewDashboard(period)
 
-  const canExecutive = useMenuPermissions("dashboard_executive").canView;
-  const canCommercial = useMenuPermissions("dashboard_commercial").canView;
-  const openDetail = useOpenDetail();
+  const canExecutive = useMenuPermissions('dashboard_executive').canView
+  const canCommercial = useMenuPermissions('dashboard_commercial').canView
+  const openDetail = useOpenDetail()
 
-  const go = (page: string) => () => navigate(createPageUrl(page));
+  const go = (page: string) => () => navigate(createPageUrl(page))
 
   /* Os recortes do período escolhido, na régua de cada número (ver o
      cabeçalho): Recebido e Pago pelo pagamento, Previsto pelo vencimento. */
-  const cut = comparisonRecortePeriod(comparison);
-  const receivedRef = recorte(
-    recorteId({ side: "receber", status: "paid", period: cut }, today),
-  );
-  const forecastRef = recorte(
-    recorteId({ side: "receber", status: "all", period: cut }, today),
-  );
-  const paidRef = recorte(
-    recorteId({ side: "pagar", status: "paid", period: cut }, today),
-  );
-  const closedRef = recorte(
-    serializeContratosRecorte({ k: "fechados", period: cut }, today),
-  );
+  const cut = comparisonRecortePeriod(comparison)
+  const receivedRef = recorte(recorteId({ side: 'receber', status: 'paid', period: cut }, today))
+  const forecastRef = recorte(recorteId({ side: 'receber', status: 'all', period: cut }, today))
+  const paidRef = recorte(recorteId({ side: 'pagar', status: 'paid', period: cut }, today))
+  const closedRef = recorte(serializeContratosRecorte({ k: 'fechados', period: cut }, today))
   const negBase = {
     period: cut,
     stage: null,
     stalledDays: STALLED_DEFAULT,
     ownerId: null,
-  };
-  const conversionRef = recorte(
-    serializeNegRecorte({ ...negBase, kind: "fechadas" }),
-  );
+  }
+  const conversionRef = recorte(serializeNegRecorte({ ...negBase, kind: 'fechadas' }))
   const stalledRef = recorte(
     serializeNegRecorte({
       ...negBase,
-      kind: "paradas",
+      kind: 'paradas',
       stalledDays: STALLED_DAYS,
     }),
-  );
-  const cashRef = (key: string, series: "received" | "paid") =>
+  )
+  const cashRef = (key: string, series: 'received' | 'paid') =>
     recorte(
       recorteId(
         {
-          side: series === "received" ? "receber" : "pagar",
-          status: "paid",
+          side: series === 'received' ? 'receber' : 'pagar',
+          status: 'paid',
           period: monthKeyPeriod(key),
         },
         today,
       ),
-    );
-  const inPeriod = comparison.periodName;
+    )
+  const inPeriod = comparison.periodName
 
   /* "vs nov" / "vs. os 7 dias anteriores" — a referência curta do delta de
      cada KPI (a regra de comparação mora em `comparisonWindow`). */
-  const ref = comparison.reference;
-  const isMonth = comparison.kind === "month";
+  const ref = comparison.reference
+  const isMonth = comparison.kind === 'month'
   const moneyScope = !isMonth
     ? comparison.rangeLabel
     : comparison.inProgress
       ? `Até ${comparison.cutoffLabel}`
-      : "Mês inteiro";
-  const moneySubtitle = `${moneyScope} · ${comparison.comparedLong}`;
-  const commercialSubtitle = `${comparison.periodLabel} · ${comparison.comparedTo}`;
-  const scopeWord = isMonth ? "do mês" : "do período";
-  const inProgressMonth = cashFlow.find((point) => point.inProgress);
+      : 'Mês inteiro'
+  const moneySubtitle = `${moneyScope} · ${comparison.comparedLong}`
+  const commercialSubtitle = `${comparison.periodLabel} · ${comparison.comparedTo}`
+  const scopeWord = isMonth ? 'do mês' : 'do período'
+  const inProgressMonth = cashFlow.find((point) => point.inProgress)
 
-  const stageTotal =
-    projectStages.notStarted +
-    projectStages.inProgress +
-    projectStages.completed;
-  const stagePct = (n: number) =>
-    stageTotal > 0 ? Math.round((n / stageTotal) * 100) : 0;
-  const { bind: bindStageTip, node: stageTipNode } = usePanelTip();
-  const [cashTable, setCashTable] = useState(false);
+  const stageTotal = projectStages.notStarted + projectStages.inProgress + projectStages.completed
+  const stagePct = (n: number) => (stageTotal > 0 ? Math.round((n / stageTotal) * 100) : 0)
+  const { bind: bindStageTip, node: stageTipNode } = usePanelTip()
+  const [cashTable, setCashTable] = useState(false)
 
   return (
     <div>
       {/* Cabeçalho: título à esquerda, o período à direita a partir de lg. */}
       <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div>
-          <h1 className="m-0 text-2xl font-bold leading-8 tracking-tight text-foreground">
-            Visão Geral
-          </h1>
-          <p className="mt-1 text-muted-foreground">
-            Visão executiva consolidada
-          </p>
+          <h1 className="m-0 text-2xl font-bold leading-8 tracking-tight text-foreground">Visão Geral</h1>
+          <p className="mt-1 text-muted-foreground">Visão executiva consolidada</p>
         </div>
         <div className="flex shrink-0 flex-wrap gap-2 max-sm:flex-col max-sm:items-stretch">
           <FilterBar label="Período da Visão Geral">
@@ -296,37 +257,33 @@ export default function Dashboard() {
           description="Os números do painel não puderam ser lidos agora."
           error={error}
           onRetry={() => {
-            void queryClient.invalidateQueries();
+            void queryClient.invalidateQueries()
           }}
         />
       ) : (
         <div className="flex flex-col gap-6 lg:gap-8 [&>*]:min-w-0">
           {/* FAIXA DE ATENÇÃO */}
-          <AttentionStrip
-            label="Precisa de atenção"
-            cols={3}
-            loading={loading.attention}
-          >
+          <AttentionStrip label="Precisa de atenção" cols={3} loading={loading.attention}>
             <>
               <AttentionTile
-                status={attentionStatus(attention.overdueCount, "crit")}
+                status={attentionStatus(attention.overdueCount, 'crit')}
                 label="Contas em atraso"
                 value={attention.overdueCount}
                 sub={`${formatBRLShort(attention.overdueValue)} a receber`}
                 hint="Ver recebíveis em atraso"
-                to={recorte("atraso")}
+                to={recorte('atraso')}
                 dataTour="overview-overdue"
               />
               <AttentionTile
-                status={attentionStatus(attention.atRiskCount, "warn")}
+                status={attentionStatus(attention.atRiskCount, 'warn')}
                 label="Projetos em risco"
                 value={attention.atRiskCount}
                 sub={`de ${attention.activeProjectsCount} ativos`}
                 hint="Ver os projetos em risco"
-                to={recorte("projetos.risco")}
+                to={recorte('projetos.risco')}
               />
               <AttentionTile
-                status={attentionStatus(attention.stalledCount, "warn")}
+                status={attentionStatus(attention.stalledCount, 'warn')}
                 label="Negociações paradas +30 dias"
                 value={attention.stalledCount}
                 sub={`${formatBRLShort(attention.stalledValue)} parados`}
@@ -339,29 +296,18 @@ export default function Dashboard() {
           {/* DINHEIRO DO MÊS */}
           <section aria-labelledby="h-money" data-tour="overview-finance">
             <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-              <h2
-                id="h-money"
-                className="flex items-center gap-2 text-base font-semibold"
-              >
-                <Wallet
-                  className="size-[1.125rem] shrink-0 text-soft"
-                  aria-hidden="true"
-                />
+              <h2 id="h-money" className="flex items-center gap-2 text-base font-semibold">
+                <Wallet className="size-[1.125rem] shrink-0 text-soft" aria-hidden="true" />
                 Dinheiro {scopeWord}
               </h2>
-              <p className="text-[0.75rem] text-muted-foreground">
-                {moneySubtitle}
-              </p>
+              <p className="text-[0.75rem] text-muted-foreground">{moneySubtitle}</p>
             </div>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-[1fr_1fr_1fr_1.35fr] lg:gap-4">
               <Kpi
                 loading={loading.money}
                 label="Recebido"
                 value={formatBRL(money.received.value)}
-                delta={computeDelta(
-                  money.received.value,
-                  money.received.previous,
-                )}
+                delta={computeDelta(money.received.value, money.received.previous)}
                 reference={ref}
                 to={receivedRef}
                 hint={`Recebido ${formatBRL(money.received.value)}: ver as parcelas recebidas em ${inPeriod}`}
@@ -370,10 +316,7 @@ export default function Dashboard() {
                 loading={loading.money}
                 label="Previsto"
                 value={formatBRL(money.forecast.value)}
-                delta={computeDelta(
-                  money.forecast.value,
-                  money.forecast.previous,
-                )}
+                delta={computeDelta(money.forecast.value, money.forecast.previous)}
                 reference={ref}
                 to={forecastRef}
                 hint={`Previsto ${formatBRL(money.forecast.value)}: ver as parcelas que vencem em ${inPeriod}`}
@@ -384,7 +327,7 @@ export default function Dashboard() {
                 label="Pago"
                 value={formatBRL(money.paid.value)}
                 delta={computeDelta(money.paid.value, money.paid.previous, {
-                  goodWhen: "down",
+                  goodWhen: 'down',
                 })}
                 reference={ref}
                 to={paidRef}
@@ -395,8 +338,7 @@ export default function Dashboard() {
                 hero
                 label={
                   <>
-                    Resultado{" "}
-                    <span className="font-normal">(recebido − pago)</span>
+                    Resultado <span className="font-normal">(recebido − pago)</span>
                   </>
                 }
                 value={formatBRL(money.result.value)}
@@ -407,27 +349,18 @@ export default function Dashboard() {
           </section>
 
           {/* FLUXO DE CAIXA — último no celular */}
-          <section
-            aria-labelledby="h-cash"
-            className={cn(CARD, "max-md:order-10")}
-          >
+          <section aria-labelledby="h-cash" className={cn(CARD, 'max-md:order-10')}>
             <div className={CHART_HEAD}>
               <div>
                 <h2 id="h-cash" className={CARD_TITLE}>
                   <ChartLine className={CARD_TITLE_ICON} aria-hidden="true" />
                   Fluxo de caixa
                 </h2>
-                <p className={CARD_SUB}>
-                  {sixMonthsCaption(comparison.period)} · clique num ponto para
-                  ver as contas
-                </p>
+                <p className={CARD_SUB}>{sixMonthsCaption(comparison.period)} · clique num ponto para ver as contas</p>
               </div>
               <HeadTools>
                 <ChartLegend items={CASH_LEGEND} />
-                <TableToggle
-                  pressed={cashTable}
-                  onToggle={() => setCashTable((on) => !on)}
-                />
+                <TableToggle pressed={cashTable} onToggle={() => setCashTable((on) => !on)} />
               </HeadTools>
             </div>
             <div className={CARD_BODY}>
@@ -435,7 +368,7 @@ export default function Dashboard() {
                 <Skeleton className="h-[240px] w-full max-[500px]:h-[200px]" />
               ) : cashTable ? (
                 <ChartDataTable
-                  columns={["Mês", "Recebido", "Pago", "Resultado"]}
+                  columns={['Mês', 'Recebido', 'Pago', 'Resultado']}
                   rows={cashFlow.map((d) => [
                     d.full,
                     formatBRL(d.received),
@@ -444,15 +377,12 @@ export default function Dashboard() {
                   ])}
                 />
               ) : (
-                <CashFlowChart
-                  data={cashFlow}
-                  open={(point, series) => cashRef(point.key, series)}
-                />
+                <CashFlowChart data={cashFlow} open={(point, series) => cashRef(point.key, series)} />
               )}
               {inProgressMonth ? (
                 <p className="mt-2 text-[0.75rem] text-muted-foreground">
-                  * {inProgressMonth.full.split(" ")[0]} em andamento, até{" "}
-                  {comparison.todayLabel}. Trecho tracejado = mês parcial.
+                  * {inProgressMonth.full.split(' ')[0]} em andamento, até {comparison.todayLabel}. Trecho tracejado =
+                  mês parcial.
                 </p>
               ) : null}
             </div>
@@ -460,11 +390,7 @@ export default function Dashboard() {
 
           {/* COMERCIAL DO MÊS + PROJETOS POR ETAPA — depois das entregas no celular */}
           <div className="grid gap-6 max-md:order-5 lg:grid-cols-2">
-            <section
-              aria-labelledby="h-com"
-              className={cn(CARD, "flex flex-col")}
-              data-tour="overview-commercial"
-            >
+            <section aria-labelledby="h-com" className={cn(CARD, 'flex flex-col')} data-tour="overview-commercial">
               <div className={CARD_HEAD}>
                 <div>
                   <h2 id="h-com" className={CARD_TITLE}>
@@ -474,7 +400,7 @@ export default function Dashboard() {
                   <p className={CARD_SUB}>{commercialSubtitle}</p>
                 </div>
               </div>
-              <div className={cn(CARD_BODY, "flex-1")}>
+              <div className={cn(CARD_BODY, 'flex-1')}>
                 {loading.commercial ? (
                   <Skeleton className="h-[4.5rem] w-full" />
                 ) : (
@@ -482,66 +408,44 @@ export default function Dashboard() {
                     <MiniKpi
                       label="Contratos fechados"
                       value={commercial.contractsCount.value}
-                      delta={computeDelta(
-                        commercial.contractsCount.value,
-                        commercial.contractsCount.previous,
-                        { kind: "abs" },
-                      )}
+                      delta={computeDelta(commercial.contractsCount.value, commercial.contractsCount.previous, {
+                        kind: 'abs',
+                      })}
                       to={closedRef}
                       hint={`Contratos fechados ${commercial.contractsCount.value}: ver os contratos fechados em ${inPeriod}`}
                     />
                     <MiniKpi
                       label="Valor fechado"
                       value={formatBRLShort(commercial.contractsValue.value)}
-                      delta={computeDelta(
-                        commercial.contractsValue.value,
-                        commercial.contractsValue.previous,
-                      )}
+                      delta={computeDelta(commercial.contractsValue.value, commercial.contractsValue.previous)}
                       to={closedRef}
                       hint={`Valor fechado ${formatBRL(commercial.contractsValue.value)}: ver os contratos fechados em ${inPeriod}`}
                     />
                     <MiniKpi
                       label="Conversão"
                       value={`${Math.round(commercial.conversion.value)}%`}
-                      delta={computeDelta(
-                        commercial.conversion.value,
-                        commercial.conversion.previous,
-                        { kind: "pp" },
-                      )}
+                      delta={computeDelta(commercial.conversion.value, commercial.conversion.previous, { kind: 'pp' })}
                       to={conversionRef}
                       hint={`Conversão ${Math.round(commercial.conversion.value)}%: ver as negociações ganhas e perdidas em ${inPeriod}`}
                     />
                   </div>
                 )}
               </div>
-              {canCommercial ? (
-                <CardFoot onClick={go("DashboardComercial")}>
-                  Ver painel comercial
-                </CardFoot>
-              ) : null}
+              {canCommercial ? <CardFoot onClick={go('DashboardComercial')}>Ver painel comercial</CardFoot> : null}
             </section>
 
-            <section
-              aria-labelledby="h-stage"
-              className={cn(CARD, "flex flex-col")}
-              data-tour="overview-stages"
-            >
+            <section aria-labelledby="h-stage" className={cn(CARD, 'flex flex-col')} data-tour="overview-stages">
               <div className={CARD_HEAD}>
                 <div>
                   <h2 id="h-stage" className={CARD_TITLE}>
-                    <FolderKanban
-                      className={CARD_TITLE_ICON}
-                      aria-hidden="true"
-                    />
-                    Projetos por etapa{" "}
-                    <span className="font-normal text-muted-foreground tabular-nums">
-                      · {stageTotal}
-                    </span>
+                    <FolderKanban className={CARD_TITLE_ICON} aria-hidden="true" />
+                    Projetos por etapa{' '}
+                    <span className="font-normal text-muted-foreground tabular-nums">· {stageTotal}</span>
                   </h2>
                   <p className={CARD_SUB}>Cada projeto em uma etapa só</p>
                 </div>
               </div>
-              <div className={cn(CARD_BODY, "flex-1")}>
+              <div className={cn(CARD_BODY, 'flex-1')}>
                 {loading.stages ? (
                   <Skeleton className="h-[4.5rem] w-full" />
                 ) : (
@@ -553,52 +457,41 @@ export default function Dashboard() {
                     <div
                       className="mt-1 mb-4 flex h-2 gap-[2px]"
                       role="img"
-                      aria-label={STAGES.map(
-                        (s) => `${s.label} ${projectStages[s.key]}`,
-                      ).join(", ")}
+                      aria-label={STAGES.map((s) => `${s.label} ${projectStages[s.key]}`).join(', ')}
                     >
                       {stageTotal === 0 ? (
                         <span className="block h-full flex-1 bg-chart-wash" />
                       ) : (
-                        STAGES.filter((s) => projectStages[s.key] > 0).map(
-                          (s) => (
-                            <span
-                              key={s.key}
-                              className={cn(
-                                "block h-full cursor-pointer hover:brightness-[1.08]",
-                                s.swatch,
-                              )}
-                              style={{ flex: projectStages[s.key] }}
-                              onClick={() =>
-                                openDetail(
-                                  recorte(`projetos.etapa.${s.recorte}`),
-                                )
-                              }
-                              {...bindStageTip(() => (
-                                <>
-                                  <TipTitle>{s.label}</TipTitle>
-                                  <TipRow
-                                    swatch={s.swatch}
-                                    label="Projetos"
-                                    value={`${projectStages[s.key]} de ${stageTotal}`}
-                                  />
-                                  <TipHint>Clique para ver os projetos</TipHint>
-                                </>
-                              ))}
-                            />
-                          ),
-                        )
+                        STAGES.filter((s) => projectStages[s.key] > 0).map((s) => (
+                          <span
+                            key={s.key}
+                            className={cn('block h-full cursor-pointer hover:brightness-[1.08]', s.swatch)}
+                            style={{ flex: projectStages[s.key] }}
+                            onClick={() => openDetail(recorte(`projetos.etapa.${s.recorte}`))}
+                            {...bindStageTip(() => (
+                              <>
+                                <TipTitle>{s.label}</TipTitle>
+                                <TipRow
+                                  swatch={s.swatch}
+                                  label="Projetos"
+                                  value={`${projectStages[s.key]} de ${stageTotal}`}
+                                />
+                                <TipHint>Clique para ver os projetos</TipHint>
+                              </>
+                            ))}
+                          />
+                        ))
                       )}
                     </div>
                     <ul className="m-0 grid list-none grid-cols-3 gap-3 p-0">
                       {STAGES.map((s) => {
-                        const to = recorte(`projetos.etapa.${s.recorte}`);
+                        const to = recorte(`projetos.etapa.${s.recorte}`)
                         return (
                           <li key={s.key} className="min-w-0">
                             <button
                               type="button"
                               {...{ [FICHA_ATTR]: refKey(to) }}
-                              aria-label={`${s.label}: ${plural(projectStages[s.key], "projeto", "projetos")}. Ver os projetos`}
+                              aria-label={`${s.label}: ${plural(projectStages[s.key], 'projeto', 'projetos')}. Ver os projetos`}
                               onClick={() => openDetail(to)}
                               className="group -m-1.5 flex w-[calc(100%+0.75rem)] cursor-pointer flex-col gap-0.5 rounded-md border border-transparent p-1.5 text-left [font:inherit] text-inherit transition-colors hover:border-faint hover:bg-elevated focus-visible:shadow-[0_0_0_1px_var(--color-ring)] focus-visible:outline-none"
                             >
@@ -618,34 +511,24 @@ export default function Dashboard() {
                               </strong>
                             </button>
                           </li>
-                        );
+                        )
                       })}
                     </ul>
                   </>
                 )}
               </div>
-              {canExecutive ? (
-                <CardFoot onClick={go("DashboardExecutivo")}>
-                  Ver painel executivo
-                </CardFoot>
-              ) : null}
+              {canExecutive ? <CardFoot onClick={go('DashboardExecutivo')}>Ver painel executivo</CardFoot> : null}
             </section>
           </div>
 
           {/* PRÓXIMAS ENTREGAS */}
-          <section
-            aria-labelledby="h-del"
-            className={CARD}
-            data-tour="overview-deliveries"
-          >
+          <section aria-labelledby="h-del" className={CARD} data-tour="overview-deliveries">
             <div className={CARD_HEAD}>
               <div>
                 <h2 id="h-del" className={CARD_TITLE}>
                   <Clock className={CARD_TITLE_ICON} aria-hidden="true" />
-                  Próximas entregas · 15 dias{" "}
-                  <span className="font-normal text-muted-foreground tabular-nums">
-                    · {upcomingDeliveriesCount}
-                  </span>
+                  Próximas entregas · 15 dias{' '}
+                  <span className="font-normal text-muted-foreground tabular-nums">· {upcomingDeliveriesCount}</span>
                 </h2>
               </div>
             </div>
@@ -658,67 +541,49 @@ export default function Dashboard() {
                 </div>
               ) : upcomingDeliveries.length === 0 ? (
                 <p className="m-0 flex items-center gap-2 py-1 text-[0.875rem] text-muted-foreground">
-                  <CalendarCheck
-                    className="size-4 shrink-0 text-faint"
-                    aria-hidden="true"
-                  />
+                  <CalendarCheck className="size-4 shrink-0 text-faint" aria-hidden="true" />
                   Nenhuma entrega nos próximos 15 dias.
                 </p>
               ) : (
                 <ul className="m-0 list-none p-0">
                   {upcomingDeliveries.map(({ task, daysRemaining }) => {
-                    const due = parseISO(task.due_date!);
+                    const due = parseISO(task.due_date!)
                     /* A linha inteira abre a ficha da tarefa (botão esticado
                        por baixo, `.hit-btn` do protótipo); o nome do projeto
                        fica por cima e abre a ficha do projeto. */
-                    const to: DetailRef = { kind: "tarefa", id: task.id };
+                    const to: DetailRef = { kind: 'tarefa', id: task.id }
                     return (
                       <li
                         key={task.id}
                         className="relative grid cursor-pointer grid-cols-[auto_1fr_auto] items-center gap-3.5 rounded-md border-t px-2 py-2.5 first:border-t-0 hover:bg-muted [&:has(>button[data-hit]:focus-visible)]:shadow-[0_0_0_1px_var(--color-ring)]"
                       >
                         <span className="w-11 rounded-md bg-muted py-1 text-center leading-[1.1]">
-                          <b className="block text-[1rem] tabular-nums">
-                            {format(due, "dd")}
-                          </b>
-                          <span className="text-[0.6875rem] text-muted-foreground lowercase">
-                            {weekdayShort(due)}
-                          </span>
+                          <b className="block text-[1rem] tabular-nums">{format(due, 'dd')}</b>
+                          <span className="text-[0.6875rem] text-muted-foreground lowercase">{weekdayShort(due)}</span>
                         </span>
                         <span className="min-w-0">
                           <span className="block truncate text-[0.875rem] font-medium">
                             {task.project ? (
-                              <EntityLink
-                                to={{ kind: "projeto", id: task.project.id }}
-                                className="relative z-[1]"
-                              >
+                              <EntityLink to={{ kind: 'projeto', id: task.project.id }} className="relative z-[1]">
                                 {task.project.name}
                               </EntityLink>
                             ) : (
-                              "Sem projeto"
+                              'Sem projeto'
                             )}
                           </span>
                           <span className="block truncate text-[0.75rem] text-muted-foreground">
-                            {task.title} ·{" "}
-                            {task.responsible?.name ?? "Sem responsável"} ·
-                            Prioridade{" "}
-                            {labelOf(
-                              TASK_PRIORITY,
-                              task.priority as TaskPriority,
-                            )}
+                            {task.title} · {task.responsible?.name ?? 'Sem responsável'} · Prioridade{' '}
+                            {labelOf(TASK_PRIORITY, task.priority as TaskPriority)}
                           </span>
                         </span>
                         <span className="text-right text-[0.8125rem] whitespace-nowrap tabular-nums">
                           {daysRemaining <= 3 ? (
                             <span className="inline-flex items-center gap-1 font-medium whitespace-nowrap text-status-warn-ink">
-                              <TriangleAlert
-                                className="size-[0.8125rem] shrink-0"
-                                aria-hidden="true"
-                              />
-                              em {plural(daysRemaining, "dia", "dias")}
+                              <TriangleAlert className="size-[0.8125rem] shrink-0" aria-hidden="true" />
+                              em {plural(daysRemaining, 'dia', 'dias')}
                             </span>
                           ) : (
-                            `em ${plural(daysRemaining, "dia", "dias")}`
+                            `em ${plural(daysRemaining, 'dia', 'dias')}`
                           )}
                         </span>
                         <button
@@ -730,7 +595,7 @@ export default function Dashboard() {
                           className="absolute inset-0 cursor-pointer rounded-[inherit] outline-none"
                         />
                       </li>
-                    );
+                    )
                   })}
                 </ul>
               )}
@@ -740,49 +605,38 @@ export default function Dashboard() {
       )}
       {stageTipNode}
     </div>
-  );
+  )
 }
 
 /* Zero é "Em dia"; acima de zero, o nível que a decisão do usuário deu ao item. */
-function attentionStatus(
-  count: number,
-  level: "crit" | "warn",
-): AttentionStatus {
-  return count > 0 ? level : "ok";
+function attentionStatus(count: number, level: 'crit' | 'warn'): AttentionStatus {
+  return count > 0 ? level : 'ok'
 }
 
 /* As classes do `.card` do protótipo — shadow-xs é o `0 1px 2px` de lá. */
-const CARD = "min-w-0 rounded-xl border bg-card shadow-xs";
-const CARD_HEAD =
-  "flex items-start justify-between gap-3 px-5 pt-[1.125rem] pb-3";
+const CARD = 'min-w-0 rounded-xl border bg-card shadow-xs'
+const CARD_HEAD = 'flex items-start justify-between gap-3 px-5 pt-[1.125rem] pb-3'
 /* `.card__head` de prototypes/graficos.html: quebra a legenda e o botão
    "Tabela" para baixo do título quando não cabem ao lado. */
-const CHART_HEAD =
-  "flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-5 pt-[1.125rem] pb-3";
+const CHART_HEAD = 'flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-5 pt-[1.125rem] pb-3'
 
 /* A legenda do Fluxo de caixa: traço para as linhas, quadrado lavado (com o
    contorno do acento a 35%) para a faixa do resultado. */
 const CASH_LEGEND = [
-  { label: "Recebido", swatch: "bg-chart-accent", line: true },
-  { label: "Pago", swatch: "bg-chart-neutral", line: true },
+  { label: 'Recebido', swatch: 'bg-chart-accent', line: true },
+  { label: 'Pago', swatch: 'bg-chart-neutral', line: true },
   {
-    label: "Resultado",
-    swatch: "bg-chart-wash",
-    keyClassName: "inset-ring inset-ring-chart-accent/35",
+    label: 'Resultado',
+    swatch: 'bg-chart-wash',
+    keyClassName: 'inset-ring inset-ring-chart-accent/35',
   },
-];
-const CARD_TITLE = "m-0 flex items-center gap-2 text-[0.9375rem] font-semibold";
-const CARD_TITLE_ICON = "size-4 shrink-0 text-soft";
-const CARD_SUB = "mt-0.5 text-[0.75rem] text-muted-foreground";
-const CARD_BODY = "px-5 pb-5";
+]
+const CARD_TITLE = 'm-0 flex items-center gap-2 text-[0.9375rem] font-semibold'
+const CARD_TITLE_ICON = 'size-4 shrink-0 text-soft'
+const CARD_SUB = 'mt-0.5 text-[0.75rem] text-muted-foreground'
+const CARD_BODY = 'px-5 pb-5'
 
-function CardFoot({
-  onClick,
-  children,
-}: {
-  onClick: () => void;
-  children: ReactNode;
-}) {
+function CardFoot({ onClick, children }: { onClick: () => void; children: ReactNode }) {
   return (
     <div className="flex justify-end border-t px-5 py-2.5">
       <button
@@ -794,7 +648,7 @@ function CardFoot({
         <ArrowRight className="size-3.5 shrink-0" aria-hidden="true" />
       </button>
     </div>
-  );
+  )
 }
 
 function Kpi({
@@ -808,49 +662,47 @@ function Kpi({
   to,
   hint,
 }: {
-  label: ReactNode;
-  value: string;
-  delta: Delta;
-  reference: string;
-  hero?: boolean;
-  loading: boolean;
-  className?: string;
+  label: ReactNode
+  value: string
+  delta: Delta
+  reference: string
+  hero?: boolean
+  loading: boolean
+  className?: string
   /* O recorte por trás do número (`button.kpi` do protótipo): o cartão vira
      botão com chevron. Carregando, é cartão parado. */
-  to?: DetailRef;
-  hint?: string;
+  to?: DetailRef
+  hint?: string
 }) {
   const classes = cn(
     CARD,
-    "flex flex-col gap-1 px-[1.125rem] py-4 lg:px-6 lg:py-5",
-    hero && "bg-elevated max-lg:order-first max-lg:col-span-2",
+    'flex flex-col gap-1 px-[1.125rem] py-4 lg:px-6 lg:py-5',
+    hero && 'bg-elevated max-lg:order-first max-lg:col-span-2',
     className,
-  );
+  )
   /* `span` com display de bloco, e não `p`: dentro de um <button> só cabe
      conteúdo de frase. */
   const body = (
     <>
       <span
         className={cn(
-          "m-0 flex flex-wrap items-center gap-1.5 text-[0.875rem] font-medium text-muted-foreground",
-          to && !loading && "pr-5",
+          'm-0 flex flex-wrap items-center gap-1.5 text-[0.875rem] font-medium text-muted-foreground',
+          to && !loading && 'pr-5',
         )}
       >
         {label}
       </span>
       {loading ? (
         <>
-          <Skeleton className={cn("w-32", hero ? "h-10" : "h-8")} />
+          <Skeleton className={cn('w-32', hero ? 'h-10' : 'h-8')} />
           <Skeleton className="h-[1.125rem] w-20" />
         </>
       ) : (
         <>
           <span
             className={cn(
-              "m-0 block font-bold tracking-tight whitespace-nowrap text-foreground tabular-nums",
-              hero
-                ? "text-[2rem] leading-10 lg:text-[2.25rem]"
-                : "text-2xl leading-8",
+              'm-0 block font-bold tracking-tight whitespace-nowrap text-foreground tabular-nums',
+              hero ? 'text-[2rem] leading-10 lg:text-[2.25rem]' : 'text-2xl leading-8',
             )}
           >
             {value}
@@ -861,22 +713,19 @@ function Kpi({
         </>
       )}
     </>
-  );
+  )
   if (to && !loading) {
     return (
       <ClickableStat
         to={to}
-        label={hint ?? ""}
-        className={cn(
-          classes,
-          "focus-visible:shadow-[0_0_0_1px_var(--color-ring)] focus-visible:outline-none",
-        )}
+        label={hint ?? ''}
+        className={cn(classes, 'focus-visible:shadow-[0_0_0_1px_var(--color-ring)] focus-visible:outline-none')}
       >
         {body}
       </ClickableStat>
-    );
+    )
   }
-  return <div className={classes}>{body}</div>;
+  return <div className={classes}>{body}</div>
 }
 
 /*
@@ -891,13 +740,13 @@ function MiniKpi({
   to,
   hint,
 }: {
-  label: string;
-  value: ReactNode;
-  delta: Delta;
-  to?: DetailRef;
-  hint?: string;
+  label: string
+  value: ReactNode
+  delta: Delta
+  to?: DetailRef
+  hint?: string
 }) {
-  const openDetail = useOpenDetail();
+  const openDetail = useOpenDetail()
   const body = (
     <>
       <span className="m-0 flex items-center gap-1 text-[0.75rem] text-muted-foreground">
@@ -916,8 +765,8 @@ function MiniKpi({
         <DeltaText delta={delta} />
       </span>
     </>
-  );
-  if (!to) return <div>{body}</div>;
+  )
+  if (!to) return <div>{body}</div>
   return (
     <button
       type="button"
@@ -928,5 +777,5 @@ function MiniKpi({
     >
       {body}
     </button>
-  );
+  )
 }

@@ -1,18 +1,8 @@
-import type { ReactNode } from "react";
-import {
-  ChevronRight,
-  CircleAlert,
-  CircleCheck,
-  TriangleAlert,
-} from "lucide-react";
-import { Skeleton } from "@/components/ui/skeleton";
-import {
-  FICHA_ATTR,
-  refKey,
-  useOpenDetail,
-  type DetailRef,
-} from "@/components/shared/detail-window";
-import { cn } from "@/lib/utils";
+import type { ReactNode } from 'react'
+import { ChevronRight, CircleAlert, CircleCheck, TriangleAlert } from 'lucide-react'
+import { Skeleton } from '@/components/ui/skeleton'
+import { FICHA_ATTR, refKey, useOpenDetail, type DetailRef } from '@/components/shared/detail-window'
+import { cn } from '@/lib/utils'
 
 /*
   O LADRILHO DA FAIXA DE ATENÇÃO — o elemento de assinatura de
@@ -36,29 +26,29 @@ import { cn } from "@/lib/utils";
   pessoa pode ler quem decide é a RLS. Marca `data-ficha` para o foco voltar ao
   ladrilho quando a janela fecha.
 */
-export type AttentionStatus = "crit" | "warn" | "ok";
+export type AttentionStatus = 'crit' | 'warn' | 'ok'
 
 const STATUS = {
   crit: {
     Icon: CircleAlert,
-    word: "Crítico",
-    ink: "text-status-crit-ink",
+    word: 'Crítico',
+    ink: 'text-status-crit-ink',
   },
   warn: {
     Icon: TriangleAlert,
-    word: "Atenção",
-    ink: "text-status-warn-ink",
+    word: 'Atenção',
+    ink: 'text-status-warn-ink',
   },
   ok: {
     Icon: CircleCheck,
-    word: "Em dia",
-    ink: "text-status-ok-ink",
+    word: 'Em dia',
+    ink: 'text-status-ok-ink',
   },
-} as const;
+} as const
 
 /* O cartão da faixa: um só, com os alertas lado a lado (empilhados no
    celular), separados por fio. */
-const COLS = { 3: "md:grid-cols-3", 5: "md:grid-cols-5" } as const;
+const COLS = { 3: 'md:grid-cols-3', 5: 'md:grid-cols-5' } as const
 
 export function AttentionStrip({
   label,
@@ -67,25 +57,25 @@ export function AttentionStrip({
   dataTour,
   children,
 }: {
-  label: string;
-  cols: keyof typeof COLS;
-  loading: boolean;
-  dataTour?: string;
-  children: ReactNode;
+  label: string
+  cols: keyof typeof COLS
+  loading: boolean
+  dataTour?: string
+  children: ReactNode
 }) {
-  if (loading) return <Skeleton className="h-[5.5rem] rounded-xl" />;
+  if (loading) return <Skeleton className="h-[5.5rem] rounded-xl" />
   return (
     <section
       aria-label={label}
       data-tour={dataTour}
       className={cn(
-        "grid overflow-hidden rounded-xl border bg-card divide-y divide-border md:divide-x md:divide-y-0",
+        'grid overflow-hidden rounded-xl border bg-card divide-y divide-border md:divide-x md:divide-y-0',
         COLS[cols],
       )}
     >
       {children}
     </section>
-  );
+  )
 }
 
 export default function AttentionTile({
@@ -98,25 +88,25 @@ export default function AttentionTile({
   to,
   dataTour,
 }: {
-  status: AttentionStatus;
-  label: string;
-  value: ReactNode;
-  sub?: ReactNode;
-  hint: string;
-  onClick?: () => void;
-  to?: DetailRef;
-  dataTour?: string;
+  status: AttentionStatus
+  label: string
+  value: ReactNode
+  sub?: ReactNode
+  hint: string
+  onClick?: () => void
+  to?: DetailRef
+  dataTour?: string
 }) {
-  const openDetail = useOpenDetail();
-  const s = STATUS[status];
-  const open = to ? () => openDetail(to) : onClick;
+  const openDetail = useOpenDetail()
+  const s = STATUS[status]
+  const open = to ? () => openDetail(to) : onClick
   const content = (
     <>
       <span className="min-w-0">
         <span className="block text-[0.8125rem] font-medium text-soft">
           <span
             className={cn(
-              "mb-px flex items-center gap-1 text-[0.6875rem] font-semibold uppercase tracking-wider",
+              'mb-px flex items-center gap-1 text-[0.6875rem] font-semibold uppercase tracking-wider',
               s.ink,
             )}
           >
@@ -126,30 +116,24 @@ export default function AttentionTile({
           {label}
         </span>
         <span className="mt-0.5 flex flex-wrap items-baseline gap-2">
-          <strong className="text-[1.375rem] font-bold leading-[1.2] tracking-[-0.02em] tabular-nums">
-            {value}
-          </strong>
-          {sub ? (
-            <span className="text-[0.8125rem] text-soft tabular-nums">
-              {sub}
-            </span>
-          ) : null}
+          <strong className="text-[1.375rem] font-bold leading-[1.2] tracking-[-0.02em] tabular-nums">{value}</strong>
+          {sub ? <span className="text-[0.8125rem] text-soft tabular-nums">{sub}</span> : null}
         </span>
       </span>
     </>
-  );
+  )
 
   /* `line-height: normal`: no protótipo o ladrilho é um <button> sem reset, e
      herda o entrelinha padrão do navegador — é a altura aprovada. */
   const base =
-    "[line-height:normal] relative grid w-full grid-cols-[1fr_auto] items-center gap-3 px-4 py-3.5 text-left text-inherit";
+    '[line-height:normal] relative grid w-full grid-cols-[1fr_auto] items-center gap-3 px-4 py-3.5 text-left text-inherit'
 
   if (!open) {
     return (
       <div className={base} data-tour={dataTour}>
         {content}
       </div>
-    );
+    )
   }
 
   return (
@@ -161,14 +145,11 @@ export default function AttentionTile({
       {...(to ? { [FICHA_ATTR]: refKey(to) } : {})}
       className={cn(
         base,
-        "group cursor-pointer transition-colors duration-150 hover:bg-elevated focus-visible:bg-elevated focus-visible:shadow-[inset_0_0_0_1px_var(--color-ring)] focus-visible:outline-none",
+        'group cursor-pointer transition-colors duration-150 hover:bg-elevated focus-visible:bg-elevated focus-visible:shadow-[inset_0_0_0_1px_var(--color-ring)] focus-visible:outline-none',
       )}
     >
       {content}
-      <ChevronRight
-        className="size-4 shrink-0 text-faint group-hover:text-foreground"
-        aria-hidden="true"
-      />
+      <ChevronRight className="size-4 shrink-0 text-faint group-hover:text-foreground" aria-hidden="true" />
     </button>
-  );
+  )
 }
