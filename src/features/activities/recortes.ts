@@ -262,7 +262,7 @@ export function atvRecorteSubtitle(def: AtvRecorteDef, today: string): string {
       if (def.period.k === 'all') return 'Prazo antes de hoje · ainda não concluídas'
       const cut = lateCutDay(def.period, today)
       return cut === today
-        ? `Prazo vencido em ${formatBr(cut)} · ainda não concluídas`
+        ? 'Prazo antes de hoje · ainda não concluídas'
         : `Prazo vencido em ${formatBr(cut)} · não concluídas até esse dia`
     }
     case 'prazo':
