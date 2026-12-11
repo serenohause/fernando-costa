@@ -1,5 +1,8 @@
-import type { MouseEvent, ReactNode } from 'react'
+import { isValidElement, type MouseEvent, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
+import { Highlight } from '@/components/shared/filter-bar/Highlight'
+import { Sig } from '@/components/shared/Sigilo'
+import { isPrivate, privateName, type NameKind } from '@/lib/privacy'
 import { cn } from '@/lib/utils'
 import { FICHA_ATTR, useOpenDetail } from './context'
 import { refKey, type DetailRef } from './refs'
@@ -17,6 +20,32 @@ import { refKey, type DetailRef } from './refs'
 
   Cor nenhuma: o app não tem link azul (autocrítica do protótipo).
 */
+/*
+  MODO PRIVACIDADE (prototypes/privacidade.html): o link de entidade sabe o
+  tipo e o id do que aponta, então mascara o nome aqui, num lugar só — cliente,
+  projeto, negociação e fornecedor viram "Cliente K7F". O texto pode vir puro
+  ou num <Highlight> (busca): com o modo ligado sai a máscara, sem realce.
+*/
+const MASKED_KIND: Partial<Record<DetailRef['kind'], NameKind>> = {
+  cliente: 'client',
+  projeto: 'project',
+  negociacao: 'negotiation',
+  fornecedor: 'supplier',
+}
+
+function maskChildren(to: DetailRef, children: ReactNode): ReactNode {
+  const kind = MASKED_KIND[to.kind]
+  if (!kind || !isPrivate()) return children
+  const text =
+    typeof children === 'string'
+      ? children
+      : isValidElement<{ text?: string | null }>(children) && children.type === Highlight
+        ? children.props.text
+        : null
+  if (text == null) return children
+  return <Sig>{privateName(kind, to.id || null, text)}</Sig>
+}
+
 export function EntityLink({
   to,
   children,
@@ -33,6 +62,7 @@ export function EntityLink({
   dataTour?: string
 }) {
   const openDetail = useOpenDetail()
+  children = maskChildren(to, children)
   if (!enabled)
     return (
       <span className={className} data-tour={dataTour}>

@@ -1,4 +1,5 @@
 import { format, parseISO } from 'date-fns'
+import { MASK, isPrivate } from './privacy.ts'
 
 /*
   DIVERGÊNCIA CONSCIENTE, registrada no relatório do módulo 2.
@@ -43,7 +44,7 @@ export function formatDateBR(value: string | null | undefined): string {
   mesma saída aqui ("R$ 0,00"), mas `||` também engoliria um zero legítimo em
   qualquer outro uso.
 */
-export function formatCurrencyBRL(
+export function formatCurrencyBRLReal(
   value: number | null | undefined,
   { withCents = true }: { withCents?: boolean } = {},
 ): string {
@@ -52,6 +53,22 @@ export function formatCurrencyBRL(
     currency: 'BRL',
     ...(withCents ? {} : { minimumFractionDigits: 0, maximumFractionDigits: 0 }),
   }).format(value ?? 0)
+}
+
+/*
+  MODO PRIVACIDADE (prototypes/privacidade.html): o formatador de TELA devolve
+  "R$ ••••" com o modo ligado — 4 bullets fixos, comprimento variável revelaria
+  a ordem de grandeza. A regra fica aqui, num lugar só, e não em cada tela.
+
+  O `...Real` é para o que NÃO é tela: PDF e exportação (saem com dado real,
+  decisão 7), formulário (só abre depois do "Mostrar só neste formulário",
+  decisão 4) e texto que vai para o banco.
+*/
+export function formatCurrencyBRL(
+  value: number | null | undefined,
+  options: { withCents?: boolean } = {},
+): string {
+  return isPrivate() ? MASK.money : formatCurrencyBRLReal(value, options)
 }
 
 /*
@@ -84,9 +101,13 @@ export function normalizeText(value: string | null | undefined): string {
   R$ 1.333,33) mostra os centavos, porque arredondar dinheiro numa ficha de
   cobrança faz o número da ficha discordar do da lista.
 */
-export function formatCurrencyWhole(value: number | null | undefined): string {
+export function formatCurrencyWholeReal(value: number | null | undefined): string {
   const v = value ?? 0
-  return formatCurrencyBRL(v, { withCents: Math.round(v * 100) % 100 !== 0 })
+  return formatCurrencyBRLReal(v, { withCents: Math.round(v * 100) % 100 !== 0 })
+}
+
+export function formatCurrencyWhole(value: number | null | undefined): string {
+  return isPrivate() ? MASK.money : formatCurrencyWholeReal(value)
 }
 
 /* "05/12" e "sex" — a coluna de data das linhas da janela. Sem fuso: a coluna

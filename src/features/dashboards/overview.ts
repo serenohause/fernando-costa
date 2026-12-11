@@ -8,6 +8,7 @@ import {
   todayLocal,
   type Period,
 } from '../../lib/period.ts'
+import { MASK, isPrivate } from '../../lib/privacy.ts'
 import type { ContractRow } from '@/features/contracts/types'
 import { contractClosedIn } from './recortes.ts'
 import type { NegotiationRow } from '@/features/pipeline/types'
@@ -471,12 +472,15 @@ const nf1 = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFr
 
 /* "R$ 38.400" — o `brl` do protótipo: inteiro, sem centavos. */
 export function formatBRL(value: number): string {
+  /* Modo privacidade: "R$ ••••", sem sinal (saldo negativo também é dado). */
+  if (isPrivate()) return MASK.money
   return `${value < 0 ? '−' : ''}R$ ${nf0.format(Math.abs(Math.round(value)))}`
 }
 
 /* "R$ 84,2 mil", "R$ 872 mil", "R$ 1,3 mi" — o `brlShort` do protótipo, para
    eixo, subtítulo de ladrilho e mini-KPI. */
 export function formatBRLShort(value: number): string {
+  if (isPrivate()) return MASK.money
   const sign = value < 0 ? '−' : ''
   const v = Math.abs(value)
   if (v === 0) return 'R$ 0'
