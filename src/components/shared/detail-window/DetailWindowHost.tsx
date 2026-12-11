@@ -132,6 +132,39 @@ export default function DetailWindowHost() {
 
   const ExternalComponent = external?.Component
 
+  /* O nível externo saiu e a janela ficou: o foco volta ao botão que o abriu
+     (a marca gravada no `push`), ou ao título. A pilha da janela não mudou,
+     então o efeito de cima não dispara. */
+  const hadExternal = useRef(false)
+  useEffect(() => {
+    const had = hadExternal.current
+    hadExternal.current = Boolean(ExternalComponent)
+    if (!had || ExternalComponent || !open) return
+    const index = windowStack.length - 1
+    const frame = requestAnimationFrame(() => {
+      const mark = fromRef.current.get(index)
+      fromRef.current.delete(index)
+      const dialog = document.querySelector('[data-detail-window]')
+      const el = mark && dialog
+        ? dialog.querySelectorAll<HTMLElement>(`[${FICHA_ATTR}="${CSS.escape(mark.key)}"]`)[mark.nth]
+        : null
+      if (el) el.focus()
+      else focusTitle()
+    })
+    return () => cancelAnimationFrame(frame)
+    // Só quando o nível externo entra ou sai.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ExternalComponent])
+
+  /*
+    Com um nível EXTERNO por cima (a gaveta do Diário), a janela desce para
+    baixo dela: a gaveta (Sheet) vive em 40000, e a janela, no 50000 dos
+    diálogos. Sem isto a gaveta abriria ESCONDIDA atrás da janela. Os
+    formulários abertos de dentro de uma ficha continuam por cima, porque são
+    Dialog (50000) montados depois.
+  */
+  const z = ExternalComponent ? 39990 : 50000
+
   return (
     <>
       <DialogPrimitive.Root
@@ -143,11 +176,11 @@ export default function DetailWindowHost() {
         <DialogPrimitive.Portal>
           <DialogPrimitive.Overlay
             className="fixed inset-0 bg-black/80 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:duration-150"
-            style={{ zIndex: 50000 }}
+            style={{ zIndex: z }}
           />
           <div
             className="pointer-events-none fixed inset-0 flex items-center justify-center p-4 max-sm:p-0"
-            style={{ zIndex: 50001 }}
+            style={{ zIndex: z + 1 }}
           >
             {renderer && View && level ? (
               <DialogPrimitive.Content

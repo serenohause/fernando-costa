@@ -275,6 +275,18 @@ export function ProgressLine({ percent, note }: { percent: number; note?: ReactN
   )
 }
 
+/* As iniciais do avatar, pela regra do protótipo (`initials`): até duas
+   palavras com mais de duas letras ("de", "da" ficam de fora). */
+export function initialsOf(name: string): string {
+  return name
+    .split(' ')
+    .filter((w) => w.length > 2 || w === name)
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join('')
+    .toUpperCase()
+}
+
 export function People({ children }: { children: ReactNode }) {
   return <div className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">{children}</div>
 }

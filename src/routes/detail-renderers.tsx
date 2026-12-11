@@ -13,6 +13,7 @@ import ContratoFicha, { useContratoLabel } from '@/features/contracts/components
 import ContaPagarFicha, { useContaPagarLabel } from '@/features/financial/components/fichas/ContaPagarFicha'
 import ParcelaFicha, { useParcelaLabel } from '@/features/financial/components/fichas/ParcelaFicha'
 import DiarioExterno, { useDiarioLabel } from '@/features/projects/components/fichas/DiarioExterno'
+import ProjetoFicha, { useProjetoLabel } from '@/features/projects/components/fichas/ProjetoFicha'
 import TarefaFicha, { useTarefaLabel } from '@/features/projects/components/fichas/TarefaFicha'
 
 /*
@@ -62,7 +63,14 @@ export const DETAIL_RENDERERS: DetailRenderers = {
     useLabel: useContratoLabel,
     View: ContratoFicha,
   },
-  projeto: { word: 'Projeto', icon: FolderKanban, size: 'ficha', noun: 'o projeto', useLabel: nada, View: Pendente },
+  projeto: {
+    word: 'Projeto',
+    icon: FolderKanban,
+    size: 'ficha',
+    noun: 'o projeto',
+    useLabel: useProjetoLabel,
+    View: ProjetoFicha,
+  },
   cliente: { word: 'Cliente', icon: UserRound, size: 'ficha', noun: 'o cliente', useLabel: nada, View: Pendente },
   tarefa: {
     word: 'Tarefa',
