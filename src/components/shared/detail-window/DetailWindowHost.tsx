@@ -3,8 +3,7 @@ import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { ArrowLeft, ChevronRight, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { FICHA_ATTR, InsideDetailWindow, useDetailWindowInternal } from './context'
-import { ListFilterScope } from './ListFilter'
-import type { ListFilterState } from './list-filter-core'
+import { ListFilterStore, type StoredListFilter } from '@/components/shared/list-filter'
 import { LevelMeta, TITLE_ID } from './parts'
 import { directionOf, refKey, type DetailRef } from './refs'
 import type { DetailRenderer } from './types'
@@ -27,12 +26,14 @@ import type { DetailRenderer } from './types'
   - voltar: foco no link que tinha aberto o nível de cima, se ainda existe;
   - fechar: foco no elemento de fora que abriu a janela.
 
-  FILTRO DAS LISTAS (prototypes/janelas-filtro.html): o host guarda o filtro de
-  cada lista POR NÍVEL (`ListFilterScope`), fora da URL. Voltar a um nível
-  devolve a lista como estava; nível que sai da pilha (ou a janela fechada)
-  perde o seu. Esc com texto na busca de uma lista limpa a busca e NÃO fecha;
-  com a busca vazia fecha como sempre. "/" leva o foco à busca da primeira
-  lista — atalho que só existe com a janela aberta.
+  FILTRO DAS LISTAS (prototypes/janelas-filtro-v2.html): o host guarda o
+  filtro, a ordem e a rolagem de cada lista POR NÍVEL (`ListFilterStore`), fora
+  da URL. Voltar a um nível devolve a lista como estava; nível que sai da pilha
+  (ou a janela fechada) perde o seu. Esc em CAMADAS: com um menu ou a sheet do
+  filtro aberta, fecha só ela (é outra camada do Radix); com texto na busca de
+  uma lista, limpa a busca e NÃO fecha; com tudo limpo, fecha. "/" leva o foco
+  à busca da primeira lista — atalho que só existe com a janela aberta, fora de
+  campo e fora de um menu.
 */
 
 function isEditable(el: Element | null): boolean {
@@ -146,7 +147,7 @@ export default function DetailWindowHost() {
   }, [stack.length, fromRef])
 
   /* O filtro de cada lista, por nível: `índice:ficha|lista`. */
-  const filterStore = useRef(new Map<string, ListFilterState>())
+  const filterStore = useRef(new Map<string, StoredListFilter>())
   const levelPrefixes = windowStack.map((item, index) => `${index}:${refKey(item)}`)
   useEffect(() => {
     const alive = new Set(levelPrefixes)
@@ -164,7 +165,9 @@ export default function DetailWindowHost() {
     if (!open) return
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return
-      if (isEditable(document.activeElement)) return
+      const active = document.activeElement
+      if (isEditable(active)) return
+      if (active instanceof HTMLElement && active.closest('[role="menu"], [role="dialog"]:not([data-detail-window])')) return
       const input = document.querySelector<HTMLInputElement>('[data-detail-window] [data-list-search]')
       if (!input) return
       event.preventDefault()
@@ -280,9 +283,9 @@ export default function DetailWindowHost() {
                   ) : null}
                   <InsideDetailWindow.Provider value={true}>
                     <LevelMeta.Provider value={renderer}>
-                      <ListFilterScope.Provider value={filterScope}>
+                      <ListFilterStore.Provider value={filterScope}>
                         <View id={level.id} />
-                      </ListFilterScope.Provider>
+                      </ListFilterStore.Provider>
                     </LevelMeta.Provider>
                   </InsideDetailWindow.Provider>
                 </div>

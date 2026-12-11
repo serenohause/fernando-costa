@@ -1,9 +1,15 @@
+import type { ReactNode } from 'react'
 import { X } from 'lucide-react'
+import { cn } from '@/lib/utils'
 
 /*
   CHIPS REMOVÍVEIS (protótipo, item 5): SÓ dos campos de dentro de "Filtros".
   Busca, período e status já mostram o próprio valor no controle, e repetir em
   chip seria poluição. Some quando nada está ativo.
+
+  Na LINHA DE LEITURA do filtro de lista (prototypes/janelas-filtro-v2.html) a
+  mesma fileira vem com a contagem na frente (`lead`), fica mesmo sem chip e
+  quebra linha junto com ela.
 */
 
 export type ActiveFilter = {
@@ -19,16 +25,22 @@ export function ActiveFilterChips({
   items,
   onClear,
   onAfterRemove,
+  lead,
+  className,
 }: {
   items: ActiveFilter[]
   onClear: () => void
   /* Para onde vai o foco depois de remover o último (o botão Filtros). */
   onAfterRemove?: () => void
+  /* O que vem antes dos chips na mesma fileira (a contagem da lista). */
+  lead?: ReactNode
+  className?: string
 }) {
-  if (!items.length) return null
+  if (!items.length && !lead) return null
 
   return (
-    <div className="-mt-1 mb-4 flex flex-wrap items-center gap-1.5 text-[0.8125rem]">
+    <div className={cn('-mt-1 mb-4 flex flex-wrap items-center gap-1.5 text-[0.8125rem]', className)}>
+      {lead}
       {items.map((item) => (
         <span
           key={item.key}
@@ -59,13 +71,15 @@ export function ActiveFilterChips({
           </button>
         </span>
       ))}
-      <button
-        type="button"
-        onClick={onClear}
-        className="cursor-pointer rounded-sm border-0 bg-transparent px-1.5 py-1 text-[0.8125rem] font-medium text-soft underline decoration-faint underline-offset-[3px] hover:text-foreground"
-      >
-        Limpar filtros
-      </button>
+      {items.length ? (
+        <button
+          type="button"
+          onClick={onClear}
+          className="cursor-pointer rounded-sm border-0 bg-transparent px-1.5 py-1 text-[0.8125rem] font-medium text-soft underline decoration-faint underline-offset-[3px] hover:text-foreground"
+        >
+          Limpar filtros
+        </button>
+      ) : null}
     </div>
   )
 }

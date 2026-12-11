@@ -241,6 +241,19 @@ export function Money({ children, large = false }: { children: ReactNode; large?
   )
 }
 
+/* A NOTA DA ORDENAÇÃO na linha de apoio (prototypes/janelas-filtro-v2.html,
+   `.sortkey`): ordenar por algo que a linha não mostra faz a linha mostrar
+   ("parada há 12 dias"). Vem depois de um " · ". */
+export function SortNote({ note }: { note: string | null | undefined }) {
+  if (!note) return null
+  return (
+    <>
+      {' · '}
+      <span className="font-medium text-soft">{note}</span>
+    </>
+  )
+}
+
 export function LateText({ children }: { children: ReactNode }) {
   return <span className="font-medium text-rose-600 dark:text-rose-400">{children}</span>
 }
@@ -438,18 +451,42 @@ function LeadText({ title, meta }: { title: ReactNode; meta: ReactNode }) {
 
 /* ── Recorte ───────────────────────────────────────────────────────────── */
 
+/*
+  O RESUMO ENCOLHE (prototypes/janelas-filtro-v2.html, `.wcut.is-compact`): no
+  recorte com filtro, ao rolar a lista os números grandes viram uma linha só
+  ("Valor em negociação R$ 1.302.000 · Quantidade 12 negociações"); no celular
+  já nascem assim. Quem decide é o FilteredCut, pelo contexto.
+*/
+export const CutCompact = createContext(false)
+
 export function CutSummary({ children }: { children: ReactNode }) {
-  return <div className="flex flex-wrap items-end gap-x-8 gap-y-2">{children}</div>
+  const compact = useContext(CutCompact)
+  return (
+    <div className={cn('flex flex-wrap', compact ? 'items-baseline gap-x-5 gap-y-1' : 'items-end gap-x-8 gap-y-2')}>
+      {children}
+    </div>
+  )
 }
 
 export function CutNumber({ label, value, small = false }: { label: ReactNode; value: ReactNode; small?: boolean }) {
+  const compact = useContext(CutCompact)
   return (
-    <div className="flex flex-col gap-0.5">
-      <span className="inline-flex items-center gap-1.5 text-[0.8125rem] text-muted-foreground">{label}</span>
+    <div className={cn('flex', compact ? 'flex-row items-baseline gap-1.5' : 'flex-col gap-0.5')}>
+      <span
+        className={cn(
+          'inline-flex items-center gap-1.5 text-muted-foreground transition-[font-size] duration-150 ease-out',
+          compact ? 'text-xs' : 'text-[0.8125rem]',
+        )}
+      >
+        {label}
+      </span>
       <strong
         className={cn(
-          'leading-[1.15] font-bold tracking-[-0.02em] whitespace-nowrap tabular-nums max-sm:text-2xl',
-          small ? 'text-xl' : 'text-[1.75rem]',
+          'font-bold whitespace-nowrap tabular-nums transition-[font-size] duration-150 ease-out',
+          compact
+            ? 'text-base tracking-[-0.01em]'
+            : cn('tracking-[-0.02em] max-sm:text-2xl', small ? 'text-xl' : 'text-[1.75rem]'),
+          'leading-[1.15]',
         )}
       >
         {value}
