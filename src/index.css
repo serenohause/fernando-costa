@@ -446,6 +446,16 @@
 
   --animate-accordion-down: accordion-down 0.2s ease-out;
   --animate-accordion-up: accordion-up 0.2s ease-out;
+  /* O lampejo do que acabou de mudar (prototypes/fluxo-etapa.html: `.is-new`
+     1,2s e `.section-flash` 1,4s) — o fundo parte de `--muted` e some. */
+  --animate-flash: flash 1.2s ease-out;
+  --animate-flash-section: flash 1.4s ease-out;
+
+  @keyframes flash {
+    from {
+      background-color: hsl(var(--muted));
+    }
+  }
 
   @keyframes accordion-down {
     from {

@@ -107,6 +107,7 @@
     "test:asaas": "node tests/asaas-regras.mjs",
     "test:lp-telefone": "node tests/lp-telefone.mjs",
     "test:fluxo-rolagem": "node tests/fluxo-rolagem.mjs",
+    "test:fluxo-etapa": "node tests/fluxo-etapa-seletor.mjs",
     "test:mapa-balao": "node tests/mapa-balao.mjs",
     "test:revisao-ambiente": "node tests/revisao-ambiente.mjs",
     "test:tarefa-atrasada": "node tests/tarefa-atrasada.mjs",

@@ -26,14 +26,15 @@ import {
 import { useMenuPermissions } from '@/features/auth/hooks'
 import { useKanbanBoard, useOperationalTags } from '@/features/kanban/hooks'
 import { phaseLabelIn } from '@/features/kanban/board'
-import { tagStyleOf } from '@/features/kanban/types'
+import { columnSwatchClass, tagStyleOf } from '@/features/kanban/types'
 import { useCollaborators } from '@/features/team/hooks'
 import { OPERATIONAL_TAG, TASK_PRIORITY, labelOf, type TaskPriority } from '@/lib/enums'
-import { operationalTagOptions } from '../../flow'
+import { operationalTagOptions, stageOptionsFor, taskColumnOf } from '../../flow'
 import {
   describeTaskError,
   useDeleteTask,
   useProjectProgress,
+  useProjectRooms,
   useProjects,
   useTaskDetail,
   useUpdateTask,
@@ -41,7 +42,7 @@ import {
 import { isTaskOverdue } from '../../list'
 import { PRIORITY_STYLES, currentChecklist, tagIconOf } from '../../task-card-style'
 import type { TaskInput, TaskRow } from '../../types'
-import TaskCard, { TaskCardTitle } from '../TaskCard'
+import TaskCard, { TaskCardTitle, type TaskStage } from '../TaskCard'
 import TaskForm, { operationalCandidates, toFormValues } from '../TaskForm'
 import { useTaskCardActions } from '../useTaskCardActions'
 
@@ -82,6 +83,9 @@ function TarefaConteudo({ task }: { task: TaskRow }) {
   const progressByProject = useProjectProgress().data
   const collaborators = useCollaborators().data ?? []
   const actions = useTaskCardActions(collaborators)
+  /* Os ambientes do projeto entram nos objetivos das etapas que os mostram —
+     os mesmos que o quadro passa ao arraste. */
+  const rooms = useProjectRooms().data ?? []
 
   const [editing, setEditing] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -110,6 +114,34 @@ function TarefaConteudo({ task }: { task: TaskRow }) {
         Icon: tagIconOf(task.operational_tag),
       }
     : null
+
+  /*
+    O SELETOR DE ETAPA (prototypes/fluxo-etapa.html). Lista e trava saem de
+    `stageOptionsFor` (flow.ts), que decide com `moveTaskToPhase` — o mesmo do
+    arraste —, e a gravação é a do arraste (`moveTask`). Sem o quadro carregado
+    não há o que oferecer, e a linha fica parada mostrando a etapa.
+  */
+  const currentColumnKey = taskColumnOf(task)
+  const currentColumn = boardColumns.find((candidate) => candidate.key === currentColumnKey)
+  const swatchOfLabel = (label: string | null) =>
+    columnSwatchClass(boardColumns.find((candidate) => candidate.label === label)?.color ?? 'slate')
+  const stage: TaskStage = {
+    value: {
+      label: phaseLabelIn(boardColumns, currentColumnKey),
+      swatchClass: columnSwatchClass(currentColumn?.color ?? 'slate'),
+      sub:
+        currentColumnKey === 'finished'
+          ? `parou em ${phaseLabelIn(boardColumns, task.phase)}`
+          : currentColumn && !currentColumn.is_active
+            ? 'fora do quadro'
+            : null,
+    },
+    options: stageOptionsFor(task, boardColumns, rooms),
+    phaseLabel: (phase) => phaseLabelIn(boardColumns, phase),
+    swatchOf: columnSwatchClass,
+    swatchOfLabel,
+    onMove: (move, callbacks) => actions.moveTask(move, task.project_id, callbacks),
+  }
 
   const submitEdit = (input: TaskInput) =>
     updateMutation.mutate(
@@ -175,6 +207,7 @@ function TarefaConteudo({ task }: { task: TaskRow }) {
         responsibles={operationalCandidates(collaborators)}
         isOverdue={isTaskOverdue(task)}
         canEdit={canEdit}
+        stage={stage}
         onToggleChecklistItem={actions.toggleChecklistItem}
         onSetReviewMark={actions.setReviewMark}
         onChangeResponsible={(collaboratorId) => actions.changeResponsible(task, collaboratorId)}
