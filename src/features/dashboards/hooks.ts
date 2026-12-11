@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { subMonths } from 'date-fns'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
+import { fetchAllPages } from '@/lib/fetch-all'
 import { useCurrentCollaborator } from '@/features/auth/hooks'
 import { useCollaborators } from '@/features/team/hooks'
 import { useContracts } from '@/features/contracts/hooks'
@@ -105,11 +106,11 @@ import type {
   função pura ela reproduz, e a correspondência entre as duas foi conferida linha
   a linha contra o banco antes de entrar.
 
-  O QUE CONTINUA COM TETO, e está no relatório do módulo: tudo que é SOMA de
-  valor (pipeline do funil, ganho e perdido do mês, financeiro do painel Geral) e
-  tudo que é agregação POR PROJETO (o crachá "N atividades abertas" de cada linha
-  da Evolução dos Projetos). Nenhum dos dois é contagem — o PostgREST não soma nem
-  agrupa sem uma view ou função nova, e inventá-la aqui é decisão do usuário.
+  O QUE É SOMA OU AGREGAÇÃO (pipeline do funil, ganho e perdido, financeiro,
+  a Capacidade do time, o crachá "N atividades abertas" por projeto) continua
+  saindo de lista — o PostgREST não soma nem agrupa sem view nova —, mas a
+  lista desce INTEIRA, em páginas (`fetchAllPages`), e só com as linhas que a
+  conta usa. Teto silencioso de 500 não existe mais nas listas dos painéis.
 
   PERMISSÃO. Nenhum recorte de visibilidade acontece aqui: quem decide o que cada
   pessoa lê é a RLS, que já está no ar — e ela vale igual para `count` e para
@@ -422,57 +423,45 @@ export function useFunnelCounts() {
 /* ── As duas leituras próprias deste módulo ────────────────────────────── */
 
 /*
-  As atividades como o bloco "Evolução dos Projetos" precisa delas — e por que
-  `useActivities` não serve.
+  As atividades que o Painel Executivo agrega POR PESSOA e POR PROJETO — e por
+  que `useActivities` não serve.
 
-  UM CONSUMIDOR SÓ, DEPOIS QUE OS CARTÕES VIRARAM CONTAGEM: `progressMetrics`, que
-  cruza as atividades por `project_id` para o crachá "N atividades abertas" de
-  cada linha da lista de projetos. Os quatro cartões do topo saíam daqui e hoje
-  saem de `useActivityCounts`.
+  DOIS CONSUMIDORES: a Capacidade do time (`teamCapacity`, abertas e atrasadas
+  de cada pessoa no fim do período) e o crachá "N atividades abertas" de cada
+  linha da Evolução dos Projetos (`progressMetrics`). Agregação por pessoa ou
+  por projeto não é `count` com WHERE, então a lista desce — mas SÓ O QUE AS
+  CONTAS OLHAM: atividade viva e ainda aberta no fim da janela (`status` não
+  concluído, ou concluída depois do fim do dia de corte). É o mesmo WHERE de
+  `openAtEnd`, que os cartões de contagem usam; concluída antes do corte não
+  entra em conta nenhuma destas duas e não desce.
 
-  RECORTE ENXUTO DE COLUNAS, sem os quatro embeds de `useActivities`: nenhum
-  bloco renderizado deste painel mostra nome de atividade, de responsável ou de
-  projeto — só contagens, cruzadas por `project_id`. Trazer os embeds seria
-  baixar quatro joins por linha, 500 linhas, para somar inteiros.
+  SEM TETO, EM PÁGINAS (`fetchAllPages`). O teto de 500 que havia aqui cortava
+  a lista com o banco já em 547 atividades, e a Capacidade do time e a ficha
+  "Atividades atrasadas" passavam a contar menos que o cartão. A ordem é a
+  chave estável (`id`), que a paginação exige.
 
-  ORDEM E TETO. `Atividade.list('-data_conclusao_real')` é como o original
-  carrega. Aqui é o mesmo campo (`completed_at`), com o NULLS FIRST que o
-  Postgres aplica por padrão em DESC — o que põe as atividades ABERTAS na frente.
-  É deliberado: das três contagens por projeto, duas ("abertas" e "atrasadas")
-  olham atividade em aberto, então se o teto cortar alguma coisa é melhor que
-  corte atividade velha já concluída.
+  A JANELA ENTRA NA CHAVE (`endIso`): mudar o período pede a lista de novo.
 
-  ESTE É O TETO QUE SOBROU no painel executivo, e ele continua de pé: passadas
-  500 atividades, os crachás por projeto contam menos do que existe. Agregação por
-  projeto não é `count` com WHERE — precisa de `group by`, ou seja, de uma view
-  nova, e isso é decisão do usuário. Está no relatório do módulo.
-
-  A EXCLUÍDA NÃO DESCE MAIS: a consulta ganhou `deleted_at is null`, o mesmo
-  critério que agora vale nas contagens (ver `aliveActivityCountQuery`). Ela vinha
-  porque o cartão "Concluídas" do original precisava distinguir excluída de viva
-  dentro da mesma consulta ("Incluir todas atividades (excluídas ou não) para
-  métricas", DashboardExecutivo.jsx:96); esse critério deixou de existir no
-  módulo. O único consumidor restante já descartava as excluídas em memória
-  (`alive`, em `progressMetrics`), então nenhum número muda — o que muda é a
-  excluída deixar de ocupar lugar dentro do teto de 500 linhas.
+  RECORTE ENXUTO DE COLUNAS, sem os embeds de `useActivities`: nenhum bloco
+  daqui mostra nome de atividade — só contagens.
 */
 const DASHBOARD_ACTIVITY_COLUMNS =
   'id, status, start_date, end_date, completed_at, deleted_at, project_id, collaborator_id, priority, total_minutes'
 
-export function useDashboardActivities() {
+export function useDashboardActivities(window: ActivityWindow) {
   return useQuery({
-    queryKey: dashboardKeys.activities(),
-    queryFn: async (): Promise<DashboardActivity[]> => {
-      const { data, error } = await supabase
-        .from('activities')
-        .select(DASHBOARD_ACTIVITY_COLUMNS)
-        .is('deleted_at', null)
-        .order('completed_at', { ascending: false })
-        .limit(LIST_LIMIT)
-
-      if (error) throw error
-      return data ?? []
-    },
+    queryKey: [...dashboardKeys.activities(), window.endIso] as const,
+    queryFn: (): Promise<DashboardActivity[]> =>
+      fetchAllPages<DashboardActivity>(
+        (from, to) =>
+          supabase
+            .from('activities')
+            .select(DASHBOARD_ACTIVITY_COLUMNS)
+            .is('deleted_at', null)
+            .or(`status.neq.completed,completed_at.gt."${window.endIso}"`)
+            .order('id')
+            .range(from, to) as unknown as PromiseLike<{ data: DashboardActivity[] | null; error: unknown }>,
+      ),
   })
 }
 
@@ -841,7 +830,7 @@ export function useExecutiveDashboard(filters: ExecutiveFilters) {
   const tasksQuery = useTasks()
   const progressQuery = useProjectProgress()
   const collaboratorsQuery = useCollaborators()
-  const activitiesQuery = useDashboardActivities()
+  const activitiesQuery = useDashboardActivities(windows.current)
   const countsQuery = useActivityCounts(scope, windows.current)
   const previousCountsQuery = useActivityCounts(scope, windows.previous)
   const atRiskQuery = useAtRiskProjectIds()
@@ -1032,13 +1021,13 @@ export function useExecutiveDashboard(filters: ExecutiveFilters) {
   (entrada, troca de etapa, ganho/perda, valor ou previsão revistos). No ritmo
   registrado em list.ts (~300 negociações/ano) e uns seis eventos cada, é da
   ordem de 2 mil linhas de seis colunas curtas por ano. Desce paginada de 1000
-  em 1000 (o `max_rows` do PostgREST), em ordem estável pela chave natural
-  (`negotiation_id`, `changed_at`) — sem teto silencioso.
+  em 1000 (o `max_rows` do PostgREST, `fetchAllPages`), em ordem estável
+  (`changed_at`, `negotiation_id`, `id`) — sem teto silencioso. As fotos da
+  leitura 3 descem em páginas também, lote a lote.
 
   AS DATAS ENTRAM NA CHAVE pelo dia local: a aba aberta na virada do dia pede de
   novo, como `dashboardKeys.funnelCounts`.
 */
-const HISTORY_PAGE = 1000
 const HISTORY_IN_CHUNK = 100
 
 export function useFunnelHistory(today: string) {
@@ -1059,31 +1048,38 @@ export function useFunnelHistory(today: string) {
       if (first.error) throw first.error
       const firstObservedAt = first.data?.changed_at ?? null
 
-      const events: StageEvent[] = []
-      for (let from = 0; ; from += HISTORY_PAGE) {
-        const { data, error } = await supabase
-          .from('negotiation_stage_history')
-          .select('negotiation_id, changed_at, funnel_stage, status, previous_funnel_stage, previous_status')
-          .gte('changed_at', windowStart.toISOString())
-          .order('changed_at', { ascending: true })
-          .order('negotiation_id', { ascending: true })
-          .range(from, from + HISTORY_PAGE - 1)
-        if (error) throw error
-        events.push(...(data ?? []))
-        if ((data ?? []).length < HISTORY_PAGE) break
-      }
+      const events = await fetchAllPages<StageEvent>(
+        (from, to) =>
+          supabase
+            .from('negotiation_stage_history')
+            .select('negotiation_id, changed_at, funnel_stage, status, previous_funnel_stage, previous_status')
+            .gte('changed_at', windowStart.toISOString())
+            .order('changed_at', { ascending: true })
+            .order('negotiation_id', { ascending: true })
+            .order('id')
+            .range(from, to) as unknown as PromiseLike<{ data: StageEvent[] | null; error: unknown }>,
+      )
 
+      /* AS FOTOS TAMBÉM EM PÁGINAS: um lote de 100 negociações com dez eventos
+         cada já passa das 1000 linhas que o PostgREST devolve por resposta, e
+         a foto cortada fazia o "vs 30 dias atrás" ler o estado errado. */
       const moved = movedSince(events, at)
       const snapshots: StageSnapshot[] = []
       if (historyCovers(firstObservedAt, at)) {
         for (let i = 0; i < moved.length; i += HISTORY_IN_CHUNK) {
-          const { data, error } = await supabase
-            .from('negotiation_stage_history')
-            .select('negotiation_id, changed_at, status, estimated_value, expected_close_date')
-            .in('negotiation_id', moved.slice(i, i + HISTORY_IN_CHUNK))
-            .lte('changed_at', at.toISOString())
-          if (error) throw error
-          snapshots.push(...(data ?? []))
+          const chunk = moved.slice(i, i + HISTORY_IN_CHUNK)
+          snapshots.push(
+            ...(await fetchAllPages<StageSnapshot>(
+              (from, to) =>
+                supabase
+                  .from('negotiation_stage_history')
+                  .select('negotiation_id, changed_at, status, estimated_value, expected_close_date')
+                  .in('negotiation_id', chunk)
+                  .lte('changed_at', at.toISOString())
+                  .order('id')
+                  .range(from, to) as unknown as PromiseLike<{ data: StageSnapshot[] | null; error: unknown }>,
+            )),
+          )
         }
       }
 

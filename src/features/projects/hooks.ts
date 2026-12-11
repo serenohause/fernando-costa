@@ -281,17 +281,20 @@ export function useProjectProgress() {
   return useQuery({
     queryKey: projectKeys.progress(),
     queryFn: async (): Promise<Map<string, ProjectProgress>> => {
-      const { data, error } = await supabase
-        .from('project_progress')
-        .select(
-          'project_id, progress_percent, phase_percent, tasks_total, tasks_completed, required_items_total, required_items_completed',
-        )
-        .limit(LIST_LIMIT)
-
-      if (error) throw error
+      /* Inteira, em páginas: os painéis cruzam todo projeto com a linha dele. */
+      const data = await fetchAllPages<ProjectProgress>(
+        (from, to) =>
+          supabase
+            .from('project_progress')
+            .select(
+              'project_id, progress_percent, phase_percent, tasks_total, tasks_completed, required_items_total, required_items_completed',
+            )
+            .order('project_id')
+            .range(from, to) as unknown as PromiseLike<{ data: ProjectProgress[] | null; error: unknown }>,
+      )
 
       const byProject = new Map<string, ProjectProgress>()
-      for (const row of data ?? []) {
+      for (const row of data) {
         if (row.project_id) byProject.set(row.project_id, row)
       }
       return byProject
@@ -322,14 +325,17 @@ export function useTasks() {
   return useQuery({
     queryKey: projectKeys.tasks(),
     queryFn: async (): Promise<TaskRow[]> => {
-      const { data, error } = await supabase
-        .from('tasks')
-        .select(TASKS_SELECT)
-        .order('created_at', { ascending: false })
-        .limit(LIST_LIMIT)
-
-      if (error) throw error
-      return (data ?? []) as unknown as TaskRow[]
+      /* Inteira, em páginas: as mais antigas decidem responsável e
+         "Sem responsável" nos painéis, e o teto cortava justamente elas. */
+      return fetchAllPages<TaskRow>(
+        (from, to) =>
+          supabase
+            .from('tasks')
+            .select(TASKS_SELECT)
+            .order('created_at', { ascending: false })
+            .order('id')
+            .range(from, to) as unknown as PromiseLike<{ data: TaskRow[] | null; error: unknown }>,
+      )
     },
   })
 }

@@ -27,9 +27,6 @@ export const contractKeys = {
   list: () => [...contractKeys.all, 'list'] as const,
 }
 
-/* `Contract.list('-created_date')` é como o original carrega a tela. */
-const CONTRACTS_LIST_LIMIT = 500
-
 const CONTRACTS_ERROR_MESSAGES: DatabaseErrorMessages = {
   contracts_tenant_id_contract_number_key:
     'Já existe um contrato com este número neste escritório. O número identifica o contrato na busca e no título das tarefas geradas — escolha outro.',
@@ -76,6 +73,9 @@ export function describeDatabaseError(error: unknown): string {
   return describeError(error, CONTRACTS_ERROR_MESSAGES)
 }
 
+/* Teto das listas de UM cliente / UMA negociação (`useContracts` lê inteira). */
+const CONTRACTS_LIST_LIMIT = 500
+
 function useTenantId() {
   const { data } = useCurrentCollaborator()
   return data?.tenant_id
@@ -111,14 +111,18 @@ export function useContracts() {
   return useQuery({
     queryKey: contractKeys.list(),
     queryFn: async (): Promise<ContractRow[]> => {
-      const { data, error } = await supabase
-        .from('contracts')
-        .select(CONTRACTS_SELECT)
-        .order('created_at', { ascending: false })
-        .limit(CONTRACTS_LIST_LIMIT)
-
-      if (error) throw error
-      return (data ?? []) as unknown as ContractRow[]
+      /* `Contract.list('-created_date')` é como o original carrega a tela.
+         Inteira, em páginas: os chips, o kanban e "Contratos fechados" da
+         Visão Geral contam esta lista, e um teto cortaria em silêncio. */
+      return fetchAllPages<ContractRow>(
+        (from, to) =>
+          supabase
+            .from('contracts')
+            .select(CONTRACTS_SELECT)
+            .order('created_at', { ascending: false })
+            .order('id')
+            .range(from, to) as unknown as PromiseLike<{ data: ContractRow[] | null; error: unknown }>,
+      )
     },
   })
 }
