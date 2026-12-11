@@ -294,6 +294,11 @@ export type ReceivableListFilters = {
   range: { from: string; to: string } | null
   search: string
   projectId: string
+  /* Qual data o período recorta (`?por=pagamento`): o VENCIMENTO, padrão de
+     sempre, ou a data de PAGAMENTO — a que os recortes "Recebido"/"Pago" da
+     janela de detalhe usam, e o link "Ver na tela" leva junto. Por pagamento,
+     só entra o que foi pago dentro do período. */
+  dateBy?: 'due' | 'payment'
 }
 
 export type PayableListFilters = ReceivableListFilters & { recurringOnly: boolean }
@@ -320,7 +325,10 @@ export function useReceivableList(filters: ReceivableListFilters) {
       const read = (inner: 'client' | 'project' | null) =>
         fetchAllPages<ReceivableRow>((from, to) => {
           let query = supabase.from('accounts_receivable_status').select(receivablesSelect(inner))
-          if (filters.range) query = query.gte('due_date', filters.range.from).lte('due_date', filters.range.to)
+          if (filters.range) {
+            const column = filters.dateBy === 'payment' ? 'payment_date' : 'due_date'
+            query = query.gte(column, filters.range.from).lte(column, filters.range.to)
+          }
           if (filters.projectId) query = query.eq('project_id', filters.projectId)
           if (inner) query = query.filter(`${inner}.name`, 'imatch', pattern)
           /* Vencimento crescente, desempate por criação: `compareReceivables`
@@ -352,7 +360,10 @@ export function usePayableList(filters: PayableListFilters) {
           let query = supabase
             .from('accounts_payable_status')
             .select(payablesSelect(by === 'project' ? 'project' : null))
-          if (filters.range) query = query.gte('due_date', filters.range.from).lte('due_date', filters.range.to)
+          if (filters.range) {
+            const column = filters.dateBy === 'payment' ? 'payment_date' : 'due_date'
+            query = query.gte(column, filters.range.from).lte(column, filters.range.to)
+          }
           if (filters.projectId) query = query.eq('project_id', filters.projectId)
           /* "Recorrentes" (o antigo botão "Mostrar Recorrentes",
              AccountsPayable.jsx:443-445): linha-MÃE ou ocorrência gerada. */
