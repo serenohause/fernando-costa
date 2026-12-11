@@ -40,7 +40,6 @@ import {
   describeTaskError,
   useCreateTask,
   useDeleteTask,
-  useMoveTaskPhase,
   useProjectProgress,
   useProjectRooms,
   useProjects,
@@ -51,7 +50,7 @@ import {
   useUpdateTask,
 } from '../hooks'
 import TaskKanban from './TaskKanban'
-import { useTaskCardActions, warnFailedEvent } from './useTaskCardActions'
+import { useTaskCardActions } from './useTaskCardActions'
 import TaskForm, { toFormValues, type TaskFormValues } from './TaskForm'
 import type { TaskInput, TaskRow } from '../types'
 
@@ -153,7 +152,6 @@ export default function Tasks() {
   const createMutation = useCreateTask()
   const updateMutation = useUpdateTask()
   const deleteMutation = useDeleteTask()
-  const moveTaskPhase = useMoveTaskPhase()
   const seedMutation = useSeedTaskChecklist()
   /* O modelo de objetivos de cada etapa vem do quadro (0099). A mesma chave de
      cache do TaskKanban: é uma consulta só. */
@@ -261,6 +259,7 @@ export default function Tasks() {
   }
 
   const {
+    moveTask,
     changeResponsible: handleChangeResponsible,
     setOperationalTag: handleSetOperationalTag,
   } = useTaskCardActions(collaborators)
@@ -441,15 +440,7 @@ export default function Tasks() {
             setFormOpen(true)
           }}
           onDelete={handleDelete}
-          onMove={(move, projectId) =>
-            moveTaskPhase(
-              { move, projectId },
-              {
-                onSuccess: (result) => warnFailedEvent(result.event),
-                onError: (error) => toast.error('Erro ao mover: ' + describeTaskError(error)),
-              },
-            )
-          }
+          onMove={(move, projectId) => moveTask(move, projectId)}
           onChangeResponsible={handleChangeResponsible}
           onSetOperationalTag={handleSetOperationalTag}
         />

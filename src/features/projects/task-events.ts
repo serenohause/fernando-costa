@@ -115,3 +115,143 @@ export function describeTaskEvent(kind: string, details: TaskEventDetails | null
       return 'registrou uma alteração'
   }
 }
+
+/* ── O histórico como lista: ordem estável e as movimentações ──────────── */
+
+/*
+  A ORDEM EM QUE O GATILHO GRAVA (tasks_track_changes, migration 0104). Um
+  UPDATE só — o do arraste, que grava etapa, situação e status operacional de
+  uma vez — vira várias linhas com o MESMO `created_at`, e o banco as devolve em
+  qualquer ordem entre si. Desempatar pelo id não serve (é uuid aleatório);
+  desempatar pela ordem do gatilho, invertida, põe o que aconteceu "por último"
+  dentro do mesmo instante no topo, como o resto da lista: status operacional,
+  depois etapa, depois situação — a ordem do protótipo (fluxo-etapa.html).
+
+  Tipo que não sai do gatilho de `tasks` (os de objetivo) vem de outra escrita,
+  com outro instante; se empatar, fica antes, na ordem em que chegou.
+*/
+const ORDEM_DO_GATILHO = [
+  'task_created',
+  'title_changed',
+  'description_changed',
+  'due_date_changed',
+  'start_date_changed',
+  'priority_changed',
+  'status_changed',
+  'phase_changed',
+  'responsible_changed',
+  'operational_tag_changed',
+  'hours_changed',
+]
+
+const posicaoNoGatilho = (kind: string): number => {
+  const i = ORDEM_DO_GATILHO.indexOf(kind)
+  return i < 0 ? ORDEM_DO_GATILHO.length : i
+}
+
+export type TaskEventLike = {
+  kind: string
+  details: TaskEventDetails | Record<string, unknown> | null
+  created_at: string
+}
+
+/* Mais novo primeiro; no mesmo instante, a ordem do gatilho invertida. */
+export function orderTaskEvents<T extends TaskEventLike>(entries: T[]): T[] {
+  return entries.slice().sort((a, b) => {
+    if (a.created_at !== b.created_at) return a.created_at < b.created_at ? 1 : -1
+    return posicaoNoGatilho(b.kind) - posicaoNoGatilho(a.kind)
+  })
+}
+
+export type TaskHistoryLine<T> = {
+  entry: T
+  text: string
+  /* Preenchido nas linhas que dizem "moveu de X para Y" — é o que o realce
+     (seta no avatar, ponto da cor da etapa) desenha. */
+  move: { from: string | null; to: string } | null
+}
+
+/*
+  AS MOVIMENTAÇÕES ENTRE ETAPAS, incluindo as que entram e saem de "Finalizado".
+
+  "Finalizado" não é etapa de tarefa: concluir grava `status = completed` e
+  deixa a etapa onde estava (flow.ts). O gatilho, então, registra a conclusão
+  como `status_changed` — e "mudou a situação para Concluída" não diz de onde a
+  tarefa saiu. Esta função reescreve as duas pontas como movimento:
+
+  - CONCLUIR: 'moveu de “<etapa>” para “Finalizado”'. A etapa de origem não está
+    no evento (o gatilho grava só as situações de antes e depois); ela sai do
+    próprio histórico. Andando do mais novo para o mais velho a partir da etapa
+    ATUAL da tarefa, cada `phase_changed` diz em que etapa ela estava antes dele
+    — e a conclusão não muda etapa, então a etapa da época é a que vale naquele
+    ponto da caminhada. Sem etapa conhecida, fica 'moveu para “Finalizado”'.
+  - REABRIR (sair de concluída): 'moveu de “Finalizado” para “<etapa>”', com a
+    etapa em que a tarefa ficou. Se o mesmo UPDATE também mudou a etapa (soltar
+    em outra coluna que não a de onde ela parou), o `phase_changed` do mesmo
+    instante diria "moveu de “<onde parou>” para “<nova>”", e a pessoa nunca viu
+    a tarefa em "<onde parou>": ela estava em Finalizado. As duas linhas viram
+    uma só, a de Finalizado.
+
+  O rótulo de hoje da etapa atual entra de fora (`currentPhaseLabel`); os da
+  época vêm do gatilho, que os resolve no momento da gravação.
+*/
+export function describeTaskHistory<T extends TaskEventLike>(
+  entries: T[],
+  context: { currentPhaseLabel: string | null; finishedLabel: string },
+): TaskHistoryLine<T>[] {
+  const ordenadas = orderTaskEvents(entries)
+  const linhas: TaskHistoryLine<T>[] = []
+  let etapa = texto(context.currentPhaseLabel) || null
+
+  let i = 0
+  while (i < ordenadas.length) {
+    const instante = ordenadas[i].created_at
+    let fim = i
+    while (fim < ordenadas.length && ordenadas[fim].created_at === instante) fim += 1
+    const grupo = ordenadas.slice(i, fim)
+
+    const detalhes = (entry: T) => (entry.details ?? {}) as TaskEventDetails
+    const mudouEtapa = grupo.find((entry) => entry.kind === 'phase_changed')
+    const depois = etapa
+    const antes = mudouEtapa ? texto(detalhes(mudouEtapa).from) || null : etapa
+    const reabriu =
+      depois !== null &&
+      grupo.some((entry) => entry.kind === 'status_changed' && texto(detalhes(entry).from) === 'completed')
+
+    for (const entry of grupo) {
+      const d = detalhes(entry)
+      if (entry.kind === 'phase_changed') {
+        if (reabriu) continue
+        const de = texto(d.from) || null
+        const para = texto(d.to)
+        linhas.push({ entry, text: describeTaskEvent(entry.kind, d), move: { from: de, to: para } })
+        continue
+      }
+      if (entry.kind === 'status_changed' && texto(d.to) === 'completed') {
+        linhas.push({ entry, ...movimento(antes, context.finishedLabel) })
+        continue
+      }
+      /* Sem a etapa de destino não há movimento para contar, e a linha fica a
+         de sempre ("mudou a situação para …"). */
+      if (entry.kind === 'status_changed' && texto(d.from) === 'completed' && depois) {
+        linhas.push({ entry, ...movimento(context.finishedLabel, depois) })
+        continue
+      }
+      linhas.push({ entry, text: describeTaskEvent(entry.kind, d), move: null })
+    }
+
+    etapa = antes
+    i = fim
+  }
+
+  return linhas
+}
+
+function movimento(de: string | null, para: string): { text: string; move: { from: string | null; to: string } } {
+  const origem = texto(de)
+  const destino = texto(para)
+  return {
+    text: origem ? `moveu de ${aspas(origem)} para ${aspas(destino)}` : `moveu para ${aspas(destino)}`,
+    move: { from: origem || null, to: destino },
+  }
+}

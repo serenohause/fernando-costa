@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { format, parseISO } from 'date-fns'
 import {
+  ArrowRightLeft,
   Calendar,
   Check,
   ClipboardCheck,
@@ -39,8 +40,12 @@ import {
 } from '../hooks'
 import { groupChecklistBySection } from '../checklist-templates'
 import { initialsOf } from '../initials'
-import { describeTaskEvent, type TaskEventDetails } from '../task-events'
-import type { TaskChecklistItem, TaskRow } from '../types'
+import { describeTaskHistory, type TaskHistoryLine } from '../task-events'
+import type { StageOption } from '../flow'
+import type { PhaseKey } from '@/lib/enums'
+import type { TaskChecklistItem, TaskPhaseMove, TaskRow } from '../types'
+import MoveBlockedAlert from './MoveBlockedAlert'
+import TaskStageRow, { type StageRowValue } from './TaskStageRow'
 
 /*
   O CARTÃO ABERTO — no formato do Trello, a pedido do usuário: "não é um modal de
@@ -72,6 +77,23 @@ import type { TaskChecklistItem, TaskRow } from '../types'
 
 export type TagOffer = { key: string; label: string; dotClass: string; activeClass: string }
 
+/*
+  A ETAPA DO CARTÃO (prototypes/fluxo-etapa.html): o que o seletor oferece e
+  como cada etapa se desenha. Tudo vem pronto da ficha, que lê o quadro; a
+  gravação é a do arraste (`useTaskCardActions().moveTask`).
+*/
+export type TaskStage = {
+  value: StageRowValue
+  options: StageOption[]
+  phaseLabel: (phase: PhaseKey | null) => string
+  /* Cor da coluna → classe do ponto (COLUMN_COLORS.swatch). */
+  swatchOf: (color: string) => string
+  /* O histórico guarda RÓTULOS da época; o ponto do realce acha a coluna por
+     eles, e o que não acha fica cinza. */
+  swatchOfLabel: (label: string | null) => string
+  onMove: (move: TaskPhaseMove, callbacks: { onSuccess: () => void; onSettled: () => void }) => void
+}
+
 type Props = {
   /* A tarefa vem do cache vivo: o toggle do checklist e a edição no lugar são
      otimistas, e uma cópia congelada no clique mostraria o antes. */
@@ -89,6 +111,7 @@ type Props = {
   responsibles: Collaborator[]
   isOverdue: boolean
   canEdit: boolean
+  stage: TaskStage
   onToggleChecklistItem: (item: TaskChecklistItem) => void
   /* `null` desmarca a revisão. Ver `useSetChecklistReviewMark`. */
   onSetReviewMark: (item: TaskChecklistItem, mark: ReviewMarkTemplate | null) => void
@@ -131,6 +154,7 @@ export default function TaskCard({
   responsibles,
   isOverdue,
   canEdit,
+  stage,
   onToggleChecklistItem,
   onSetReviewMark,
   onChangeResponsible,
@@ -155,6 +179,67 @@ export default function TaskCard({
 
   const [adding, setAdding] = useState(false)
   const addInputRef = useRef<HTMLInputElement>(null)
+
+  /*
+    O SELETOR DE ETAPA. A escolha trancada não grava nada: abre o aviso rosa do
+    quadro no topo do cartão e acende os objetivos. O aviso guarda só o DESTINO
+    e relê a trava a cada render — marcar o último objetivo que faltava o fecha
+    sozinho, e a lista do que falta acompanha cada marcação.
+  */
+  const [savingStage, setSavingStage] = useState(false)
+  const [stageFlash, setStageFlash] = useState(false)
+  const [blockedTo, setBlockedTo] = useState<PhaseKey | null>(null)
+  const [blockTick, setBlockTick] = useState(0)
+  /* Os ids do histórico no instante da mudança: o que chegar depois acende. */
+  const [feedMark, setFeedMark] = useState<Set<string> | null>(null)
+  const alertRef = useRef<HTMLDivElement>(null)
+  const objectivesRef = useRef<HTMLDivElement>(null)
+
+  const blockedOutcome = stage.options.find((option) => option.key === blockedTo)?.outcome
+  const blockAlert = blockedOutcome?.kind === 'blocked' ? blockedOutcome : null
+
+  useEffect(() => {
+    if (blockTick === 0) return
+    const reduzido = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    alertRef.current?.scrollIntoView({ block: 'nearest', behavior: reduzido ? 'auto' : 'smooth' })
+    const objetivos = objectivesRef.current
+    if (objetivos) {
+      objetivos.classList.remove('motion-safe:animate-flash-section')
+      void objetivos.offsetWidth
+      objetivos.classList.add('motion-safe:animate-flash-section')
+    }
+  }, [blockTick])
+
+  useEffect(() => {
+    if (!stageFlash) return
+    const timer = setTimeout(() => setStageFlash(false), 1200)
+    return () => clearTimeout(timer)
+  }, [stageFlash])
+
+  useEffect(() => {
+    if (!feedMark || savingStage) return
+    const timer = setTimeout(() => setFeedMark(null), 5000)
+    return () => clearTimeout(timer)
+  }, [feedMark, savingStage])
+
+  const escolherEtapa = (option: StageOption) => {
+    if (option.current || !option.outcome) return
+    if (option.outcome.kind === 'blocked') {
+      setBlockedTo(option.key)
+      setBlockTick((tick) => tick + 1)
+      return
+    }
+    setBlockedTo(null)
+    setSavingStage(true)
+    setFeedMark(new Set((activityQuery.data ?? []).map((entry) => entry.id)))
+    stage.onMove(option.outcome.move, {
+      onSuccess: () => {
+        toast.success(`Tarefa movida para “${option.label}”`)
+        setStageFlash(true)
+      },
+      onSettled: () => setSavingStage(false),
+    })
+  }
 
   const done = checklist.filter((item) => item.is_completed).length
   const percent = checklist.length === 0 ? 0 : Math.round((done / checklist.length) * 100)
@@ -187,6 +272,15 @@ export default function TaskCard({
     <WindowBody className="gap-0 px-0 pt-0 pb-0 max-sm:px-0 max-sm:pt-0 md:grid md:grid-cols-[minmax(0,1fr)_15rem] md:items-start">
           {/* ── Conteúdo ────────────────────────────────────────────────── */}
           <div className="min-w-0 flex flex-col gap-8 px-6 pt-5 pb-6 max-sm:px-4 max-sm:pt-4">
+            {blockAlert && (
+              <MoveBlockedAlert
+                ref={alertRef}
+                alert={blockAlert}
+                phaseLabel={stage.phaseLabel}
+                onClose={() => setBlockedTo(null)}
+              />
+            )}
+
             <Section title="Descrição">
               <InlineDescription
                 value={task.description}
@@ -195,6 +289,7 @@ export default function TaskCard({
               />
             </Section>
 
+            <div ref={objectivesRef} className="rounded-md">
             <Section
               title="Objetivos"
               aside={
@@ -338,6 +433,7 @@ export default function TaskCard({
                   </button>
                 ))}
             </Section>
+            </div>
 
             <div className="border-t border-border pt-8">
               <Section title="Atividade">
@@ -345,6 +441,10 @@ export default function TaskCard({
                   isLoading={activityQuery.isLoading}
                   isError={activityQuery.isError}
                   entries={activityQuery.data ?? []}
+                  currentPhaseLabel={stage.phaseLabel(task.phase)}
+                  finishedLabel={stage.phaseLabel('finished')}
+                  swatchOfLabel={stage.swatchOfLabel}
+                  freshMark={feedMark}
                 />
               </Section>
             </div>
@@ -395,6 +495,19 @@ export default function TaskCard({
                   </div>
                 )}
               </DetailRow>
+
+              {/* A etapa logo ACIMA do status: o status oferecido depende dela. */}
+              <TaskStageRow
+                value={stage.value}
+                options={stage.options}
+                swatchOf={stage.swatchOf}
+                canEdit={canEdit}
+                saving={savingStage}
+                flash={stageFlash}
+                tagLabel={tag?.label ?? null}
+                phaseLabel={stage.phaseLabel}
+                onChoose={escolherEtapa}
+              />
 
               {/* Status só existe onde a ETAPA oferece — a mesma oferta do ⋮. Um
                   status já marcado continua visível mesmo que a etapa deixe de
@@ -611,6 +724,29 @@ function DetailRow({
         {children(() => setOpen(false))}
       </PopoverContent>
     </Popover>
+  )
+}
+
+/* "moveu de ●“X” para ●“Y”" — o ponto é a cor da coluna (realce do protótipo). */
+function MoveText({
+  move,
+  swatchOfLabel,
+}: {
+  move: NonNullable<TaskHistoryLine<unknown>['move']>
+  swatchOfLabel: (label: string | null) => string
+}) {
+  const etapa = (label: string) => (
+    <span className="inline-flex items-baseline gap-[0.3125rem] font-medium">
+      <span aria-hidden="true" className={`w-2 h-2 rounded-full shrink-0 -translate-y-px ${swatchOfLabel(label)}`} />
+      “{label}”
+    </span>
+  )
+  return move.from ? (
+    <>
+      moveu de {etapa(move.from)} para {etapa(move.to)}
+    </>
+  ) : (
+    <>moveu para {etapa(move.to)}</>
   )
 }
 
@@ -1216,10 +1352,18 @@ function ActivityFeed({
   isLoading,
   isError,
   entries,
+  currentPhaseLabel,
+  finishedLabel,
+  swatchOfLabel,
+  freshMark,
 }: {
   isLoading: boolean
   isError: boolean
   entries: TaskEventRow[]
+  currentPhaseLabel: string
+  finishedLabel: string
+  swatchOfLabel: (label: string | null) => string
+  freshMark: Set<string> | null
 }) {
   const [tudoAberto, setTudoAberto] = useState(false)
 
@@ -1243,27 +1387,43 @@ function ActivityFeed({
     )
   }
 
-  const visiveis = tudoAberto ? entries : entries.slice(0, ATIVIDADES_VISIVEIS)
-  const escondidas = entries.length - visiveis.length
+  /* Ordem estável no mesmo instante, e a conclusão/reabertura escritas como
+     movimento de e para "Finalizado" — ver `describeTaskHistory`. */
+  const linhas = describeTaskHistory(entries, { currentPhaseLabel, finishedLabel })
+  const visiveis = tudoAberto ? linhas : linhas.slice(0, ATIVIDADES_VISIVEIS)
+  const escondidas = linhas.length - visiveis.length
 
   return (
     <>
       <ol className="space-y-3">
-      {visiveis.map((entry) => {
+      {visiveis.map(({ entry, text, move }) => {
         /* Sem autor é escrita sem sessão — semeadura, correção no banco. Dizer
            "Sistema" é mais honesto que deixar a linha sem dono. */
         const nome = entry.actor?.name ?? entry.actor_name ?? 'Sistema'
+        const nova = freshMark !== null && !freshMark.has(entry.id)
         return (
-          <li key={entry.id} className="flex items-start gap-3">
-            {entry.actor ? (
-              <Avatar name={entry.actor.name} avatarPath={entry.actor.avatar_path} />
-            ) : (
-              <span className="w-7 h-7 rounded-full bg-elevated border border-border shrink-0" />
-            )}
+          <li key={entry.id} className={`flex items-start gap-3 ${nova ? 'rounded-md motion-safe:animate-flash' : ''}`}>
+            {/* O REALCE da movimentação (prototypes/fluxo-etapa.html, "Com
+                realce"): setas no canto do avatar. */}
+            <span className="relative shrink-0 h-7">
+              {entry.actor ? (
+                <Avatar name={entry.actor.name} avatarPath={entry.actor.avatar_path} />
+              ) : (
+                <span className="block w-7 h-7 rounded-full bg-elevated border border-border shrink-0" />
+              )}
+              {move && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -right-1 -bottom-1 w-4 h-4 rounded-full bg-card border border-border inline-flex items-center justify-center text-soft"
+                >
+                  <ArrowRightLeft className="w-2.5 h-2.5" />
+                </span>
+              )}
+            </span>
             <div className="min-w-0">
               <p className="text-sm text-foreground">
                 <span className="font-semibold">{nome} </span>
-                {describeTaskEvent(entry.kind, (entry.details ?? null) as TaskEventDetails | null)}
+                {move ? <MoveText move={move} swatchOfLabel={swatchOfLabel} /> : text}
               </p>
               <p className="text-xs text-muted-foreground">
                 {format(parseISO(entry.created_at), "dd/MM/yyyy 'às' HH:mm")}
