@@ -59,10 +59,23 @@ export const SEARCH_KIND_META: Record<
 }
 
 /*
-  O CLIENTE TEM ROTA PRÓPRIA (`?id=`, como no original); os outros sete abrem a
-  tela do módulo com `?focus=<id>`, que rola até o registro e o destaca. É o
-  mesmo parâmetro que a lista de Projetos já entendia antes desta busca existir.
+  DESDE O PADRÃO DE JANELAS (prototypes/janelas.html) o resultado abre a FICHA
+  do registro na janela de detalhe, por cima da tela em que a pessoa está, e
+  não mais a tela do módulo com `?focus=`. Todos os oito tipos têm ficha;
+  proposta é contrato em negociação (0092), então abre a ficha de contrato. O
+  cliente também abre a ficha, que tem o botão para a página dele.
 */
-export function searchHitParam(hit: SearchHit): string {
-  return hit.kind === 'cliente' ? `?id=${hit.id}` : `?focus=${hit.id}`
+const FICHA_OF: Record<SearchKind, 'cliente' | 'projeto' | 'contrato' | 'negociacao' | 'tarefa' | 'atividade' | 'fornecedor'> = {
+  cliente: 'cliente',
+  projeto: 'projeto',
+  contrato: 'contrato',
+  proposta: 'contrato',
+  negociacao: 'negociacao',
+  tarefa: 'tarefa',
+  atividade: 'atividade',
+  fornecedor: 'fornecedor',
+}
+
+export function searchHitFicha(hit: Pick<SearchHit, 'kind' | 'id'>) {
+  return { kind: FICHA_OF[hit.kind], id: hit.id }
 }

@@ -28,7 +28,7 @@ export const searchGuide: Guide = {
       title: 'Abrir um resultado',
       steps: [
         'Clique no resultado, ou use as setas ↑↓ e aperte Enter.',
-        'Cliente abre a ficha no CRM. Os outros abrem a tela deles, com o registro em destaque.',
+        'O resultado abre a ficha do registro por cima da tela em que você está. Proposta abre a ficha do contrato. A ficha do cliente tem o botão para a página dele.',
         'Esc fecha a busca.',
       ],
     },
