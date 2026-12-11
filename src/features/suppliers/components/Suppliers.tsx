@@ -409,7 +409,7 @@ export default function Suppliers() {
                     </Badge>
                   </td>
                   <td className="px-4 py-3 text-sm text-soft">
-                    {supplier.contact_whatsapp ? <Sig>{privateText('phone', supplier.contact_whatsapp)}</Sig> : '-'}
+                    {supplier.contact_whatsapp ? <Sig className="whitespace-nowrap">{privateText('phone', supplier.contact_whatsapp)}</Sig> : '-'}
                   </td>
                   {/*
                     ZERO NÃO É "SEM VALOR". O original testa `percentual_comissao ?`

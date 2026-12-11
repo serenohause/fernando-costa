@@ -528,7 +528,7 @@ export default function BudgetChecklistDetail({
                   Total Aprovado
                 </TipLabel>
               </p>
-              <p className="font-semibold text-emerald-700 dark:text-emerald-400">
+              <p className={`font-semibold ${sigClass(money(totals.approved_total), 'text-emerald-700 dark:text-emerald-400')}`}>
                 {money(totals.approved_total)}
               </p>
             </div>
@@ -538,7 +538,7 @@ export default function BudgetChecklistDetail({
                   Comissão Prevista
                 </TipLabel>
               </p>
-              <p className="font-semibold text-amber-700 dark:text-amber-400">
+              <p className={`font-semibold ${sigClass(money(totals.commission_total), 'text-amber-700 dark:text-amber-400')}`}>
                 {money(totals.commission_total)}
               </p>
             </div>
@@ -548,7 +548,7 @@ export default function BudgetChecklistDetail({
                   Comissão Recebida
                 </TipLabel>
               </p>
-              <p className="font-semibold text-emerald-700 dark:text-emerald-400">
+              <p className={`font-semibold ${sigClass(money(totals.commission_received_total), 'text-emerald-700 dark:text-emerald-400')}`}>
                 {money(totals.commission_received_total)}
               </p>
             </div>

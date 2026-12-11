@@ -79,7 +79,7 @@ import PipelineHeader from './PipelineHeader'
 import { NEEDS_VALUE_MESSAGE } from './useGanharNegociacao'
 import { useOpenDetail } from '@/components/shared/detail-window'
 import ClientLink from '@/features/crm/components/ClientLink'
-import { Sig, SigHighlight } from '@/components/shared/Sigilo'
+import { Sig, SigHighlight, sigClass } from '@/components/shared/Sigilo'
 import { MASK, isPrivate, privateName } from '@/lib/privacy'
 import type { NegotiationInput, NegotiationRow } from '../types'
 
@@ -741,7 +741,9 @@ export default function Negociacoes() {
     {
       header: 'Valor',
       cell: (row) => (
-        <span className="text-lg font-bold text-emerald-600 dark:text-emerald-400">
+        <span
+          className={`text-lg font-bold ${sigClass(formatCurrencyBRL(row.estimated_value), 'text-emerald-600 dark:text-emerald-400')}`}
+        >
           {formatCurrencyBRL(row.estimated_value)}
         </span>
       ),
@@ -1108,11 +1110,15 @@ export default function Negociacoes() {
             </div>
             <div className="bg-card rounded-lg p-4 border border-emerald-200 dark:border-emerald-900">
               <p className="text-sm text-soft mb-1">Soma Total</p>
-              <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">{formatCurrencyBRL(wonTotal)}</p>
+              <p className={`text-2xl font-bold ${sigClass(formatCurrencyBRL(wonTotal), 'text-emerald-600 dark:text-emerald-400')}`}>
+                {formatCurrencyBRL(wonTotal)}
+              </p>
             </div>
             <div className="bg-card rounded-lg p-4 border border-emerald-200 dark:border-emerald-900">
               <p className="text-sm text-soft mb-1">Ticket Médio</p>
-              <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">
+              <p
+                className={`text-2xl font-bold ${sigClass(formatCurrencyBRL(wonTotal), 'text-emerald-600 dark:text-emerald-400')}`}
+              >
                 {formatCurrencyBRL(wonNegotiations.length > 0 ? wonTotal / wonNegotiations.length : 0)}
               </p>
             </div>

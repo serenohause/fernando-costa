@@ -6,7 +6,7 @@ import ErrorState from '@/components/shared/ErrorState'
 import { formatDateBR } from '@/lib/format'
 import { useClientSiteAddresses, type ClientSiteAddress } from '../hooks'
 import { Sig } from '@/components/shared/Sigilo'
-import { privateName, privateStreet } from '@/lib/privacy'
+import { privateAddress, privateName } from '@/lib/privacy'
 
 /* O título da obra é nome de projeto ou de negociação: mascara pelo registro. */
 function titleOf(item: ClientSiteAddress): string {
@@ -77,7 +77,7 @@ export default function ClientSiteAddresses({ clientId }: { clientId: string }) 
                     <Sig>{titleOf(item)}</Sig>
                   </p>
                   <p className="text-sm text-soft">
-                    <Sig>{privateStreet(item.address)}</Sig>
+                    <Sig>{privateAddress(item.address, item.city, item.state)}</Sig>
                   </p>
                   <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1">
                     <FileText className="w-3 h-3" />

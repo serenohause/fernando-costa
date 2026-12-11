@@ -1,3 +1,4 @@
+import { sigClass } from '@/components/shared/Sigilo'
 import { privateName } from '@/lib/privacy'
 import { useMemo, useState } from 'react'
 import { z } from 'zod'
@@ -548,7 +549,7 @@ export default function BudgetChecklists() {
                   </div>
                   <div>
                     <p className="text-faint">Total Aprovado</p>
-                    <p className="font-semibold text-emerald-700 dark:text-emerald-400">
+                    <p className={`font-semibold ${sigClass(cardMoney(totals.approved_total), 'text-emerald-700 dark:text-emerald-400')}`}>
                       {cardMoney(totals.approved_total)}
                     </p>
                   </div>

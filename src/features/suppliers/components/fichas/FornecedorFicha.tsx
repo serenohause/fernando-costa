@@ -156,12 +156,12 @@ function Conteudo({ supplier }: { supplier: SupplierRow }) {
               {supplier.contact_name ? <Sig>{privateName('person', null, supplier.contact_name)}</Sig> : null}
             </Field>
             <Field label="WhatsApp">
-              {supplier.contact_whatsapp ? <Sig>{privateText('phone', supplier.contact_whatsapp)}</Sig> : null}
+              {supplier.contact_whatsapp ? <Sig className="whitespace-nowrap">{privateText('phone', supplier.contact_whatsapp)}</Sig> : null}
             </Field>
             <Field label="E-mail">
               {supplier.contact_email ? <Sig>{privateText('email', supplier.contact_email)}</Sig> : null}
             </Field>
-            <Field label="Telefone">{supplier.phone ? <Sig>{privateText('phone', supplier.phone)}</Sig> : null}</Field>
+            <Field label="Telefone">{supplier.phone ? <Sig className="whitespace-nowrap">{privateText('phone', supplier.phone)}</Sig> : null}</Field>
             <Field label="Site/Instagram">
               {supplier.website ? <Sig>{privateText('link', supplier.website)}</Sig> : null}
             </Field>

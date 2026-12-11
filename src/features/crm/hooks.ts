@@ -1059,6 +1059,8 @@ export type ClientSiteAddress = {
   title: string
   detail: string
   address: string
+  city: string | null
+  state: string | null
   date: string
   /*
     Para onde a linha leva. Contrato: o PROJETO dele quando há exatamente um
@@ -1141,6 +1143,8 @@ export function useClientSiteAddresses(clientId: string | null | undefined) {
             state: contrato.site_state,
             zipcode: contrato.site_zipcode,
           }),
+          city: contrato.site_city,
+          state: contrato.site_state,
           date: contrato.created_at,
           contractId: contrato.id,
           projectId: projetoDoContrato(contrato.id),
@@ -1160,6 +1164,8 @@ export function useClientSiteAddresses(clientId: string | null | undefined) {
             state: briefing.site_state,
             zipcode: briefing.site_zipcode,
           }),
+          city: briefing.site_city,
+          state: briefing.site_state,
           date: briefing.submitted_at ?? briefing.created_at,
           contractId: null,
           projectId: null,

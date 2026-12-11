@@ -360,7 +360,7 @@ export default function Clients() {
           {row.phone && (
             <div className="flex items-center gap-2 text-sm text-soft">
               <Phone className="w-4 h-4 text-faint" />
-              {isPrivate() ? <Sig>{privateText('phone', row.phone)}</Sig> : <Highlight text={row.phone} query={search} />}
+              {isPrivate() ? <Sig className="whitespace-nowrap">{privateText('phone', row.phone)}</Sig> : <Highlight text={row.phone} query={search} />}
             </div>
           )}
         </div>
