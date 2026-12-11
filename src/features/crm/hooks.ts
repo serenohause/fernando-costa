@@ -800,7 +800,12 @@ export function useClientHistory(clientId: string | null | undefined) {
       ) as HistoryReceivable[]
 
       const paid = receivables.filter((receivable) => receivable.status === 'paid')
-      const totalRevenue = paid.reduce((sum, receivable) => sum + Number(receivable.value ?? 0), 0)
+      /* EM CENTAVOS INTEIROS. Somar reais em ponto flutuante deixava resíduo
+         (0,1 + 0,2 ≠ 0,3): o "não vinculado a projeto" virava R$ 0,00 > 0 e a
+         frase aparecia sem motivo. */
+      const cents = (value: unknown) => Math.round(Number(value ?? 0) * 100)
+      const totalCents = paid.reduce((sum, receivable) => sum + cents(receivable.value), 0)
+      const totalRevenue = totalCents / 100
 
       const withRevenue: ClientProjectHistory[] = projects
         .map((project) => {
@@ -822,19 +827,19 @@ export function useClientHistory(clientId: string | null | undefined) {
             status: project.status,
             city: project.city,
             state: project.state,
-            revenue: paidHere.reduce((sum, receivable) => sum + Number(receivable.value ?? 0), 0),
+            revenue: paidHere.reduce((sum, receivable) => sum + cents(receivable.value), 0) / 100,
             lastActivity,
           }
         })
         .sort((a, b) => b.lastActivity.localeCompare(a.lastActivity))
 
-      const assigned = withRevenue.reduce((sum, project) => sum + project.revenue, 0)
+      const assignedCents = withRevenue.reduce((sum, project) => sum + cents(project.revenue), 0)
 
       return {
         projects: withRevenue,
         totalProjects: projects.length,
         totalRevenue,
-        unassignedRevenue: totalRevenue - assigned,
+        unassignedRevenue: (totalCents - assignedCents) / 100,
         /* Divisão por projeto, como no original (41). Sem projeto, zero — e não
            uma divisão por zero virando NaN na tela. */
         averageTicket: projects.length > 0 ? totalRevenue / projects.length : 0,
