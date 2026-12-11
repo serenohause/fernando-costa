@@ -33,12 +33,14 @@ import { createPageUrl } from '@/lib/page-url'
 import { presetToPeriod, todayLocal } from '@/lib/period'
 import { cn } from '@/lib/utils'
 import { useOverviewDashboard } from '../hooks'
+import { NO_BASE, deltaOrNoBase, resultRecortePeriod } from '../commercial'
 import {
   comparisonRecortePeriod,
   computeDelta,
   formatBRL,
   formatBRLShort,
   monthKeyPeriod,
+  percentShares,
   plural,
   sixMonthsCaption,
   weekdayShort,
@@ -74,7 +76,7 @@ import { ChartKey, TipHint, TipRow, TipTitle, usePanelTip } from './PanelTip'
   OS NÚMEROS ABREM A JANELA DE DETALHE (prototypes/janelas.html): cada número
   com uma lista por trás abre o RECORTE dela, na mesma régua que o contou —
   "Contas em atraso" (`atraso`), "Projetos em risco" (`projetos.risco`), o
-  Recebido, o Previsto e o Pago do período, cada ponto do fluxo de caixa, os
+  Recebido, o Vencendo no mês e o Pago do período, cada ponto do fluxo de caixa, os
   contratos fechados, a Conversão, "Negociações paradas" e cada etapa de
   projeto; a entrega abre a ficha da tarefa.
   A janela sempre tem destino, e o que a pessoa lê nela a RLS decide.
@@ -84,10 +86,11 @@ import { ChartKey, TipHint, TipRow, TipTitle, usePanelTip } from './PanelTip'
   overview.ts, `isPaidBetween`): abrem `recebido.<período>`/`pago.<período>`,
   sem modificador, que somam a mesma coisa e levam `?por=pagamento` para a tela
   de destino; cada ponto do fluxo de caixa é o mês do PAGAMENTO e abre o mesmo
-  recorte daquele mês. O Previsto é tudo o que VENCE no período
+  recorte daquele mês. O Vencendo no mês é tudo o que VENCE no período
   (`todas.<período>`). A Conversão (ganhas ÷ fechadas pela data de
-  fechamento, `closingMetrics` sobre o mesmo período) abre a BASE dela,
-  `negociacoes.fechadas.<período>`: as ganhas e as perdidas, com o crachá de
+  fechamento, `resultBetween` sobre a janela do Painel Comercial — até hoje
+  no mês em andamento; "—" quando nada fechou) abre a BASE dela,
+  `negociacoes.fechadas.<resultRecortePeriod>`: as ganhas e as perdidas, com o crachá de
   cada uma. "Negociações paradas +30 dias" abre `negociacoes.paradas.30`, a
   régua de `velocityMetrics`.
 
@@ -167,7 +170,7 @@ export default function Dashboard() {
   const go = (page: string) => () => navigate(createPageUrl(page))
 
   /* Os recortes do período escolhido, na régua de cada número (ver o
-     cabeçalho): Recebido e Pago pelo pagamento, Previsto pelo vencimento. */
+     cabeçalho): Recebido e Pago pelo pagamento, Vencendo pelo vencimento. */
   const cut = comparisonRecortePeriod(comparison)
   const receivedRef = recorte(recorteId({ side: 'receber', status: 'paid', period: cut }, today))
   const forecastRef = recorte(recorteId({ side: 'receber', status: 'all', period: cut }, today))
@@ -179,7 +182,15 @@ export default function Dashboard() {
     stalledDays: STALLED_DEFAULT,
     ownerId: null,
   }
-  const conversionRef = recorte(serializeNegRecorte({ ...negBase, kind: 'fechadas' }))
+  /* A Conversão abre a MESMA janela que ela contou (`comparison.current`,
+     até hoje no mês em andamento), como no Painel Comercial. */
+  const conversionRef = recorte(
+    serializeNegRecorte({
+      ...negBase,
+      period: resultRecortePeriod(comparison),
+      kind: 'fechadas',
+    }),
+  )
   const stalledRef = recorte(
     serializeNegRecorte({
       ...negBase,
@@ -212,10 +223,15 @@ export default function Dashboard() {
   const moneySubtitle = `${moneyScope} · ${comparison.comparedLong}`
   const commercialSubtitle = `${comparison.periodLabel} · ${comparison.comparedTo}`
   const scopeWord = isMonth ? 'do mês' : 'do período'
+  /* "Vencendo no mês", e não "Previsto": o número é TUDO o que vence no
+     período, pago ou não, e "Previsto" em Recebíveis é outra conta (só o não
+     pago e ainda não vencido). Decisão do usuário em 2026-12-11. */
+  const dueLabel = isMonth ? 'Vencendo no mês' : 'Vencendo no período'
   const inProgressMonth = cashFlow.find((point) => point.inProgress)
 
   const stageTotal = projectStages.notStarted + projectStages.inProgress + projectStages.completed
-  const stagePct = (n: number) => (stageTotal > 0 ? Math.round((n / stageTotal) * 100) : 0)
+  /* Maior resto: as três somam 100 (1/1/1 dava 33+33+33 = 99). */
+  const stageShares = percentShares(STAGES.map((s) => projectStages[s.key]))
   const { bind: bindStageTip, node: stageTipNode } = usePanelTip()
   const [cashTable, setCashTable] = useState(false)
 
@@ -314,12 +330,12 @@ export default function Dashboard() {
               />
               <Kpi
                 loading={loading.money}
-                label="Previsto"
+                label={dueLabel}
                 value={formatBRL(money.forecast.value)}
                 delta={computeDelta(money.forecast.value, money.forecast.previous)}
                 reference={ref}
                 to={forecastRef}
-                hint={`Previsto ${formatBRL(money.forecast.value)}: ver as parcelas que vencem em ${inPeriod}`}
+                hint={`${dueLabel} ${formatBRL(money.forecast.value)}: ver as parcelas que vencem em ${inPeriod}`}
               />
               <Kpi
                 loading={loading.money}
@@ -423,10 +439,14 @@ export default function Dashboard() {
                     />
                     <MiniKpi
                       label="Conversão"
-                      value={`${Math.round(commercial.conversion.value)}%`}
-                      delta={computeDelta(commercial.conversion.value, commercial.conversion.previous, { kind: 'pp' })}
+                      value={commercial.conversion.value == null ? '—' : `${commercial.conversion.value}%`}
+                      delta={
+                        commercial.conversion.value == null
+                          ? NO_BASE
+                          : deltaOrNoBase(commercial.conversion.value, commercial.conversion.previous, { kind: 'pp' })
+                      }
                       to={conversionRef}
-                      hint={`Conversão ${Math.round(commercial.conversion.value)}%: ver as negociações ganhas e perdidas em ${inPeriod}`}
+                      hint={`Conversão ${commercial.conversion.value == null ? 'sem fechamento' : `${commercial.conversion.value}%`}: ver as negociações ganhas e perdidas em ${inPeriod}`}
                     />
                   </div>
                 )}
@@ -484,7 +504,7 @@ export default function Dashboard() {
                       )}
                     </div>
                     <ul className="m-0 grid list-none grid-cols-3 gap-3 p-0">
-                      {STAGES.map((s) => {
+                      {STAGES.map((s, stageIndex) => {
                         const to = recorte(`projetos.etapa.${s.recorte}`)
                         return (
                           <li key={s.key} className="min-w-0">
@@ -506,7 +526,7 @@ export default function Dashboard() {
                               <strong className="text-[1.25rem] font-bold tabular-nums">
                                 {projectStages[s.key]}
                                 <small className="ml-1 text-[0.75rem] font-medium text-muted-foreground">
-                                  {stagePct(projectStages[s.key])}%
+                                  {stageShares[stageIndex]}%
                                 </small>
                               </strong>
                             </button>

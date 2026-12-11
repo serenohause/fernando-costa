@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { subMonths } from 'date-fns'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
+import { fetchAllPages } from '@/lib/fetch-all'
 import { useCurrentCollaborator } from '@/features/auth/hooks'
 import { useCollaborators } from '@/features/team/hooks'
 import { useContracts } from '@/features/contracts/hooks'
@@ -18,7 +19,6 @@ import {
   activeFlowProjects,
   activityMetrics,
   closedContractsIn,
-  closingMetrics,
   countProjectStages,
   EXECUTIVE_PHASES_FALLBACK,
   flowTasks,
@@ -55,13 +55,12 @@ import {
   cashFlowSeries,
   closedContractsBetween,
   comparisonWindow,
-  conversionBetween,
   groupByPaymentMonth,
   monthBounds,
   monthKey,
   paidBetween,
 } from './overview'
-import { activityWindows, attentionRows, lateAt, phaseBars, teamCapacity, type ActivityWindow } from './executive'
+import { activityWindows, attentionRows, phaseBars, teamCapacity, type ActivityWindow } from './executive'
 import {
   atRiskProjects,
   awaitingClientProjects,
@@ -105,11 +104,11 @@ import type {
   função pura ela reproduz, e a correspondência entre as duas foi conferida linha
   a linha contra o banco antes de entrar.
 
-  O QUE CONTINUA COM TETO, e está no relatório do módulo: tudo que é SOMA de
-  valor (pipeline do funil, ganho e perdido do mês, financeiro do painel Geral) e
-  tudo que é agregação POR PROJETO (o crachá "N atividades abertas" de cada linha
-  da Evolução dos Projetos). Nenhum dos dois é contagem — o PostgREST não soma nem
-  agrupa sem uma view ou função nova, e inventá-la aqui é decisão do usuário.
+  O QUE É SOMA OU AGREGAÇÃO (pipeline do funil, ganho e perdido, financeiro,
+  a Capacidade do time, o crachá "N atividades abertas" por projeto) continua
+  saindo de lista — o PostgREST não soma nem agrupa sem view nova —, mas a
+  lista desce INTEIRA, em páginas (`fetchAllPages`), e só com as linhas que a
+  conta usa. Teto silencioso de 500 não existe mais nas listas dos painéis.
 
   PERMISSÃO. Nenhum recorte de visibilidade acontece aqui: quem decide o que cada
   pessoa lê é a RLS, que já está no ar — e ela vale igual para `count` e para
@@ -422,57 +421,45 @@ export function useFunnelCounts() {
 /* ── As duas leituras próprias deste módulo ────────────────────────────── */
 
 /*
-  As atividades como o bloco "Evolução dos Projetos" precisa delas — e por que
-  `useActivities` não serve.
+  As atividades que o Painel Executivo agrega POR PESSOA e POR PROJETO — e por
+  que `useActivities` não serve.
 
-  UM CONSUMIDOR SÓ, DEPOIS QUE OS CARTÕES VIRARAM CONTAGEM: `progressMetrics`, que
-  cruza as atividades por `project_id` para o crachá "N atividades abertas" de
-  cada linha da lista de projetos. Os quatro cartões do topo saíam daqui e hoje
-  saem de `useActivityCounts`.
+  DOIS CONSUMIDORES: a Capacidade do time (`teamCapacity`, abertas e atrasadas
+  de cada pessoa no fim do período) e o crachá "N atividades abertas" de cada
+  linha da Evolução dos Projetos (`progressMetrics`). Agregação por pessoa ou
+  por projeto não é `count` com WHERE, então a lista desce — mas SÓ O QUE AS
+  CONTAS OLHAM: atividade viva e ainda aberta no fim da janela (`status` não
+  concluído, ou concluída depois do fim do dia de corte). É o mesmo WHERE de
+  `openAtEnd`, que os cartões de contagem usam; concluída antes do corte não
+  entra em conta nenhuma destas duas e não desce.
 
-  RECORTE ENXUTO DE COLUNAS, sem os quatro embeds de `useActivities`: nenhum
-  bloco renderizado deste painel mostra nome de atividade, de responsável ou de
-  projeto — só contagens, cruzadas por `project_id`. Trazer os embeds seria
-  baixar quatro joins por linha, 500 linhas, para somar inteiros.
+  SEM TETO, EM PÁGINAS (`fetchAllPages`). O teto de 500 que havia aqui cortava
+  a lista com o banco já em 547 atividades, e a Capacidade do time e a ficha
+  "Atividades atrasadas" passavam a contar menos que o cartão. A ordem é a
+  chave estável (`id`), que a paginação exige.
 
-  ORDEM E TETO. `Atividade.list('-data_conclusao_real')` é como o original
-  carrega. Aqui é o mesmo campo (`completed_at`), com o NULLS FIRST que o
-  Postgres aplica por padrão em DESC — o que põe as atividades ABERTAS na frente.
-  É deliberado: das três contagens por projeto, duas ("abertas" e "atrasadas")
-  olham atividade em aberto, então se o teto cortar alguma coisa é melhor que
-  corte atividade velha já concluída.
+  A JANELA ENTRA NA CHAVE (`endIso`): mudar o período pede a lista de novo.
 
-  ESTE É O TETO QUE SOBROU no painel executivo, e ele continua de pé: passadas
-  500 atividades, os crachás por projeto contam menos do que existe. Agregação por
-  projeto não é `count` com WHERE — precisa de `group by`, ou seja, de uma view
-  nova, e isso é decisão do usuário. Está no relatório do módulo.
-
-  A EXCLUÍDA NÃO DESCE MAIS: a consulta ganhou `deleted_at is null`, o mesmo
-  critério que agora vale nas contagens (ver `aliveActivityCountQuery`). Ela vinha
-  porque o cartão "Concluídas" do original precisava distinguir excluída de viva
-  dentro da mesma consulta ("Incluir todas atividades (excluídas ou não) para
-  métricas", DashboardExecutivo.jsx:96); esse critério deixou de existir no
-  módulo. O único consumidor restante já descartava as excluídas em memória
-  (`alive`, em `progressMetrics`), então nenhum número muda — o que muda é a
-  excluída deixar de ocupar lugar dentro do teto de 500 linhas.
+  RECORTE ENXUTO DE COLUNAS, sem os embeds de `useActivities`: nenhum bloco
+  daqui mostra nome de atividade — só contagens.
 */
 const DASHBOARD_ACTIVITY_COLUMNS =
   'id, status, start_date, end_date, completed_at, deleted_at, project_id, collaborator_id, priority, total_minutes'
 
-export function useDashboardActivities() {
+export function useDashboardActivities(window: ActivityWindow) {
   return useQuery({
-    queryKey: dashboardKeys.activities(),
-    queryFn: async (): Promise<DashboardActivity[]> => {
-      const { data, error } = await supabase
-        .from('activities')
-        .select(DASHBOARD_ACTIVITY_COLUMNS)
-        .is('deleted_at', null)
-        .order('completed_at', { ascending: false })
-        .limit(LIST_LIMIT)
-
-      if (error) throw error
-      return data ?? []
-    },
+    queryKey: [...dashboardKeys.activities(), window.endIso] as const,
+    queryFn: (): Promise<DashboardActivity[]> =>
+      fetchAllPages<DashboardActivity>(
+        (from, to) =>
+          supabase
+            .from('activities')
+            .select(DASHBOARD_ACTIVITY_COLUMNS)
+            .is('deleted_at', null)
+            .or(`status.neq.completed,completed_at.gt."${window.endIso}"`)
+            .order('id')
+            .range(from, to) as unknown as PromiseLike<{ data: DashboardActivity[] | null; error: unknown }>,
+      ),
   })
 }
 
@@ -596,7 +583,7 @@ export function useOverdueReceivablesTotal() {
       lista do Painel Comercial; o valor é a soma de `estimated_value` dela.
   - DINHEIRO DO PERÍODO → Recebido e Pago pela DATA DE PAGAMENTO
     (`paidBetween`, decisão do usuário em 2026-12-11, escrita em overview.ts);
-    Previsto pelo vencimento (`overviewFinancial(...).forecastRevenue`). As listas são as
+    Vencendo no mês pelo vencimento (`overviewFinancial(...).forecastRevenue`). As listas são as
     das telas do financeiro (`receivableListQueryOptions`/
     `payableListQueryOptions`, sem teto). A base de comparação é
     `comparisonWindow`, ver a decisão escrita lá.
@@ -604,9 +591,9 @@ export function useOverdueReceivablesTotal() {
     repartida pelo mês do PAGAMENTO (`groupByPaymentMonth`): cada barra é o
     recorte `recebido.<mês>`/`pago.<mês>` que ela abre. Os seis meses terminam
     no mês em que o recorte termina.
-  - COMERCIAL DO MÊS → `closedContractsIn` (contratos) e `closingMetrics`
-    (conversão), as duas regras de sempre; o período anterior passa pelas mesmas
-    regras via `closedContractsBetween`/`conversionBetween`.
+  - COMERCIAL DO MÊS → `closedContractsIn` (contratos) e `resultBetween`
+    (conversão, a mesma conta e a mesma janela do Painel Comercial); o período
+    anterior passa pelas mesmas regras.
   - PROJETOS POR ETAPA → `countProjectStages`. PRÓXIMAS ENTREGAS →
     `upcomingDeliveries`.
 
@@ -632,7 +619,7 @@ export function useOverviewDashboard(period: Period) {
     recorte do padrão de filtro (`fetchAllPages`).
 
     - POR VENCIMENTO, só a receber: o recorte e a base de comparação inteira —
-      é o Previsto.
+      é o Vencendo no mês.
     - POR PAGAMENTO, pagas, dos dois lados: o recorte, a base de comparação
       (`comparison.previous`, já cortada no mesmo dia no mês em andamento) e os
       seis meses do fluxo de caixa, que terminam no mês em que o recorte
@@ -696,7 +683,7 @@ export function useOverviewDashboard(period: Period) {
 
   const money = {
     received: { value: received, previous: receivedBefore },
-    /* Previsto é o plano do RECORTE, por vencimento: no mês em andamento
+    /* Vencendo no mês é o plano do RECORTE, por vencimento: no mês em andamento
        compara mês inteiro com mês inteiro — recortar o previsto até o dia 10
        mediria só o que vence nos primeiros dez dias, que não é o que o cartão
        diz. */
@@ -722,6 +709,14 @@ export function useOverviewDashboard(period: Period) {
     }),
   )
 
+  /*
+    A CONVERSÃO É A DO PAINEL COMERCIAL, conta por conta: `resultBetween` sobre
+    `comparison.current` (no mês em andamento, até hoje — a mesma janela da
+    base, que vem cortada no mesmo dia) e `null` quando nada fechou, que a tela
+    escreve "—". Antes o número usava o mês inteiro contra uma base cortada no
+    dia, e mostrava 0% num mês sem fechamento enquanto o Comercial mostrava "—".
+  */
+  const { from: currentFrom, to: currentTo } = comparison.current
   const commercial = useMemo(() => {
     const closed = closedContractsIn(contracts, currentFull)
     const previousClosed = closedContractsBetween(contracts, previousRange)
@@ -729,11 +724,11 @@ export function useOverviewDashboard(period: Period) {
       contractsCount: { value: closed.count, previous: previousClosed.count },
       contractsValue: { value: closed.value, previous: previousClosed.value },
       conversion: {
-        value: closingMetrics(negotiations, currentFull).conversionRate,
-        previous: conversionBetween(negotiations, previousRange),
+        value: resultBetween(negotiations, { from: currentFrom, to: currentTo }).conversion,
+        previous: resultBetween(negotiations, previousRange).conversion,
       },
     }
-  }, [contracts, negotiations, currentFull, previousRange])
+  }, [contracts, negotiations, currentFull, previousRange, currentFrom, currentTo])
 
   const activeProjects = useMemo(() => activeFlowProjects(projects), [projects])
   const atRiskCount = useMemo(() => {
@@ -841,7 +836,7 @@ export function useExecutiveDashboard(filters: ExecutiveFilters) {
   const tasksQuery = useTasks()
   const progressQuery = useProjectProgress()
   const collaboratorsQuery = useCollaborators()
-  const activitiesQuery = useDashboardActivities()
+  const activitiesQuery = useDashboardActivities(windows.current)
   const countsQuery = useActivityCounts(scope, windows.current)
   const previousCountsQuery = useActivityCounts(scope, windows.previous)
   const atRiskQuery = useAtRiskProjectIds()
@@ -920,7 +915,7 @@ export function useExecutiveDashboard(filters: ExecutiveFilters) {
   )
 
   /* As atividades no recorte da barra — o mesmo WHERE de `scopedActivityCount`,
-     em memória, para a capacidade e a gaveta de "Atividades atrasadas". */
+     em memória, para a capacidade do time. */
   const scopedActivities = useMemo(
     () =>
       activities.filter(
@@ -945,17 +940,6 @@ export function useExecutiveDashboard(filters: ExecutiveFilters) {
     return teamCapacity(operationalPeople, team.byCollaborator, scopedActivities, windows.current)
   }, [collaborators, team.byCollaborator, scopedActivities, windows, scope.collaboratorId])
 
-  /* A gaveta do ladrilho "Atividades atrasadas": os projetos do recorte com
-     alguma atividade atrasada no fim do período. */
-  const lateActivityProjects = useMemo(() => {
-    const ids = new Set(
-      scopedActivities
-        .filter((activity) => activity.project_id && lateAt(activity, windows.current))
-        .map((activity) => activity.project_id as string),
-    )
-    return projects.filter((project) => ids.has(project.id))
-  }, [scopedActivities, windows, projects])
-
   const progress = useMemo(
     () => progressMetrics(projects, progressByProject, responsibleByProject, activities),
     [projects, progressByProject, responsibleByProject, activities],
@@ -976,7 +960,6 @@ export function useExecutiveDashboard(filters: ExecutiveFilters) {
     phases,
     attention,
     capacity,
-    lateActivityProjects,
     progress,
     loading: {
       filters: projectsQuery.isLoading || collaboratorsQuery.isLoading,
@@ -1032,13 +1015,13 @@ export function useExecutiveDashboard(filters: ExecutiveFilters) {
   (entrada, troca de etapa, ganho/perda, valor ou previsão revistos). No ritmo
   registrado em list.ts (~300 negociações/ano) e uns seis eventos cada, é da
   ordem de 2 mil linhas de seis colunas curtas por ano. Desce paginada de 1000
-  em 1000 (o `max_rows` do PostgREST), em ordem estável pela chave natural
-  (`negotiation_id`, `changed_at`) — sem teto silencioso.
+  em 1000 (o `max_rows` do PostgREST, `fetchAllPages`), em ordem estável
+  (`changed_at`, `negotiation_id`, `id`) — sem teto silencioso. As fotos da
+  leitura 3 descem em páginas também, lote a lote.
 
   AS DATAS ENTRAM NA CHAVE pelo dia local: a aba aberta na virada do dia pede de
   novo, como `dashboardKeys.funnelCounts`.
 */
-const HISTORY_PAGE = 1000
 const HISTORY_IN_CHUNK = 100
 
 export function useFunnelHistory(today: string) {
@@ -1059,31 +1042,38 @@ export function useFunnelHistory(today: string) {
       if (first.error) throw first.error
       const firstObservedAt = first.data?.changed_at ?? null
 
-      const events: StageEvent[] = []
-      for (let from = 0; ; from += HISTORY_PAGE) {
-        const { data, error } = await supabase
-          .from('negotiation_stage_history')
-          .select('negotiation_id, changed_at, funnel_stage, status, previous_funnel_stage, previous_status')
-          .gte('changed_at', windowStart.toISOString())
-          .order('changed_at', { ascending: true })
-          .order('negotiation_id', { ascending: true })
-          .range(from, from + HISTORY_PAGE - 1)
-        if (error) throw error
-        events.push(...(data ?? []))
-        if ((data ?? []).length < HISTORY_PAGE) break
-      }
+      const events = await fetchAllPages<StageEvent>(
+        (from, to) =>
+          supabase
+            .from('negotiation_stage_history')
+            .select('negotiation_id, changed_at, funnel_stage, status, previous_funnel_stage, previous_status')
+            .gte('changed_at', windowStart.toISOString())
+            .order('changed_at', { ascending: true })
+            .order('negotiation_id', { ascending: true })
+            .order('id')
+            .range(from, to) as unknown as PromiseLike<{ data: StageEvent[] | null; error: unknown }>,
+      )
 
+      /* AS FOTOS TAMBÉM EM PÁGINAS: um lote de 100 negociações com dez eventos
+         cada já passa das 1000 linhas que o PostgREST devolve por resposta, e
+         a foto cortada fazia o "vs 30 dias atrás" ler o estado errado. */
       const moved = movedSince(events, at)
       const snapshots: StageSnapshot[] = []
       if (historyCovers(firstObservedAt, at)) {
         for (let i = 0; i < moved.length; i += HISTORY_IN_CHUNK) {
-          const { data, error } = await supabase
-            .from('negotiation_stage_history')
-            .select('negotiation_id, changed_at, status, estimated_value, expected_close_date')
-            .in('negotiation_id', moved.slice(i, i + HISTORY_IN_CHUNK))
-            .lte('changed_at', at.toISOString())
-          if (error) throw error
-          snapshots.push(...(data ?? []))
+          const chunk = moved.slice(i, i + HISTORY_IN_CHUNK)
+          snapshots.push(
+            ...(await fetchAllPages<StageSnapshot>(
+              (from, to) =>
+                supabase
+                  .from('negotiation_stage_history')
+                  .select('negotiation_id, changed_at, status, estimated_value, expected_close_date')
+                  .in('negotiation_id', chunk)
+                  .lte('changed_at', at.toISOString())
+                  .order('id')
+                  .range(from, to) as unknown as PromiseLike<{ data: StageSnapshot[] | null; error: unknown }>,
+            )),
+          )
         }
       }
 
@@ -1271,8 +1261,9 @@ function summaryOf(
   filtros que vieram no id, e a MESMA função que o cartão usou para contar
   (executive-projects.ts). Vindo do painel, tudo já está no cache.
 
-  O período só pesa em "Atividades atrasadas" (a fotografia no fim dele); nos
-  outros, projeto é estado atual e o período fica no padrão do painel.
+  Projeto é estado atual: o período fica no padrão do painel. ("Atividades
+  atrasadas", o único que dependia do período, abre o recorte de ATIVIDADES —
+  ver `legacyLateActivitiesId` em recortes.ts.)
 
   Responsável é o do Fluxo do Projeto, o mesmo das tabelas do painel.
 */
@@ -1281,15 +1272,13 @@ export function useExecutiveProjectsRecorte(
 ): RecorteQuery<ProjetosRecorteData> {
   const queryClient = useQueryClient()
   const today = todayLocal()
-  const periodKey = def.k === 'atividades' ? JSON.stringify(def.period) : today
   const filters = useMemo(
     () => ({
-      period: def.k === 'atividades' ? (JSON.parse(periodKey) as Period) : presetToPeriod('este-mes', today),
+      period: presetToPeriod('este-mes', today),
       projectId: def.scopeProjectId,
       collaboratorId: def.collaboratorId,
     }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [periodKey, def.scopeProjectId, def.collaboratorId],
+    [today, def.scopeProjectId, def.collaboratorId],
   )
   const dash = useExecutiveDashboard(filters)
 
@@ -1307,8 +1296,6 @@ export function useExecutiveProjectsRecorte(
         return dash.projects.filter(
           (project) => dash.responsibleByProject.get(project.id)?.id === def.collaboratorId,
         )
-      case 'atividades':
-        return dash.lateActivityProjects
       case 'fase':
         return projectsInPhase(dash.projects, def.phase as never)
       case 'progresso':
@@ -1372,8 +1359,8 @@ export function useStageProjectsRecorte(stage: ProjectStageKey): RecorteQuery<Pr
 }
 
 /*
-  "CONTRATOS FECHADOS" / "VALOR FECHADO" da Visão Geral: aprovados com
-  assinatura no período — `contractClosedIn`, a regra de
+  "CONTRATOS FECHADOS" / "VALOR FECHADO" da Visão Geral: assinados no
+  período, fora negociação e rescindidos — `contractClosedIn`, a regra de
   `closedContractsBetween`. A janela do período é a mesma do bloco (o mês
   inteiro num recorte de mês). Assinatura mais recente primeiro.
 */

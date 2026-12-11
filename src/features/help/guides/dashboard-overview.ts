@@ -34,19 +34,19 @@ export const dashboardOverviewGuide: Guide = {
     {
       title: 'Ler o dinheiro do período',
       steps: [
-        'Recebido soma o que foi recebido no período, pela data de pagamento, mesmo que a parcela vença em outro mês. Previsto soma tudo o que vence no período, recebido ou não.',
+        'Recebido soma o que foi recebido no período, pela data de pagamento, mesmo que a parcela vença em outro mês. Vencendo no mês soma tudo o que vence no período, recebido ou não. Não é o Previsto de Recebíveis, que conta só o que ainda não foi pago nem venceu.',
         'Pago soma o que foi pago no período, pela data de pagamento. Resultado é o Recebido menos o Pago.',
-        'Em Este mês, a seta compara com o mesmo período do mês anterior: de 1 a 10 contra 1 a 10. Num mês passado, mês inteiro contra mês inteiro. O Previsto do mês compara sempre o mês inteiro.',
+        'Em Este mês, a seta compara com o mesmo período do mês anterior: de 1 a 10 contra 1 a 10. Num mês passado, mês inteiro contra mês inteiro. O Vencendo no mês compara sempre o mês inteiro.',
         'Nos outros recortes, a seta compara com o período anterior do mesmo tamanho: Últimos 7 dias contra os 7 dias antes deles, e a tela escreve "vs. os 7 dias anteriores".',
         'Seta verde é melhora, vermelha é piora. Em Pago, cair é melhora.',
-        'Clicar em Recebido, Previsto ou Pago abre a lista de contas que somam o número. Resultado é uma conta, e não abre lista.',
+        'Clicar em Recebido, Vencendo no mês ou Pago abre a lista de contas que somam o número. Resultado é uma conta, e não abre lista.',
         'Fluxo de caixa mostra o Recebido e o Pago dos 6 meses que terminam no mês do período, cada um no mês do pagamento, em duas linhas. A faixa entre elas é o resultado. O mês em andamento leva um asterisco e sai tracejado. Clicar num ponto abre as contas dele. O botão Tabela mostra os mesmos números em tabela.',
       ],
     },
     {
       title: 'Acompanhar comercial, projetos e entregas',
       steps: [
-        'Comercial conta os contratos aprovados com assinatura no período, o valor deles e a conversão das negociações fechadas no período.',
+        'Comercial conta os contratos assinados no período (menos os em negociação e os rescindidos), o valor deles e a conversão das negociações fechadas no período.',
         'Clicar em Contratos fechados ou em Valor fechado abre a lista dos contratos. Clicar em Conversão abre as negociações ganhas e perdidas do período.',
         'Projetos por etapa divide os projetos em Não iniciado, Em andamento e Finalizado. Cada projeto conta em um só. Clicar numa etapa abre a lista dos projetos dela.',
         'Próximas entregas · 15 dias lista as tarefas ainda não concluídas com prazo nos próximos 15 dias. O número ao lado conta todas; a lista mostra até dez.',
@@ -56,7 +56,7 @@ export const dashboardOverviewGuide: Guide = {
     },
   ],
   links: [
-    { key: 'receivables', why: 'De onde vêm o recebido, o previsto e as contas em atraso.' },
+    { key: 'receivables', why: 'De onde vêm o recebido, o que vence no mês e as contas em atraso.' },
     { key: 'payables', why: 'De onde vem o pago.' },
     { key: 'contracts', why: 'Os contratos fechados no período.' },
     { key: 'pipeline', why: 'As negociações paradas e a conversão.' },
@@ -76,7 +76,7 @@ export const dashboardOverviewGuide: Guide = {
     {
       target: 'overview-finance',
       title: 'Dinheiro do período',
-      body: 'Recebido, Previsto, Pago e Resultado. Em Este mês, a seta compara com o mesmo período do mês anterior; nos outros recortes, com o período anterior do mesmo tamanho. Clique no número para ver as contas.',
+      body: 'Recebido, Vencendo no mês, Pago e Resultado. Em Este mês, a seta compara com o mesmo período do mês anterior; nos outros recortes, com o período anterior do mesmo tamanho. Clique no número para ver as contas.',
     },
     {
       target: 'overview-commercial',

@@ -2,9 +2,7 @@ import {
   MES_LONGO,
   formatBr,
   periodToParams,
-  presetToPeriod,
   rangeOf,
-  samePeriod,
   type Period,
 } from '../../lib/period.ts'
 
@@ -25,13 +23,12 @@ import {
     projetos.fluxo.c-<colaborador>     ativos com a pessoa responsável no Fluxo
                                        (a conta da Capacidade do time, aberta
                                        pela ficha do colaborador)
-    projetos.atividades.2026-12        ativos com atividade atrasada no fim do período
     projetos.fase.<fase>               ativos na fase (barra da distribuição)
     projetos.etapa.<nao-iniciado|andamento|finalizado>
                                        a escada de "Projetos por etapa"
     projetos.progresso.<abaixo30|acima80|todos>
                                        "abaixo de 30%", "acima de 80%", "Progresso médio"
-    contratos.fechados.2026-12         aprovados com assinatura no período
+    contratos.fechados.2026-12         assinados no período (fora negociação e rescindidos)
 
   Os recortes do Painel Executivo carregam os dois filtros da barra dele, como
   o número que abriram: `.p-<projeto>` e `.c-<colaborador>`.
@@ -57,7 +54,6 @@ export type ProjetosRecorte = Scope &
     | { k: 'aguardando' }
     | { k: 'sem-responsavel' }
     | { k: 'fluxo' }
-    | { k: 'atividades'; period: Period }
     | { k: 'fase'; phase: string }
     | { k: 'etapa'; stage: ProjectStageKey }
     | { k: 'progresso'; band: ProgressBand }
@@ -103,6 +99,33 @@ export function isProjetosRecorteId(id: string): boolean {
   return id.startsWith('projetos.')
 }
 
+/*
+  "ATIVIDADES ATRASADAS" DEIXOU DE SER RECORTE DE PROJETOS. O ladrilho do
+  Painel Executivo conta ATIVIDADES (22), e a lista abria os PROJETOS delas
+  (13) — a atividade sem projeto, ou de projeto fora do Fluxo, sumia. Agora o
+  ladrilho abre o recorte de atividades `atividades.atrasadas.<período>`
+  (activities/recortes.ts), o mesmo conjunto do número. Decisão do usuário em
+  2026-12-11.
+
+  O id antigo (`projetos.atividades.<período>[.p-…][.c-…]`) pode estar num
+  link copiado: ele vira o id novo, com o mesmo período e os mesmos filtros.
+*/
+export function legacyLateActivitiesId(id: string): string | null {
+  const parts = id.split('.')
+  if (parts[0] !== 'projetos' || parts[1] !== 'atividades') return null
+  const period = parsePeriod(parts[2])
+  const scope = parseScope(parts.slice(3))
+  if (!period || !scope) return null
+  const token = parts[2]
+  return [
+    'atividades',
+    'atrasadas',
+    token,
+    ...(scope.collaboratorId ? ['de', scope.collaboratorId] : []),
+    ...(scope.scopeProjectId ? ['proj', scope.scopeProjectId] : []),
+  ].join('.')
+}
+
 export function isContratosRecorteId(id: string): boolean {
   return id.startsWith('contratos.')
 }
@@ -118,11 +141,6 @@ export function parseProjetosRecorte(id: string): ProjetosRecorte | null {
   if (kind === 'fluxo') {
     const scope = parseScope(parts.slice(2))
     return scope?.collaboratorId ? { k: kind, ...scope } : null
-  }
-  if (kind === 'atividades') {
-    const period = parsePeriod(parts[2])
-    const scope = parseScope(parts.slice(3))
-    return period && scope ? { k: kind, period, ...scope } : null
   }
   if (kind === 'fase') {
     const phase = parts[2]
@@ -143,11 +161,9 @@ export function parseProjetosRecorte(id: string): ProjetosRecorte | null {
   return null
 }
 
-export function serializeProjetosRecorte(def: ProjetosRecorte, today: string): string {
+export function serializeProjetosRecorte(def: ProjetosRecorte): string {
   const head = (() => {
     switch (def.k) {
-      case 'atividades':
-        return `projetos.atividades.${periodToken(def.period, today) ?? ''}`
       case 'fase':
         return `projetos.fase.${def.phase}`
       case 'etapa':
@@ -210,8 +226,6 @@ export function projetosRecorteTitle(
       return { title: 'Projetos sem responsável no Fluxo', crumb: 'Sem responsável' }
     case 'fluxo':
       return { title: 'Projetos ativos no Fluxo', crumb: 'Ativos no Fluxo' }
-    case 'atividades':
-      return { title: 'Projetos com atividades atrasadas', crumb: 'Atividades atrasadas' }
     case 'fase':
       return { title: `Projetos na fase: ${phaseLabel(def.phase)}`, crumb: phaseLabel(def.phase) }
     case 'etapa':
@@ -229,12 +243,10 @@ export function projetosRecorteLabel(def: ProjetosRecorte, phaseLabel: (phase: s
 /*
   O subtítulo diz a régua, como o "por vencimento" do recorte financeiro: de
   quais projetos a lista fala, e — nos do Painel Executivo — os filtros da
-  barra. "Atividades atrasadas" é a fotografia no fim do período, e o dia
-  dela aparece.
+  barra.
 */
 export function projetosRecorteSubtitle(
   def: ProjetosRecorte,
-  today: string,
   names: { project?: string | null; collaborator?: string | null } = {},
 ): string {
   const base = (() => {
@@ -249,11 +261,6 @@ export function projetosRecorteSubtitle(
         return 'Projetos ativos sem responsável no card do Fluxo do Projeto'
       case 'fluxo':
         return 'Projetos ativos com a pessoa responsável no card do Fluxo do Projeto'
-      case 'atividades': {
-        const range = rangeOf(def.period, today)
-        const cut = range ? (range.to < today ? range.to : today) : today
-        return `Atividade com prazo vencido em ${formatBr(cut)}`
-      }
       case 'fase':
         return 'Projetos ativos na fase atual'
       case 'etapa':
@@ -274,10 +281,7 @@ export function projetosRecorteSubtitle(
   o resto volta ao Painel Executivo com os filtros da barra — e é omitido por
   quem já está nele.
 */
-export function projetosRecorteScreen(
-  def: ProjetosRecorte,
-  today: string,
-): { label: string; path: string; href: string } {
+export function projetosRecorteScreen(def: ProjetosRecorte): { label: string; path: string; href: string } {
   if (def.k === 'fase') {
     return { label: 'Ver na tela de Projetos', path: '/Projects', href: `/Projects?fase=${def.phase}` }
   }
@@ -285,9 +289,6 @@ export function projetosRecorteScreen(
   const params = new URLSearchParams()
   if (def.scopeProjectId) params.set('projeto', def.scopeProjectId)
   if (def.collaboratorId) params.set('colaborador', def.collaboratorId)
-  if (def.k === 'atividades' && !samePeriod(def.period, presetToPeriod('este-mes', today))) {
-    for (const [key, value] of Object.entries(periodToParams(def.period, today))) params.set(key, value)
-  }
   const query = params.toString()
   return {
     label: 'Ver no Painel Executivo',
@@ -326,23 +327,37 @@ export function contratosRecorteSubtitle(def: ContratosRecorte, today: string): 
       : range
         ? `${formatBr(range.from).slice(0, 5)} – ${formatBr(range.to)}`
         : 'Todo o período'
-  return `${when} · aprovados, por data de assinatura`
+  return `${when} · assinados, por data de assinatura, sem rescindidos`
 }
 
-/* A tela de Contratos com "Aprovados" e o mesmo período (por assinatura). */
+/* A tela de Contratos com o mesmo período (por assinatura). Sem chip de
+   status: o recorte junta Aprovado, Em execução e Concluído, e a tela só
+   escolhe um. */
 export function contratosRecorteScreen(def: ContratosRecorte, today: string): { label: string; href: string } {
-  const params = new URLSearchParams({ status: 'aprovados' })
+  const params = new URLSearchParams()
   for (const [key, value] of Object.entries(periodToParams(def.period, today))) params.set(key, value)
   return { label: 'Ver na tela de Contratos', href: `/Contracts?${params.toString()}` }
 }
 
-/* A regra de `closedContractsBetween` (overview.ts), numa linha. */
+/*
+  A regra de `closedContractsBetween` (overview.ts), numa linha: CONTRATO
+  ASSINADO NO PERÍODO, qualquer que seja o status de hoje — menos "Em
+  negociação" (ainda não fechou) e "Rescindido" (desfeito).
+
+  Era só `approved`, e o número caía com o andamento: o contrato aprovado
+  vira "Em execução" quando o projeto começa, e novembro/2026 mostrava 0
+  contratos fechados com 14 assinados (R$ 3.302.100, todos já em execução).
+  Fechar é assinar; o status de hoje diz o que aconteceu depois. Decisão do
+  usuário em 2026-12-11.
+*/
+const NOT_CLOSED = new Set(['negotiating', 'terminated'])
+
 export function contractClosedIn(
   contract: { status: string; signature_date: string | null },
   range: { from: string; to: string },
 ): boolean {
   return (
-    contract.status === 'approved' &&
+    !NOT_CLOSED.has(contract.status) &&
     contract.signature_date != null &&
     contract.signature_date >= range.from &&
     contract.signature_date <= range.to

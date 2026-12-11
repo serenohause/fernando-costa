@@ -25,7 +25,9 @@ import {
 } from '../src/features/pipeline/recortes.ts'
 import {
   atvRecorteScreen,
+  atvRecorteSubtitle,
   atvRecorteTitle,
+  lateCutDay,
   parseAtvRecorte,
   rowInAtvRecorte,
   serializeAtvRecorte,
@@ -133,6 +135,32 @@ caso('A16 Ver no Relatório leva período e filtros', '/RelatorioProdutividade?p
 caso('A17 Ver em Atividades leva o chip e a pessoa', '/Atividades?status=atrasadas&todos=1&responsavel=c1', atvRecorteScreen(parseAtvRecorte('atividades.atrasadas.de.c1'), TODAY).href)
 caso('A18 concluídas não levam período (Atividades filtra por prazo)', '/Atividades?status=concluidas', atvRecorteScreen(parseAtvRecorte('atividades.concluidas.d7'), TODAY).href)
 caso('A19 prazo leva o período', '/Atividades?periodo=hoje', atvRecorteScreen(parseAtvRecorte('atividades.prazo.hoje'), TODAY).href)
+
+console.log('\nAtividades: atrasadas no fim do período (ladrilho do Painel Executivo)\n')
+caso('A20 id com período, ida e volta', [{ k: 'month', y: 2026, m: 9 }, 'atividades.atrasadas.2026-09.de.c1.proj.p1'],
+  [parseAtvRecorte('atividades.atrasadas.2026-09').period, serializeAtvRecorte(parseAtvRecorte('atividades.atrasadas.2026-09.de.c1.proj.p1'))])
+caso('A21 dia de corte: mês passado é o último dia; mês corrente é hoje; intervalo até hoje é hoje', ['2026-09-30', TODAY, TODAY],
+  [lateCutDay({ k: 'month', y: 2026, m: 9 }, TODAY), lateCutDay({ k: 'month', y: 2026, m: 12 }, TODAY), lateCutDay({ k: 'custom', from: '2026-12-01', to: '2026-12-20' }, TODAY)])
+const set = parseAtvRecorte('atividades.atrasadas.2026-09')
+caso('A22 regra no fim de setembro', [true, false, true, false, false, true], [
+  rowInAtvRecorte(atv({ end_date: '2026-09-10' }), set, TODAY),
+  rowInAtvRecorte(atv({ end_date: '2026-09-30' }), set, TODAY),
+  rowInAtvRecorte(atv({ status: 'completed', end_date: '2026-09-10', completed_at: '2026-10-02T12:00:00' }), set, TODAY),
+  rowInAtvRecorte(atv({ status: 'completed', end_date: '2026-09-10', completed_at: '2026-09-30T20:00:00' }), set, TODAY),
+  rowInAtvRecorte(atv({ status: 'completed', end_date: '2026-09-10', completed_at: null }), set, TODAY),
+  rowInAtvRecorte(atv({ project_id: null, end_date: '2026-09-01' }), set, TODAY),
+])
+caso('A23 textos e saída: dia passado vai ao Painel Executivo; hoje, a Atividades', [
+  'Atividades atrasadas',
+  'Prazo vencido em 30/09/2026 · não concluídas até esse dia',
+  '/DashboardExecutivo?mes=2026-09&projeto=p1&colaborador=c1',
+  '/Atividades?status=atrasadas',
+], [
+  atvRecorteTitle(set, TODAY).title,
+  atvRecorteSubtitle(set, TODAY),
+  atvRecorteScreen(parseAtvRecorte('atividades.atrasadas.2026-09.de.c1.proj.p1'), TODAY).href,
+  atvRecorteScreen(parseAtvRecorte('atividades.atrasadas.2026-12'), TODAY).href,
+])
 
 console.log('\nPipeline: os cinco cartões do topo abrem o recorte do próprio número\n')
 /* As contas de PipelineHeader.tsx, repetidas aqui de propósito: se a regra do

@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { ArrowUpRight, Calendar, Inbox } from 'lucide-react'
+import { useLocation } from 'react-router'
 import {
   CritInline,
   CutNumber,
@@ -42,7 +43,8 @@ import ActivityEntityRow from './ActivityEntityRow'
 /*
   RECORTE DE ATIVIDADES — "a lista por trás de um número" (prototypes/
   janelas.html, `vRecorte`), no formato do recorte financeiro. Abre dos
-  cartões de Minhas Atividades e do Relatório de Produtividade; o id é lido por
+  cartões de Minhas Atividades, do Relatório de Produtividade e do ladrilho
+  "Atividades atrasadas" do Painel Executivo; o id é lido por
   src/features/activities/recortes.ts.
 
   O resumo mostra a quantidade e, nas concluídas, o tempo somado (a métrica que
@@ -142,6 +144,8 @@ function filterConfig(byCompletion: boolean): ListFilterConfig<ActivityRow> {
 */
 function screenMap(href: string): ScreenMap {
   if (href.startsWith('/RelatorioProdutividade')) return { params: { resp: 'colaborador', projeto: 'projeto' } }
+  /* O Painel Executivo não entende nenhum filtro da lista. */
+  if (href.startsWith('/DashboardExecutivo')) return { q: false }
   return {
     params: {
       status: (values, toggle) => {
@@ -178,6 +182,7 @@ function hours(total: number): string {
 
 function Conteudo({ def, rows, today }: { def: AtvRecorteDef; rows: ActivityRow[]; today: string }) {
   const { goTo } = useDetailWindow()
+  const { pathname } = useLocation()
   const scope = useScopeName(def)
   const title = atvRecorteTitle(def, today, scope)
   const screen = atvRecorteScreen(def, today)
@@ -223,12 +228,16 @@ function Conteudo({ def, rows, today }: { def: AtvRecorteDef; rows: ActivityRow[
           </EntityList>
         )}
       </FilteredCut>
-      <WindowFooter>
-        <FooterButton onClick={() => goTo(filter.screenHref(screen.href, screenMap(screen.href)))}>
-          {screen.label}
-          <ArrowUpRight aria-hidden="true" />
-        </FooterButton>
-      </WindowFooter>
+      {/* Omitido quando a janela já está sobre a tela de destino (o Painel
+          Executivo não manda para o próprio Painel Executivo). */}
+      {pathname === screen.href.split('?')[0] ? null : (
+        <WindowFooter>
+          <FooterButton onClick={() => goTo(filter.screenHref(screen.href, screenMap(screen.href)))}>
+            {screen.label}
+            <ArrowUpRight aria-hidden="true" />
+          </FooterButton>
+        </WindowFooter>
+      )}
     </>
   )
 }

@@ -2205,7 +2205,7 @@
             </div>
             <div class="kpis kpis--hero-last">
               ${kpi({ label: 'Recebido', value: brl(m.received.v), foot: delta(m.received.v, m.received.prev) })}
-              ${kpi({ label: 'Previsto', value: brl(m.forecast.v), foot: delta(m.forecast.v, m.forecast.prev) })}
+              ${kpi({ label: 'Vencendo no mês', value: brl(m.forecast.v), foot: delta(m.forecast.v, m.forecast.prev) })}
               ${kpi({ extra: 'kpi--span-m', label: 'Pago', value: brl(m.paid.v), foot: delta(m.paid.v, m.paid.prev, { goodWhen: 'down' }) })}
               ${kpi({ hero: true, label: 'Resultado <span style="font-weight:400">(recebido − pago)</span>', value: brl(m.result.v), foot: delta(m.result.v, m.result.prev) })}
             </div>

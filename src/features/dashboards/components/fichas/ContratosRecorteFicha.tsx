@@ -34,12 +34,13 @@ import {
   RECORTE DE CONTRATOS — "Contratos fechados" e "Valor fechado" do Comercial da
   Visão Geral (prototypes/janelas.html, `vRecorte`): o valor fechado e a
   quantidade no resumo, as linhas de contrato (cada uma abre a ficha do
-  contrato) e "Ver na tela de Contratos" com Aprovados e o mesmo período.
+  contrato) e "Ver na tela de Contratos" com o mesmo período.
 
   FILTRO DA LISTA (prototypes/janelas-filtro-v2.html): com mais de 5 linhas, a
   barra com a busca (número, cliente) e os menus Status · Cliente · Tipo;
-  ordena por valor (padrão), assinatura e número. O rodapé leva a busca — o
-  status já vai fixo (Aprovados), e cliente e tipo a tela não entende.
+  ordena por valor (padrão), assinatura e número. O rodapé leva a busca;
+  status, cliente e tipo a tela não entende como o recorte (lá o chip de
+  status é um só, e o recorte junta três).
 */
 export function useContratosRecorteLabel(id: string): DetailLabel | null {
   const def = parseContratosRecorte(id)

@@ -38,6 +38,7 @@ import {
   contratosRecorteScreen,
   contratosRecorteSubtitle,
   contratosRecorteTitle,
+  legacyLateActivitiesId,
   parseContratosRecorte,
   parseProjetosRecorte,
   projectStageOf,
@@ -152,7 +153,15 @@ console.log('\nRecortes de projetos\n')
 const fase = (p) => ({ conceptual: 'Estudo preliminar', briefing: 'Briefing' })[p] ?? p
 caso('P1  ladrilhos do executivo', ['risco', 'bloqueados', 'aguardando'], ['projetos.risco', 'projetos.bloqueados', 'projetos.aguardando'].map((id) => parseProjetosRecorte(id).k))
 caso('P2  filtros da barra no id', { k: 'risco', scopeProjectId: 'p1', collaboratorId: 'c1' }, parseProjetosRecorte('projetos.risco.p-p1.c-c1'))
-caso('P3  atividades com período', { k: 'atividades', period: { k: 'month', y: 2026, m: 11 }, scopeProjectId: null, collaboratorId: null }, parseProjetosRecorte('projetos.atividades.2026-11'))
+caso('P3  "Atividades atrasadas" não é mais recorte de projetos; o link antigo vira o de atividades',
+  [null, 'atividades.atrasadas.2026-11', 'atividades.atrasadas.2026-12-04_2026-12-10.de.c1.proj.p1', null, null],
+  [
+    parseProjetosRecorte('projetos.atividades.2026-11'),
+    legacyLateActivitiesId('projetos.atividades.2026-11'),
+    legacyLateActivitiesId('projetos.atividades.2026-12-04_2026-12-10.p-p1.c-c1'),
+    legacyLateActivitiesId('projetos.atividades'),
+    legacyLateActivitiesId('projetos.risco'),
+  ])
 caso('P4  fase e etapa', [{ k: 'fase', phase: 'conceptual', scopeProjectId: null, collaboratorId: 'c9' }, { k: 'etapa', stage: 'andamento', scopeProjectId: null, collaboratorId: null }], [parseProjetosRecorte('projetos.fase.conceptual.c-c9'), parseProjetosRecorte('projetos.etapa.andamento')])
 caso('P5  progresso', ['abaixo30', 'acima80', 'todos'], ['abaixo30', 'acima80', 'todos'].map((b) => parseProjetosRecorte(`projetos.progresso.${b}`).band))
 caso('P6  inválidos', [null, null, null, null, null, null], [
@@ -165,39 +174,33 @@ caso('P6  inválidos', [null, null, null, null, null, null], [
 ])
 caso('P5b sem responsável (balde da Capacidade do time), com os filtros da barra',
   [{ k: 'sem-responsavel', scopeProjectId: 'p1', collaboratorId: null }, 'projetos.sem-responsavel.p-p1', 'Projetos sem responsável no Fluxo', null],
-  [parseProjetosRecorte('projetos.sem-responsavel.p-p1'), serializeProjetosRecorte(parseProjetosRecorte('projetos.sem-responsavel.p-p1'), TODAY), projetosRecorteTitle(parseProjetosRecorte('projetos.sem-responsavel'), (x) => x).title, parseProjetosRecorte('projetos.sem-responsavel.x')])
+  [parseProjetosRecorte('projetos.sem-responsavel.p-p1'), serializeProjetosRecorte(parseProjetosRecorte('projetos.sem-responsavel.p-p1')), projetosRecorteTitle(parseProjetosRecorte('projetos.sem-responsavel'), (x) => x).title, parseProjetosRecorte('projetos.sem-responsavel.x')])
 caso('P5c ativos no Fluxo do colaborador (porta da ficha), sempre com o colaborador',
   [{ k: 'fluxo', scopeProjectId: null, collaboratorId: 'c1' }, 'projetos.fluxo.c-c1', 'Projetos ativos no Fluxo', null, null],
-  [parseProjetosRecorte('projetos.fluxo.c-c1'), serializeProjetosRecorte(parseProjetosRecorte('projetos.fluxo.c-c1'), TODAY), projetosRecorteTitle(parseProjetosRecorte('projetos.fluxo.c-c1'), (x) => x).title, parseProjetosRecorte('projetos.fluxo'), parseProjetosRecorte('projetos.fluxo.p-p1')])
-caso('P7  ida e volta', ['projetos.risco', 'projetos.risco.p-p1.c-c1', 'projetos.atividades.2026-12-04_2026-12-10.c-c1', 'projetos.fase.briefing', 'projetos.etapa.finalizado', 'projetos.progresso.acima80.p-p1'],
-  ['projetos.risco', 'projetos.risco.c-c1.p-p1', 'projetos.atividades.2026-12-04_2026-12-10.c-c1', 'projetos.fase.briefing', 'projetos.etapa.finalizado', 'projetos.progresso.acima80.p-p1'].map((id) => serializeProjetosRecorte(parseProjetosRecorte(id), TODAY)))
+  [parseProjetosRecorte('projetos.fluxo.c-c1'), serializeProjetosRecorte(parseProjetosRecorte('projetos.fluxo.c-c1')), projetosRecorteTitle(parseProjetosRecorte('projetos.fluxo.c-c1'), (x) => x).title, parseProjetosRecorte('projetos.fluxo'), parseProjetosRecorte('projetos.fluxo.p-p1')])
+caso('P7  ida e volta', ['projetos.risco', 'projetos.risco.p-p1.c-c1', 'projetos.fase.briefing', 'projetos.etapa.finalizado', 'projetos.progresso.acima80.p-p1'],
+  ['projetos.risco', 'projetos.risco.c-c1.p-p1', 'projetos.fase.briefing', 'projetos.etapa.finalizado', 'projetos.progresso.acima80.p-p1'].map((id) => serializeProjetosRecorte(parseProjetosRecorte(id))))
 caso('P8  títulos e migalhas', [
   { title: 'Projetos em risco', crumb: 'Em risco' },
   { title: 'Projetos na fase: Estudo preliminar', crumb: 'Estudo preliminar' },
   { title: 'Projetos em andamento', crumb: 'Em andamento' },
   { title: 'Projetos abaixo de 30%', crumb: 'Abaixo de 30%' },
 ], ['projetos.risco', 'projetos.fase.conceptual', 'projetos.etapa.andamento', 'projetos.progresso.abaixo30'].map((id) => projetosRecorteTitle(parseProjetosRecorte(id), fase)))
-caso('P9  subtítulo leva os filtros e o dia da fotografia', [
+caso('P9  subtítulo leva os filtros', [
   'Projetos ativos com tarefa atrasada no Fluxo do Projeto · projeto Cobertura · Ana',
-  'Atividade com prazo vencido em 30/11/2026',
-  'Atividade com prazo vencido em 10/12/2026',
 ], [
-  projetosRecorteSubtitle(parseProjetosRecorte('projetos.risco.p-p1.c-c1'), TODAY, { project: 'Cobertura', collaborator: 'Ana' }),
-  projetosRecorteSubtitle(parseProjetosRecorte('projetos.atividades.2026-11'), TODAY),
-  projetosRecorteSubtitle(parseProjetosRecorte('projetos.atividades.2026-12'), TODAY),
+  projetosRecorteSubtitle(parseProjetosRecorte('projetos.risco.p-p1.c-c1'), { project: 'Cobertura', collaborator: 'Ana' }),
 ])
 caso('P10 tela equivalente', [
   '/Projects?fase=conceptual',
   '/Projects',
   '/DashboardExecutivo?projeto=p1&colaborador=c1',
-  '/DashboardExecutivo?mes=2026-10',
   '/DashboardExecutivo',
 ], [
-  projetosRecorteScreen(parseProjetosRecorte('projetos.fase.conceptual'), TODAY).href,
-  projetosRecorteScreen(parseProjetosRecorte('projetos.etapa.finalizado'), TODAY).href,
-  projetosRecorteScreen(parseProjetosRecorte('projetos.risco.p-p1.c-c1'), TODAY).href,
-  projetosRecorteScreen(parseProjetosRecorte('projetos.atividades.2026-10'), TODAY).href,
-  projetosRecorteScreen(parseProjetosRecorte('projetos.atividades.2026-12'), TODAY).href,
+  projetosRecorteScreen(parseProjetosRecorte('projetos.fase.conceptual')).href,
+  projetosRecorteScreen(parseProjetosRecorte('projetos.etapa.finalizado')).href,
+  projetosRecorteScreen(parseProjetosRecorte('projetos.risco.p-p1.c-c1')).href,
+  projetosRecorteScreen(parseProjetosRecorte('projetos.risco')).href,
 ])
 caso('P11 escada da etapa (a de countProjectStages)', ['finalizado', 'finalizado', 'nao-iniciado', 'nao-iniciado', 'andamento', 'andamento'], [
   projectStageOf({ status: 'completed', current_phase: 'not_started' }),
@@ -212,13 +215,16 @@ console.log('\nRecorte de contratos fechados\n')
 const fech = parseContratosRecorte('contratos.fechados.2026-12')
 caso('K1  leitura e ida e volta', [{ k: 'fechados', period: { k: 'month', y: 2026, m: 12 } }, 'contratos.fechados.2026-12', 'contratos.fechados.2026-12-04_2026-12-10'], [fech, serializeContratosRecorte(fech, TODAY), serializeContratosRecorte(parseContratosRecorte('contratos.fechados.2026-12-04_2026-12-10'), TODAY)])
 caso('K2  inválidos', [null, null, null], [parseContratosRecorte('contratos.fechados'), parseContratosRecorte('contratos.abertos.2026-12'), parseContratosRecorte('contratos.fechados.2026-13')])
-caso('K3  textos', [{ title: 'Contratos fechados em dezembro', crumb: 'Contratos fechados em dezembro' }, 'Dezembro 2026 · aprovados, por data de assinatura', '/Contracts?status=aprovados&periodo=este-mes'], [contratosRecorteTitle(fech), contratosRecorteSubtitle(fech, TODAY), contratosRecorteScreen(fech, TODAY).href])
+caso('K3  textos', [{ title: 'Contratos fechados em dezembro', crumb: 'Contratos fechados em dezembro' }, 'Dezembro 2026 · assinados, por data de assinatura, sem rescindidos', '/Contracts?periodo=este-mes'], [contratosRecorteTitle(fech), contratosRecorteSubtitle(fech, TODAY), contratosRecorteScreen(fech, TODAY).href])
 const dez = { from: '2026-12-01', to: '2026-12-31' }
-caso('K4  regra: aprovado com assinatura no período', [true, false, false, false], [
+caso('K4  regra: assinado no período, fora negociação e rescindido', [true, false, false, false, true, true, false], [
   contractClosedIn({ status: 'approved', signature_date: '2026-12-01' }, dez),
   contractClosedIn({ status: 'negotiating', signature_date: '2026-12-01' }, dez),
   contractClosedIn({ status: 'approved', signature_date: null }, dez),
   contractClosedIn({ status: 'approved', signature_date: '2026-11-30' }, dez),
+  contractClosedIn({ status: 'in_progress', signature_date: '2026-12-05' }, dez),
+  contractClosedIn({ status: 'completed', signature_date: '2026-12-31' }, dez),
+  contractClosedIn({ status: 'terminated', signature_date: '2026-12-05' }, dez),
 ])
 
 console.log('\nO período que o número do painel abre\n')

@@ -80,7 +80,7 @@ export type ComparisonWindow = {
   current: DateRange
   previous: DateRange
   /* A janela dos NÚMEROS do período (o mês inteiro, num recorte de mês): o
-     Previsto pelo vencimento, o Recebido e o Pago pelo pagamento. */
+     Vencendo no mês pelo vencimento, o Recebido e o Pago pelo pagamento. */
   currentFull: DateRange
   previousFull: DateRange
   /* "10/12": o fim do recorte do mês corrente. `null` em mês fechado e em
@@ -260,7 +260,7 @@ export function monthOptions(now: Date = new Date()): { value: string; label: st
   - Recebido = `accounts_receivable` com status `paid` e `payment_date` no
     período; Pago = `accounts_payable`, mesma regra.
   - Resultado = Recebido − Pago, os dois pelo pagamento.
-  - Previsto NÃO muda: tudo o que VENCE no período (pago ou não).
+  - Vencendo no mês NÃO muda: tudo o que VENCE no período (pago ou não).
   - As comparações usam as mesmas janelas de `comparisonWindow`: no mês em
     andamento, o que foi pago de 1 a hoje contra o que foi pago de 1 ao mesmo
     dia do mês anterior.
@@ -304,7 +304,8 @@ export function paidBetween(rows: PaidLike[], range: DateRange): number {
 /* ═══ Comercial do mês ═══════════════════════════════════════════════════ */
 
 /*
-  Contrato APROVADO com assinatura dentro do intervalo — a regra de
+  Contrato ASSINADO dentro do intervalo, fora "Em negociação" e "Rescindido"
+  (`contractClosedIn`, recortes.ts) — a regra de
   `closedContractsIn` (list.ts), que agora delega para cá. Comparação de texto
   `YYYY-MM-DD`, sem fuso no meio; ver a divergência de um dia registrada lá.
 */
@@ -337,15 +338,15 @@ export function closedNegotiationsBetween(
 }
 
 /*
-  A taxa de conversão do painel Comercial: ganhas ÷ finalizadas (ganhas +
-  perdidas) no intervalo. 0 quando nada fechou — a mesma regra de
-  `closingMetrics`.
+  A taxa de conversão: ganhas ÷ finalizadas (ganhas + perdidas) no intervalo.
+  `null` quando nada fechou — 0% diria "perdemos tudo" (a regra de
+  `resultBetween`, commercial.ts, que os dois painéis mostram).
 */
-export function conversionBetween(negotiations: NegotiationRow[], range: DateRange): number {
+export function conversionBetween(negotiations: NegotiationRow[], range: DateRange): number | null {
   const won = closedNegotiationsBetween(negotiations, 'won', range).length
   const lost = closedNegotiationsBetween(negotiations, 'lost', range).length
   const finished = won + lost
-  return finished > 0 ? (won / finished) * 100 : 0
+  return finished > 0 ? (won / finished) * 100 : null
 }
 
 /* ═══ Fluxo de caixa ═════════════════════════════════════════════════════ */
@@ -492,6 +493,30 @@ export function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`
 }
 
+/*
+  PORCENTAGENS INTEIRAS QUE SOMAM 100 — método do maior resto. Arredondar
+  cada parte sozinha erra a soma: três etapas com um projeto cada davam
+  33% + 33% + 33% = 99%. Aqui cada parte fica com o piso, e os pontos que
+  faltam vão para as de maior resto (empate: a que vem primeiro). Tudo zero
+  devolve zeros.
+*/
+export function percentShares(values: number[]): number[] {
+  const total = values.reduce((sum, value) => sum + value, 0)
+  if (total <= 0) return values.map(() => 0)
+  const exact = values.map((value) => (value / total) * 100)
+  const shares = exact.map(Math.floor)
+  let missing = 100 - shares.reduce((sum, share) => sum + share, 0)
+  const order = exact
+    .map((value, i) => ({ i, rest: value - Math.floor(value) }))
+    .sort((a, b) => b.rest - a.rest || a.i - b.i)
+  for (const { i } of order) {
+    if (missing <= 0) break
+    shares[i] += 1
+    missing -= 1
+  }
+  return shares
+}
+
 /* ═══ Eixo do gráfico ════════════════════════════════════════════════════ */
 
 /* `niceStep` do protótipo: passo "redondo" (1, 2, 2,5, 5, 10 × 10^n). */
@@ -582,7 +607,7 @@ export function sixMonthsCaption(end: MonthYear, now: Date = new Date()): string
   O PERÍODO QUE UM NÚMERO DO PAINEL ABRE NA JANELA DE DETALHE: `currentFull`
   — o mês inteiro num recorte de mês, o intervalo (cortado em hoje) nos outros.
   É a mesma janela que somou o Recebido e o Pago (pela data de pagamento), o
-  Previsto (pelo vencimento) e os contratos fechados.
+  Vencendo no mês (pelo vencimento) e os contratos fechados.
 */
 export function comparisonRecortePeriod(window: ComparisonWindow): Period {
   if (window.kind === 'month') return { k: 'month', y: window.period.year, m: window.period.month + 1 }

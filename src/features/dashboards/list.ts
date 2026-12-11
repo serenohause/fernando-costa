@@ -195,8 +195,10 @@ function windowOf(period: MonthYear | DateRange): DateRange {
 }
 
 /*
-  "Contratos Fechados (Mês)" (Dashboard.jsx:191-207): contrato APROVADO com data
-  de assinatura dentro do mês escolhido.
+  "Contratos Fechados (Mês)" (Dashboard.jsx:191-207): contrato com data de
+  assinatura dentro do mês escolhido. O original pede status APROVADO; aqui
+  vale qualquer status menos "Em negociação" e "Rescindido" — o aprovado vira
+  "Em execução" e saía da conta (ver `contractClosedIn`, recortes.ts).
 
   DIVERGÊNCIA CONSCIENTE, e é de um dia inteiro. O original compara
   `new Date(c.signature_date) >= startOfMonth(...)`, e `signature_date` é coluna
@@ -753,11 +755,15 @@ export function funnelMetrics(
 ): FunnelMetrics {
   const active = negotiations.filter((negotiation) => negotiation.status === 'active')
   const totalValue = sumEstimated(active)
+  /* A média é das que TÊM valor: negociação sem `estimated_value` não vale
+     zero, ela ainda não tem valor — dividir por ela puxa o ticket para baixo
+     (R$ 171.674 em vez de R$ 179.477 com 2 de 46 sem valor). */
+  const valued = active.filter((negotiation) => negotiation.estimated_value != null).length
 
   return {
     activeCount: counts.activeCount,
     totalValue,
-    averageTicket: active.length > 0 ? totalValue / active.length : 0,
+    averageTicket: valued > 0 ? totalValue / valued : 0,
     atRiskCount: counts.atRiskCount,
   }
 }
@@ -823,6 +829,7 @@ export function funnelStageTotals(negotiations: NegotiationRow[]): FunnelStageTo
       stage,
       label: FUNNEL_STAGE[stage],
       count: inStage.length,
+      valuedCount: inStage.filter((negotiation) => negotiation.estimated_value != null).length,
       value: sumEstimated(inStage),
     }
   })

@@ -27,6 +27,7 @@ import {
   sixMonthsCaption,
   computeDelta,
   conversionBetween,
+  percentShares,
   formatBRL,
   formatBRLShort,
   groupByPaymentMonth,
@@ -116,10 +117,12 @@ const contratos = [
   { status: 'approved', signature_date: '2026-11-01', total_value: 10 },
   { status: 'approved', signature_date: '2026-11-10', total_value: 20 },
   { status: 'approved', signature_date: '2026-11-11', total_value: 40 },
-  { status: 'draft', signature_date: '2026-11-03', total_value: 80 },
+  { status: 'negotiating', signature_date: '2026-11-03', total_value: 80 },
   { status: 'approved', signature_date: null, total_value: 160 },
+  { status: 'in_progress', signature_date: '2026-11-05', total_value: 320 },
+  { status: 'terminated', signature_date: '2026-11-06', total_value: 640 },
 ]
-caso('C1  aprovado com assinatura no intervalo, bordas incluídas', { count: 2, value: 30 }, closedContractsBetween(contratos, { from: '2026-11-01', to: '2026-11-10' }))
+caso('C1  assinado no intervalo (fora negociação e rescindido), bordas incluídas', { count: 3, value: 350 }, closedContractsBetween(contratos, { from: '2026-11-01', to: '2026-11-10' }))
 const negs = [
   { status: 'won', closed_at: '2026-11-02' },
   { status: 'lost', closed_at: '2026-11-03' },
@@ -128,7 +131,9 @@ const negs = [
   { status: 'active', closed_at: null },
 ]
 caso('C2  conversão = ganhas ÷ (ganhas + perdidas)', (1 / 3) * 100, conversionBetween(negs, { from: '2026-11-01', to: '2026-11-10' }))
-caso('C3  nada fechou: 0', 0, conversionBetween(negs, { from: '2026-10-01', to: '2026-10-31' }))
+caso('S1  % por etapa fecha 100 pelo maior resto', [[34, 33, 33], [0, 0, 0], [50, 0, 50], [17, 50, 33], [100, 0, 0]],
+  [[1, 1, 1], [0, 0, 0], [1, 0, 1], [1, 3, 2], [7, 0, 0]].map((v) => percentShares(v)))
+caso('C3  nada fechou: null (a tela escreve "—")', null, conversionBetween(negs, { from: '2026-10-01', to: '2026-10-31' }))
 
 console.log('\nDelta\n')
 caso('D1  +20% (protótipo: 38.400 vs 31.900)', { direction: 'up', good: true, text: '20%' }, computeDelta(38400, 31900))

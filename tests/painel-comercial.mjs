@@ -32,7 +32,7 @@ import {
   stageConversion,
   wonLostSeries,
 } from '../src/features/dashboards/commercial.ts'
-import { comparisonRecortePeriod, comparisonWindow, computeDelta, monthKeyPeriod } from '../src/features/dashboards/overview.ts'
+import { comparisonWindow, computeDelta, monthKeyPeriod } from '../src/features/dashboards/overview.ts'
 import { STALLED_DEFAULT, daysStalled, rowInNegRecorte, serializeNegRecorte, parseNegRecorte } from '../src/features/pipeline/recortes.ts'
 import { differenceInDays, parseISO } from 'date-fns'
 
@@ -130,6 +130,13 @@ caso('F5  a previsão de amanhã ainda não venceu às 15h',
   0, funnelStateOf([{ id: 'x', estimated_value: 0, expected_close_date: '2026-12-11' }], hoje).atRisk)
 caso('F6  funil vazio: ticket 0, sem dividir por zero',
   { active: 0, value: 0, ticket: 0, atRisk: 0 }, funnelStateOf([], hoje))
+caso('F7  ticket divide só pelas que têm valor (sem valor não é zero)',
+  { active: 3, value: 300000, ticket: 150000, atRisk: 0 },
+  funnelStateOf([
+    { id: 'a', estimated_value: 100000, expected_close_date: null },
+    { id: 'b', estimated_value: 200000, expected_close_date: null },
+    { id: 'c', estimated_value: null, expected_close_date: null },
+  ], hoje))
 
 /* ── Delta ──────────────────────────────────────────────────────────── */
 
@@ -243,7 +250,7 @@ const ativasT = funilT.filter((n) => n.status === 'active')
 const estado = funnelStateOf(ativasT.map((n) => ({ id: String(n.estimated_value), estimated_value: n.estimated_value, expected_close_date: n.expected_close_date })), hoje)
 caso('T1  Negociações ativas = quantidade da janela ativas', estado.active, janela(cut('ativas')).length)
 caso('T2  Valor em negociação = total da janela ativas', estado.value, soma(janela(cut('ativas'))))
-caso('T3  Ticket médio = total ÷ quantidade da janela ativas', estado.ticket, soma(janela(cut('ativas'))) / janela(cut('ativas')).length)
+caso('T3  Ticket médio = total ÷ quantidade COM VALOR da janela ativas', estado.ticket, soma(janela(cut('ativas'))) / janela(cut('ativas')).filter((r) => r.estimated_value != null).length)
 caso('T4  Em risco (régua UTC) = quantidade da janela risco', [estado.atRisk, 2], [janela(cut('risco')).length, estado.atRisk])
 const etapas = ['proposal_sent', 'closing', 'qualified']
 caso('T5  cada etapa do funil = a janela da etapa',
@@ -277,13 +284,14 @@ caso('T13 cada barra de Ganho x perdido = a janela do mês',
   serieT.map((pt) => [pt.won, pt.lost]),
   serieT.map((pt) => [soma(janela(cut('ganhas', { period: monthKeyPeriod(pt.key) }))), soma(janela(cut('perdidas', { period: monthKeyPeriod(pt.key) })))]))
 
-/* Visão Geral: a Conversão do mês é `closingMetrics` sobre `currentFull`, e
-   abre `fechadas.<comparisonRecortePeriod>`. */
+/* Visão Geral: a Conversão do mês é a do Comercial — `resultBetween` sobre
+   `current` (até hoje no mês em andamento) — e abre
+   `fechadas.<resultRecortePeriod>`. */
 const wGeral = comparisonWindow({ k: 'month', y: 2026, m: 12 }, hoje)
-const pGeral = comparisonRecortePeriod(wGeral)
+const pGeral = resultRecortePeriod(wGeral)
 const fechadasGeral = janela(cut('fechadas', { period: pGeral }))
-const rGeral = resultBetween(funilT, wGeral.currentFull)
-caso('T14 Visão Geral: Conversão = ganhas ÷ janela fechadas do mês inteiro',
+const rGeral = resultBetween(funilT, wGeral.current)
+caso('T14 Visão Geral: Conversão = ganhas ÷ janela fechadas até hoje (a do Comercial)',
   [rGeral.won.count + rGeral.lost.count, rGeral.conversion],
   [fechadasGeral.length, Math.round((fechadasGeral.filter((n) => n.status === 'won').length / fechadasGeral.length) * 100)])
 

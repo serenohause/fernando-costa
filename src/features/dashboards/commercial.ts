@@ -91,10 +91,11 @@ export function funnelCompareInstant(now: Date = new Date()): Date {
 export function funnelStateOf(active: ActiveNegotiation[], at: Date): FunnelState {
   const bound = overdueUtcDateBound(at)
   const value = active.reduce((total, row) => total + (row.estimated_value ?? 0), 0)
+  const valued = active.filter((row) => row.estimated_value != null).length
   return {
     active: active.length,
     value,
-    ticket: active.length > 0 ? value / active.length : 0,
+    ticket: valued > 0 ? value / valued : 0,
     atRisk: active.filter(
       (row) => row.expected_close_date != null && row.expected_close_date <= bound,
     ).length,
