@@ -165,6 +165,8 @@ create temp table ids on commit drop as select
   'd1400000-0000-4000-8000-000000000008'::uuid as n_leave,
   'd1400000-0000-4000-8000-000000000009'::uuid as n_lost,
   'd1400000-0000-4000-8000-00000000000a'::uuid as n_noclient,
+  'd1400000-0000-4000-8000-00000000000b'::uuid as n_novalue,
+  'd1400000-0000-4000-8000-00000000000c'::uuid as n_zero,
   'd2400000-0000-4000-8000-000000000001'::uuid as n_b,
   'd2400000-0000-4000-8000-000000000002'::uuid as n_b_number,
   'd2500000-0000-4000-8000-000000000001'::uuid as ct_b_taken;
@@ -280,6 +282,17 @@ insert into public.negotiations
   ((select n_lost from ids), (select tenant_a from ids), 'Negociacao Perdida',
    (select cl_full from ids), (select c_pipe from ids), 40000.00,
    'lost', 'closing', public.office_today(), 'price', true);
+
+-- 0145: sem valor estimado nao ha contrato; zero explicito e bonificacao.
+insert into public.negotiations
+  (id, tenant_id, name, client_id, commercial_owner_id, estimated_value,
+   status, funnel_stage, generates_contract) values
+  ((select n_novalue from ids), (select tenant_a from ids), 'Negociacao Sem Valor',
+   (select cl_full from ids), (select c_pipe from ids), null,
+   'active', 'closing', true),
+  ((select n_zero from ids), (select tenant_a from ids), 'Negociacao Bonificada',
+   (select cl_full from ids), (select c_pipe from ids), 0,
+   'active', 'closing', true);
 
 -- Os quatro conjuntos de servico que o criterio de docs/ENUM-MAP.md distingue.
 --
@@ -518,6 +531,26 @@ select pg_temp.val('4.10', 'CONTROLE: e ela continua Ativa', 'active', format($q
   select status::text from public.negotiations where id = %L
 $q$, (select n_noclient from ids)));
 
+-- 4b. Valor estimado (0145) ---------------------------------------------------
+select pg_temp.call_as('4.11', 'sem valor estimado, gerar contrato e recusado',
+  'ERR:estimated_value_required',
+  (select u_pipe from ids), (select tenant_a from ids), format($q$
+  select public.mark_negotiation_won(%L)
+$q$, (select n_novalue from ids)));
+
+select pg_temp.val('4.12', 'CONTROLE: e nada foi gravado - Ativa, sem data de fechamento, zero contrato',
+  'active|<sem data>|0', format($q$
+  select n.status::text || '|' || coalesce(n.closed_at::text, '<sem data>') || '|'
+         || (select count(*) from public.contracts c where c.negotiation_id = n.id)::text
+    from public.negotiations n where n.id = %L
+$q$, (select n_novalue from ids)));
+
+select pg_temp.call_val('4.13', 'valor ZERO explicito continua gerando (bonificacao)',
+  'created',
+  (select u_pipe from ids), (select tenant_a from ids), format($q$
+  select public.mark_negotiation_won(%L) ->> 'outcome'
+$q$, (select n_zero from ids)));
+
 -- 5. O retrato do cliente --------------------------------------------------------
 
 select pg_temp.val('5.1', 'cadastro completo: o retrato do cliente entrou',
@@ -589,13 +622,13 @@ $q$, (select cl_partial from ids), (select n_partial from ids)));
 -- caso conferia era o do original e saiu junto com o sufixo de relogio: quem
 -- da o modelo agora e o ULTIMO contrato do proprio escritorio, como no 6.3.
 select pg_temp.val('6.1', 'sem contrato anterior, a numeracao comeca em 0001 e e sequencial',
-  '0001,0002,0003,0004,0005', format($q$
+  '0001,0002,0003,0004,0005,0006', format($q$
   select string_agg(contract_number, ',' order by contract_number)
     from public.contracts where tenant_id = %L
 $q$, (select tenant_a from ids)));
 
--- Cinco contratos criados nesta transacao, possivelmente no mesmo milissegundo.
-select pg_temp.val('6.2', 'os cinco contratos do escritorio tem numeros diferentes', '5|5', format($q$
+-- Seis contratos (o sexto e o de valor zero, 4.13) criados nesta transacao, possivelmente no mesmo milissegundo.
+select pg_temp.val('6.2', 'os seis contratos do escritorio tem numeros diferentes', '6|6', format($q$
   select count(*)::text || '|' || count(distinct contract_number)::text
     from public.contracts where tenant_id = %L
 $q$, (select tenant_a from ids)));

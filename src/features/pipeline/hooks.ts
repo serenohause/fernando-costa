@@ -1060,6 +1060,9 @@ const CONTRACT_ERROR_MESSAGES: Record<string, string> = {
   negotiation_lost:
     "Esta negociação está marcada como Perdida. Reabra-a antes de gerar o contrato.",
   client_required: "Vincule um cliente à negociação antes de gerar o contrato.",
+  /* 0145: sem valor o contrato nascia de R$ 0,00 e virava "Bonificação". */
+  estimated_value_required:
+    "Informe o valor estimado da negociação antes de gerar o contrato.",
   contract_number_conflict:
     "Não foi possível achar um número livre para o contrato. Confira a numeração em Contratos & Propostas.",
 };
