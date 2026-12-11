@@ -17,7 +17,8 @@ import { cn } from '@/lib/utils'
   `immediate` (o filtro é em memória, sem rede para poupar) e `clearOnEscape`:
   Esc com texto limpa a busca e o foco fica no campo; com o campo vazio o Esc
   segue para a janela, que fecha. `data-list-search` marca o campo para o "/"
-  e para o Esc do DetailWindowHost.
+  e para o Esc do DetailWindowHost. Na janela a dica "Busca em" se alinha à
+  direita do campo, para crescer para dentro dela e não ser cortada.
 */
 export function SearchInput({
   value,
@@ -124,7 +125,7 @@ export function SearchInput({
       <span
         id={hintId}
         role="tooltip"
-        className={`pointer-events-none absolute top-[calc(100%+0.375rem)] left-0 z-40 whitespace-nowrap rounded-sm bg-primary px-2 py-1 text-xs text-primary-foreground transition-[opacity,transform] duration-[120ms] ${
+        className={`pointer-events-none absolute top-[calc(100%+0.375rem)] ${clearOnEscape ? 'right-0' : 'left-0'} z-40 whitespace-nowrap rounded-sm bg-primary px-2 py-1 text-xs text-primary-foreground transition-[opacity,transform] duration-[120ms] ${
           showHint ? 'translate-y-0 opacity-100' : '-translate-y-0.5 opacity-0'
         }`}
       >
