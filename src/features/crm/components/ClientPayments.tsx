@@ -66,7 +66,7 @@ function Header({ clientName, showLink }: { clientName: string; showLink: boolea
       </div>
       {showLink ? (
         <Link
-          to={`${createPageUrl('AccountsReceivable')}?q=${encodeURIComponent(clientName)}`}
+          to={`${createPageUrl('AccountsReceivable')}?q=${encodeURIComponent(clientName)}&periodo=todo`}
           className="inline-flex items-center gap-1 rounded-sm px-1 py-0.5 text-[0.8125rem] font-medium text-soft hover:text-foreground hover:underline hover:underline-offset-[3px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
         >
           Abrir em Contas a Receber
@@ -456,7 +456,7 @@ export default function ClientPayments({ client }: { client: { id: string; name:
     return (
       <section aria-labelledby="cliente-pagamentos">
         <Header clientName={client.name} showLink={false} />
-        <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+        <div className="mb-4 grid grid-cols-2 gap-3 sm:gap-4">
           {[0, 1].map((i) => (
             <Skeleton key={i} className="h-[5.25rem]" />
           ))}
@@ -517,7 +517,7 @@ export default function ClientPayments({ client }: { client: { id: string; name:
       {/* Dois cartões (o "Recebido" do protótipo saiu: repete o "Valor Total
           Faturado"). Mesma grade do protótipo: dois lado a lado no celular,
           colunas de um terço a partir de 640px. */}
-      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+      <div className="mb-4 grid grid-cols-2 gap-3 sm:gap-4">
         <FinancialStatCard
           label="A vencer"
           value={formatCurrencyBRL(upcomingSum)}
