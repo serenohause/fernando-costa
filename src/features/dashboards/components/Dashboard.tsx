@@ -782,7 +782,16 @@ function MiniKpi({
   const body = (
     <>
       <span className="m-0 flex items-center gap-1 text-[0.75rem] text-muted-foreground">
-        {dica ? <TipLabel dica={dica}>{label}</TipLabel> : label}
+        {/* No celular (3 colunas em 390px) o rótulo quebra: a última palavra
+            fica grudada no "i", e o `mr-0.5` mantém o chevron a .375rem dele
+            (o mesmo respiro do texto ao "i"). */}
+        {dica ? (
+          <TipLabel dica={dica} className={to ? 'mr-0.5' : undefined}>
+            {label}
+          </TipLabel>
+        ) : (
+          label
+        )}
         {to ? (
           <ChevronRight
             className="ml-auto size-3.5 shrink-0 text-faint group-stat-hover:text-foreground"
