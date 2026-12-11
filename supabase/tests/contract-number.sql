@@ -117,8 +117,8 @@ create or replace function pg_temp.nova(p_tenant uuid, p_client uuid, p_owner uu
 returns uuid language plpgsql as $$
 declare v uuid;
 begin
-  insert into public.negotiations (tenant_id, name, client_id, commercial_owner_id, generates_contract)
-  values (p_tenant, p_nome, p_client, p_owner, true)
+  insert into public.negotiations (tenant_id, name, client_id, commercial_owner_id, estimated_value, generates_contract)
+  values (p_tenant, p_nome, p_client, p_owner, 10000, true)
   returning id into v;
   return v;
 end; $$;
