@@ -161,6 +161,9 @@ caso('P6  inválidos', [null, null, null, null, null, null], [
 caso('P5b sem responsável (balde da Capacidade do time), com os filtros da barra',
   [{ k: 'sem-responsavel', scopeProjectId: 'p1', collaboratorId: null }, 'projetos.sem-responsavel.p-p1', 'Projetos sem responsável no Fluxo', null],
   [parseProjetosRecorte('projetos.sem-responsavel.p-p1'), serializeProjetosRecorte(parseProjetosRecorte('projetos.sem-responsavel.p-p1'), TODAY), projetosRecorteTitle(parseProjetosRecorte('projetos.sem-responsavel'), (x) => x).title, parseProjetosRecorte('projetos.sem-responsavel.x')])
+caso('P5c ativos no Fluxo do colaborador (porta da ficha), sempre com o colaborador',
+  [{ k: 'fluxo', scopeProjectId: null, collaboratorId: 'c1' }, 'projetos.fluxo.c-c1', 'Projetos ativos no Fluxo', null, null],
+  [parseProjetosRecorte('projetos.fluxo.c-c1'), serializeProjetosRecorte(parseProjetosRecorte('projetos.fluxo.c-c1'), TODAY), projetosRecorteTitle(parseProjetosRecorte('projetos.fluxo.c-c1'), (x) => x).title, parseProjetosRecorte('projetos.fluxo'), parseProjetosRecorte('projetos.fluxo.p-p1')])
 caso('P7  ida e volta', ['projetos.risco', 'projetos.risco.p-p1.c-c1', 'projetos.atividades.2026-12-04_2026-12-10.c-c1', 'projetos.fase.briefing', 'projetos.etapa.finalizado', 'projetos.progresso.acima80.p-p1'],
   ['projetos.risco', 'projetos.risco.c-c1.p-p1', 'projetos.atividades.2026-12-04_2026-12-10.c-c1', 'projetos.fase.briefing', 'projetos.etapa.finalizado', 'projetos.progresso.acima80.p-p1'].map((id) => serializeProjetosRecorte(parseProjetosRecorte(id), TODAY)))
 caso('P8  títulos e migalhas', [

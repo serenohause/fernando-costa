@@ -23,6 +23,7 @@ import { useActivityRecorteRows } from '@/features/activities/hooks'
 import { parseAtvRecorte, rowInAtvRecorte } from '@/features/activities/recortes'
 import ActivityEntityRow from '@/features/activities/components/fichas/ActivityEntityRow'
 import { useCurrentCollaborator } from '@/features/auth/hooks'
+import { useExecutiveProjectsRecorte } from '@/features/dashboards/hooks'
 import { plural } from '@/features/financial/components/fichas/rows'
 import { useCollaboratorProjectSummaries } from '@/features/projects/hooks'
 import ProjectEntityRow from '@/features/projects/components/fichas/ProjectEntityRow'
@@ -40,7 +41,9 @@ import PermissoesManager from '../PermissoesManager'
   Dados (função, área, e-mail, carga horária, login) · Atividades (duas portas
   para os recortes de atividades da pessoa — abertas e em atraso — e as abertas
   por prazo, cada uma abrindo a própria ficha) · Projetos em que é responsável
-  (comercial ou operacional).
+  (comercial ou operacional, qualquer status), com a porta "Ativos no Fluxo":
+  a mesma conta da linha dela na Capacidade do time do Painel Executivo, que é
+  outra régua (só ativos, responsável no card do Fluxo do Projeto).
 
   As atividades que aparecem são as que a RLS deixa quem está olhando ler
   (migration 0059): quem não tem o menu Atividades vê só as próprias e as de
@@ -125,8 +128,24 @@ function Atividades({ collaborator }: { collaborator: Collaborator }) {
 function Projetos({ collaboratorId }: { collaboratorId: string }) {
   const projectsQuery = useCollaboratorProjectSummaries(collaboratorId)
   const projects = projectsQuery.data ?? []
+  const fluxoId = `projetos.fluxo.c-${collaboratorId}`
+  const fluxo = useExecutiveProjectsRecorte({ k: 'fluxo', scopeProjectId: null, collaboratorId })
+  const fluxoCount = fluxo.data?.rows.length ?? 0
   return (
     <Section title="Projetos em que é responsável" aside={projects.length || undefined}>
+      {fluxo.isError ? null : (
+        <div className="mb-3">
+          <FinDoors>
+            <FinDoor
+              to={{ kind: 'recorte', id: fluxoId }}
+              label="Ativos no Fluxo"
+              value={fluxo.isLoading ? '…' : String(fluxoCount)}
+              sub="responsável no card do Fluxo do Projeto"
+              ariaLabel={`${fluxoCount} projetos ativos no Fluxo do Projeto: ver a lista`}
+            />
+          </FinDoors>
+        </div>
+      )}
       {projectsQuery.isLoading ? (
         <EmptyLine>Carregando projetos…</EmptyLine>
       ) : projectsQuery.isError ? (

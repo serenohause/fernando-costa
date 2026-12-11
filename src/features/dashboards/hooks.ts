@@ -1302,6 +1302,10 @@ export function useExecutiveProjectsRecorte(
         return awaitingClientProjects(dash.projects, dash.awaitingClientIds)
       case 'sem-responsavel':
         return unassignedProjects(dash.projects, dash.responsibleByProject)
+      case 'fluxo':
+        return dash.projects.filter(
+          (project) => dash.responsibleByProject.get(project.id)?.id === def.collaboratorId,
+        )
       case 'atividades':
         return dash.lateActivityProjects
       case 'fase':
