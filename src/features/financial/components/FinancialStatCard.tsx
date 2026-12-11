@@ -1,6 +1,7 @@
 import { ClickableStat, type DetailRef } from '@/components/shared/detail-window'
 import { TipLabel, type InfoTipProps } from '@/components/shared/info-tip'
 import { Card } from '@/components/ui/card'
+import { isMasked } from '@/lib/privacy'
 import { cn } from '@/lib/utils'
 
 /*
@@ -43,7 +44,7 @@ export default function FinancialStatCard({
     return (
       <Card className="p-4 bg-card border-0 shadow-xs">
         <p className="text-sm text-muted-foreground">{labelText}</p>
-        <p className={cn('text-xl font-bold', valueClassName)}>{value}</p>
+        <p className={cn('text-xl font-bold', isMasked(value) ? 'text-muted-foreground' : valueClassName)}>{value}</p>
         {subLine}
       </Card>
     )
@@ -55,7 +56,10 @@ export default function FinancialStatCard({
       className="rounded-xl border-0 bg-card p-4 text-card-foreground shadow-xs stat-hover:ring-1 stat-hover:ring-faint hit-focus:ring-2 hit-focus:ring-ring"
     >
       <span className="block text-sm text-muted-foreground">{labelText}</span>
-      <span className={cn('block text-xl font-bold', valueClassName)}>{value}</span>
+      {/* Modo privacidade: "R$ ••••" perde a cor de status (atraso, recebido). */}
+      <span className={cn('block text-xl font-bold', isMasked(value) ? 'text-muted-foreground' : valueClassName)}>
+        {value}
+      </span>
       {subLine}
     </ClickableStat>
   )

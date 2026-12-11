@@ -1,3 +1,4 @@
+import { PrivacyFormGate } from '@/components/shared/Sigilo'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -14,7 +15,8 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
-import { formatCurrencyBRL } from '@/lib/format'
+/* Real: o formulário só aparece depois do "Mostrar só neste formulário". */
+import { formatCurrencyBRLReal as formatCurrencyBRL } from '@/lib/format'
 import {
   BUDGET_ITEM_PRIORITY,
   BUDGET_ITEM_STATUS,
@@ -327,263 +329,266 @@ export default function BudgetItemForm({
         <DialogHeader>
           <DialogTitle>{initialData ? 'Editar Item' : 'Adicionar Item'}</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4 mt-2">
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-1 col-span-2">
-              <Label htmlFor="item-name">Nome do Item *</Label>
-              <Input
-                id="item-name"
-                value={values.name}
-                onChange={(e) => set('name', e.target.value)}
-                placeholder="ex: Porcelanato sala de estar"
-                required
+        {/* Modo privacidade: capa "Mostrar só neste formulário" (decisão 4). */}
+        <PrivacyFormGate onCancel={onClose}>
+          <form onSubmit={handleSubmit} className="space-y-4 mt-2">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1 col-span-2">
+                <Label htmlFor="item-name">Nome do Item *</Label>
+                <Input
+                  id="item-name"
+                  value={values.name}
+                  onChange={(e) => set('name', e.target.value)}
+                  placeholder="ex: Porcelanato sala de estar"
+                  required
+                />
+              </div>
+              <div className="space-y-1">
+                <Label>Categoria *</Label>
+                <Select
+                  value={values.category}
+                  onValueChange={(value) => set('category', value as SupplierCategory)}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {optionsOf(SUPPLIER_CATEGORY).map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label>Status</Label>
+                <Select
+                  value={values.status}
+                  onValueChange={(value) => set('status', value as BudgetItemStatus)}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {optionsOf(BUDGET_ITEM_STATUS).map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <Label htmlFor="item-description">Descrição</Label>
+              <Textarea
+                id="item-description"
+                value={values.description}
+                onChange={(e) => set('description', e.target.value)}
+                placeholder="Ambiente, metragem, especificação..."
+                rows={2}
               />
             </div>
-            <div className="space-y-1">
-              <Label>Categoria *</Label>
-              <Select
-                value={values.category}
-                onValueChange={(value) => set('category', value as SupplierCategory)}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Selecione" />
-                </SelectTrigger>
-                <SelectContent>
-                  {optionsOf(SUPPLIER_CATEGORY).map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1">
-              <Label>Status</Label>
-              <Select
-                value={values.status}
-                onValueChange={(value) => set('status', value as BudgetItemStatus)}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {optionsOf(BUDGET_ITEM_STATUS).map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
 
-          <div className="space-y-1">
-            <Label htmlFor="item-description">Descrição</Label>
-            <Textarea
-              id="item-description"
-              value={values.description}
-              onChange={(e) => set('description', e.target.value)}
-              placeholder="Ambiente, metragem, especificação..."
-              rows={2}
-            />
-          </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1">
+                <Label>Responsável pelo Item</Label>
+                <Select
+                  value={values.responsible_id}
+                  onValueChange={(value) => set('responsible_id', value)}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NONE}>Nenhum</SelectItem>
+                    {activeCollaborators.map((collaborator) => (
+                      <SelectItem key={collaborator.id} value={collaborator.id}>
+                        {collaborator.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="item-due-date">Prazo</Label>
+                <Input
+                  id="item-due-date"
+                  type="date"
+                  value={values.due_date}
+                  onChange={(e) => set('due_date', e.target.value)}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label>Prioridade</Label>
+                <Select
+                  value={values.priority}
+                  onValueChange={(value) => set('priority', value as PriorityLevel)}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {optionsOf(BUDGET_ITEM_PRIORITY).map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="item-approved-value">Valor Aprovado (R$)</Label>
+                <MoneyInput
+                  id="item-approved-value"
+                  value={values.approved_value}
+                  onValueChange={(valor) => set('approved_value', valor)}
+                  placeholder="0,00"
+                />
+              </div>
+              {/* CAMPO NOVO — o original não tem nenhum para `estimated_value`, e
+                  por isso "Total Estimado" é sempre zero pela tela. Entra depois de
+                  "Valor Aprovado" e no mesmo padrão dele, para que nenhum campo do
+                  original mude de posição. Ver o cabeçalho deste arquivo. */}
+              <div className="space-y-1">
+                <Label htmlFor="item-estimated-value">Valor Estimado (R$)</Label>
+                <MoneyInput
+                  id="item-estimated-value"
+                  value={values.estimated_value}
+                  onValueChange={(valor) => set('estimated_value', valor)}
+                  placeholder="0,00"
+                />
+              </div>
+            </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-1">
-              <Label>Responsável pelo Item</Label>
-              <Select
-                value={values.responsible_id}
-                onValueChange={(value) => set('responsible_id', value)}
-              >
+            {/* Fornecedor Escolhido */}
+            <div className="border-t pt-4 space-y-1">
+              <Label>
+                Fornecedor Escolhido
+                {values.category && (
+                  <span className="text-xs text-blue-600 dark:text-blue-400 ml-2">
+                    (sugestões para: {SUPPLIER_CATEGORY[values.category]})
+                  </span>
+                )}
+              </Label>
+              <Select value={values.chosen_supplier_id} onValueChange={handleChosenSupplier}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Selecione" />
+                  <SelectValue placeholder="Selecione o fornecedor" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value={NONE}>Nenhum</SelectItem>
-                  {activeCollaborators.map((collaborator) => (
-                    <SelectItem key={collaborator.id} value={collaborator.id}>
-                      {collaborator.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="item-due-date">Prazo</Label>
-              <Input
-                id="item-due-date"
-                type="date"
-                value={values.due_date}
-                onChange={(e) => set('due_date', e.target.value)}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label>Prioridade</Label>
-              <Select
-                value={values.priority}
-                onValueChange={(value) => set('priority', value as PriorityLevel)}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {optionsOf(BUDGET_ITEM_PRIORITY).map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="item-approved-value">Valor Aprovado (R$)</Label>
-              <MoneyInput
-                id="item-approved-value"
-                value={values.approved_value}
-                onValueChange={(valor) => set('approved_value', valor)}
-                placeholder="0,00"
-              />
-            </div>
-            {/* CAMPO NOVO — o original não tem nenhum para `estimated_value`, e
-                por isso "Total Estimado" é sempre zero pela tela. Entra depois de
-                "Valor Aprovado" e no mesmo padrão dele, para que nenhum campo do
-                original mude de posição. Ver o cabeçalho deste arquivo. */}
-            <div className="space-y-1">
-              <Label htmlFor="item-estimated-value">Valor Estimado (R$)</Label>
-              <MoneyInput
-                id="item-estimated-value"
-                value={values.estimated_value}
-                onValueChange={(valor) => set('estimated_value', valor)}
-                placeholder="0,00"
-              />
-            </div>
-          </div>
-
-          {/* Fornecedor Escolhido */}
-          <div className="border-t pt-4 space-y-1">
-            <Label>
-              Fornecedor Escolhido
-              {values.category && (
-                <span className="text-xs text-blue-600 dark:text-blue-400 ml-2">
-                  (sugestões para: {SUPPLIER_CATEGORY[values.category]})
-                </span>
-              )}
-            </Label>
-            <Select value={values.chosen_supplier_id} onValueChange={handleChosenSupplier}>
-              <SelectTrigger>
-                <SelectValue placeholder="Selecione o fornecedor" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={NONE}>Nenhum</SelectItem>
-                {suggestedSuppliers.map((supplier) => (
-                  <SelectItem key={supplier.id} value={supplier.id}>
-                    {supplier.name} — {SUPPLIER_CATEGORY[supplier.category]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          {/* A grade de duas colunas com um campo só é a do original
-              (ItemOrcamentoForm.jsx:186-192): a metade da direita fica vazia. */}
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-1">
-              <Label htmlFor="item-commission">% Comissão</Label>
-              <Input
-                id="item-commission"
-                type="number"
-                min="0"
-                max="100"
-                step="0.01"
-                inputMode="decimal"
-                value={values.commission_percent}
-                onChange={(e) => set('commission_percent', e.target.value)}
-              />
-            </div>
-          </div>
-
-          {/* Fornecedores cotados */}
-          <div className="border-t pt-4">
-            <p className="text-sm font-semibold text-soft mb-3">Fornecedores Cotados</p>
-            <div className="space-y-2 mb-3">
-              {values.quotes.map((quote, index) => (
-                <div
-                  key={quote.supplier_id}
-                  className="flex items-center gap-2 bg-elevated rounded-lg px-3 py-2 text-sm"
-                >
-                  <span className="flex-1">{quote.supplier_name}</span>
-                  {quote.value && (
-                    <span className="text-soft">{quoteValueLabel(quote.value)}</span>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => removeQuote(index)}
-                    className="text-faint hover:text-red-500"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              ))}
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              <Select
-                value={draftQuote.supplier_id}
-                onValueChange={(value) => {
-                  const supplier = suppliers.find((candidate) => candidate.id === value)
-                  setDraftQuote((current) => ({
-                    ...current,
-                    supplier_id: value,
-                    supplier_name: supplier?.name ?? '',
-                  }))
-                }}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Fornecedor" />
-                </SelectTrigger>
-                <SelectContent>
                   {suggestedSuppliers.map((supplier) => (
                     <SelectItem key={supplier.id} value={supplier.id}>
-                      {supplier.name}
+                      {supplier.name} — {SUPPLIER_CATEGORY[supplier.category]}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-              <MoneyInput
-                placeholder="Valor"
-                value={draftQuote.value}
-                onValueChange={(valor) => setDraftQuote((current) => ({ ...current, value: valor }))}
+            </div>
+
+            {/* A grade de duas colunas com um campo só é a do original
+                (ItemOrcamentoForm.jsx:186-192): a metade da direita fica vazia. */}
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1">
+                <Label htmlFor="item-commission">% Comissão</Label>
+                <Input
+                  id="item-commission"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.01"
+                  inputMode="decimal"
+                  value={values.commission_percent}
+                  onChange={(e) => set('commission_percent', e.target.value)}
+                />
+              </div>
+            </div>
+
+            {/* Fornecedores cotados */}
+            <div className="border-t pt-4">
+              <p className="text-sm font-semibold text-soft mb-3">Fornecedores Cotados</p>
+              <div className="space-y-2 mb-3">
+                {values.quotes.map((quote, index) => (
+                  <div
+                    key={quote.supplier_id}
+                    className="flex items-center gap-2 bg-elevated rounded-lg px-3 py-2 text-sm"
+                  >
+                    <span className="flex-1">{quote.supplier_name}</span>
+                    {quote.value && (
+                      <span className="text-soft">{quoteValueLabel(quote.value)}</span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => removeQuote(index)}
+                      className="text-faint hover:text-red-500"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <Select
+                  value={draftQuote.supplier_id}
+                  onValueChange={(value) => {
+                    const supplier = suppliers.find((candidate) => candidate.id === value)
+                    setDraftQuote((current) => ({
+                      ...current,
+                      supplier_id: value,
+                      supplier_name: supplier?.name ?? '',
+                    }))
+                  }}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Fornecedor" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {suggestedSuppliers.map((supplier) => (
+                      <SelectItem key={supplier.id} value={supplier.id}>
+                        {supplier.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <MoneyInput
+                  placeholder="Valor"
+                  value={draftQuote.value}
+                  onValueChange={(valor) => setDraftQuote((current) => ({ ...current, value: valor }))}
+                />
+                <Button type="button" variant="outline" onClick={addQuote}>
+                  <Plus className="w-4 h-4 mr-1" /> Adicionar
+                </Button>
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <Label htmlFor="item-notes">Observações</Label>
+              <Textarea
+                id="item-notes"
+                value={values.notes}
+                onChange={(e) => set('notes', e.target.value)}
+                rows={2}
               />
-              <Button type="button" variant="outline" onClick={addQuote}>
-                <Plus className="w-4 h-4 mr-1" /> Adicionar
+            </div>
+
+            <div className="flex justify-end gap-3 pt-2">
+              <Button type="button" variant="outline" onClick={onClose}>
+                Cancelar
+              </Button>
+              {/* O texto é fixo, como no original — `isLoading` só impede o
+                  segundo clique enquanto a gravação está no ar. */}
+              <Button
+                type="submit"
+                disabled={isLoading}
+                className="bg-primary hover:bg-primary/90 text-primary-foreground"
+              >
+                {initialData ? 'Salvar Alterações' : 'Adicionar Item'}
               </Button>
             </div>
-          </div>
-
-          <div className="space-y-1">
-            <Label htmlFor="item-notes">Observações</Label>
-            <Textarea
-              id="item-notes"
-              value={values.notes}
-              onChange={(e) => set('notes', e.target.value)}
-              rows={2}
-            />
-          </div>
-
-          <div className="flex justify-end gap-3 pt-2">
-            <Button type="button" variant="outline" onClick={onClose}>
-              Cancelar
-            </Button>
-            {/* O texto é fixo, como no original — `isLoading` só impede o
-                segundo clique enquanto a gravação está no ar. */}
-            <Button
-              type="submit"
-              disabled={isLoading}
-              className="bg-primary hover:bg-primary/90 text-primary-foreground"
-            >
-              {initialData ? 'Salvar Alterações' : 'Adicionar Item'}
-            </Button>
-          </div>
-        </form>
+          </form>
+        </PrivacyFormGate>
       </DialogContent>
     </Dialog>
   )

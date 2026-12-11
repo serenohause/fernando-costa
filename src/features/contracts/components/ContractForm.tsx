@@ -1,3 +1,4 @@
+import { PrivacyFormGate } from '@/components/shared/Sigilo'
 import { useEffect, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -426,152 +427,108 @@ export default function ContractForm({
           </DialogTitle>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-6 mt-4">
-          {/* SEÇÃO 1: DADOS DO CONTRATO */}
-          <div className={SECTION_STYLES.neutral}>
-            <SectionTitle step="1" tone="neutral">
-              Dados do Contrato
-            </SectionTitle>
+        {/* Modo privacidade: capa "Mostrar só neste formulário" (decisão 4). */}
+        <PrivacyFormGate onCancel={onClose}>
+          <form onSubmit={handleSubmit} className="space-y-6 mt-4">
+            {/* SEÇÃO 1: DADOS DO CONTRATO */}
+            <div className={SECTION_STYLES.neutral}>
+              <SectionTitle step="1" tone="neutral">
+                Dados do Contrato
+              </SectionTitle>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="contract_number">Número do Contrato *</Label>
-                <Input
-                  id="contract_number"
-                  value={formData.contract_number}
-                  onChange={(e) => {
-                    /* Digitou: a sugestão perde a vez. Sem isto, o efeito
-                       abaixo poderia sobrescrever o que a pessoa acabou de
-                       escrever quando a resposta do banco chegasse atrasada. */
-                    setNumberTouched(true)
-                    setFormData({ ...formData, contract_number: e.target.value })
-                  }}
-                  placeholder="Ex: 2024-001"
-                  required
-                />
-                {/*
-                  A SUGESTÃO SEGUE A SÉRIE DO ESCRITÓRIO, e o campo continua
-                  editável: a numeração é do escritório, não do sistema.
-
-                  Só em contrato NOVO. Em edição, o número já existe e
-                  sobrescrevê-lo com "o próximo" seria renomear um contrato
-                  assinado.
-                */}
-                {!isEditing && nextNumber.data && !numberTouched && (
-                  <p className="text-xs text-muted-foreground">
-                    Seguindo a numeração do escritório. Pode alterar.
-                  </p>
-                )}
-              </div>
-
-              <div className="space-y-2">
-                <Label>Tipo de Contrato *</Label>
-                <Select
-                  value={formData.contract_type}
-                  onValueChange={(value) =>
-                    setFormData({ ...formData, contract_type: value as ContractType })
-                  }
-                  required
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Selecione" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {optionsOf(CONTRACT_TYPE).map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="project_name">Projeto</Label>
-                <Input
-                  id="project_name"
-                  value={formData.project_name}
-                  onChange={(e) => setFormData({ ...formData, project_name: e.target.value })}
-                  placeholder="Nome do projeto"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label>Cliente</Label>
-                <Select value={formData.client_id} onValueChange={handleClientChange}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Selecione o cliente" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {sortedClients.map((client) => (
-                      <SelectItem key={client.id} value={client.id}>
-                        {client.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="total_value">Valor Total (R$) *</Label>
-                {/* O estado continua em número puro: o cálculo das parcelas e o
-                    envio leem o mesmo texto de antes. */}
-                <MoneyInput
-                  id="total_value"
-                  value={formData.total_value}
-                  onValueChange={(valor) => setFormData({ ...formData, total_value: valor })}
-                  placeholder="0,00"
-                  required
-                  disabled={installmentsGenerated}
-                />
-                {installmentsGenerated && (
-                  <p className="text-xs text-muted-foreground">
-                    Travado: as parcelas já foram geradas.
-                  </p>
-                )}
-              </div>
-
-              <div className="space-y-2">
-                <Label>Forma de Cobrança</Label>
-                <Select
-                  value={formData.billing_type}
-                  onValueChange={(value) =>
-                    setFormData({ ...formData, billing_type: value as BillingType })
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Selecione" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {optionsOf(BILLING_TYPE).map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <div className="pt-4 mt-4">
-              <h4 className="text-sm font-semibold text-soft mb-3">Configuração de Parcelamento</h4>
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="installment_count">Número de Parcelas</Label>
+                  <Label htmlFor="contract_number">Número do Contrato *</Label>
                   <Input
-                    id="installment_count"
-                    type="number"
-                    min="1"
-                    max="24"
-                    value={formData.installment_count}
-                    onChange={(e) =>
-                      setFormData({ ...formData, installment_count: e.target.value })
+                    id="contract_number"
+                    value={formData.contract_number}
+                    onChange={(e) => {
+                      /* Digitou: a sugestão perde a vez. Sem isto, o efeito
+                         abaixo poderia sobrescrever o que a pessoa acabou de
+                         escrever quando a resposta do banco chegasse atrasada. */
+                      setNumberTouched(true)
+                      setFormData({ ...formData, contract_number: e.target.value })
+                    }}
+                    placeholder="Ex: 2024-001"
+                    required
+                  />
+                  {/*
+                    A SUGESTÃO SEGUE A SÉRIE DO ESCRITÓRIO, e o campo continua
+                    editável: a numeração é do escritório, não do sistema.
+
+                    Só em contrato NOVO. Em edição, o número já existe e
+                    sobrescrevê-lo com "o próximo" seria renomear um contrato
+                    assinado.
+                  */}
+                  {!isEditing && nextNumber.data && !numberTouched && (
+                    <p className="text-xs text-muted-foreground">
+                      Seguindo a numeração do escritório. Pode alterar.
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Tipo de Contrato *</Label>
+                  <Select
+                    value={formData.contract_type}
+                    onValueChange={(value) =>
+                      setFormData({ ...formData, contract_type: value as ContractType })
                     }
-                    placeholder="Ex: 4"
+                    required
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Selecione" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {optionsOf(CONTRACT_TYPE).map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="project_name">Projeto</Label>
+                  <Input
+                    id="project_name"
+                    value={formData.project_name}
+                    onChange={(e) => setFormData({ ...formData, project_name: e.target.value })}
+                    placeholder="Nome do projeto"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Cliente</Label>
+                  <Select value={formData.client_id} onValueChange={handleClientChange}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Selecione o cliente" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {sortedClients.map((client) => (
+                        <SelectItem key={client.id} value={client.id}>
+                          {client.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="total_value">Valor Total (R$) *</Label>
+                  {/* O estado continua em número puro: o cálculo das parcelas e o
+                      envio leem o mesmo texto de antes. */}
+                  <MoneyInput
+                    id="total_value"
+                    value={formData.total_value}
+                    onValueChange={(valor) => setFormData({ ...formData, total_value: valor })}
+                    placeholder="0,00"
+                    required
                     disabled={installmentsGenerated}
                   />
                   {installmentsGenerated && (
@@ -582,31 +539,18 @@ export default function ContractForm({
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="first_due_date">Data 1º Vencimento</Label>
-                  <Input
-                    id="first_due_date"
-                    type="date"
-                    value={formData.first_due_date}
-                    onChange={(e) => setFormData({ ...formData, first_due_date: e.target.value })}
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label>Periodicidade</Label>
+                  <Label>Forma de Cobrança</Label>
                   <Select
-                    value={formData.installment_frequency}
+                    value={formData.billing_type}
                     onValueChange={(value) =>
-                      setFormData({
-                        ...formData,
-                        installment_frequency: value as InstallmentFrequency,
-                      })
+                      setFormData({ ...formData, billing_type: value as BillingType })
                     }
                   >
                     <SelectTrigger>
                       <SelectValue placeholder="Selecione" />
                     </SelectTrigger>
                     <SelectContent>
-                      {optionsOf(INSTALLMENT_FREQUENCY).map((option) => (
+                      {optionsOf(BILLING_TYPE).map((option) => (
                         <SelectItem key={option.value} value={option.value}>
                           {option.label}
                         </SelectItem>
@@ -615,330 +559,390 @@ export default function ContractForm({
                   </Select>
                 </div>
               </div>
-              <p className="text-xs text-muted-foreground mt-2">
-                Estes campos são necessários para gerar as parcelas automaticamente
-              </p>
+
+              <div className="pt-4 mt-4">
+                <h4 className="text-sm font-semibold text-soft mb-3">Configuração de Parcelamento</h4>
+                <div className="grid grid-cols-3 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="installment_count">Número de Parcelas</Label>
+                    <Input
+                      id="installment_count"
+                      type="number"
+                      min="1"
+                      max="24"
+                      value={formData.installment_count}
+                      onChange={(e) =>
+                        setFormData({ ...formData, installment_count: e.target.value })
+                      }
+                      placeholder="Ex: 4"
+                      disabled={installmentsGenerated}
+                    />
+                    {installmentsGenerated && (
+                      <p className="text-xs text-muted-foreground">
+                        Travado: as parcelas já foram geradas.
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="first_due_date">Data 1º Vencimento</Label>
+                    <Input
+                      id="first_due_date"
+                      type="date"
+                      value={formData.first_due_date}
+                      onChange={(e) => setFormData({ ...formData, first_due_date: e.target.value })}
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label>Periodicidade</Label>
+                    <Select
+                      value={formData.installment_frequency}
+                      onValueChange={(value) =>
+                        setFormData({
+                          ...formData,
+                          installment_frequency: value as InstallmentFrequency,
+                        })
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Selecione" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {optionsOf(INSTALLMENT_FREQUENCY).map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <p className="text-xs text-muted-foreground mt-2">
+                  Estes campos são necessários para gerar as parcelas automaticamente
+                </p>
+              </div>
+
+              <div className="pt-4 mt-4">
+                <h4 className="text-sm font-semibold text-soft mb-3">Prazos de Projeto</h4>
+                <div className="grid grid-cols-5 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="layout_study_days" className="text-xs">
+                      Estudo de Layout
+                    </Label>
+                    <Input
+                      id="layout_study_days"
+                      type="number"
+                      min="0"
+                      value={formData.layout_study_days}
+                      onChange={(e) =>
+                        setFormData({ ...formData, layout_study_days: e.target.value })
+                      }
+                      placeholder="Dias úteis"
+                      className="text-sm"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="renderings_days" className="text-xs">
+                      Perspectivas
+                    </Label>
+                    <Input
+                      id="renderings_days"
+                      type="number"
+                      min="0"
+                      value={formData.renderings_days}
+                      onChange={(e) => setFormData({ ...formData, renderings_days: e.target.value })}
+                      placeholder="Dias úteis"
+                      className="text-sm"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="legal_permit_days" className="text-xs">
+                      Projeto Legal
+                    </Label>
+                    <Input
+                      id="legal_permit_days"
+                      type="number"
+                      min="0"
+                      value={formData.legal_permit_days}
+                      onChange={(e) =>
+                        setFormData({ ...formData, legal_permit_days: e.target.value })
+                      }
+                      placeholder="Dias úteis"
+                      className="text-sm"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="construction_docs_days" className="text-xs">
+                      Projeto Executivo
+                    </Label>
+                    <Input
+                      id="construction_docs_days"
+                      type="number"
+                      min="0"
+                      value={formData.construction_docs_days}
+                      onChange={(e) =>
+                        setFormData({ ...formData, construction_docs_days: e.target.value })
+                      }
+                      placeholder="Dias úteis"
+                      className="text-sm"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="engineering_docs_days" className="text-xs">
+                      Complementares
+                    </Label>
+                    <Input
+                      id="engineering_docs_days"
+                      type="number"
+                      min="0"
+                      value={formData.engineering_docs_days}
+                      onChange={(e) =>
+                        setFormData({ ...formData, engineering_docs_days: e.target.value })
+                      }
+                      placeholder="Dias úteis"
+                      className="text-sm"
+                    />
+                  </div>
+                </div>
+              </div>
             </div>
 
-            <div className="pt-4 mt-4">
-              <h4 className="text-sm font-semibold text-soft mb-3">Prazos de Projeto</h4>
-              <div className="grid grid-cols-5 gap-4">
+            {/* SEÇÃO 2: DADOS DO CLIENTE */}
+            <div className={SECTION_STYLES.blue}>
+              <SectionTitle step="2" tone="blue">
+                Dados do Cliente
+              </SectionTitle>
+
+              <div className="grid grid-cols-2 gap-4 mb-4">
                 <div className="space-y-2">
-                  <Label htmlFor="layout_study_days" className="text-xs">
-                    Estudo de Layout
-                  </Label>
+                  <Label htmlFor="client_legal_name">Nome Completo / Razão Social</Label>
                   <Input
-                    id="layout_study_days"
-                    type="number"
-                    min="0"
-                    value={formData.layout_study_days}
+                    id="client_legal_name"
+                    value={formData.client_legal_name}
+                    onChange={(e) => setFormData({ ...formData, client_legal_name: e.target.value })}
+                    placeholder="Nome completo ou razão social"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="client_tax_id">CPF / CNPJ</Label>
+                  <MaskedInput
+                    id="client_tax_id"
+                    mask={maskTaxId}
+                    value={formData.client_tax_id}
+                    onValueChange={(client_tax_id) => setFormData({ ...formData, client_tax_id })}
+                    placeholder="000.000.000-00"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4 mb-4">
+                <div className="space-y-2">
+                  <Label htmlFor="client_birth_date">Data de Nascimento</Label>
+                  <Input
+                    id="client_birth_date"
+                    type="date"
+                    value={formData.client_birth_date}
+                    onChange={(e) => setFormData({ ...formData, client_birth_date: e.target.value })}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="client_email">E-mail</Label>
+                  <Input
+                    id="client_email"
+                    type="email"
+                    value={formData.client_email}
+                    onChange={(e) => setFormData({ ...formData, client_email: e.target.value })}
+                    placeholder="email@exemplo.com"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-4 mb-4">
+                <div className="space-y-2">
+                  <Label htmlFor="client_address_zipcode">CEP</Label>
+                  <MaskedInput
+                    id="client_address_zipcode"
+                    mask={maskZipcode}
+                    value={formData.client_address_zipcode}
+                    onValueChange={(zipcode) => void handleZipcodeChange(zipcode, 'client_address')}
+                    placeholder="00000-000"
+                    maxLength={9}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="client_address_city">Cidade</Label>
+                  <Input
+                    id="client_address_city"
+                    value={formData.client_address_city}
                     onChange={(e) =>
-                      setFormData({ ...formData, layout_study_days: e.target.value })
+                      setFormData({ ...formData, client_address_city: e.target.value })
                     }
-                    placeholder="Dias úteis"
-                    className="text-sm"
+                    placeholder="Cidade"
                   />
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="renderings_days" className="text-xs">
-                    Perspectivas
-                  </Label>
-                  <Input
-                    id="renderings_days"
-                    type="number"
-                    min="0"
-                    value={formData.renderings_days}
-                    onChange={(e) => setFormData({ ...formData, renderings_days: e.target.value })}
-                    placeholder="Dias úteis"
-                    className="text-sm"
+                  <Label htmlFor="client_address_state">Estado</Label>
+                  <UfInput
+                    id="client_address_state"
+                    value={formData.client_address_state}
+                    onValueChange={(valor) => setFormData({ ...formData, client_address_state: valor })
+                    }
+                    placeholder="UF"
                   />
                 </div>
+              </div>
 
-                <div className="space-y-2">
-                  <Label htmlFor="legal_permit_days" className="text-xs">
-                    Projeto Legal
-                  </Label>
+              <div className="grid grid-cols-3 gap-4">
+                <div className="space-y-2 col-span-2">
+                  <Label htmlFor="client_address_street">Endereço</Label>
                   <Input
-                    id="legal_permit_days"
-                    type="number"
-                    min="0"
-                    value={formData.legal_permit_days}
+                    id="client_address_street"
+                    value={formData.client_address_street}
                     onChange={(e) =>
-                      setFormData({ ...formData, legal_permit_days: e.target.value })
+                      setFormData({ ...formData, client_address_street: e.target.value })
                     }
-                    placeholder="Dias úteis"
-                    className="text-sm"
+                    placeholder="Rua, Avenida, etc."
                   />
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="construction_docs_days" className="text-xs">
-                    Projeto Executivo
-                  </Label>
+                  <Label htmlFor="client_address_number">Número</Label>
                   <Input
-                    id="construction_docs_days"
-                    type="number"
-                    min="0"
-                    value={formData.construction_docs_days}
+                    id="client_address_number"
+                    value={formData.client_address_number}
                     onChange={(e) =>
-                      setFormData({ ...formData, construction_docs_days: e.target.value })
+                      setFormData({ ...formData, client_address_number: e.target.value })
                     }
-                    placeholder="Dias úteis"
-                    className="text-sm"
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="engineering_docs_days" className="text-xs">
-                    Complementares
-                  </Label>
-                  <Input
-                    id="engineering_docs_days"
-                    type="number"
-                    min="0"
-                    value={formData.engineering_docs_days}
-                    onChange={(e) =>
-                      setFormData({ ...formData, engineering_docs_days: e.target.value })
-                    }
-                    placeholder="Dias úteis"
-                    className="text-sm"
+                    placeholder="Nº"
                   />
                 </div>
               </div>
-            </div>
-          </div>
 
-          {/* SEÇÃO 2: DADOS DO CLIENTE */}
-          <div className={SECTION_STYLES.blue}>
-            <SectionTitle step="2" tone="blue">
-              Dados do Cliente
-            </SectionTitle>
-
-            <div className="grid grid-cols-2 gap-4 mb-4">
-              <div className="space-y-2">
-                <Label htmlFor="client_legal_name">Nome Completo / Razão Social</Label>
+              <div className="space-y-2 mt-4">
+                <Label htmlFor="client_address_complement">Complemento</Label>
                 <Input
-                  id="client_legal_name"
-                  value={formData.client_legal_name}
-                  onChange={(e) => setFormData({ ...formData, client_legal_name: e.target.value })}
-                  placeholder="Nome completo ou razão social"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="client_tax_id">CPF / CNPJ</Label>
-                <MaskedInput
-                  id="client_tax_id"
-                  mask={maskTaxId}
-                  value={formData.client_tax_id}
-                  onValueChange={(client_tax_id) => setFormData({ ...formData, client_tax_id })}
-                  placeholder="000.000.000-00"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4 mb-4">
-              <div className="space-y-2">
-                <Label htmlFor="client_birth_date">Data de Nascimento</Label>
-                <Input
-                  id="client_birth_date"
-                  type="date"
-                  value={formData.client_birth_date}
-                  onChange={(e) => setFormData({ ...formData, client_birth_date: e.target.value })}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="client_email">E-mail</Label>
-                <Input
-                  id="client_email"
-                  type="email"
-                  value={formData.client_email}
-                  onChange={(e) => setFormData({ ...formData, client_email: e.target.value })}
-                  placeholder="email@exemplo.com"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-3 gap-4 mb-4">
-              <div className="space-y-2">
-                <Label htmlFor="client_address_zipcode">CEP</Label>
-                <MaskedInput
-                  id="client_address_zipcode"
-                  mask={maskZipcode}
-                  value={formData.client_address_zipcode}
-                  onValueChange={(zipcode) => void handleZipcodeChange(zipcode, 'client_address')}
-                  placeholder="00000-000"
-                  maxLength={9}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="client_address_city">Cidade</Label>
-                <Input
-                  id="client_address_city"
-                  value={formData.client_address_city}
+                  id="client_address_complement"
+                  value={formData.client_address_complement}
                   onChange={(e) =>
-                    setFormData({ ...formData, client_address_city: e.target.value })
+                    setFormData({ ...formData, client_address_complement: e.target.value })
                   }
-                  placeholder="Cidade"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="client_address_state">Estado</Label>
-                <UfInput
-                  id="client_address_state"
-                  value={formData.client_address_state}
-                  onValueChange={(valor) => setFormData({ ...formData, client_address_state: valor })
-                  }
-                  placeholder="UF"
+                  placeholder="Apartamento, Bloco, etc."
                 />
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-4">
-              <div className="space-y-2 col-span-2">
-                <Label htmlFor="client_address_street">Endereço</Label>
+            {/* SEÇÃO 3: ENDEREÇO DA OBRA */}
+            <div className={SECTION_STYLES.emerald}>
+              <SectionTitle step="3" tone="emerald">
+                Endereço da Obra
+              </SectionTitle>
+
+              <div className="grid grid-cols-3 gap-4 mb-4">
+                <div className="space-y-2">
+                  <Label htmlFor="site_zipcode">CEP</Label>
+                  <MaskedInput
+                    id="site_zipcode"
+                    mask={maskZipcode}
+                    value={formData.site_zipcode}
+                    onValueChange={(zipcode) => void handleZipcodeChange(zipcode, 'site')}
+                    placeholder="00000-000"
+                    maxLength={9}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="site_city">Cidade</Label>
+                  <Input
+                    id="site_city"
+                    value={formData.site_city}
+                    onChange={(e) => setFormData({ ...formData, site_city: e.target.value })}
+                    placeholder="Cidade"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="site_state">Estado</Label>
+                  <UfInput
+                    id="site_state"
+                    value={formData.site_state}
+                    onValueChange={(valor) => setFormData({ ...formData, site_state: valor })}
+                    placeholder="UF"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-4">
+                <div className="space-y-2 col-span-2">
+                  <Label htmlFor="site_street">Endereço</Label>
+                  <Input
+                    id="site_street"
+                    value={formData.site_street}
+                    onChange={(e) => setFormData({ ...formData, site_street: e.target.value })}
+                    placeholder="Rua, Avenida, etc."
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="site_number">Número</Label>
+                  <Input
+                    id="site_number"
+                    value={formData.site_number}
+                    onChange={(e) => setFormData({ ...formData, site_number: e.target.value })}
+                    placeholder="Nº"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2 mt-4">
+                <Label htmlFor="site_complement">Complemento</Label>
                 <Input
-                  id="client_address_street"
-                  value={formData.client_address_street}
-                  onChange={(e) =>
-                    setFormData({ ...formData, client_address_street: e.target.value })
-                  }
-                  placeholder="Rua, Avenida, etc."
+                  id="site_complement"
+                  value={formData.site_complement}
+                  onChange={(e) => setFormData({ ...formData, site_complement: e.target.value })}
+                  placeholder="Apartamento, Bloco, etc."
                 />
               </div>
+            </div>
 
+            {/* OBSERVAÇÕES */}
+            <div className={SECTION_STYLES.neutral}>
               <div className="space-y-2">
-                <Label htmlFor="client_address_number">Número</Label>
-                <Input
-                  id="client_address_number"
-                  value={formData.client_address_number}
-                  onChange={(e) =>
-                    setFormData({ ...formData, client_address_number: e.target.value })
-                  }
-                  placeholder="Nº"
+                <Label htmlFor="notes" className="text-sm font-semibold text-foreground">
+                  Observações
+                </Label>
+                <Textarea
+                  id="notes"
+                  value={formData.notes}
+                  onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+                  placeholder="Observações sobre o contrato"
+                  rows={4}
                 />
               </div>
             </div>
 
-            <div className="space-y-2 mt-4">
-              <Label htmlFor="client_address_complement">Complemento</Label>
-              <Input
-                id="client_address_complement"
-                value={formData.client_address_complement}
-                onChange={(e) =>
-                  setFormData({ ...formData, client_address_complement: e.target.value })
-                }
-                placeholder="Apartamento, Bloco, etc."
-              />
+            <div className="flex justify-end gap-3 pt-4">
+              <Button type="button" variant="outline" onClick={onClose}>
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                disabled={isLoading}
+                className="bg-primary text-primary-foreground hover:bg-primary/90"
+              >
+                {isLoading ? 'Salvando...' : isEditing ? 'Salvar Alterações' : 'Criar Contrato'}
+              </Button>
             </div>
-          </div>
-
-          {/* SEÇÃO 3: ENDEREÇO DA OBRA */}
-          <div className={SECTION_STYLES.emerald}>
-            <SectionTitle step="3" tone="emerald">
-              Endereço da Obra
-            </SectionTitle>
-
-            <div className="grid grid-cols-3 gap-4 mb-4">
-              <div className="space-y-2">
-                <Label htmlFor="site_zipcode">CEP</Label>
-                <MaskedInput
-                  id="site_zipcode"
-                  mask={maskZipcode}
-                  value={formData.site_zipcode}
-                  onValueChange={(zipcode) => void handleZipcodeChange(zipcode, 'site')}
-                  placeholder="00000-000"
-                  maxLength={9}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="site_city">Cidade</Label>
-                <Input
-                  id="site_city"
-                  value={formData.site_city}
-                  onChange={(e) => setFormData({ ...formData, site_city: e.target.value })}
-                  placeholder="Cidade"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="site_state">Estado</Label>
-                <UfInput
-                  id="site_state"
-                  value={formData.site_state}
-                  onValueChange={(valor) => setFormData({ ...formData, site_state: valor })}
-                  placeholder="UF"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-3 gap-4">
-              <div className="space-y-2 col-span-2">
-                <Label htmlFor="site_street">Endereço</Label>
-                <Input
-                  id="site_street"
-                  value={formData.site_street}
-                  onChange={(e) => setFormData({ ...formData, site_street: e.target.value })}
-                  placeholder="Rua, Avenida, etc."
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="site_number">Número</Label>
-                <Input
-                  id="site_number"
-                  value={formData.site_number}
-                  onChange={(e) => setFormData({ ...formData, site_number: e.target.value })}
-                  placeholder="Nº"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2 mt-4">
-              <Label htmlFor="site_complement">Complemento</Label>
-              <Input
-                id="site_complement"
-                value={formData.site_complement}
-                onChange={(e) => setFormData({ ...formData, site_complement: e.target.value })}
-                placeholder="Apartamento, Bloco, etc."
-              />
-            </div>
-          </div>
-
-          {/* OBSERVAÇÕES */}
-          <div className={SECTION_STYLES.neutral}>
-            <div className="space-y-2">
-              <Label htmlFor="notes" className="text-sm font-semibold text-foreground">
-                Observações
-              </Label>
-              <Textarea
-                id="notes"
-                value={formData.notes}
-                onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                placeholder="Observações sobre o contrato"
-                rows={4}
-              />
-            </div>
-          </div>
-
-          <div className="flex justify-end gap-3 pt-4">
-            <Button type="button" variant="outline" onClick={onClose}>
-              Cancelar
-            </Button>
-            <Button
-              type="submit"
-              disabled={isLoading}
-              className="bg-primary text-primary-foreground hover:bg-primary/90"
-            >
-              {isLoading ? 'Salvando...' : isEditing ? 'Salvar Alterações' : 'Criar Contrato'}
-            </Button>
-          </div>
-        </form>
+          </form>
+        </PrivacyFormGate>
       </DialogContent>
     </Dialog>
   )

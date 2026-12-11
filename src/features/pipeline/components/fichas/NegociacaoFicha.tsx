@@ -1,3 +1,5 @@
+import { Sig, SigNote } from '@/components/shared/Sigilo'
+import { privateName } from '@/lib/privacy'
 import { useState } from 'react'
 import {
   ArrowRight,
@@ -88,7 +90,8 @@ import { useGanharNegociacao } from '../useGanharNegociacao'
 */
 export function useNegociacaoLabel(id: string): DetailLabel | null {
   const { data } = useNegotiationDetail(id)
-  return data ? { crumb: data.name, title: data.name } : null
+  const name = data ? privateName('negotiation', data.id, data.name) : ''
+  return data ? { crumb: name, title: name } : null
 }
 
 const STATUS_TONE: Record<NegotiationStatus, StatusBadgeTone> = {
@@ -265,7 +268,7 @@ function Conteudo({ negotiation }: { negotiation: NegotiationRow }) {
   return (
     <>
       <WindowHeader
-        title={negotiation.name}
+        title={<Sig>{privateName('negotiation', negotiation.id, negotiation.name)}</Sig>}
         meta={
           <>
             <StatusBadge
@@ -312,7 +315,7 @@ function Conteudo({ negotiation }: { negotiation: NegotiationRow }) {
                 <>
                   {labelOf(LEAD_ORIGIN, negotiation.origin)}
                   {negotiation.origin === 'referral' && negotiation.referrer_name ? (
-                    <small>por {negotiation.referrer_name}</small>
+                    <small>por {privateName('person', null, negotiation.referrer_name)}</small>
                   ) : null}
                 </>
               ) : null}
@@ -331,7 +334,9 @@ function Conteudo({ negotiation }: { negotiation: NegotiationRow }) {
           </Fields>
           {negotiation.status === 'lost' && negotiation.loss_notes?.trim() ? (
             <div className="mt-4">
-              <DescText>{negotiation.loss_notes}</DescText>
+              <SigNote>
+                <DescText>{negotiation.loss_notes}</DescText>
+              </SigNote>
             </div>
           ) : null}
         </Section>

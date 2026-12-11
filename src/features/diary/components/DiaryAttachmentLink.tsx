@@ -1,3 +1,4 @@
+import { privateFileName } from '@/lib/privacy'
 import { Paperclip } from 'lucide-react'
 import { toast } from 'sonner'
 import { describeDiaryError, useDiaryFileUrl } from '../hooks'
@@ -32,7 +33,7 @@ export default function DiaryAttachmentLink({ file }: { file: DiaryFile }) {
   const content = (
     <>
       <Paperclip className="w-3 h-3 text-faint" />
-      <span className="max-w-[120px] truncate">{file.file_name}</span>
+      <span className="max-w-[120px] truncate">{privateFileName(file.file_name)}</span>
     </>
   )
 

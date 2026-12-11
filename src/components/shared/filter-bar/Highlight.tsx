@@ -1,3 +1,4 @@
+import { isMasked } from '@/lib/privacy'
 import { foldText } from '@/lib/search-pattern'
 
 /*
@@ -12,7 +13,8 @@ import { foldText } from '@/lib/search-pattern'
 export function Highlight({ text, query }: { text: string | null | undefined; query: string }) {
   const value = text ?? ''
   const q = foldText(query.trim())
-  if (!q || !value) return <>{value}</>
+  /* Modo privacidade: máscara não ganha realce (o realce revelaria o nome). */
+  if (!q || !value || isMasked(value)) return <>{value}</>
   const index = foldText(value).indexOf(q)
   if (index < 0) return <>{value}</>
   return (

@@ -61,12 +61,15 @@ export function splitInstallments(
 }
 
 /* "R$ 10.666,66" ou "1ª de R$ 10.666,74, demais de R$ 10.666,66". */
-export function describeInstallmentValue(split: InstallmentSplit | null): string {
-  if (!split) return formatCurrencyBRL(0)
-  if (split.isUniform) return formatCurrencyBRL(split.firstValue)
-  return `1ª de ${formatCurrencyBRL(split.firstValue)}, demais de ${formatCurrencyBRL(
-    split.otherValue,
-  )}`
+/* `fmt`: o formatador de tela (mascarado no modo privacidade) por padrão; o
+   diálogo de gerar parcelas, revelado, passa o real. */
+export function describeInstallmentValue(
+  split: InstallmentSplit | null,
+  fmt: (value: number) => string = formatCurrencyBRL,
+): string {
+  if (!split) return fmt(0)
+  if (split.isUniform) return fmt(split.firstValue)
+  return `1ª de ${fmt(split.firstValue)}, demais de ${fmt(split.otherValue)}`
 }
 
 /* O parcelamento numa linha só, como a ficha do contrato e a linha de contrato
@@ -81,10 +84,13 @@ export function describeInstallmentTimes(split: InstallmentSplit | null): string
 
 /* A linha da caixa esmeralda. Uniforme, é a frase do original
    ("12 parcelas de R$ X"); com resto, ela abre nas duas. */
-export function describeInstallmentPlan(split: InstallmentSplit | null): string {
+export function describeInstallmentPlan(
+  split: InstallmentSplit | null,
+  fmt: (value: number) => string = formatCurrencyBRL,
+): string {
   if (!split) return ''
   if (split.isUniform) {
-    return `${split.count} parcelas de ${formatCurrencyBRL(split.firstValue)}`
+    return `${split.count} parcelas de ${fmt(split.firstValue)}`
   }
-  return `${split.count} parcelas: ${describeInstallmentValue(split)}`
+  return `${split.count} parcelas: ${describeInstallmentValue(split, fmt)}`
 }

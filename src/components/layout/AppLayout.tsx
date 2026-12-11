@@ -31,6 +31,8 @@ import TabNavigationWrapper, {
 } from '@/components/navigation/TabNavigationWrapper'
 import QuickActions from '@/components/header/QuickActions'
 import HelpButton from '@/components/header/HelpButton'
+import PrivacyButton from '@/components/header/PrivacyButton'
+import { usePrivacy } from '@/lib/use-privacy'
 import HelpProvider from '@/features/help/components/HelpProvider'
 import { DetailWindowHost, DetailWindowProvider } from '@/components/shared/detail-window'
 import { DETAIL_RENDERERS } from '@/routes/detail-renderers'
@@ -68,6 +70,13 @@ function TabNavigationContent({
 }) {
   const { scrollContainerRef } = useTabNavigation()
   const queryClient = useQueryClient()
+  /*
+    MODO PRIVACIDADE: a tela REMONTA quando o modo vira (a chave muda). Máscara
+    é lida em formatador, `useMemo` e `title`; remontar é o que garante que
+    nenhum texto real calculado antes fique na tela. Filtros e janela vivem na
+    URL e sobrevivem; um diálogo aberto fecha.
+  */
+  const privacyOn = usePrivacy()
   /* A faixa de sessao assumida empurra o shell inteiro 3,5rem para baixo. */
   const acessarComo = useAcessarComoAtivo()
 
@@ -83,7 +92,7 @@ function TabNavigationContent({
         }}
       >
         <Breadcrumb items={breadcrumbItems} />
-        <ErrorBoundary key={currentPageName}>
+        <ErrorBoundary key={`${currentPageName}:${privacyOn ? 'priv' : 'real'}`}>
           <AnimatePresence mode="wait">
             <RouteTransition key={currentPageName}>{children}</RouteTransition>
           </AnimatePresence>
@@ -127,6 +136,8 @@ export default function AppLayout() {
      terminam em recarga da pagina. */
   const acessarComo = useAcessarComoAtivo()
   const tenantName = useCurrentTenant().data?.name ?? null
+  /* Ver TabNavigationContent: janela, sino e busca remontam quando o modo vira. */
+  const privacyKey = usePrivacy() ? 'priv' : 'real'
 
   const isDirector = currentCollaborator?.role === 'director'
   const loadingPermissions = collaboratorQuery.isLoading || navigationQuery.isLoading
@@ -592,7 +603,11 @@ export default function AppLayout() {
                   <Menu className="w-5 h-5 text-soft select-none" />
                 </button>
                 <div className="flex-1" />
-                <div className="flex items-center gap-2">
+                {/*
+                  gap-1 abaixo de sm (prototypes/privacidade.html, decisão 12): com
+                  o olho, o Arquiteto tem 8 botões e só cabe em 390px assim.
+                */}
+                <div className="flex items-center gap-1 sm:gap-2">
                   {/*
                     O SINO É O PRIMEIRO DO GRUPO DA DIREITA, antes do tema e dos
                     atalhos — decisão do usuário sobre o protótipo aprovado. Ele é o
@@ -604,11 +619,13 @@ export default function AppLayout() {
                     não tem `recipient_id` para receber aviso de tarefa. O sino lá
                     só saberia mostrar uma caixa vazia para sempre.
                   */}
-                  <NotificationBell />
-                  {/* O "?" logo depois do sino, que continua o primeiro do grupo. */}
+                  <NotificationBell key={privacyKey} />
+                  {/* O olho do modo privacidade logo depois do sino, antes do "?". */}
+                  <PrivacyButton />
+                  {/* O "?" logo depois do sino e do olho. */}
                   <HelpButton />
                   <ThemeToggle />
-                  <QuickActions currentCollaborator={currentCollaborator} />
+                  <QuickActions key={privacyKey} currentCollaborator={currentCollaborator} />
                 </div>
               </div>
             </header>
@@ -679,7 +696,7 @@ export default function AppLayout() {
             </nav>
           </div>
         </div>
-        <DetailWindowHost />
+        <DetailWindowHost key={privacyKey} />
       </DetailWindowProvider>
     </HelpProvider>
   )

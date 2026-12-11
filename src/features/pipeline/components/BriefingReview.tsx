@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { PrivacyFormGate } from '@/components/shared/Sigilo'
 import { ArrowRight, Check, ClipboardCheck, MapPin, UserPlus, UserX } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -98,43 +99,46 @@ export default function BriefingReview({
           </DialogDescription>
         </DialogHeader>
 
-        {intakes.length === 0 ? (
-          <EmptyState
-            icon={ClipboardCheck}
-            title="Nenhum briefing enviado"
-            description="Quando um cliente preencher o formulário, ele aparece aqui para conferência."
-          />
-        ) : (
-          <div className="space-y-6 mt-2">
-            {intakes.length > 1 && (
-              <Select value={selectedId} onValueChange={setSelectedId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Selecione o briefing" />
-                </SelectTrigger>
-                <SelectContent>
-                  {intakes.map((intake) => (
-                    <SelectItem key={intake.id} value={intake.id}>
-                      {intake.full_name ?? 'Sem nome informado'}
-                      {intake.negotiation_id && negotiationNames.get(intake.negotiation_id)
-                        ? ` — ${negotiationNames.get(intake.negotiation_id)}`
-                        : ''}
-                      {intake.submitted_at ? ` — ${formatDateBR(intake.submitted_at.slice(0, 10))}` : ''}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
+        {/* Modo privacidade: briefing e respostas do cliente ficam sob a capa (decisão 4). */}
+        <PrivacyFormGate onCancel={onClose}>
+          {intakes.length === 0 ? (
+            <EmptyState
+              icon={ClipboardCheck}
+              title="Nenhum briefing enviado"
+              description="Quando um cliente preencher o formulário, ele aparece aqui para conferência."
+            />
+          ) : (
+            <div className="space-y-6 mt-2">
+              {intakes.length > 1 && (
+                <Select value={selectedId} onValueChange={setSelectedId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione o briefing" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {intakes.map((intake) => (
+                      <SelectItem key={intake.id} value={intake.id}>
+                        {intake.full_name ?? 'Sem nome informado'}
+                        {intake.negotiation_id && negotiationNames.get(intake.negotiation_id)
+                          ? ` — ${negotiationNames.get(intake.negotiation_id)}`
+                          : ''}
+                        {intake.submitted_at ? ` — ${formatDateBR(intake.submitted_at.slice(0, 10))}` : ''}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
 
-            {selected && (
-              <BriefingComparison
-                intake={selected}
-                negotiationName={
-                  selected.negotiation_id ? (negotiationNames.get(selected.negotiation_id) ?? null) : null
-                }
-              />
-            )}
-          </div>
-        )}
+              {selected && (
+                <BriefingComparison
+                  intake={selected}
+                  negotiationName={
+                    selected.negotiation_id ? (negotiationNames.get(selected.negotiation_id) ?? null) : null
+                  }
+                />
+              )}
+            </div>
+          )}
+        </PrivacyFormGate>
       </DialogContent>
     </Dialog>
   )

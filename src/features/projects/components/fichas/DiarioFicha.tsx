@@ -1,3 +1,4 @@
+import { privateName } from '@/lib/privacy'
 import { WindowQuery, type DetailLabel } from '@/components/shared/detail-window'
 import ProjectDiary from '@/features/diary/components/ProjectDiary'
 import type { DiaryProject } from '@/features/diary/types'
@@ -20,7 +21,7 @@ function parseDiarioId(id: string) {
 
 export function useDiarioLabel(id: string): DetailLabel | null {
   const { data } = useProjectDetail(parseDiarioId(id).projectId)
-  return data ? { crumb: 'Diário', title: data.name } : null
+  return data ? { crumb: 'Diário', title: privateName('project', data.id, data.name) } : null
 }
 
 export default function DiarioFicha({ id }: { id: string }) {

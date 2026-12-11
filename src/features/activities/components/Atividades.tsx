@@ -1,3 +1,4 @@
+import { privateName } from '@/lib/privacy'
 import { useEffect, useMemo, useState } from 'react'
 import { z } from 'zod'
 import { AlertCircle, ArrowUpDown, Calendar, Trash2 } from 'lucide-react'
@@ -447,7 +448,7 @@ export default function Atividades() {
   const projectOptions = useMemo(
     () =>
       (projectsQuery.data ?? [])
-        .map((project) => ({ value: project.id, label: project.name }))
+        .map((project) => ({ value: project.id, label: privateName('project', project.id, project.name) }))
         .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR')),
     [projectsQuery.data],
   )

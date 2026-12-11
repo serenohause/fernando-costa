@@ -1,3 +1,4 @@
+import { PrivacyFormGate } from '@/components/shared/Sigilo'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Plus, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -296,155 +297,31 @@ export default function SupplierForm({
           <DialogTitle>{initialData ? 'Editar Fornecedor' : 'Novo Fornecedor'}</DialogTitle>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-5 mt-2">
-          {/* Identificação */}
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-1 col-span-2">
-              <Label htmlFor="supplier-name">Nome *</Label>
-              <Input
-                id="supplier-name"
-                value={values.name}
-                onChange={(e) => set('name', e.target.value)}
-                required
-              />
-            </div>
-            <div className="space-y-1">
-              <Label>Tipologia *</Label>
-              <Select
-                value={values.category}
-                onValueChange={(value) => set('category', value as SupplierCategory)}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Selecione" />
-                </SelectTrigger>
-                <SelectContent>
-                  {typologyOptions.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1">
-              <Label>Nível de Parceria</Label>
-              <Select
-                value={values.partnership_tier}
-                onValueChange={(value) => set('partnership_tier', value as PartnershipTier)}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {optionsOf(PARTNERSHIP_TIER).map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          {/* Marcas */}
-          <div className="space-y-1">
-            <Label>Marcas Representadas</Label>
-            <div className="flex gap-2">
-              <Input
-                value={newBrand}
-                onChange={(e) => setNewBrand(e.target.value)}
-                placeholder="Adicionar marca..."
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault()
-                    addBrand()
-                  }
-                }}
-              />
-              <Button type="button" variant="outline" onClick={addBrand}>
-                <Plus className="w-4 h-4" />
-              </Button>
-            </div>
-            {values.brands.length > 0 && (
-              <div className="flex flex-wrap gap-1 mt-2">
-                {values.brands.map((brand, index) => (
-                  <Badge key={`${brand}-${index}`} variant="secondary" className="gap-1">
-                    {brand}
-                    <button type="button" onClick={() => removeBrand(index)}>
-                      <X className="w-3 h-3" />
-                    </button>
-                  </Badge>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Contato */}
-          <div className="border-t pt-4">
-            <p className="text-sm font-semibold text-soft mb-3">Contato</p>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label htmlFor="supplier-contact-name">Nome do Contato</Label>
+        {/* Modo privacidade: capa "Mostrar só neste formulário" (decisão 4). */}
+        <PrivacyFormGate onCancel={onClose} enabled={initialData !== null}>
+          <form onSubmit={handleSubmit} className="space-y-5 mt-2">
+            {/* Identificação */}
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1 col-span-2">
+                <Label htmlFor="supplier-name">Nome *</Label>
                 <Input
-                  id="supplier-contact-name"
-                  value={values.contact_name}
-                  onChange={(e) => set('contact_name', e.target.value)}
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="supplier-whatsapp">WhatsApp *</Label>
-                <MaskedInput
-                  id="supplier-whatsapp"
-                  mask={maskPhone}
-                  value={values.contact_whatsapp}
-                  onValueChange={(whatsapp) => set('contact_whatsapp', whatsapp)}
+                  id="supplier-name"
+                  value={values.name}
+                  onChange={(e) => set('name', e.target.value)}
                   required
                 />
               </div>
               <div className="space-y-1">
-                <Label htmlFor="supplier-email">E-mail</Label>
-                <Input
-                  id="supplier-email"
-                  type="email"
-                  value={values.contact_email}
-                  onChange={(e) => set('contact_email', e.target.value)}
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="supplier-phone">Telefone</Label>
-                <MaskedInput
-                  id="supplier-phone"
-                  mask={maskPhone}
-                  value={values.phone}
-                  onValueChange={(phone) => set('phone', phone)}
-                />
-              </div>
-              <div className="space-y-1 col-span-2">
-                <Label htmlFor="supplier-website">Site / Instagram</Label>
-                <Input
-                  id="supplier-website"
-                  value={values.website}
-                  onChange={(e) => set('website', e.target.value)}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Parceria */}
-          <div className="border-t pt-4">
-            <p className="text-sm font-semibold text-soft mb-3">Parceria Comercial</p>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label>Modelo de Parceria</Label>
+                <Label>Tipologia *</Label>
                 <Select
-                  value={values.partnership_model}
-                  onValueChange={(value) => set('partnership_model', value as PartnershipModel)}
+                  value={values.category}
+                  onValueChange={(value) => set('category', value as SupplierCategory)}
                 >
                   <SelectTrigger>
                     <SelectValue placeholder="Selecione" />
                   </SelectTrigger>
                   <SelectContent>
-                    {optionsOf(PARTNERSHIP_MODEL).map((option) => (
+                    {typologyOptions.map((option) => (
                       <SelectItem key={option.value} value={option.value}>
                         {option.label}
                       </SelectItem>
@@ -453,98 +330,225 @@ export default function SupplierForm({
                 </Select>
               </div>
               <div className="space-y-1">
-                <Label htmlFor="supplier-commission">% Comissão</Label>
-                <Input
-                  id="supplier-commission"
-                  type="number"
-                  min="0"
-                  max="100"
-                  step="0.01"
-                  inputMode="decimal"
-                  value={values.commission_percent}
-                  onChange={(e) => set('commission_percent', e.target.value)}
-                  placeholder="0"
-                />
+                <Label>Nível de Parceria</Label>
+                <Select
+                  value={values.partnership_tier}
+                  onValueChange={(value) => set('partnership_tier', value as PartnershipTier)}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {optionsOf(PARTNERSHIP_TIER).map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             </div>
-          </div>
 
-          {/* Logística */}
-          <div className="border-t pt-4">
-            <p className="text-sm font-semibold text-soft mb-3">Logística</p>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label htmlFor="supplier-city">Cidade</Label>
+            {/* Marcas */}
+            <div className="space-y-1">
+              <Label>Marcas Representadas</Label>
+              <div className="flex gap-2">
                 <Input
-                  id="supplier-city"
-                  value={values.city}
-                  onChange={(e) => set('city', e.target.value)}
+                  value={newBrand}
+                  onChange={(e) => setNewBrand(e.target.value)}
+                  placeholder="Adicionar marca..."
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      addBrand()
+                    }
+                  }}
                 />
+                <Button type="button" variant="outline" onClick={addBrand}>
+                  <Plus className="w-4 h-4" />
+                </Button>
               </div>
-              <div className="space-y-1">
-                <Label htmlFor="supplier-state">Estado</Label>
-                <UfInput
-                  id="supplier-state"
-                  value={values.state}
-                  onValueChange={(valor) => set('state', valor)}
-                />
-              </div>
-              <div className="space-y-1 col-span-2">
-                <Label htmlFor="supplier-address">Endereço Showroom</Label>
-                <Input
-                  id="supplier-address"
-                  value={values.address}
-                  onChange={(e) => set('address', e.target.value)}
-                />
-              </div>
+              {values.brands.length > 0 && (
+                <div className="flex flex-wrap gap-1 mt-2">
+                  {values.brands.map((brand, index) => (
+                    <Badge key={`${brand}-${index}`} variant="secondary" className="gap-1">
+                      {brand}
+                      <button type="button" onClick={() => removeBrand(index)}>
+                        <X className="w-3 h-3" />
+                      </button>
+                    </Badge>
+                  ))}
+                </div>
+              )}
+            </div>
 
-              <div className="flex items-center gap-3">
-                <input
-                  type="checkbox"
-                  id="showroom"
-                  checked={values.has_showroom}
-                  onChange={(e) => set('has_showroom', e.target.checked)}
-                  className="w-4 h-4"
-                />
-                <Label htmlFor="showroom">Tem Showroom</Label>
-              </div>
-              <div className="flex items-center gap-3">
-                <input
-                  type="checkbox"
-                  id="fora_fortaleza"
-                  checked={values.serves_outside_fortaleza}
-                  onChange={(e) => set('serves_outside_fortaleza', e.target.checked)}
-                  className="w-4 h-4"
-                />
-                <Label htmlFor="fora_fortaleza">Atende fora de Fortaleza</Label>
+            {/* Contato */}
+            <div className="border-t pt-4">
+              <p className="text-sm font-semibold text-soft mb-3">Contato</p>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label htmlFor="supplier-contact-name">Nome do Contato</Label>
+                  <Input
+                    id="supplier-contact-name"
+                    value={values.contact_name}
+                    onChange={(e) => set('contact_name', e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="supplier-whatsapp">WhatsApp *</Label>
+                  <MaskedInput
+                    id="supplier-whatsapp"
+                    mask={maskPhone}
+                    value={values.contact_whatsapp}
+                    onValueChange={(whatsapp) => set('contact_whatsapp', whatsapp)}
+                    required
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="supplier-email">E-mail</Label>
+                  <Input
+                    id="supplier-email"
+                    type="email"
+                    value={values.contact_email}
+                    onChange={(e) => set('contact_email', e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="supplier-phone">Telefone</Label>
+                  <MaskedInput
+                    id="supplier-phone"
+                    mask={maskPhone}
+                    value={values.phone}
+                    onValueChange={(phone) => set('phone', phone)}
+                  />
+                </div>
+                <div className="space-y-1 col-span-2">
+                  <Label htmlFor="supplier-website">Site / Instagram</Label>
+                  <Input
+                    id="supplier-website"
+                    value={values.website}
+                    onChange={(e) => set('website', e.target.value)}
+                  />
+                </div>
               </div>
             </div>
-          </div>
 
-          {/* Observações */}
-          <div className="space-y-1 border-t pt-4">
-            <Label htmlFor="supplier-notes">Observações</Label>
-            <Textarea
-              id="supplier-notes"
-              value={values.notes}
-              onChange={(e) => set('notes', e.target.value)}
-              rows={3}
-            />
-          </div>
+            {/* Parceria */}
+            <div className="border-t pt-4">
+              <p className="text-sm font-semibold text-soft mb-3">Parceria Comercial</p>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label>Modelo de Parceria</Label>
+                  <Select
+                    value={values.partnership_model}
+                    onValueChange={(value) => set('partnership_model', value as PartnershipModel)}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Selecione" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {optionsOf(PARTNERSHIP_MODEL).map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="supplier-commission">% Comissão</Label>
+                  <Input
+                    id="supplier-commission"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.01"
+                    inputMode="decimal"
+                    value={values.commission_percent}
+                    onChange={(e) => set('commission_percent', e.target.value)}
+                    placeholder="0"
+                  />
+                </div>
+              </div>
+            </div>
 
-          <div className="flex justify-end gap-3 pt-2">
-            <Button type="button" variant="outline" onClick={onClose}>
-              Cancelar
-            </Button>
-            <Button
-              type="submit"
-              disabled={isLoading}
-              className="bg-primary hover:bg-primary/90 text-primary-foreground"
-            >
-              {isLoading ? 'Salvando...' : initialData ? 'Salvar Alterações' : 'Criar Fornecedor'}
-            </Button>
-          </div>
-        </form>
+            {/* Logística */}
+            <div className="border-t pt-4">
+              <p className="text-sm font-semibold text-soft mb-3">Logística</p>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label htmlFor="supplier-city">Cidade</Label>
+                  <Input
+                    id="supplier-city"
+                    value={values.city}
+                    onChange={(e) => set('city', e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="supplier-state">Estado</Label>
+                  <UfInput
+                    id="supplier-state"
+                    value={values.state}
+                    onValueChange={(valor) => set('state', valor)}
+                  />
+                </div>
+                <div className="space-y-1 col-span-2">
+                  <Label htmlFor="supplier-address">Endereço Showroom</Label>
+                  <Input
+                    id="supplier-address"
+                    value={values.address}
+                    onChange={(e) => set('address', e.target.value)}
+                  />
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <input
+                    type="checkbox"
+                    id="showroom"
+                    checked={values.has_showroom}
+                    onChange={(e) => set('has_showroom', e.target.checked)}
+                    className="w-4 h-4"
+                  />
+                  <Label htmlFor="showroom">Tem Showroom</Label>
+                </div>
+                <div className="flex items-center gap-3">
+                  <input
+                    type="checkbox"
+                    id="fora_fortaleza"
+                    checked={values.serves_outside_fortaleza}
+                    onChange={(e) => set('serves_outside_fortaleza', e.target.checked)}
+                    className="w-4 h-4"
+                  />
+                  <Label htmlFor="fora_fortaleza">Atende fora de Fortaleza</Label>
+                </div>
+              </div>
+            </div>
+
+            {/* Observações */}
+            <div className="space-y-1 border-t pt-4">
+              <Label htmlFor="supplier-notes">Observações</Label>
+              <Textarea
+                id="supplier-notes"
+                value={values.notes}
+                onChange={(e) => set('notes', e.target.value)}
+                rows={3}
+              />
+            </div>
+
+            <div className="flex justify-end gap-3 pt-2">
+              <Button type="button" variant="outline" onClick={onClose}>
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                disabled={isLoading}
+                className="bg-primary hover:bg-primary/90 text-primary-foreground"
+              >
+                {isLoading ? 'Salvando...' : initialData ? 'Salvar Alterações' : 'Criar Fornecedor'}
+              </Button>
+            </div>
+          </form>
+        </PrivacyFormGate>
       </DialogContent>
     </Dialog>
   )

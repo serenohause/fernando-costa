@@ -1,3 +1,4 @@
+import { MASK, isPrivate } from '@/lib/privacy'
 import { toast } from 'sonner'
 import { describeDatabaseError, useMarkNegotiationWon, useUndoMarkNegotiationWon } from '../hooks'
 import { needsValueToWin } from '../filters'
@@ -43,7 +44,8 @@ export function useGanharNegociacao(onNeedsValue?: (negotiation: NegotiationRow)
       {
         onSuccess: (result) => {
           void navigator.clipboard.writeText(result.link)
-          toast.success(`Link copiado! Envie ao cliente: ${result.link}`, {
+          /* Modo privacidade: copia o link real, o toast mostra a máscara. */
+          toast.success(`Link copiado! Envie ao cliente: ${isPrivate() ? MASK.link : result.link}`, {
             duration: 10_000,
             action: {
               label: 'Desfazer',

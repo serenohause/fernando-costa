@@ -1,3 +1,4 @@
+import { PrivacyFormGate } from '@/components/shared/Sigilo'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -202,158 +203,161 @@ export default function TaskForm({
           </DialogTitle>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-5 mt-4">
-          <div className="space-y-2">
-            <Label htmlFor="title">Título da Tarefa *</Label>
-            <Input
-              id="title"
-              value={values.title}
-              onChange={(e) => set('title', e.target.value)}
-              placeholder="Ex: Modelar volumetria no SketchUp"
-              required
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
+        {/* Modo privacidade: capa "Mostrar só neste formulário" (decisão 4). */}
+        <PrivacyFormGate onCancel={onClose}>
+          <form onSubmit={handleSubmit} className="space-y-5 mt-4">
             <div className="space-y-2">
-              <Label>Projeto</Label>
-              <Select
-                value={values.project_id}
-                onValueChange={escolherProjeto}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Selecione" />
-                </SelectTrigger>
-                <SelectContent>
-                  {sortedProjects.map((project) => (
-                    <SelectItem key={project.id} value={project.id}>
-                      {project.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-2">
-              <Label>Responsável</Label>
-              <Select
-                value={values.responsible_id}
-                onValueChange={(value) => set('responsible_id', value)}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Selecione" />
-                </SelectTrigger>
-                <SelectContent>
-                  {responsibles.map((collaborator) => (
-                    <SelectItem key={collaborator.id} value={collaborator.id}>
-                      {collaborator.name} - {labelOf(COLLABORATOR_ROLE, collaborator.role)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label>Tipo</Label>
-              <Select
-                value={values.task_type}
-                onValueChange={(value) => set('task_type', value as TaskType)}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Selecione" />
-                </SelectTrigger>
-                <SelectContent>
-                  {optionsOf(TASK_TYPE).map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-2">
-              <Label>Prioridade</Label>
-              <Select
-                value={values.priority}
-                onValueChange={(value) => set('priority', value as TaskPriority)}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Selecione" />
-                </SelectTrigger>
-                <SelectContent>
-                  {optionsOf(TASK_PRIORITY).map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          {/*
-            AS DUAS DATAS SÃO EXIGIDAS AO CRIAR, e não ao editar.
-
-            Tarefa nasce com as duas pontas: quando o responsável começa e quando
-            entrega. Mas exigir na EDIÇÃO travaria quem abriu o formulário só para
-            trocar o título de uma tarefa antiga, e tarefa antiga sem data existe
-            aos montes. Então `initialData` decide: criar exige, editar não.
-
-            Nada disso substitui o banco. É ele que recusa prazo antes do início
-            (`tasks_due_date_not_before_start_check`), e a frase dessa recusa já
-            existe em describeTaskError.
-          */}
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="start_date">Início{initialData ? '' : ' *'}</Label>
+              <Label htmlFor="title">Título da Tarefa *</Label>
               <Input
-                id="start_date"
-                type="date"
-                value={values.start_date}
-                onChange={(e) => set('start_date', e.target.value)}
-                required={!initialData}
+                id="title"
+                value={values.title}
+                onChange={(e) => set('title', e.target.value)}
+                placeholder="Ex: Modelar volumetria no SketchUp"
+                required
               />
             </div>
 
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Projeto</Label>
+                <Select
+                  value={values.project_id}
+                  onValueChange={escolherProjeto}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {sortedProjects.map((project) => (
+                      <SelectItem key={project.id} value={project.id}>
+                        {project.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Responsável</Label>
+                <Select
+                  value={values.responsible_id}
+                  onValueChange={(value) => set('responsible_id', value)}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {responsibles.map((collaborator) => (
+                      <SelectItem key={collaborator.id} value={collaborator.id}>
+                        {collaborator.name} - {labelOf(COLLABORATOR_ROLE, collaborator.role)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Tipo</Label>
+                <Select
+                  value={values.task_type}
+                  onValueChange={(value) => set('task_type', value as TaskType)}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {optionsOf(TASK_TYPE).map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Prioridade</Label>
+                <Select
+                  value={values.priority}
+                  onValueChange={(value) => set('priority', value as TaskPriority)}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {optionsOf(TASK_PRIORITY).map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            {/*
+              AS DUAS DATAS SÃO EXIGIDAS AO CRIAR, e não ao editar.
+
+              Tarefa nasce com as duas pontas: quando o responsável começa e quando
+              entrega. Mas exigir na EDIÇÃO travaria quem abriu o formulário só para
+              trocar o título de uma tarefa antiga, e tarefa antiga sem data existe
+              aos montes. Então `initialData` decide: criar exige, editar não.
+
+              Nada disso substitui o banco. É ele que recusa prazo antes do início
+              (`tasks_due_date_not_before_start_check`), e a frase dessa recusa já
+              existe em describeTaskError.
+            */}
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="start_date">Início{initialData ? '' : ' *'}</Label>
+                <Input
+                  id="start_date"
+                  type="date"
+                  value={values.start_date}
+                  onChange={(e) => set('start_date', e.target.value)}
+                  required={!initialData}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="due_date">Prazo{initialData ? '' : ' *'}</Label>
+                <Input
+                  id="due_date"
+                  type="date"
+                  value={values.due_date}
+                  onChange={(e) => set('due_date', e.target.value)}
+                  required={!initialData}
+                />
+              </div>
+            </div>
+
             <div className="space-y-2">
-              <Label htmlFor="due_date">Prazo{initialData ? '' : ' *'}</Label>
-              <Input
-                id="due_date"
-                type="date"
-                value={values.due_date}
-                onChange={(e) => set('due_date', e.target.value)}
-                required={!initialData}
+              <Label htmlFor="description">Descrição / Briefing</Label>
+              <Textarea
+                id="description"
+                value={values.description}
+                onChange={(e) => set('description', e.target.value)}
+                placeholder="Detalhes da tarefa..."
+                rows={3}
               />
             </div>
-          </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="description">Descrição / Briefing</Label>
-            <Textarea
-              id="description"
-              value={values.description}
-              onChange={(e) => set('description', e.target.value)}
-              placeholder="Detalhes da tarefa..."
-              rows={3}
-            />
-          </div>
-
-          <div className="flex justify-end gap-3 pt-4">
-            <Button type="button" variant="outline" onClick={onClose}>
-              Cancelar
-            </Button>
-            <Button
-              type="submit"
-              disabled={isLoading}
-              className="bg-primary hover:bg-primary/90 text-primary-foreground"
-            >
-              {isLoading ? 'Salvando...' : initialData ? 'Salvar Alterações' : 'Criar Tarefa'}
-            </Button>
-          </div>
-        </form>
+            <div className="flex justify-end gap-3 pt-4">
+              <Button type="button" variant="outline" onClick={onClose}>
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                disabled={isLoading}
+                className="bg-primary hover:bg-primary/90 text-primary-foreground"
+              >
+                {isLoading ? 'Salvando...' : initialData ? 'Salvar Alterações' : 'Criar Tarefa'}
+              </Button>
+            </div>
+          </form>
+        </PrivacyFormGate>
       </DialogContent>
     </Dialog>
   )

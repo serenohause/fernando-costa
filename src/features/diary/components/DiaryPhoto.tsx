@@ -1,3 +1,4 @@
+import { HiddenPhoto, useMasked } from '@/components/shared/Sigilo'
 import { useEffect, useState } from 'react'
 import { ImageOff } from 'lucide-react'
 import { useDiaryFileUrl } from '../hooks'
@@ -29,6 +30,10 @@ export default function DiaryPhoto({
   className?: string
 }) {
   const urlQuery = useDiaryFileUrl(file.file_path)
+  /* Modo privacidade: a fachada identifica a casa (decisão 5). */
+  const masked = useMasked()
+
+  if (masked) return <HiddenPhoto className={className} />
 
   if (!urlQuery.data) {
     return (

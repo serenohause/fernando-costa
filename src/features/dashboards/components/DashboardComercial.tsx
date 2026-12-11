@@ -32,7 +32,9 @@ import {
 } from '@/features/pipeline/recortes'
 import { FUNNEL_STAGE, labelOf } from '@/lib/enums'
 import { presetToPeriod, todayLocal, type Period } from '@/lib/period'
+import { privateName } from '@/lib/privacy'
 import { cn } from '@/lib/utils'
+import { Sig, nodeHasMask } from '@/components/shared/Sigilo'
 import { useCommercialDashboard } from '../hooks'
 import { STALLED_DAYS } from '../list'
 import { deltaOrNoBase, NO_BASE, resultRecortePeriod, type WonLostPoint } from '../commercial'
@@ -497,7 +499,7 @@ export default function DashboardComercial() {
                               key={negotiation.id}
                               tabIndex={0}
                               {...{ [FICHA_ATTR]: refKey(to) }}
-                              aria-label={`Abrir negociação ${negotiation.name}`}
+                              aria-label={`Abrir negociação ${privateName('negotiation', negotiation.id, negotiation.name)}`}
                               onClick={open}
                               onKeyDown={(event) => {
                                 /* Só o Enter nascido NA linha: o do nome do
@@ -511,7 +513,7 @@ export default function DashboardComercial() {
                               className="group cursor-pointer max-md:grid max-md:grid-cols-[1fr_auto] max-md:gap-x-3 max-md:gap-y-0.5 max-md:border-b max-md:py-2.5 max-md:last:border-b-0"
                             >
                               <td className={cn(TD, 'whitespace-normal max-md:col-start-1 max-md:font-medium')}>
-                                {negotiation.name}
+                                <Sig>{privateName('negotiation', negotiation.id, negotiation.name)}</Sig>
                               </td>
                               <td className={cn(TD, 'max-md:hidden', !client && 'text-muted-foreground')}>
                                 <ClientLink
@@ -639,7 +641,7 @@ export default function DashboardComercial() {
                     </p>
                   </div>
                   <HeadTools>
-                    <ChartLegend items={WON_LOST_LEGEND} />
+                    <ChartLegend items={WON_LOST_LEGEND} money />
                     <TableToggle pressed={wonLostTable} onToggle={() => setWonLostTable((on) => !on)} />
                   </HeadTools>
                 </div>
@@ -770,12 +772,13 @@ function Kpi({
             className={cn(
               'm-0 block font-bold tracking-tight whitespace-nowrap text-foreground tabular-nums',
               hero ? 'text-[2rem] leading-10 lg:text-[2.25rem]' : 'text-2xl leading-8',
+              nodeHasMask(value) && 'text-muted-foreground',
             )}
           >
             {value}
           </span>
           <span className="m-0 flex flex-wrap items-center gap-1.5 text-[0.75rem] text-muted-foreground">
-            <DeltaText delta={delta} reference={reference} />
+            <DeltaText delta={delta} reference={reference} masked={nodeHasMask(value)} />
           </span>
         </>
       )}

@@ -1,3 +1,4 @@
+import { isPrivate } from '@/lib/privacy'
 import { useState } from 'react'
 import { CalendarX, Check, Clock, FolderOpen, Landmark, Link2, Pencil, User } from 'lucide-react'
 import StatusBadge from '@/components/shared/StatusBadge'
@@ -88,7 +89,9 @@ function Historico({ parcela, cobranca }: { parcela: ReceivableDetail; cobranca:
       <TimelineStep
         icon={Link2}
         title="Cobrança gerada no Asaas"
-        sub={[billing, cobranca.invoice_number ? `fatura nº ${cobranca.invoice_number}` : null].filter(Boolean).join(' · ')}
+        sub={[billing, cobranca.invoice_number ? `fatura nº ${isPrivate() ? '••••' : cobranca.invoice_number}` : null]
+          .filter(Boolean)
+          .join(' · ')}
         when={formatDateBR(cobranca.created_at.slice(0, 10))}
       />
       {situacao.desfecho === 'paga' ? (

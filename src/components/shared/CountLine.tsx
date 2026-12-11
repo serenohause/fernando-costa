@@ -1,4 +1,5 @@
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, isValidElement, type ReactNode } from 'react'
+import { MASK, isPrivate } from '@/lib/privacy'
 import { cn } from '@/lib/utils'
 
 /*
@@ -56,9 +57,23 @@ export function countPhrase(
   )
 }
 
-/* Partes da linha separadas por " · "; parte vazia não entra. */
+/* A parte traz dinheiro mascarado ("R$ ••••")? Procura no texto e nos filhos. */
+function hasMaskedMoney(node: ReactNode): boolean {
+  if (typeof node === 'string') return node.includes(MASK.money)
+  if (Array.isArray(node)) return node.some(hasMaskedMoney)
+  if (isValidElement<{ children?: ReactNode }>(node)) return hasMaskedMoney(node.props.children)
+  return false
+}
+
+/*
+  Partes da linha separadas por " · "; parte vazia não entra. Modo privacidade
+  (prototypes/privacidade.html): a contagem fica, a soma em dinheiro some — a
+  parte inteira, e não um "R$ ••••" no lugar.
+*/
 export function joinCount(...parts: (ReactNode | null | undefined | false)[]): ReactNode {
-  const kept = parts.filter((p) => p !== null && p !== undefined && p !== false && p !== '')
+  const kept = parts.filter(
+    (p) => p !== null && p !== undefined && p !== false && p !== '' && !(isPrivate() && hasMaskedMoney(p)),
+  )
   return kept.map((part, i) => (
     <Fragment key={i}>
       {i > 0 ? ' · ' : null}

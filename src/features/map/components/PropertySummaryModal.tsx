@@ -1,3 +1,4 @@
+import { isPrivate, privateName, privateStreet } from '@/lib/privacy'
 import { useState, type ReactNode } from 'react'
 import { Edit3, MapPin, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -134,7 +135,7 @@ export default function PropertySummaryModal({
         <DialogHeader className="px-6 py-4 border-b border-border flex-shrink-0">
           <DialogTitle className="text-lg font-semibold flex items-center gap-2">
             <MapPin className="w-5 h-5 text-soft" />
-            {property.displayName || 'Propriedade'}
+            {privateName('project', property.project_id ?? property.id, property.displayName) || 'Propriedade'}
           </DialogTitle>
         </DialogHeader>
 
@@ -167,7 +168,7 @@ export default function PropertySummaryModal({
                     {property.displayName}
                   </EntityLink>
                 ) : (
-                  property.displayName || '—'
+                  privateName('project', property.project_id ?? property.id, property.displayName) || '—'
                 )
               }
             />
@@ -193,12 +194,12 @@ export default function PropertySummaryModal({
           {/* Localização */}
           <InfoSection title="Localização">
             {property.address && (
-              <InfoRow label="Endereço" value={property.address} multiline={true} />
+              <InfoRow label="Endereço" value={privateStreet(property.address)} multiline={true} />
             )}
             {property.lat && property.lng && (
               <InfoRow
                 label="Coordenadas"
-                value={`${property.lat.toFixed(6)}, ${property.lng.toFixed(6)}`}
+                value={isPrivate() ? '••, ••' : `${property.lat.toFixed(6)}, ${property.lng.toFixed(6)}`}
               />
             )}
           </InfoSection>
@@ -250,13 +251,13 @@ export default function PropertySummaryModal({
           {landTypes.includes('Loteamento fechado') && (
             <InfoSection title="Loteamento">
               {property.subdivision_name && (
-                <InfoRow label="Nome" value={property.subdivision_name} />
+                <InfoRow label="Nome" value={privateStreet(property.subdivision_name)} />
               )}
               {property.subdivision_block && (
-                <InfoRow label="Quadra" value={property.subdivision_block} />
+                <InfoRow label="Quadra" value={isPrivate() ? '••' : property.subdivision_block} />
               )}
               {property.subdivision_lot && (
-                <InfoRow label="Lote" value={property.subdivision_lot} />
+                <InfoRow label="Lote" value={isPrivate() ? '••' : property.subdivision_lot} />
               )}
             </InfoSection>
           )}

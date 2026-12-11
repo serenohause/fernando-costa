@@ -20,7 +20,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { formatCurrencyBRL, formatDateBR } from '@/lib/format'
+/* Real: o diálogo só mostra os dados depois do "Mostrar só neste formulário". */
+import { formatCurrencyBRLReal as formatCurrencyBRL, formatDateBR } from '@/lib/format'
+import { usePrivacyGate } from '@/components/shared/Sigilo'
 import { PAYABLE_PAYMENT_METHOD, labelOf, optionsOf, type PayablePaymentMethod } from '@/lib/enums'
 import type { PayableRow } from '../types'
 
@@ -62,6 +64,10 @@ export default function MarkAsPaidDialog({
 }) {
   const [paymentMethod, setPaymentMethod] = useState<PayablePaymentMethod | ''>('')
 
+  /* Modo privacidade: a capa "Mostrar só neste formulário" no lugar dos dados
+     e dos botões; o título fica (decisão 4). */
+  const gate = usePrivacyGate(onClose)
+
   if (!account) return null
 
   const isRecurring = Boolean(account.recurrence_parent_id) || account.is_recurring
@@ -77,93 +83,99 @@ export default function MarkAsPaidDialog({
           {/* `asChild`: o conteúdo é um bloco com divs, e a descrição do Radix é
               um <p>. Mesma marcação visível, DOM válido. */}
           <AlertDialogDescription asChild className="space-y-4 pt-4">
-            <div>
-              <div className="bg-elevated rounded-lg p-4 space-y-3">
-                <div>
-                  <p className="text-xs text-muted-foreground mb-1">Descrição</p>
-                  <p className="text-sm font-medium text-foreground">{account.description}</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">{account.supplier_name}</p>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
+            {gate.covered ? (
+              <div>{gate.cover}</div>
+            ) : (
+              <div>
+                <div className="bg-elevated rounded-lg p-4 space-y-3">
                   <div>
-                    <p className="text-xs text-muted-foreground mb-1">Valor</p>
-                    <p className="text-sm font-semibold text-foreground flex items-center gap-1">
-                      <DollarSign className="w-3 h-3" />
-                      {formatCurrencyBRL(account.value)}
-                    </p>
+                    <p className="text-xs text-muted-foreground mb-1">Descrição</p>
+                    <p className="text-sm font-medium text-foreground">{account.description}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">{account.supplier_name}</p>
                   </div>
 
-                  <div>
-                    <p className="text-xs text-muted-foreground mb-1">Vencimento</p>
-                    <p className="text-sm font-medium text-foreground flex items-center gap-1">
-                      <Calendar className="w-3 h-3" />
-                      {formatDateBR(account.due_date)}
-                    </p>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <p className="text-xs text-muted-foreground mb-1">Valor</p>
+                      <p className="text-sm font-semibold text-foreground flex items-center gap-1">
+                        <DollarSign className="w-3 h-3" />
+                        {formatCurrencyBRL(account.value)}
+                      </p>
+                    </div>
+
+                    <div>
+                      <p className="text-xs text-muted-foreground mb-1">Vencimento</p>
+                      <p className="text-sm font-medium text-foreground flex items-center gap-1">
+                        <Calendar className="w-3 h-3" />
+                        {formatDateBR(account.due_date)}
+                      </p>
+                    </div>
                   </div>
+
+                  {isRecurring && (
+                    <Badge
+                      variant="outline"
+                      className="bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-900"
+                    >
+                      Apenas esta parcela será marcada como paga
+                    </Badge>
+                  )}
                 </div>
 
-                {isRecurring && (
-                  <Badge
-                    variant="outline"
-                    className="bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-900"
+                <div className="space-y-2">
+                  <label className="text-xs font-medium text-soft flex items-center gap-1">
+                    <CreditCard className="w-3 h-3" />
+                    Forma de Pagamento
+                  </label>
+                  <Select
+                    value={paymentMethod}
+                    onValueChange={(value) => setPaymentMethod(value as PayablePaymentMethod)}
                   >
-                    Apenas esta parcela será marcada como paga
-                  </Badge>
-                )}
-              </div>
+                    <SelectTrigger>
+                      <SelectValue
+                        placeholder={
+                          account.payment_method
+                            ? /* A coluna é o enum inteiro; o recorte "sem espécie"
+                                 é do check do banco, que o TS não enxerga. */
+                              labelOf(
+                                PAYABLE_PAYMENT_METHOD,
+                                account.payment_method as PayablePaymentMethod,
+                              )
+                            : 'Selecione a forma de pagamento'
+                        }
+                      />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {optionsOf(PAYABLE_PAYMENT_METHOD).map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    Data do pagamento:{' '}
+                    {format(new Date(), "dd 'de' MMMM 'de' yyyy", { locale: ptBR })}
+                  </p>
+                </div>
 
-              <div className="space-y-2">
-                <label className="text-xs font-medium text-soft flex items-center gap-1">
-                  <CreditCard className="w-3 h-3" />
-                  Forma de Pagamento
-                </label>
-                <Select
-                  value={paymentMethod}
-                  onValueChange={(value) => setPaymentMethod(value as PayablePaymentMethod)}
-                >
-                  <SelectTrigger>
-                    <SelectValue
-                      placeholder={
-                        account.payment_method
-                          ? /* A coluna é o enum inteiro; o recorte "sem espécie"
-                               é do check do banco, que o TS não enxerga. */
-                            labelOf(
-                              PAYABLE_PAYMENT_METHOD,
-                              account.payment_method as PayablePaymentMethod,
-                            )
-                          : 'Selecione a forma de pagamento'
-                      }
-                    />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {optionsOf(PAYABLE_PAYMENT_METHOD).map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <p className="text-xs text-muted-foreground">
-                  Data do pagamento:{' '}
-                  {format(new Date(), "dd 'de' MMMM 'de' yyyy", { locale: ptBR })}
-                </p>
+                <p className="text-sm text-soft pt-2">Confirmar que este pagamento foi realizado?</p>
               </div>
-
-              <p className="text-sm text-soft pt-2">Confirmar que este pagamento foi realizado?</p>
-            </div>
+            )}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={isLoading}>Cancelar</AlertDialogCancel>
-          <AlertDialogAction
-            onClick={() => onConfirm(paymentMethod === '' ? undefined : paymentMethod)}
-            disabled={isLoading}
-            className="bg-emerald-600 text-white hover:bg-emerald-700"
-          >
-            {isLoading ? 'Processando...' : 'Confirmar Pagamento'}
-          </AlertDialogAction>
-        </AlertDialogFooter>
+        {gate.covered ? null : (
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isLoading}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => onConfirm(paymentMethod === '' ? undefined : paymentMethod)}
+              disabled={isLoading}
+              className="bg-emerald-600 text-white hover:bg-emerald-700"
+            >
+              {isLoading ? 'Processando...' : 'Confirmar Pagamento'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        )}
       </AlertDialogContent>
     </AlertDialog>
   )

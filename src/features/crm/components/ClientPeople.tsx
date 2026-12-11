@@ -21,16 +21,27 @@ import { relationshipLabel } from '../people'
 import type { ClientPerson } from '../types'
 import ClientPersonDialog from './ClientPersonDialog'
 import PhoneText from './PhoneText'
+import { Sig, SigNote } from '@/components/shared/Sigilo'
+import { isPrivate, privateDoc, privateName, privateText } from '@/lib/privacy'
 
 /* A linha de dados da pessoa, na ordem de sempre, separada por " · ";
    telefone e e-mail ligáveis (`tel:`/`mailto:`). */
 function personFacts(person: ClientPerson): ReactNode {
   const facts: { key: string; node: ReactNode }[] = []
-  if (person.tax_id) facts.push({ key: 'tax', node: person.tax_id })
-  if (person.birth_date) facts.push({ key: 'birth', node: formatDateBR(person.birth_date) })
+  if (person.tax_id) facts.push({ key: 'tax', node: <Sig>{privateDoc(person.tax_id)}</Sig> })
+  if (person.birth_date) {
+    facts.push({ key: 'birth', node: <Sig>{privateText('date', formatDateBR(person.birth_date))}</Sig> })
+  }
   if (person.phone) facts.push({ key: 'phone', node: <PhoneText phone={person.phone} /> })
   if (person.email) {
-    facts.push({ key: 'email', node: <PlainLink href={mailtoHref(person.email)}>{person.email}</PlainLink> })
+    facts.push({
+      key: 'email',
+      node: isPrivate() ? (
+        <Sig>{privateText('email', person.email)}</Sig>
+      ) : (
+        <PlainLink href={mailtoHref(person.email)}>{person.email}</PlainLink>
+      ),
+    })
   }
   if (facts.length === 0) return 'Sem dados além do nome'
   return facts.map((fact, index) => (
@@ -75,7 +86,7 @@ export default function ClientPeople({ clientId }: { clientId: string }) {
   }
 
   const handleDelete = (person: ClientPerson) => {
-    if (!window.confirm(`Remover ${person.name} do cadastro deste cliente?`)) return
+    if (!window.confirm(`Remover ${privateName('person', person.id, person.name)} do cadastro deste cliente?`)) return
     deleteMutation.mutate(person.id, {
       onSuccess: () => toast.success('Pessoa removida'),
       onError: (error) => toast.error('Erro ao remover: ' + describeDatabaseError(error)),
@@ -136,7 +147,9 @@ export default function ClientPeople({ clientId }: { clientId: string }) {
             <li key={person.id} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <p className="text-sm font-medium text-foreground">{person.name}</p>
+                  <p className="text-sm font-medium text-foreground">
+                    <Sig>{privateName('person', person.id, person.name)}</Sig>
+                  </p>
                   <Badge variant="outline" className="text-muted-foreground border-border">
                     {relationshipLabel(person.relationship)}
                   </Badge>
@@ -150,9 +163,11 @@ export default function ClientPeople({ clientId }: { clientId: string }) {
                   {personFacts(person)}
                 </p>
                 {person.notes && (
-                  <p className="text-xs text-muted-foreground mt-1 whitespace-pre-line">
-                    {person.notes}
-                  </p>
+                  <div className="mt-1">
+                    <SigNote>
+                      <p className="text-xs text-muted-foreground whitespace-pre-line">{person.notes}</p>
+                    </SigNote>
+                  </div>
                 )}
               </div>
 
@@ -161,7 +176,7 @@ export default function ClientPeople({ clientId }: { clientId: string }) {
                   <Button
                     variant="ghost"
                     size="icon"
-                    aria-label={`Editar ${person.name}`}
+                    aria-label={`Editar ${privateName('person', person.id, person.name)}`}
                     onClick={() => {
                       setEditing(person)
                       setDialogOpen(true)
@@ -172,7 +187,7 @@ export default function ClientPeople({ clientId }: { clientId: string }) {
                   <Button
                     variant="ghost"
                     size="icon"
-                    aria-label={`Remover ${person.name}`}
+                    aria-label={`Remover ${privateName('person', person.id, person.name)}`}
                     className="text-muted-foreground hover:text-destructive"
                     onClick={() => handleDelete(person)}
                   >

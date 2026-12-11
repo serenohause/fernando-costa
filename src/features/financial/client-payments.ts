@@ -1,4 +1,5 @@
 import { PAYMENT_METHOD, labelOf } from '../../lib/enums.ts'
+import { privateName } from '../../lib/privacy.ts'
 import { cmpDate, passes, type ListFilterConfig, type ListFilterState } from '../../lib/list-filter.ts'
 import type { ClientListScope, RecorteDef } from './recortes.ts'
 import { compareReceivables, isFinancialOverdue, isFinancialPaid } from './status.ts'
@@ -54,7 +55,8 @@ export const CLIENT_PAYMENTS_FILTER: ListFilterConfig<ReceivableRow> = {
       label: 'Projeto',
       many: 'projetos',
       none: 'projeto',
-      get: (row) => (row.project ? { value: row.project.id, label: row.project.name } : null),
+      get: (row) =>
+        row.project ? { value: row.project.id, label: privateName('project', row.project.id, row.project.name) } : null,
     },
     {
       key: 'contrato',

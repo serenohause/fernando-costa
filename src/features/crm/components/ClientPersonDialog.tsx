@@ -1,3 +1,4 @@
+import { PrivacyFormGate } from '@/components/shared/Sigilo'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import {
@@ -75,124 +76,127 @@ export default function ClientPersonDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="person-name">Nome *</Label>
-            <Input
-              id="person-name"
-              value={values.name}
-              onChange={(event) => set('name', event.target.value)}
-              maxLength={200}
-              required
-              autoFocus
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
+        {/* Modo privacidade: capa "Mostrar só neste formulário" (decisão 4). */}
+        <PrivacyFormGate onCancel={() => onOpenChange(false)}>
+          <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
-              <Label>Relação</Label>
-              <Select value={values.relationship} onValueChange={(value) => set('relationship', value)}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {CLIENT_RELATIONSHIP_OPTIONS.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="person-birth">Data de nascimento</Label>
+              <Label htmlFor="person-name">Nome *</Label>
               <Input
-                id="person-birth"
-                type="date"
-                value={values.birth_date ?? ''}
-                onChange={(event) => set('birth_date', event.target.value)}
+                id="person-name"
+                value={values.name}
+                onChange={(event) => set('name', event.target.value)}
+                maxLength={200}
+                required
+                autoFocus
               />
             </div>
-          </div>
 
-          <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Relação</Label>
+                <Select value={values.relationship} onValueChange={(value) => set('relationship', value)}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {CLIENT_RELATIONSHIP_OPTIONS.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="person-birth">Data de nascimento</Label>
+                <Input
+                  id="person-birth"
+                  type="date"
+                  value={values.birth_date ?? ''}
+                  onChange={(event) => set('birth_date', event.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="person-tax">CPF / CNPJ</Label>
+                {/* Mesma máscara do documento do cliente (ClientForm): o campo
+                    guarda o texto COM pontuação, como o COMMENT de clients.tax_id
+                    manda, e a deduplicação continua sendo da coluna gerada. */}
+                <MaskedInput
+                  id="person-tax"
+                  mask={maskTaxId}
+                  value={values.tax_id ?? ''}
+                  onValueChange={(valor) => set('tax_id', valor)}
+                  placeholder="000.000.000-00"
+                  inputMode="numeric"
+                  maxLength={30}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="person-phone">Telefone</Label>
+                <MaskedInput
+                  id="person-phone"
+                  mask={maskPhone}
+                  value={values.phone ?? ''}
+                  onValueChange={(valor) => set('phone', valor)}
+                  placeholder="(00) 00000-0000"
+                  inputMode="tel"
+                  maxLength={50}
+                />
+              </div>
+            </div>
+
             <div className="space-y-2">
-              <Label htmlFor="person-tax">CPF / CNPJ</Label>
-              {/* Mesma máscara do documento do cliente (ClientForm): o campo
-                  guarda o texto COM pontuação, como o COMMENT de clients.tax_id
-                  manda, e a deduplicação continua sendo da coluna gerada. */}
-              <MaskedInput
-                id="person-tax"
-                mask={maskTaxId}
-                value={values.tax_id ?? ''}
-                onValueChange={(valor) => set('tax_id', valor)}
-                placeholder="000.000.000-00"
-                inputMode="numeric"
-                maxLength={30}
+              <Label htmlFor="person-email">E-mail</Label>
+              <Input
+                id="person-email"
+                type="email"
+                value={values.email ?? ''}
+                onChange={(event) => set('email', event.target.value)}
+                maxLength={200}
+              />
+            </div>
+
+            <div className="flex items-start justify-between gap-4 rounded-lg border border-border p-3">
+              <div>
+                <Label htmlFor="person-signer">Assina o contrato</Label>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Marca quem assina junto com o titular. Por ora é informação do cadastro: o contrato
+                  continua sendo gerado com um titular.
+                </p>
+              </div>
+              <Switch
+                id="person-signer"
+                checked={values.is_contract_signer}
+                onCheckedChange={(checked) => set('is_contract_signer', checked)}
               />
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="person-phone">Telefone</Label>
-              <MaskedInput
-                id="person-phone"
-                mask={maskPhone}
-                value={values.phone ?? ''}
-                onValueChange={(valor) => set('phone', valor)}
-                placeholder="(00) 00000-0000"
-                inputMode="tel"
-                maxLength={50}
+              <Label htmlFor="person-notes">Observações</Label>
+              <Textarea
+                id="person-notes"
+                value={values.notes ?? ''}
+                onChange={(event) => set('notes', event.target.value)}
+                rows={2}
+                maxLength={2000}
               />
             </div>
-          </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="person-email">E-mail</Label>
-            <Input
-              id="person-email"
-              type="email"
-              value={values.email ?? ''}
-              onChange={(event) => set('email', event.target.value)}
-              maxLength={200}
-            />
-          </div>
-
-          <div className="flex items-start justify-between gap-4 rounded-lg border border-border p-3">
-            <div>
-              <Label htmlFor="person-signer">Assina o contrato</Label>
-              <p className="text-xs text-muted-foreground mt-1">
-                Marca quem assina junto com o titular. Por ora é informação do cadastro: o contrato
-                continua sendo gerado com um titular.
-              </p>
-            </div>
-            <Switch
-              id="person-signer"
-              checked={values.is_contract_signer}
-              onCheckedChange={(checked) => set('is_contract_signer', checked)}
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="person-notes">Observações</Label>
-            <Textarea
-              id="person-notes"
-              value={values.notes ?? ''}
-              onChange={(event) => set('notes', event.target.value)}
-              rows={2}
-              maxLength={2000}
-            />
-          </div>
-
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancelar
-            </Button>
-            <Button type="submit" disabled={isPending || values.name.trim() === ''}>
-              {isPending ? 'Salvando...' : 'Salvar'}
-            </Button>
-          </DialogFooter>
-        </form>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={isPending || values.name.trim() === ''}>
+                {isPending ? 'Salvando...' : 'Salvar'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </PrivacyFormGate>
       </DialogContent>
     </Dialog>
   )

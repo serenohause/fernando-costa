@@ -1,3 +1,4 @@
+import { PrivacyFormGate } from '@/components/shared/Sigilo'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Repeat } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -236,288 +237,291 @@ export default function AccountPayableForm({
           </DialogTitle>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-5 mt-4">
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="supplier">Fornecedor *</Label>
-              <Input
-                id="supplier"
-                value={values.supplier_name}
-                onChange={(e) => set('supplier_name', e.target.value)}
-                placeholder="Nome do fornecedor"
-                required
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label>Categoria *</Label>
-              <Select
-                value={values.category}
-                onValueChange={(value) => set('category', value as ExpenseCategory)}
-                required
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Selecione" />
-                </SelectTrigger>
-                <SelectContent>
-                  {optionsOf(EXPENSE_CATEGORY).map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="description">Descrição *</Label>
-            <Input
-              id="description"
-              value={values.description}
-              onChange={(e) => set('description', e.target.value)}
-              placeholder="Descrição da despesa"
-              required
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label>Projeto (opcional)</Label>
-            <Select value={values.project_id} onValueChange={(value) => set('project_id', value)}>
-              <SelectTrigger>
-                <SelectValue placeholder="Vincular a projeto" />
-              </SelectTrigger>
-              <SelectContent>
-                {sortedProjects.map((project) => (
-                  <SelectItem key={project.id} value={project.id}>
-                    {project.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="grid grid-cols-3 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="value">Valor (R$) *</Label>
-              {/* O estado continua guardando número puro ("1234.56"), que é o
-                  que `Number(values.value)` lê no envio: o MoneyInput só muda o
-                  que se vê e o que se digita. */}
-              <MoneyInput
-                id="value"
-                value={values.value}
-                onValueChange={(valor) => set('value', valor)}
-                placeholder="0,00"
-                required
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="due_date">Vencimento *</Label>
-              <Input
-                id="due_date"
-                type="date"
-                value={values.due_date}
-                onChange={(e) =>
-                  values.is_recurring
-                    ? setRecurringDate(e.target.value)
-                    : set('due_date', e.target.value)
-                }
-                required
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="competence_month">Competência</Label>
-              {/* "MM/AAAA" é o que `parseCompetenceMonth` entende; qualquer
-                  outra grafia virava competência vazia na gravação, calada. */}
-              <MaskedInput
-                id="competence_month"
-                mask={maskCompetence}
-                value={values.competence_month}
-                onValueChange={(valor) => set('competence_month', valor)}
-                placeholder="MM/AAAA"
-                inputMode="numeric"
-              />
-            </div>
-          </div>
-
-          {/* Recorrência */}
-          <div className="border-t pt-4">
-            <div className="flex items-center gap-2 mb-4">
-              <Checkbox
-                id="is_recurring"
-                checked={values.is_recurring}
-                onCheckedChange={(checked) => setRecurring(checked === true)}
-                disabled={Boolean(initialData?.recurrence_parent_id)}
-              />
-              <Label
-                htmlFor="is_recurring"
-                className="cursor-pointer font-medium flex items-center gap-2"
-              >
-                <Repeat className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                Este pagamento é recorrente
-              </Label>
-            </div>
-
-            {values.is_recurring && (
-              <div className="space-y-4 p-4 bg-blue-50 dark:bg-blue-950/40 rounded-lg border border-blue-200 dark:border-blue-900">
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label>Frequência *</Label>
-                    <Select
-                      value={values.recurrence_frequency}
-                      onValueChange={(value) =>
-                        set('recurrence_frequency', value as RecurrenceFrequency)
-                      }
-                      required={values.is_recurring}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Selecione" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {optionsOf(RECURRENCE_FREQUENCY_OPTION).map((option) => (
-                          <SelectItem key={option.value} value={option.value}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="recurrence_start_date">Data de Início *</Label>
-                    <Input
-                      id="recurrence_start_date"
-                      type="date"
-                      value={values.recurrence_start_date}
-                      onChange={(e) => setRecurringDate(e.target.value)}
-                      required={values.is_recurring}
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="recurrence_end_date">Data de Término (opcional)</Label>
-                    <Input
-                      id="recurrence_end_date"
-                      type="date"
-                      value={values.recurrence_end_date}
-                      onChange={(e) => set('recurrence_end_date', e.target.value)}
-                      disabled={values.recurrence_count.trim() !== ''}
-                    />
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="recurrence_count">Quantidade de Repetições (opcional)</Label>
-                    <Input
-                      id="recurrence_count"
-                      type="number"
-                      min="1"
-                      value={values.recurrence_count}
-                      onChange={(e) => set('recurrence_count', e.target.value)}
-                      placeholder="Ex: 12 meses"
-                      disabled={values.recurrence_end_date !== ''}
-                    />
-                  </div>
-                </div>
-
-                {/*
-                  O aviso do original, palavra por palavra. O que ele NÃO diz —
-                  e é o comportamento que está no ar — é que, sem término e sem
-                  quantidade, uma recorrência mensal gera 119 lançamentos, o teto
-                  de dez anos. Está no relatório do módulo.
-                */}
-                <p className="text-xs text-blue-700 dark:text-blue-400">
-                  💡 O sistema gerará automaticamente os lançamentos futuros com base na frequência
-                  escolhida. Cada lançamento poderá ser editado ou pago independentemente.
-                </p>
+        {/* Modo privacidade: capa "Mostrar só neste formulário" (decisão 4). */}
+        <PrivacyFormGate onCancel={onClose}>
+          <form onSubmit={handleSubmit} className="space-y-5 mt-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="supplier">Fornecedor *</Label>
+                <Input
+                  id="supplier"
+                  value={values.supplier_name}
+                  onChange={(e) => set('supplier_name', e.target.value)}
+                  placeholder="Nome do fornecedor"
+                  required
+                />
               </div>
-            )}
-          </div>
 
-          <div className="grid grid-cols-3 gap-4">
-            <div className="space-y-2">
-              <Label>Status</Label>
-              <Select
-                value={values.status}
-                onValueChange={(value) => set('status', value as FinancialStatus)}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Selecione" />
-                </SelectTrigger>
-                <SelectContent>
-                  {optionsOf(FINANCIAL_STATUS).map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <div className="space-y-2">
+                <Label>Categoria *</Label>
+                <Select
+                  value={values.category}
+                  onValueChange={(value) => set('category', value as ExpenseCategory)}
+                  required
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {optionsOf(EXPENSE_CATEGORY).map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="payment_date">Data Pagamento</Label>
+              <Label htmlFor="description">Descrição *</Label>
               <Input
-                id="payment_date"
-                type="date"
-                value={values.payment_date}
-                onChange={(e) => set('payment_date', e.target.value)}
+                id="description"
+                value={values.description}
+                onChange={(e) => set('description', e.target.value)}
+                placeholder="Descrição da despesa"
+                required
               />
             </div>
 
             <div className="space-y-2">
-              <Label>Forma de Pagamento</Label>
-              <Select
-                value={values.payment_method}
-                onValueChange={(value) => set('payment_method', value as PayablePaymentMethod)}
-              >
+              <Label>Projeto (opcional)</Label>
+              <Select value={values.project_id} onValueChange={(value) => set('project_id', value)}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Selecione" />
+                  <SelectValue placeholder="Vincular a projeto" />
                 </SelectTrigger>
                 <SelectContent>
-                  {optionsOf(PAYABLE_PAYMENT_METHOD).map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
+                  {sortedProjects.map((project) => (
+                    <SelectItem key={project.id} value={project.id}>
+                      {project.name}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
-          </div>
 
-          {initialData?.recurrence_parent_id && (
+            <div className="grid grid-cols-3 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="value">Valor (R$) *</Label>
+                {/* O estado continua guardando número puro ("1234.56"), que é o
+                    que `Number(values.value)` lê no envio: o MoneyInput só muda o
+                    que se vê e o que se digita. */}
+                <MoneyInput
+                  id="value"
+                  value={values.value}
+                  onValueChange={(valor) => set('value', valor)}
+                  placeholder="0,00"
+                  required
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="due_date">Vencimento *</Label>
+                <Input
+                  id="due_date"
+                  type="date"
+                  value={values.due_date}
+                  onChange={(e) =>
+                    values.is_recurring
+                      ? setRecurringDate(e.target.value)
+                      : set('due_date', e.target.value)
+                  }
+                  required
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="competence_month">Competência</Label>
+                {/* "MM/AAAA" é o que `parseCompetenceMonth` entende; qualquer
+                    outra grafia virava competência vazia na gravação, calada. */}
+                <MaskedInput
+                  id="competence_month"
+                  mask={maskCompetence}
+                  value={values.competence_month}
+                  onValueChange={(valor) => set('competence_month', valor)}
+                  placeholder="MM/AAAA"
+                  inputMode="numeric"
+                />
+              </div>
+            </div>
+
+            {/* Recorrência */}
             <div className="border-t pt-4">
-              <div className="flex items-center gap-2 p-3 bg-amber-50 dark:bg-amber-950/40 rounded-lg border border-amber-200 dark:border-amber-900">
+              <div className="flex items-center gap-2 mb-4">
                 <Checkbox
-                  id="update_all_recurring"
-                  checked={updateAllRecurring}
-                  onCheckedChange={(checked) => setUpdateAllRecurring(checked === true)}
+                  id="is_recurring"
+                  checked={values.is_recurring}
+                  onCheckedChange={(checked) => setRecurring(checked === true)}
+                  disabled={Boolean(initialData?.recurrence_parent_id)}
                 />
                 <Label
-                  htmlFor="update_all_recurring"
-                  className="cursor-pointer text-sm text-amber-900 dark:text-amber-300"
+                  htmlFor="is_recurring"
+                  className="cursor-pointer font-medium flex items-center gap-2"
                 >
-                  🔄 Atualizar também todos os pagamentos recorrentes futuros desta série
+                  <Repeat className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                  Este pagamento é recorrente
                 </Label>
               </div>
-            </div>
-          )}
 
-          <div className="flex justify-end gap-3 pt-4">
-            <Button type="button" variant="outline" onClick={onClose}>
-              Cancelar
-            </Button>
-            <Button
-              type="submit"
-              disabled={isLoading}
-              className="bg-primary hover:bg-primary/90 text-primary-foreground"
-            >
-              {isLoading ? 'Salvando...' : initialData ? 'Salvar Alterações' : 'Criar Conta'}
-            </Button>
-          </div>
-        </form>
+              {values.is_recurring && (
+                <div className="space-y-4 p-4 bg-blue-50 dark:bg-blue-950/40 rounded-lg border border-blue-200 dark:border-blue-900">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label>Frequência *</Label>
+                      <Select
+                        value={values.recurrence_frequency}
+                        onValueChange={(value) =>
+                          set('recurrence_frequency', value as RecurrenceFrequency)
+                        }
+                        required={values.is_recurring}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Selecione" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {optionsOf(RECURRENCE_FREQUENCY_OPTION).map((option) => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="recurrence_start_date">Data de Início *</Label>
+                      <Input
+                        id="recurrence_start_date"
+                        type="date"
+                        value={values.recurrence_start_date}
+                        onChange={(e) => setRecurringDate(e.target.value)}
+                        required={values.is_recurring}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="recurrence_end_date">Data de Término (opcional)</Label>
+                      <Input
+                        id="recurrence_end_date"
+                        type="date"
+                        value={values.recurrence_end_date}
+                        onChange={(e) => set('recurrence_end_date', e.target.value)}
+                        disabled={values.recurrence_count.trim() !== ''}
+                      />
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="recurrence_count">Quantidade de Repetições (opcional)</Label>
+                      <Input
+                        id="recurrence_count"
+                        type="number"
+                        min="1"
+                        value={values.recurrence_count}
+                        onChange={(e) => set('recurrence_count', e.target.value)}
+                        placeholder="Ex: 12 meses"
+                        disabled={values.recurrence_end_date !== ''}
+                      />
+                    </div>
+                  </div>
+
+                  {/*
+                    O aviso do original, palavra por palavra. O que ele NÃO diz —
+                    e é o comportamento que está no ar — é que, sem término e sem
+                    quantidade, uma recorrência mensal gera 119 lançamentos, o teto
+                    de dez anos. Está no relatório do módulo.
+                  */}
+                  <p className="text-xs text-blue-700 dark:text-blue-400">
+                    💡 O sistema gerará automaticamente os lançamentos futuros com base na frequência
+                    escolhida. Cada lançamento poderá ser editado ou pago independentemente.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-3 gap-4">
+              <div className="space-y-2">
+                <Label>Status</Label>
+                <Select
+                  value={values.status}
+                  onValueChange={(value) => set('status', value as FinancialStatus)}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {optionsOf(FINANCIAL_STATUS).map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="payment_date">Data Pagamento</Label>
+                <Input
+                  id="payment_date"
+                  type="date"
+                  value={values.payment_date}
+                  onChange={(e) => set('payment_date', e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label>Forma de Pagamento</Label>
+                <Select
+                  value={values.payment_method}
+                  onValueChange={(value) => set('payment_method', value as PayablePaymentMethod)}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {optionsOf(PAYABLE_PAYMENT_METHOD).map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            {initialData?.recurrence_parent_id && (
+              <div className="border-t pt-4">
+                <div className="flex items-center gap-2 p-3 bg-amber-50 dark:bg-amber-950/40 rounded-lg border border-amber-200 dark:border-amber-900">
+                  <Checkbox
+                    id="update_all_recurring"
+                    checked={updateAllRecurring}
+                    onCheckedChange={(checked) => setUpdateAllRecurring(checked === true)}
+                  />
+                  <Label
+                    htmlFor="update_all_recurring"
+                    className="cursor-pointer text-sm text-amber-900 dark:text-amber-300"
+                  >
+                    🔄 Atualizar também todos os pagamentos recorrentes futuros desta série
+                  </Label>
+                </div>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-3 pt-4">
+              <Button type="button" variant="outline" onClick={onClose}>
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                disabled={isLoading}
+                className="bg-primary hover:bg-primary/90 text-primary-foreground"
+              >
+                {isLoading ? 'Salvando...' : initialData ? 'Salvar Alterações' : 'Criar Conta'}
+              </Button>
+            </div>
+          </form>
+        </PrivacyFormGate>
       </DialogContent>
     </Dialog>
   )

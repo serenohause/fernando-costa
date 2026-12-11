@@ -1,3 +1,4 @@
+import { PrivacyFormGate } from '@/components/shared/Sigilo'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -249,188 +250,191 @@ export default function AtividadeForm({
           </DialogTitle>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4 mt-4">
-          <div className="space-y-2">
-            <Label htmlFor="description">Descrição da Atividade *</Label>
-            <Input
-              id="description"
-              value={values.description}
-              onChange={(e) => set('description', e.target.value)}
-              placeholder="O que precisa ser feito?"
-              required
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label>Responsável *</Label>
-            <Select
-              value={values.collaborator_id}
-              onValueChange={handleCollaboratorChange}
-              disabled={!canAssign}
-              required
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Selecione o colaborador" />
-              </SelectTrigger>
-              <SelectContent>
-                {responsibles.map((collaborator) => (
-                  <SelectItem key={collaborator.id} value={collaborator.id}>
-                    {collaborator.name} — {labelOf(COLLABORATOR_ROLE, collaborator.role)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {initialData && !values.collaborator_id && (
-              <p className="text-xs text-muted-foreground">
-                O responsável desta atividade não está mais cadastrado. Escolha um para salvar.
-              </p>
-            )}
-            {!canAssign && (
-              <p className="text-xs text-muted-foreground">
-                Apenas Admin, Diretor ou Coordenador podem reatribuir atividades
-              </p>
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
+        {/* Modo privacidade: capa "Mostrar só neste formulário" (decisão 4). */}
+        <PrivacyFormGate onCancel={onClose}>
+          <form onSubmit={handleSubmit} className="space-y-4 mt-4">
             <div className="space-y-2">
-              <Label htmlFor="start_date">Data Início *</Label>
+              <Label htmlFor="description">Descrição da Atividade *</Label>
               <Input
-                id="start_date"
-                type="date"
-                value={values.start_date}
-                onChange={(e) => set('start_date', e.target.value)}
+                id="description"
+                value={values.description}
+                onChange={(e) => set('description', e.target.value)}
+                placeholder="O que precisa ser feito?"
                 required
               />
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="end_date">Data Término *</Label>
-              <Input
-                id="end_date"
-                type="date"
-                value={values.end_date}
-                onChange={(e) => set('end_date', e.target.value)}
-                required
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label>Status</Label>
+              <Label>Responsável *</Label>
               <Select
-                value={values.status}
-                onValueChange={(value) => set('status', value as WorkStatus)}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {optionsOf(WORK_STATUS).map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-2">
-              <Label>Prioridade</Label>
-              <Select
-                value={values.priority}
-                onValueChange={(value) => set('priority', value as PriorityLevel)}
+                value={values.collaborator_id}
+                onValueChange={handleCollaboratorChange}
                 disabled={!canAssign}
+                required
               >
                 <SelectTrigger>
-                  <SelectValue />
+                  <SelectValue placeholder="Selecione o colaborador" />
                 </SelectTrigger>
                 <SelectContent>
-                  {optionsOf(PRIORITY_LEVEL).map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
+                  {responsibles.map((collaborator) => (
+                    <SelectItem key={collaborator.id} value={collaborator.id}>
+                      {collaborator.name} — {labelOf(COLLABORATOR_ROLE, collaborator.role)}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+              {initialData && !values.collaborator_id && (
+                <p className="text-xs text-muted-foreground">
+                  O responsável desta atividade não está mais cadastrado. Escolha um para salvar.
+                </p>
+              )}
               {!canAssign && (
                 <p className="text-xs text-muted-foreground">
-                  Apenas gestores podem editar prioridade
+                  Apenas Admin, Diretor ou Coordenador podem reatribuir atividades
                 </p>
               )}
             </div>
-          </div>
 
-          <div className="border-t pt-4">
-            <p className="text-sm font-medium text-soft mb-3">Vínculos Opcionais</p>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="start_date">Data Início *</Label>
+                <Input
+                  id="start_date"
+                  type="date"
+                  value={values.start_date}
+                  onChange={(e) => set('start_date', e.target.value)}
+                  required
+                />
+              </div>
 
-            <div className="space-y-2 mb-4">
-              <Label>Projeto</Label>
-              <Select value={values.project_id} onValueChange={handleProjectChange}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Nenhum projeto vinculado" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>Nenhum</SelectItem>
-                  {sortedProjects.map((project) => (
-                    <SelectItem key={project.id} value={project.id}>
-                      {project.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <div className="space-y-2">
+                <Label htmlFor="end_date">Data Término *</Label>
+                <Input
+                  id="end_date"
+                  type="date"
+                  value={values.end_date}
+                  onChange={(e) => set('end_date', e.target.value)}
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Status</Label>
+                <Select
+                  value={values.status}
+                  onValueChange={(value) => set('status', value as WorkStatus)}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {optionsOf(WORK_STATUS).map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Prioridade</Label>
+                <Select
+                  value={values.priority}
+                  onValueChange={(value) => set('priority', value as PriorityLevel)}
+                  disabled={!canAssign}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {optionsOf(PRIORITY_LEVEL).map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {!canAssign && (
+                  <p className="text-xs text-muted-foreground">
+                    Apenas gestores podem editar prioridade
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="border-t pt-4">
+              <p className="text-sm font-medium text-soft mb-3">Vínculos Opcionais</p>
+
+              <div className="space-y-2 mb-4">
+                <Label>Projeto</Label>
+                <Select value={values.project_id} onValueChange={handleProjectChange}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Nenhum projeto vinculado" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NONE}>Nenhum</SelectItem>
+                    {sortedProjects.map((project) => (
+                      <SelectItem key={project.id} value={project.id}>
+                        {project.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Cliente</Label>
+                <Select
+                  value={values.client_id}
+                  onValueChange={handleClientChange}
+                  disabled={Boolean(values.project_id)}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Nenhum cliente vinculado" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NONE}>Nenhum</SelectItem>
+                    {sortedClients.map((client) => (
+                      <SelectItem key={client.id} value={client.id}>
+                        {client.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {values.project_id && (
+                  <p className="text-xs text-muted-foreground">Cliente definido pelo projeto</p>
+                )}
+              </div>
             </div>
 
             <div className="space-y-2">
-              <Label>Cliente</Label>
-              <Select
-                value={values.client_id}
-                onValueChange={handleClientChange}
-                disabled={Boolean(values.project_id)}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Nenhum cliente vinculado" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>Nenhum</SelectItem>
-                  {sortedClients.map((client) => (
-                    <SelectItem key={client.id} value={client.id}>
-                      {client.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {values.project_id && (
-                <p className="text-xs text-muted-foreground">Cliente definido pelo projeto</p>
-              )}
+              <Label htmlFor="notes">Observações</Label>
+              <Textarea
+                id="notes"
+                value={values.notes}
+                onChange={(e) => set('notes', e.target.value)}
+                placeholder="Informações adicionais..."
+                rows={3}
+              />
             </div>
-          </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="notes">Observações</Label>
-            <Textarea
-              id="notes"
-              value={values.notes}
-              onChange={(e) => set('notes', e.target.value)}
-              placeholder="Informações adicionais..."
-              rows={3}
-            />
-          </div>
-
-          <div className="flex justify-end gap-3 pt-4">
-            <Button type="button" variant="outline" onClick={onClose}>
-              Cancelar
-            </Button>
-            <Button
-              type="submit"
-              disabled={isLoading}
-              className="bg-primary hover:bg-primary/90 text-primary-foreground"
-            >
-              {isLoading ? 'Salvando...' : initialData ? 'Salvar Alterações' : 'Criar Atividade'}
-            </Button>
-          </div>
-        </form>
+            <div className="flex justify-end gap-3 pt-4">
+              <Button type="button" variant="outline" onClick={onClose}>
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                disabled={isLoading}
+                className="bg-primary hover:bg-primary/90 text-primary-foreground"
+              >
+                {isLoading ? 'Salvando...' : initialData ? 'Salvar Alterações' : 'Criar Atividade'}
+              </Button>
+            </div>
+          </form>
+        </PrivacyFormGate>
       </DialogContent>
     </Dialog>
   )

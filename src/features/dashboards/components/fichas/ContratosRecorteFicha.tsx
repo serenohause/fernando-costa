@@ -1,3 +1,4 @@
+import { privateName } from '@/lib/privacy'
 import { ArrowUpRight, Calendar, Inbox } from 'lucide-react'
 import {
   CutNumber,
@@ -68,7 +69,8 @@ function Conteudo({ def, rows }: { def: ContratosRecorte; rows: ContractRow[] })
         key: 'cliente',
         label: 'Cliente',
         many: 'clientes',
-        get: (row) => (row.client ? { value: row.client.id, label: row.client.name } : null),
+        get: (row) =>
+          row.client ? { value: row.client.id, label: privateName('client', row.client.id, row.client.name) } : null,
       },
       {
         key: 'tipo',

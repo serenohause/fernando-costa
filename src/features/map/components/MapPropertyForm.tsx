@@ -1,3 +1,4 @@
+import { PrivacyFormGate } from '@/components/shared/Sigilo'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -412,327 +413,330 @@ export default function MapPropertyForm({
           </DialogTitle>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-5 mt-4">
-          {/* Combobox - Nome do Projeto */}
-          <div className="space-y-2">
-            <Label htmlFor="project">Nome do Projeto</Label>
-            <div className="relative">
-              <Input
-                id="project"
-                value={values.projectSearchTerm}
-                onChange={(e) => changeProjectSearch(e.target.value)}
-                onFocus={() => projectSuggestions.length > 0 && setShowProjectSuggestions(true)}
-                placeholder="Digite ou selecione um projeto..."
-                className={
-                  linkedProjectId
-                    ? 'border-green-300 dark:border-green-800 bg-green-50 dark:bg-green-950/40'
-                    : ''
-                }
-              />
-              {linkedProjectId && (
-                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-green-600 dark:text-green-400 font-medium">
-                  Vinculado
-                </span>
-              )}
-            </div>
-
-            {showProjectSuggestions && projectSuggestions.length > 0 && (
-              <div className="absolute z-10001 w-full mt-1 bg-popover border border-border rounded-lg shadow-lg max-h-48 overflow-auto">
-                {projectSuggestions.map((project) => (
-                  <button
-                    key={project.id}
-                    type="button"
-                    onClick={() => selectProjectSuggestion(project)}
-                    className="w-full text-left px-4 py-2 hover:bg-elevated border-b border-border last:border-b-0"
-                  >
-                    <p className="text-sm font-medium text-foreground">{project.name}</p>
-                    {(project.city || project.client) && (
-                      <p className="text-xs text-muted-foreground">
-                        {project.city && project.state ? `${project.city}/${project.state}` : ''}
-                        {project.client && ` • ${project.client.name}`}
-                      </p>
-                    )}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Status visual - apenas para propriedades não vinculadas */}
-          {!linkedProjectId && (
+        {/* Modo privacidade: capa "Mostrar só neste formulário" (decisão 4). */}
+        <PrivacyFormGate onCancel={onClose}>
+          <form onSubmit={handleSubmit} className="space-y-5 mt-4">
+            {/* Combobox - Nome do Projeto */}
             <div className="space-y-2">
-              <Label>Status Visual</Label>
-              <Select
-                value={values.visual_status}
-                onValueChange={(value) => set('visual_status', value as MapVisualStatus)}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Selecione o status" />
-                </SelectTrigger>
-                <SelectContent>
-                  {optionsOf(MAP_VISUAL_STATUS).map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <p className="text-xs text-muted-foreground">
-                Status visual da propriedade (não vinculada a projeto)
-              </p>
-            </div>
-          )}
+              <Label htmlFor="project">Nome do Projeto</Label>
+              <div className="relative">
+                <Input
+                  id="project"
+                  value={values.projectSearchTerm}
+                  onChange={(e) => changeProjectSearch(e.target.value)}
+                  onFocus={() => projectSuggestions.length > 0 && setShowProjectSuggestions(true)}
+                  placeholder="Digite ou selecione um projeto..."
+                  className={
+                    linkedProjectId
+                      ? 'border-green-300 dark:border-green-800 bg-green-50 dark:bg-green-950/40'
+                      : ''
+                  }
+                />
+                {linkedProjectId && (
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-green-600 dark:text-green-400 font-medium">
+                    Vinculado
+                  </span>
+                )}
+              </div>
 
-          {/* Combobox - Cliente */}
-          <div className="space-y-2">
-            <Label htmlFor="client">Cliente</Label>
-            <div className="relative">
-              <Input
-                id="client"
-                value={values.clientSearchTerm}
-                onChange={(e) => changeClientSearch(e.target.value)}
-                onFocus={() => clientSuggestions.length > 0 && setShowClientSuggestions(true)}
-                placeholder="Digite ou selecione um cliente..."
-                className={
-                  linkedClientId
-                    ? 'border-green-300 dark:border-green-800 bg-green-50 dark:bg-green-950/40'
-                    : ''
-                }
-              />
-              {linkedClientId && (
-                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-green-600 dark:text-green-400 font-medium">
-                  Vinculado
-                </span>
+              {showProjectSuggestions && projectSuggestions.length > 0 && (
+                <div className="absolute z-10001 w-full mt-1 bg-popover border border-border rounded-lg shadow-lg max-h-48 overflow-auto">
+                  {projectSuggestions.map((project) => (
+                    <button
+                      key={project.id}
+                      type="button"
+                      onClick={() => selectProjectSuggestion(project)}
+                      className="w-full text-left px-4 py-2 hover:bg-elevated border-b border-border last:border-b-0"
+                    >
+                      <p className="text-sm font-medium text-foreground">{project.name}</p>
+                      {(project.city || project.client) && (
+                        <p className="text-xs text-muted-foreground">
+                          {project.city && project.state ? `${project.city}/${project.state}` : ''}
+                          {project.client && ` • ${project.client.name}`}
+                        </p>
+                      )}
+                    </button>
+                  ))}
+                </div>
               )}
             </div>
 
-            {showClientSuggestions && clientSuggestions.length > 0 && (
-              <div className="absolute z-10001 w-full mt-1 bg-popover border border-border rounded-lg shadow-lg max-h-48 overflow-auto">
-                {clientSuggestions.map((client) => (
-                  <button
-                    key={client.id}
-                    type="button"
-                    onClick={() => selectClientSuggestion(client)}
-                    className="w-full text-left px-4 py-2 hover:bg-elevated border-b border-border last:border-b-0"
-                  >
-                    <p className="text-sm font-medium text-foreground">{client.name}</p>
-                    {(client.address_city || client.email) && (
-                      <p className="text-xs text-muted-foreground">
-                        {client.address_city && client.address_state
-                          ? `${client.address_city}/${client.address_state}`
-                          : ''}
-                        {client.email && ` • ${client.email}`}
-                      </p>
-                    )}
-                  </button>
-                ))}
+            {/* Status visual - apenas para propriedades não vinculadas */}
+            {!linkedProjectId && (
+              <div className="space-y-2">
+                <Label>Status Visual</Label>
+                <Select
+                  value={values.visual_status}
+                  onValueChange={(value) => set('visual_status', value as MapVisualStatus)}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione o status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {optionsOf(MAP_VISUAL_STATUS).map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  Status visual da propriedade (não vinculada a projeto)
+                </p>
               </div>
             )}
-          </div>
 
-          {/* O campo é editável nos dois modos, e o que for digitado aqui é o
-              que vai para o banco nos dois — no original a criação o descartava
-              (ver `useCreateMapProperty`). */}
-          {values.address && (
-            <div className="space-y-2 bg-elevated p-3 rounded-lg border border-border">
-              <Label className="text-soft">📍 Endereço Detectado</Label>
-              <Input
-                value={values.address}
-                onChange={(e) => set('address', e.target.value)}
-                placeholder="Endereço completo"
-              />
-              <p className="text-xs text-muted-foreground">
-                {values.city && values.state && `${values.city}, ${values.state} • `}
-                Lat: {values.lat?.toFixed(6)}, Lng: {values.lng?.toFixed(6)}
-              </p>
+            {/* Combobox - Cliente */}
+            <div className="space-y-2">
+              <Label htmlFor="client">Cliente</Label>
+              <div className="relative">
+                <Input
+                  id="client"
+                  value={values.clientSearchTerm}
+                  onChange={(e) => changeClientSearch(e.target.value)}
+                  onFocus={() => clientSuggestions.length > 0 && setShowClientSuggestions(true)}
+                  placeholder="Digite ou selecione um cliente..."
+                  className={
+                    linkedClientId
+                      ? 'border-green-300 dark:border-green-800 bg-green-50 dark:bg-green-950/40'
+                      : ''
+                  }
+                />
+                {linkedClientId && (
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-green-600 dark:text-green-400 font-medium">
+                    Vinculado
+                  </span>
+                )}
+              </div>
+
+              {showClientSuggestions && clientSuggestions.length > 0 && (
+                <div className="absolute z-10001 w-full mt-1 bg-popover border border-border rounded-lg shadow-lg max-h-48 overflow-auto">
+                  {clientSuggestions.map((client) => (
+                    <button
+                      key={client.id}
+                      type="button"
+                      onClick={() => selectClientSuggestion(client)}
+                      className="w-full text-left px-4 py-2 hover:bg-elevated border-b border-border last:border-b-0"
+                    >
+                      <p className="text-sm font-medium text-foreground">{client.name}</p>
+                      {(client.address_city || client.email) && (
+                        <p className="text-xs text-muted-foreground">
+                          {client.address_city && client.address_state
+                            ? `${client.address_city}/${client.address_state}`
+                            : ''}
+                          {client.email && ` • ${client.email}`}
+                        </p>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
-          )}
 
-          <div className="space-y-2">
-            <Label>Terreno (Tipo de Terreno)</Label>
-            <div className="flex flex-wrap gap-2 mb-2">
-              {SUGGESTED_LAND_TYPES.map((tag) => (
-                <button
-                  key={tag}
-                  type="button"
-                  onClick={() => toggleTag('land_types', tag)}
-                  className={`px-3 py-1.5 rounded-full text-sm border transition-all ${
-                    values.land_types.includes(tag)
-                      ? 'bg-primary text-primary-foreground border-primary'
-                      : 'bg-card text-soft border-input hover:border-muted-foreground'
-                  }`}
-                >
-                  {tag}
-                </button>
-              ))}
-              {values.land_types
-                .filter((tag) => !SUGGESTED_LAND_TYPES.includes(tag))
-                .map((tag) => (
+            {/* O campo é editável nos dois modos, e o que for digitado aqui é o
+                que vai para o banco nos dois — no original a criação o descartava
+                (ver `useCreateMapProperty`). */}
+            {values.address && (
+              <div className="space-y-2 bg-elevated p-3 rounded-lg border border-border">
+                <Label className="text-soft">📍 Endereço Detectado</Label>
+                <Input
+                  value={values.address}
+                  onChange={(e) => set('address', e.target.value)}
+                  placeholder="Endereço completo"
+                />
+                <p className="text-xs text-muted-foreground">
+                  {values.city && values.state && `${values.city}, ${values.state} • `}
+                  Lat: {values.lat?.toFixed(6)}, Lng: {values.lng?.toFixed(6)}
+                </p>
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <Label>Terreno (Tipo de Terreno)</Label>
+              <div className="flex flex-wrap gap-2 mb-2">
+                {SUGGESTED_LAND_TYPES.map((tag) => (
                   <button
                     key={tag}
                     type="button"
                     onClick={() => toggleTag('land_types', tag)}
-                    className="px-3 py-1.5 rounded-full text-sm bg-primary text-primary-foreground border-primary"
+                    className={`px-3 py-1.5 rounded-full text-sm border transition-all ${
+                      values.land_types.includes(tag)
+                        ? 'bg-primary text-primary-foreground border-primary'
+                        : 'bg-card text-soft border-input hover:border-muted-foreground'
+                    }`}
                   >
                     {tag}
                   </button>
                 ))}
-            </div>
-            <div className="flex gap-2">
-              <Input
-                placeholder="Nova categoria..."
-                value={customLandType}
-                onChange={(e) => setCustomLandType(e.target.value)}
-                /* `onKeyPress` do original: o evento está morto no React 19 e
-                   `onKeyDown` é o substituto direto, com o mesmo efeito. */
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault()
-                    addCustomTag('land_types', customLandType, () => setCustomLandType(''))
-                  }
-                }}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => addCustomTag('land_types', customLandType, () => setCustomLandType(''))}
-              >
-                + Adicionar
-              </Button>
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <Label>Tipo de Projeto / Finalidade</Label>
-            <div className="flex flex-wrap gap-2 mb-2">
-              {SUGGESTED_PURPOSES.map((tag) => (
-                <button
-                  key={tag}
+                {values.land_types
+                  .filter((tag) => !SUGGESTED_LAND_TYPES.includes(tag))
+                  .map((tag) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => toggleTag('land_types', tag)}
+                      className="px-3 py-1.5 rounded-full text-sm bg-primary text-primary-foreground border-primary"
+                    >
+                      {tag}
+                    </button>
+                  ))}
+              </div>
+              <div className="flex gap-2">
+                <Input
+                  placeholder="Nova categoria..."
+                  value={customLandType}
+                  onChange={(e) => setCustomLandType(e.target.value)}
+                  /* `onKeyPress` do original: o evento está morto no React 19 e
+                     `onKeyDown` é o substituto direto, com o mesmo efeito. */
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      addCustomTag('land_types', customLandType, () => setCustomLandType(''))
+                    }
+                  }}
+                />
+                <Button
                   type="button"
-                  onClick={() => toggleTag('purposes', tag)}
-                  className={`px-3 py-1.5 rounded-full text-sm border transition-all ${
-                    values.purposes.includes(tag)
-                      ? 'bg-primary text-primary-foreground border-primary'
-                      : 'bg-card text-soft border-input hover:border-muted-foreground'
-                  }`}
+                  variant="outline"
+                  onClick={() => addCustomTag('land_types', customLandType, () => setCustomLandType(''))}
                 >
-                  {tag}
-                </button>
-              ))}
-              {values.purposes
-                .filter((tag) => !SUGGESTED_PURPOSES.includes(tag))
-                .map((tag) => (
+                  + Adicionar
+                </Button>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Tipo de Projeto / Finalidade</Label>
+              <div className="flex flex-wrap gap-2 mb-2">
+                {SUGGESTED_PURPOSES.map((tag) => (
                   <button
                     key={tag}
                     type="button"
                     onClick={() => toggleTag('purposes', tag)}
-                    className="px-3 py-1.5 rounded-full text-sm bg-primary text-primary-foreground border-primary"
+                    className={`px-3 py-1.5 rounded-full text-sm border transition-all ${
+                      values.purposes.includes(tag)
+                        ? 'bg-primary text-primary-foreground border-primary'
+                        : 'bg-card text-soft border-input hover:border-muted-foreground'
+                    }`}
                   >
                     {tag}
                   </button>
                 ))}
-            </div>
-            <div className="flex gap-2">
-              <Input
-                placeholder="Nova categoria..."
-                value={customPurpose}
-                onChange={(e) => setCustomPurpose(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault()
-                    addCustomTag('purposes', customPurpose, () => setCustomPurpose(''))
-                  }
-                }}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => addCustomTag('purposes', customPurpose, () => setCustomPurpose(''))}
-              >
-                + Adicionar
-              </Button>
-            </div>
-          </div>
-
-          {isSubdivision && (
-            <div className="space-y-4 bg-elevated p-4 rounded-lg border border-border">
-              <h3 className="text-sm font-semibold text-soft">Dados do Loteamento</h3>
-
-              <div className="space-y-2">
-                <Label htmlFor="loteamento">Loteamento</Label>
+                {values.purposes
+                  .filter((tag) => !SUGGESTED_PURPOSES.includes(tag))
+                  .map((tag) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => toggleTag('purposes', tag)}
+                      className="px-3 py-1.5 rounded-full text-sm bg-primary text-primary-foreground border-primary"
+                    >
+                      {tag}
+                    </button>
+                  ))}
+              </div>
+              <div className="flex gap-2">
                 <Input
-                  id="loteamento"
-                  value={values.subdivision_name}
-                  onChange={(e) => set('subdivision_name', e.target.value)}
-                  placeholder="Nome do loteamento"
+                  placeholder="Nova categoria..."
+                  value={customPurpose}
+                  onChange={(e) => setCustomPurpose(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      addCustomTag('purposes', customPurpose, () => setCustomPurpose(''))
+                    }
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => addCustomTag('purposes', customPurpose, () => setCustomPurpose(''))}
+                >
+                  + Adicionar
+                </Button>
+              </div>
+            </div>
+
+            {isSubdivision && (
+              <div className="space-y-4 bg-elevated p-4 rounded-lg border border-border">
+                <h3 className="text-sm font-semibold text-soft">Dados do Loteamento</h3>
+
+                <div className="space-y-2">
+                  <Label htmlFor="loteamento">Loteamento</Label>
+                  <Input
+                    id="loteamento"
+                    value={values.subdivision_name}
+                    onChange={(e) => set('subdivision_name', e.target.value)}
+                    placeholder="Nome do loteamento"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="quadra">Quadra</Label>
+                    <Input
+                      id="quadra"
+                      value={values.subdivision_block}
+                      onChange={(e) => set('subdivision_block', e.target.value)}
+                      placeholder="Ex: A, 01, etc."
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="lote">Lote</Label>
+                    <Input
+                      id="lote"
+                      value={values.subdivision_lot}
+                      onChange={(e) => set('subdivision_lot', e.target.value)}
+                      placeholder="Ex: 15, 23, etc."
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="area_terreno">Terreno (m²)</Label>
+                <Input
+                  id="area_terreno"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={values.land_area_m2}
+                  onChange={(e) => set('land_area_m2', e.target.value)}
+                  placeholder="0.00"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="quadra">Quadra</Label>
-                  <Input
-                    id="quadra"
-                    value={values.subdivision_block}
-                    onChange={(e) => set('subdivision_block', e.target.value)}
-                    placeholder="Ex: A, 01, etc."
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="lote">Lote</Label>
-                  <Input
-                    id="lote"
-                    value={values.subdivision_lot}
-                    onChange={(e) => set('subdivision_lot', e.target.value)}
-                    placeholder="Ex: 15, 23, etc."
-                  />
-                </div>
+              <div className="space-y-2">
+                <Label htmlFor="area_projeto">Projeto (m²)</Label>
+                <Input
+                  id="area_projeto"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={values.project_area_m2}
+                  onChange={(e) => set('project_area_m2', e.target.value)}
+                  placeholder="0.00"
+                />
               </div>
             </div>
-          )}
 
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="area_terreno">Terreno (m²)</Label>
-              <Input
-                id="area_terreno"
-                type="number"
-                min="0"
-                step="0.01"
-                value={values.land_area_m2}
-                onChange={(e) => set('land_area_m2', e.target.value)}
-                placeholder="0.00"
-              />
+            <div className="flex justify-end gap-3 pt-4">
+              <Button type="button" variant="outline" onClick={onClose}>
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                disabled={isLoading}
+                className="bg-primary hover:bg-primary/90 text-primary-foreground"
+              >
+                {isLoading ? 'Salvando...' : isEditing ? 'Salvar Alterações' : 'Criar Propriedade'}
+              </Button>
             </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="area_projeto">Projeto (m²)</Label>
-              <Input
-                id="area_projeto"
-                type="number"
-                min="0"
-                step="0.01"
-                value={values.project_area_m2}
-                onChange={(e) => set('project_area_m2', e.target.value)}
-                placeholder="0.00"
-              />
-            </div>
-          </div>
-
-          <div className="flex justify-end gap-3 pt-4">
-            <Button type="button" variant="outline" onClick={onClose}>
-              Cancelar
-            </Button>
-            <Button
-              type="submit"
-              disabled={isLoading}
-              className="bg-primary hover:bg-primary/90 text-primary-foreground"
-            >
-              {isLoading ? 'Salvando...' : isEditing ? 'Salvar Alterações' : 'Criar Propriedade'}
-            </Button>
-          </div>
-        </form>
+          </form>
+        </PrivacyFormGate>
       </DialogContent>
     </Dialog>
   )

@@ -1,3 +1,5 @@
+import { Sig } from '@/components/shared/Sigilo'
+import { privateText } from '@/lib/privacy'
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import {
@@ -245,7 +247,9 @@ export default function IntegrationsSection({ canEdit }: { canEdit: boolean }) {
             <dl className="grid sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
               <div>
                 <dt className="text-faint text-xs uppercase tracking-wider">Conta</dt>
-                <dd className="text-foreground mt-0.5">{connection.google_account_email}</dd>
+                <dd className="text-foreground mt-0.5">
+                  <Sig>{privateText('email', connection.google_account_email)}</Sig>
+                </dd>
               </div>
               <div>
                 <dt className="text-faint text-xs uppercase tracking-wider">Agenda lida</dt>

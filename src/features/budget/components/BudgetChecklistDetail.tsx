@@ -1,3 +1,5 @@
+import { Sig, sigClass } from '@/components/shared/Sigilo'
+import { privateName, privateText } from '@/lib/privacy'
 import { useMemo, useState } from 'react'
 import { ArrowLeft, BadgeDollarSign, Package, Paperclip, Plus } from 'lucide-react'
 import { toast } from 'sonner'
@@ -303,7 +305,7 @@ export default function BudgetChecklistDetail({
             )}
             {checklist.curation_percent ? (
               <span className="text-xs text-muted-foreground">
-                Curadoria: {checklist.curation_percent}%
+                Curadoria: <Sig>{privateText('percent', `${checklist.curation_percent}%`)}</Sig>
               </span>
             ) : null}
           </div>
@@ -428,7 +430,7 @@ export default function BudgetChecklistDetail({
                           )}
                           {item.supplier?.name && (
                             <p className="text-xs text-muted-foreground mt-0.5">
-                              Fornecedor: {item.supplier.name}
+                              Fornecedor: {privateName('supplier', item.supplier.id, item.supplier.name)}
                             </p>
                           )}
                         </div>
@@ -436,14 +438,18 @@ export default function BudgetChecklistDetail({
                           {/* A cascata do original: aprovado ganha do estimado, e
                               valor zero não aparece nem num nem noutro. */}
                           {item.approved_value ? (
-                            <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-400">
+                            <p
+                              className={`text-sm font-semibold ${sigClass(money(item.approved_value), 'text-emerald-700 dark:text-emerald-400')}`}
+                            >
                               {money(item.approved_value)}
                             </p>
                           ) : item.estimated_value ? (
                             <p className="text-sm text-soft">{money(item.estimated_value)}</p>
                           ) : null}
                           {item.commission_percent ? (
-                            <p className="text-xs text-faint">{item.commission_percent}% comissão</p>
+                            <p className="text-xs text-faint">
+                              {privateText('percent', `${item.commission_percent}%`)} comissão
+                            </p>
                           ) : null}
                           {/* Botão comissão recebida */}
                           <button

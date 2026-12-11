@@ -1,3 +1,5 @@
+import { Sig } from '@/components/shared/Sigilo'
+import { MASK, isPrivate } from '@/lib/privacy'
 import { useEffect, useRef, useState } from 'react'
 import { Check, Copy, ExternalLink } from 'lucide-react'
 import { toast } from 'sonner'
@@ -137,7 +139,9 @@ export default function TiraDeCopiar({
                   linha.heroi ? 'text-[0.8125rem] text-foreground' : 'text-xs text-soft'
                 }`}
               >
-                {linha.valor}
+                {/* Modo privacidade: o link/PIX aparece mascarado; o botão de
+                    copiar continua copiando o real (gesto deliberado). */}
+                {isPrivate() ? <Sig>{MASK.link}</Sig> : linha.valor}
               </span>
             ) : (
               <span className="mt-[0.1875rem] block text-[0.8125rem] text-muted-foreground">
@@ -168,17 +172,30 @@ export default function TiraDeCopiar({
                 <Copy />
               </Button>
               {linha.abrirEmOutraAba ? (
-                <Button
-                  asChild
-                  variant="outline"
-                  size="icon"
-                  className="hidden sm:inline-flex"
-                  aria-label="Abrir o boleto em outra aba"
-                >
-                  <a href={linha.valor} target="_blank" rel="noreferrer">
+                isPrivate() ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="hidden sm:inline-flex"
+                    aria-label="Abrir o boleto em outra aba"
+                    onClick={() => window.open(linha.valor as string, '_blank', 'noreferrer')}
+                  >
                     <ExternalLink />
-                  </a>
-                </Button>
+                  </Button>
+                ) : (
+                  <Button
+                    asChild
+                    variant="outline"
+                    size="icon"
+                    className="hidden sm:inline-flex"
+                    aria-label="Abrir o boleto em outra aba"
+                  >
+                    <a href={linha.valor} target="_blank" rel="noreferrer">
+                      <ExternalLink />
+                    </a>
+                  </Button>
+                )
               ) : null}
             </>
           )}

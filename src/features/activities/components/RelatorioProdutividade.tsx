@@ -1,3 +1,4 @@
+import { privateName } from '@/lib/privacy'
 import { useMemo, type ReactNode } from 'react'
 import { z } from 'zod'
 import { Award, Calendar, Clock, Target, TrendingUp } from 'lucide-react'
@@ -157,7 +158,7 @@ export default function RelatorioProdutividade() {
   }
 
   const collaboratorOptions = (collaboratorsQuery.data ?? []).map((c) => ({ value: c.id, label: c.name }))
-  const projectOptions = (projectsQuery.data ?? []).map((p) => ({ value: p.id, label: p.name }))
+  const projectOptions = (projectsQuery.data ?? []).map((p) => ({ value: p.id, label: privateName('project', p.id, p.name) }))
   const priorityOptions = PRIORITY_PARAMS.map((value) => ({ value, label: PRIORITY_LEVEL[value] }))
   const collaboratorName = collaboratorOptions.find((o) => o.value === filter.values.colaborador)?.label ?? ''
   const projectName = projectOptions.find((o) => o.value === filter.values.projeto)?.label ?? ''

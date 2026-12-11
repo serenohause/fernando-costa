@@ -4,6 +4,8 @@ import { DragDropContext, Draggable, Droppable, type DropResult } from '@hello-p
 import { FolderKanban, GripVertical, MapPin, MoreVertical, Pencil, Trash2, User } from 'lucide-react'
 import { toast } from 'sonner'
 import ClientLink from '@/features/crm/components/ClientLink'
+import { SigHighlight } from '@/components/shared/Sigilo'
+import { privateName } from '@/lib/privacy'
 import { RowHit } from '@/components/shared/detail-window'
 import PageHeader from '@/components/shared/PageHeader'
 import { countPhrase } from '@/components/shared/CountLine'
@@ -15,7 +17,6 @@ import {
   FilterBar,
   FilterEmptyState,
   FiltersPopover,
-  Highlight,
   PeriodPicker,
   SearchInput,
   StatusChips,
@@ -658,7 +659,7 @@ export default function Projects() {
                             <div className="flex items-start justify-between gap-2 md:hidden">
                               <div>
                                 <p className="font-medium text-foreground">
-                                  <Highlight text={project.name} query={search} />
+                                  <SigHighlight kind="project" id={project.id} text={project.name} query={search} />
                                 </p>
                                 <p className="text-sm text-muted-foreground">
                                   <ClientLink
@@ -685,7 +686,7 @@ export default function Projects() {
                             <div className="hidden md:grid md:grid-cols-7 gap-4 items-center">
                               <div className="md:col-span-2">
                                 <p className="font-medium text-foreground">
-                                  <Highlight text={project.name} query={search} />
+                                  <SigHighlight kind="project" id={project.id} text={project.name} query={search} />
                                 </p>
                                 {/* Nome ATUAL do cadastro, via join: no original ele
                                     congela no momento em que o projeto nasceu. */}
@@ -735,7 +736,7 @@ export default function Projects() {
                             cliente, a alça e o ⋮ ficam por cima. */}
                         <RowHit
                           to={{ kind: 'projeto', id: project.id }}
-                          label={`Abrir projeto ${project.name}`}
+                          label={`Abrir projeto ${privateName('project', project.id, project.name)}`}
                         />
                       </Card>
                     )}
@@ -767,7 +768,8 @@ export default function Projects() {
           <AlertDialogHeader>
             <AlertDialogTitle>Excluir projeto?</AlertDialogTitle>
             <AlertDialogDescription>
-              Tem certeza que deseja excluir {deleteDialog.project?.name}? Esta ação não pode ser
+              Tem certeza que deseja excluir{' '}
+              {privateName('project', deleteDialog.project?.id, deleteDialog.project?.name)}? Esta ação não pode ser
               desfeita.
             </AlertDialogDescription>
           </AlertDialogHeader>

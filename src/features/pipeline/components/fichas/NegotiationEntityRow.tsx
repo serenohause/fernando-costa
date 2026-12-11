@@ -1,7 +1,8 @@
 import { TrendingUp } from 'lucide-react'
 import StatusBadge from '@/components/shared/StatusBadge'
 import { EntityRow, IconLead, SortNote, joinHighlighted } from '@/components/shared/detail-window'
-import { Highlight } from '@/components/shared/filter-bar/Highlight'
+import { SigHighlight } from '@/components/shared/Sigilo'
+import { privateName } from '@/lib/privacy'
 import { FUNNEL_STAGE, NEGOTIATION_STATUS, labelOf } from '@/lib/enums'
 import { formatCurrencyWhole, formatDateBR } from '@/lib/format'
 import type { NegotiationRow } from '../../types'
@@ -29,7 +30,9 @@ export default function NegotiationEntityRow({
   const closed = negotiation.status !== 'active'
   const meta = joinHighlighted(
     [
-      negotiation.client?.name ?? { plain: 'Sem cliente' },
+      negotiation.client?.name
+        ? privateName('client', negotiation.client.id, negotiation.client.name)
+        : { plain: 'Sem cliente' },
       {
         plain: closed
           ? negotiation.closed_at
@@ -45,13 +48,15 @@ export default function NegotiationEntityRow({
   return (
     <EntityRow
       to={{ kind: 'negociacao', id: negotiation.id }}
-      label={`Abrir negociação ${negotiation.name}`}
+      label={`Abrir negociação ${privateName('negotiation', negotiation.id, negotiation.name)}`}
       first={first}
       hasBadge={showStatus}
       lead={
         <IconLead
           icon={TrendingUp}
-          title={<Highlight text={negotiation.name} query={highlight} />}
+          title={
+            <SigHighlight kind="negotiation" id={negotiation.id} text={negotiation.name} query={highlight ?? ''} />
+          }
           meta={
             <>
               {meta}

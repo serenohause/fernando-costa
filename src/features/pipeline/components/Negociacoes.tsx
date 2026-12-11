@@ -79,6 +79,8 @@ import PipelineHeader from './PipelineHeader'
 import { NEEDS_VALUE_MESSAGE } from './useGanharNegociacao'
 import { useOpenDetail } from '@/components/shared/detail-window'
 import ClientLink from '@/features/crm/components/ClientLink'
+import { Sig, SigHighlight } from '@/components/shared/Sigilo'
+import { MASK, isPrivate, privateName } from '@/lib/privacy'
 import type { NegotiationInput, NegotiationRow } from '../types'
 
 /*
@@ -363,7 +365,9 @@ export default function Negociacoes() {
       {
         onSuccess: (result) => {
           void navigator.clipboard.writeText(result.link)
-          toast.success(`Link copiado! Envie ao cliente: ${result.link}`, {
+          /* Modo privacidade: o link vai real para a área de transferência (gesto
+             deliberado), mas o toast mostra a máscara. */
+          toast.success(`Link copiado! Envie ao cliente: ${isPrivate() ? MASK.link : result.link}`, {
             duration: 10_000,
             action: {
               label: 'Desfazer',
@@ -583,7 +587,9 @@ export default function Negociacoes() {
         <span className="text-faint">-</span>
       )}
       {row.origin === 'referral' && row.referrer_name && (
-        <span className="text-xs text-soft">por {row.referrer_name}</span>
+        <span className="text-xs text-soft">
+          por <Sig>{privateName('person', null, row.referrer_name)}</Sig>
+        </span>
       )}
     </div>
   )
@@ -644,7 +650,7 @@ export default function Negociacoes() {
               </div>
             )}
             <span className="font-medium">
-              <Highlight text={row.name} query={search} />
+              <SigHighlight kind="negotiation" id={row.id} text={row.name} query={search} />
             </span>
           </div>
         )
@@ -720,7 +726,7 @@ export default function Negociacoes() {
       cell: (row) => (
         <div className="flex items-center gap-2">
           <span className="font-medium">
-            <Highlight text={row.name} query={search} />
+            <SigHighlight kind="negotiation" id={row.id} text={row.name} query={search} />
           </span>
           <Badge className="bg-emerald-100 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900">
             Convertida
@@ -802,7 +808,7 @@ export default function Negociacoes() {
         <div className="flex items-center gap-2 opacity-75">
           <div className="w-1 h-8 bg-rose-400 rounded-full" />
           <span className="font-medium text-soft">
-            <Highlight text={row.name} query={search} />
+            <SigHighlight kind="negotiation" id={row.id} text={row.name} query={search} />
           </span>
         </div>
       ),
@@ -1164,7 +1170,8 @@ export default function Negociacoes() {
           <AlertDialogHeader>
             <AlertDialogTitle>Confirmar exclusão</AlertDialogTitle>
             <AlertDialogDescription>
-              Tem certeza que deseja excluir a negociação "{deleting?.name}"? Esta ação não pode ser desfeita.
+              Tem certeza que deseja excluir a negociação "
+              {privateName('negotiation', deleting?.id, deleting?.name)}"? Esta ação não pode ser desfeita.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

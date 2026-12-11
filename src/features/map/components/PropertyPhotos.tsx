@@ -1,3 +1,4 @@
+import { HiddenPhoto, useMasked } from '@/components/shared/Sigilo'
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { ImageOff, ImagePlus, Loader2, Maximize2, Plus, Trash2 } from 'lucide-react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
@@ -90,6 +91,7 @@ export default function PropertyPhotos({
   onFotoAmpliada?: (aberta: boolean) => void
 }) {
   const photosQuery = useMapPropertyPhotos(property.id)
+  const masked = useMasked()
   const upload = useUploadMapPropertyPhotos()
   const remove = useDeleteMapPropertyPhoto()
 
@@ -196,6 +198,17 @@ export default function PropertyPhotos({
      resposta chegar. */
   if (photosQuery.isLoading) {
     return <div className={`${molde} ${quadro} animate-pulse rounded-lg bg-muted`} />
+  }
+
+  /* Modo privacidade: as fotos da propriedade cobrem junto com o mapa (decisão 5). */
+  if (masked && photos.length > 0) {
+    return (
+      <div className={molde}>
+        <HiddenPhoto
+          className={`rounded-lg border border-border ${quadro} ${naColuna ? 'flex-1' : ''}`}
+        />
+      </div>
+    )
   }
 
   if (photos.length === 0) {

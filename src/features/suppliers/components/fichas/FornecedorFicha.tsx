@@ -1,3 +1,5 @@
+import { Sig, SigNote } from '@/components/shared/Sigilo'
+import { isPrivate, privateName, privateStreet, privateText } from '@/lib/privacy'
 import { useMemo, useState } from 'react'
 import { Pencil, Phone, Star, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -70,7 +72,8 @@ import { TIER_BADGE } from '../supplier-styles'
 */
 export function useFornecedorLabel(id: string): DetailLabel | null {
   const { data } = useSupplierDetail(id)
-  return data ? { crumb: data.name, title: data.name } : null
+  const name = data ? privateName('supplier', data.id, data.name) : ''
+  return data ? { crumb: name, title: name } : null
 }
 
 function Conteudo({ supplier }: { supplier: SupplierRow }) {
@@ -120,7 +123,7 @@ function Conteudo({ supplier }: { supplier: SupplierRow }) {
   return (
     <>
       <WindowHeader
-        title={supplier.name}
+        title={<Sig>{privateName('supplier', supplier.id, supplier.name)}</Sig>}
         meta={
           <>
             <Badge variant="outline" className={TIER_BADGE[supplier.partnership_tier]}>
@@ -149,11 +152,19 @@ function Conteudo({ supplier }: { supplier: SupplierRow }) {
         </Section>
         <Section title="Contato Comercial">
           <Fields>
-            <Field label="Contato">{supplier.contact_name}</Field>
-            <Field label="WhatsApp">{supplier.contact_whatsapp}</Field>
-            <Field label="E-mail">{supplier.contact_email}</Field>
-            <Field label="Telefone">{supplier.phone}</Field>
-            <Field label="Site/Instagram">{supplier.website}</Field>
+            <Field label="Contato">
+              {supplier.contact_name ? <Sig>{privateName('person', null, supplier.contact_name)}</Sig> : null}
+            </Field>
+            <Field label="WhatsApp">
+              {supplier.contact_whatsapp ? <Sig>{privateText('phone', supplier.contact_whatsapp)}</Sig> : null}
+            </Field>
+            <Field label="E-mail">
+              {supplier.contact_email ? <Sig>{privateText('email', supplier.contact_email)}</Sig> : null}
+            </Field>
+            <Field label="Telefone">{supplier.phone ? <Sig>{privateText('phone', supplier.phone)}</Sig> : null}</Field>
+            <Field label="Site/Instagram">
+              {supplier.website ? <Sig>{privateText('link', supplier.website)}</Sig> : null}
+            </Field>
           </Fields>
         </Section>
         <Section title="Parceria Comercial">
@@ -163,15 +174,23 @@ function Conteudo({ supplier }: { supplier: SupplierRow }) {
             </Field>
             {/* Zero não é "sem valor": comissão de 0% é acordo fechado. */}
             <Field label="% Comissão">
-              {supplier.commission_percent == null ? null : `${supplier.commission_percent}%`}
+              {supplier.commission_percent == null ? null : (
+                <Sig>{privateText('percent', `${supplier.commission_percent}%`)}</Sig>
+              )}
             </Field>
             <Field label="Desconto Padrão">
-              {supplier.standard_discount_percent == null ? null : `${supplier.standard_discount_percent}%`}
+              {supplier.standard_discount_percent == null ? null : (
+                <Sig>{privateText('percent', `${supplier.standard_discount_percent}%`)}</Sig>
+              )}
             </Field>
             <Field label="Prazo Pagamento Comissão">
-              {supplier.commission_payment_term
-                ? labelOf(COMMISSION_PAYMENT_TERM, supplier.commission_payment_term)
-                : null}
+              {supplier.commission_payment_term ? (
+                isPrivate() ? (
+                  <Sig>••••</Sig>
+                ) : (
+                  labelOf(COMMISSION_PAYMENT_TERM, supplier.commission_payment_term)
+                )
+              ) : null}
             </Field>
           </Fields>
         </Section>
@@ -181,7 +200,7 @@ function Conteudo({ supplier }: { supplier: SupplierRow }) {
             <Field label="Estado">{supplier.state}</Field>
             <Field label="Prazo Médio de Entrega">{supplier.average_delivery_time}</Field>
             <Field label="Endereço Showroom" wide>
-              {supplier.address}
+              {supplier.address ? <Sig>{privateStreet(supplier.address)}</Sig> : null}
             </Field>
             <Field label="Atende fora de Fortaleza">{supplier.serves_outside_fortaleza ? 'Sim' : 'Não'}</Field>
             <Field label="Tem Showroom">{supplier.has_showroom ? 'Sim' : 'Não'}</Field>
@@ -190,7 +209,7 @@ function Conteudo({ supplier }: { supplier: SupplierRow }) {
         <Section title="Métricas">
           <Fields>
             <Field label="Total Comissão Recebida">
-              {commissionReceived ? formatCurrencyBRL(commissionReceived) : null}
+              {commissionReceived ? <Sig>{formatCurrencyBRL(commissionReceived)}</Sig> : null}
             </Field>
             <Field label="Último Pedido">
               {supplier.last_order_date ? formatDateBR(supplier.last_order_date) : null}
@@ -199,7 +218,13 @@ function Conteudo({ supplier }: { supplier: SupplierRow }) {
           </Fields>
         </Section>
         <Section title="Observações">
-          {supplier.notes?.trim() ? <DescText>{supplier.notes}</DescText> : <MutedText>Sem observações.</MutedText>}
+          {supplier.notes?.trim() ? (
+            <SigNote>
+              <DescText>{supplier.notes}</DescText>
+            </SigNote>
+          ) : (
+            <MutedText>Sem observações.</MutedText>
+          )}
         </Section>
       </WindowBody>
       {whatsappUrl || canEdit ? (
@@ -219,7 +244,14 @@ function Conteudo({ supplier }: { supplier: SupplierRow }) {
               </FooterButton>
             </>
           ) : null}
-          {whatsappUrl ? (
+          {/* Modo privacidade: o número não vai para o `href` (a barra de status
+              do navegador o mostraria); o clique abre a conversa do mesmo jeito. */}
+          {whatsappUrl && isPrivate() ? (
+            <FooterButton primary onClick={() => window.open(whatsappUrl, '_blank', 'noopener,noreferrer')}>
+              <Phone aria-hidden="true" />
+              WhatsApp
+            </FooterButton>
+          ) : whatsappUrl ? (
             <FooterButton primary asChild>
               <a href={whatsappUrl} target="_blank" rel="noopener noreferrer">
                 <Phone aria-hidden="true" />
@@ -245,7 +277,8 @@ function Conteudo({ supplier }: { supplier: SupplierRow }) {
           <AlertDialogHeader>
             <AlertDialogTitle>Excluir fornecedor</AlertDialogTitle>
             <AlertDialogDescription>
-              Tem certeza que deseja excluir o fornecedor <strong>{supplier.name}</strong>? Esta ação não pode ser
+              Tem certeza que deseja excluir o fornecedor{' '}
+              <strong>{privateName('supplier', supplier.id, supplier.name)}</strong>? Esta ação não pode ser
               desfeita. Fornecedor que já cotou ou foi escolhido em item de orçamento não pode ser excluído — nesse
               caso, use Inativar.
             </AlertDialogDescription>

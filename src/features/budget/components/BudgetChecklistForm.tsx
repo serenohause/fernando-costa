@@ -1,3 +1,4 @@
+import { PrivacyFormGate } from '@/components/shared/Sigilo'
 import { useEffect, useState, type FormEvent } from 'react'
 import { format } from 'date-fns'
 import { Button } from '@/components/ui/button'
@@ -143,108 +144,111 @@ export default function BudgetChecklistForm({
         <DialogHeader>
           <DialogTitle>Novo Checklist de Orçamento</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4 mt-3">
-          <div className="space-y-1">
-            <Label>Projeto</Label>
-            <Select value={values.project_id} onValueChange={handleProject}>
-              <SelectTrigger>
-                <SelectValue placeholder="Selecione o projeto" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={NONE}>Nenhum</SelectItem>
-                {sortedProjects.map((project) => (
-                  <SelectItem key={project.id} value={project.id}>
-                    {project.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1">
-            <Label>Cliente *</Label>
-            <Select
-              value={values.client_id}
-              onValueChange={(value) => set('client_id', value)}
-              required
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Selecione o cliente" />
-              </SelectTrigger>
-              <SelectContent>
-                {sortedClients.map((client) => (
-                  <SelectItem key={client.id} value={client.id}>
-                    {client.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1">
-            <Label>Responsável pelo Orçamento</Label>
-            <Select
-              value={values.responsible_id}
-              onValueChange={(value) => set('responsible_id', value)}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Selecione" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={NONE}>Nenhum</SelectItem>
-                {sortedCollaborators.map((collaborator) => (
-                  <SelectItem key={collaborator.id} value={collaborator.id}>
-                    {collaborator.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid grid-cols-2 gap-4">
+        {/* Modo privacidade: capa "Mostrar só neste formulário" (decisão 4). */}
+        <PrivacyFormGate onCancel={onClose}>
+          <form onSubmit={handleSubmit} className="space-y-4 mt-3">
             <div className="space-y-1">
-              <Label>Fase do Projeto</Label>
-              <Select
-                value={values.project_phase}
-                onValueChange={(value) => set('project_phase', value as BudgetProjectPhase)}
-              >
+              <Label>Projeto</Label>
+              <Select value={values.project_id} onValueChange={handleProject}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Selecione" />
+                  <SelectValue placeholder="Selecione o projeto" />
                 </SelectTrigger>
                 <SelectContent>
-                  {optionsOf(BUDGET_PROJECT_PHASE).map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
+                  <SelectItem value={NONE}>Nenhum</SelectItem>
+                  {sortedProjects.map((project) => (
+                    <SelectItem key={project.id} value={project.id}>
+                      {project.name}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-1">
-              <Label htmlFor="checklist-curation">% Curadoria</Label>
-              <Input
-                id="checklist-curation"
-                type="number"
-                min="0"
-                max="100"
-                step="0.01"
-                inputMode="decimal"
-                value={values.curation_percent}
-                onChange={(e) => set('curation_percent', e.target.value)}
-                placeholder="0"
-              />
+              <Label>Cliente *</Label>
+              <Select
+                value={values.client_id}
+                onValueChange={(value) => set('client_id', value)}
+                required
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecione o cliente" />
+                </SelectTrigger>
+                <SelectContent>
+                  {sortedClients.map((client) => (
+                    <SelectItem key={client.id} value={client.id}>
+                      {client.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
-          </div>
-          <div className="flex justify-end gap-3 pt-2">
-            <Button type="button" variant="outline" onClick={onClose}>
-              Cancelar
-            </Button>
-            <Button
-              type="submit"
-              disabled={isLoading}
-              className="bg-primary hover:bg-primary/90 text-primary-foreground"
-            >
-              {isLoading ? 'Criando...' : 'Criar Checklist'}
-            </Button>
-          </div>
-        </form>
+            <div className="space-y-1">
+              <Label>Responsável pelo Orçamento</Label>
+              <Select
+                value={values.responsible_id}
+                onValueChange={(value) => set('responsible_id', value)}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecione" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>Nenhum</SelectItem>
+                  {sortedCollaborators.map((collaborator) => (
+                    <SelectItem key={collaborator.id} value={collaborator.id}>
+                      {collaborator.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1">
+                <Label>Fase do Projeto</Label>
+                <Select
+                  value={values.project_phase}
+                  onValueChange={(value) => set('project_phase', value as BudgetProjectPhase)}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {optionsOf(BUDGET_PROJECT_PHASE).map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="checklist-curation">% Curadoria</Label>
+                <Input
+                  id="checklist-curation"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.01"
+                  inputMode="decimal"
+                  value={values.curation_percent}
+                  onChange={(e) => set('curation_percent', e.target.value)}
+                  placeholder="0"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-3 pt-2">
+              <Button type="button" variant="outline" onClick={onClose}>
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                disabled={isLoading}
+                className="bg-primary hover:bg-primary/90 text-primary-foreground"
+              >
+                {isLoading ? 'Criando...' : 'Criar Checklist'}
+              </Button>
+            </div>
+          </form>
+        </PrivacyFormGate>
       </DialogContent>
     </Dialog>
   )

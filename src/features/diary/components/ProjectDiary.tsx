@@ -1,3 +1,5 @@
+import { Sig } from '@/components/shared/Sigilo'
+import { privateName } from '@/lib/privacy'
 import { useMemo, useState } from 'react'
 import { format, parseISO } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
@@ -347,7 +349,7 @@ export default function ProjectDiary({
                     tabIndex={-1}
                     className="m-0 text-lg leading-[1.3] font-semibold tracking-[-0.015em] text-foreground [overflow-wrap:anywhere] outline-none focus-visible:underline focus-visible:decoration-faint focus-visible:underline-offset-4"
                   >
-                    {project.name}
+                    <Sig>{privateName('project', project.id, project.name)}</Sig>
                   </DialogPrimitive.Title>
                 </div>
             </div>

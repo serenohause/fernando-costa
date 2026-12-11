@@ -1,3 +1,4 @@
+import { PrivacyFormGate } from '@/components/shared/Sigilo'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -322,196 +323,146 @@ export default function NegociacaoForm({
           </DialogTitle>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-5 mt-4">
-          <div className="space-y-2">
-            <Label htmlFor="negotiation_name">Nome da Negociação *</Label>
-            <Input
-              id="negotiation_name"
-              value={formData.name}
-              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              placeholder="Ex: Residência Alto de Pinheiros"
-              required
-            />
-          </div>
+        {/* Modo privacidade: capa "Mostrar só neste formulário" (decisão 4). */}
+        <PrivacyFormGate onCancel={onClose}>
+          <form onSubmit={handleSubmit} className="space-y-5 mt-4">
+            <div className="space-y-2">
+              <Label htmlFor="negotiation_name">Nome da Negociação *</Label>
+              <Input
+                id="negotiation_name"
+                value={formData.name}
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                placeholder="Ex: Residência Alto de Pinheiros"
+                required
+              />
+            </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="negotiation_client">Cliente</Label>
-            {/*
-              Campo COM BUSCA, e não o Select comum dos outros campos: aqui a
-              lista é o escritório inteiro (141 clientes hoje), e achar um deles
-              rolando alfabeticamente é o gesto errado. Os selects de status,
-              etapa e origem continuam Select — têm punhados de opções fixas.
-            */}
-            <SearchableSelect
-              id="negotiation_client"
-              options={clientOptions}
-              value={formData.client_id}
-              onValueChange={handleClientChange}
-              placeholder="Selecione o cliente"
-              searchPlaceholder="Buscar cliente pelo nome..."
-              emptyMessage="Nenhum cliente com esse nome."
-            />
-            {!formData.client_id && (
-              <p className="text-xs text-muted-foreground">
-                O cliente pode ser vinculado depois — mas é obrigatório para marcar a negociação
-                como Ganha.
-              </p>
-            )}
-          </div>
-
-          <div className="space-y-2">
-            <Label>Tipos de Serviço *</Label>
-            {/*
-              A LISTA VEM DO BANCO, e não mais de um enum: o escritório acrescenta
-              tipos em Configurações (migration 0084).
-
-              SÓ OS ATIVOS aparecem aqui — tipo tirado de linha não deve ser
-              oferecido numa negociação nova. Mas o que JÁ ESTÁ MARCADO continua
-              aparecendo mesmo desativado, senão editar uma negociação antiga
-              apagaria em silêncio um serviço que foi vendido de verdade.
-            */}
-            <div className="space-y-2 p-4 border border-border rounded-lg bg-elevated">
-              {serviceTypes
-                .filter((type) => type.is_active || formData.services.includes(type.id))
-                .map((type) => (
-                  <div key={type.id} className="flex items-center space-x-2">
-                    <Checkbox
-                      id={`service-${type.id}`}
-                      checked={formData.services.includes(type.id)}
-                      onCheckedChange={(checked) => {
-                        setFormData((previous) => ({
-                          ...previous,
-                          services: checked
-                            ? [...previous.services, type.id]
-                            : previous.services.filter((service) => service !== type.id),
-                        }))
-                      }}
-                    />
-                    <Label htmlFor={`service-${type.id}`} className="cursor-pointer font-normal">
-                      {type.label}
-                      {!type.is_active && (
-                        <span className="ml-2 text-xs text-muted-foreground">(desativado)</span>
-                      )}
-                    </Label>
-                  </div>
-                ))}
-              {serviceTypes.length === 0 && (
-                <p className="text-sm text-muted-foreground">
-                  Nenhum tipo de serviço cadastrado. Configurações → Tipos de Serviço.
+            <div className="space-y-2">
+              <Label htmlFor="negotiation_client">Cliente</Label>
+              {/*
+                Campo COM BUSCA, e não o Select comum dos outros campos: aqui a
+                lista é o escritório inteiro (141 clientes hoje), e achar um deles
+                rolando alfabeticamente é o gesto errado. Os selects de status,
+                etapa e origem continuam Select — têm punhados de opções fixas.
+              */}
+              <SearchableSelect
+                id="negotiation_client"
+                options={clientOptions}
+                value={formData.client_id}
+                onValueChange={handleClientChange}
+                placeholder="Selecione o cliente"
+                searchPlaceholder="Buscar cliente pelo nome..."
+                emptyMessage="Nenhum cliente com esse nome."
+              />
+              {!formData.client_id && (
+                <p className="text-xs text-muted-foreground">
+                  O cliente pode ser vinculado depois — mas é obrigatório para marcar a negociação
+                  como Ganha.
                 </p>
               )}
             </div>
-          </div>
 
-          {/*
-            "Probabilidade de Fechamento" saiu da tela por pedido do usuário. O
-            CAMPO some; a COLUNA fica, e o valor gravado continua passando por
-            `toFormValues` e `toInput` sem ser tocado — 124 negociações reais têm
-            probabilidade preenchida e 20 delas com valor escolhido a mão. Zerar
-            no salvamento apagaria esse dado na primeira edição de cada uma.
-
-            Negociação nova nasce com a probabilidade NULA, e não com os 50 que o
-            original preenchia: 50 era o valor que a pessoa via e podia mudar.
-            Sem o campo, gravar 50 seria inventar um número que ninguém escolheu
-            e mostrá-lo como "50% prob." no cartão do funil.
-          */}
-          <div className="space-y-2" ref={valueFieldRef}>
-            <Label htmlFor="estimated_value">Valor Estimado (R$)</Label>
-            {/* Número puro no estado, como antes: só a digitação e a exibição
-                mudam. */}
-            <MoneyInput
-              id="estimated_value"
-              value={formData.estimated_value}
-              onValueChange={(valor) => {
-                if (invalidField === 'value') setInvalidField(null)
-                setFormData({ ...formData, estimated_value: valor })
-              }}
-              placeholder="0,00"
-              aria-invalid={invalidField === 'value'}
-              aria-describedby={invalidField === 'value' ? 'estimated_value_error' : undefined}
-              className={invalidField === 'value' ? 'border-rose-500 focus-visible:ring-rose-500' : undefined}
-            />
-            {invalidField === 'value' && (
-              <p id="estimated_value_error" role="alert" className="text-xs text-rose-600 dark:text-rose-400">
-                Informe o valor para marcar como Ganha: o contrato nasce com ele.
-              </p>
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label>Status da Negociação</Label>
-              <Select
-                value={formData.status}
-                onValueChange={(value) => {
-                  const status = value as NegotiationStatus
-                  setFormData((previous) => ({
-                    ...previous,
-                    status,
-                    /* Data de fechamento preenchida sozinha ao encerrar, como no
-                       original (linhas 222-225). */
-                    closed_at:
-                      status !== 'active' && !previous.closed_at ? today() : previous.closed_at,
-                  }))
+              <Label>Tipos de Serviço *</Label>
+              {/*
+                A LISTA VEM DO BANCO, e não mais de um enum: o escritório acrescenta
+                tipos em Configurações (migration 0084).
+
+                SÓ OS ATIVOS aparecem aqui — tipo tirado de linha não deve ser
+                oferecido numa negociação nova. Mas o que JÁ ESTÁ MARCADO continua
+                aparecendo mesmo desativado, senão editar uma negociação antiga
+                apagaria em silêncio um serviço que foi vendido de verdade.
+              */}
+              <div className="space-y-2 p-4 border border-border rounded-lg bg-elevated">
+                {serviceTypes
+                  .filter((type) => type.is_active || formData.services.includes(type.id))
+                  .map((type) => (
+                    <div key={type.id} className="flex items-center space-x-2">
+                      <Checkbox
+                        id={`service-${type.id}`}
+                        checked={formData.services.includes(type.id)}
+                        onCheckedChange={(checked) => {
+                          setFormData((previous) => ({
+                            ...previous,
+                            services: checked
+                              ? [...previous.services, type.id]
+                              : previous.services.filter((service) => service !== type.id),
+                          }))
+                        }}
+                      />
+                      <Label htmlFor={`service-${type.id}`} className="cursor-pointer font-normal">
+                        {type.label}
+                        {!type.is_active && (
+                          <span className="ml-2 text-xs text-muted-foreground">(desativado)</span>
+                        )}
+                      </Label>
+                    </div>
+                  ))}
+                {serviceTypes.length === 0 && (
+                  <p className="text-sm text-muted-foreground">
+                    Nenhum tipo de serviço cadastrado. Configurações → Tipos de Serviço.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/*
+              "Probabilidade de Fechamento" saiu da tela por pedido do usuário. O
+              CAMPO some; a COLUNA fica, e o valor gravado continua passando por
+              `toFormValues` e `toInput` sem ser tocado — 124 negociações reais têm
+              probabilidade preenchida e 20 delas com valor escolhido a mão. Zerar
+              no salvamento apagaria esse dado na primeira edição de cada uma.
+
+              Negociação nova nasce com a probabilidade NULA, e não com os 50 que o
+              original preenchia: 50 era o valor que a pessoa via e podia mudar.
+              Sem o campo, gravar 50 seria inventar um número que ninguém escolheu
+              e mostrá-lo como "50% prob." no cartão do funil.
+            */}
+            <div className="space-y-2" ref={valueFieldRef}>
+              <Label htmlFor="estimated_value">Valor Estimado (R$)</Label>
+              {/* Número puro no estado, como antes: só a digitação e a exibição
+                  mudam. */}
+              <MoneyInput
+                id="estimated_value"
+                value={formData.estimated_value}
+                onValueChange={(valor) => {
+                  if (invalidField === 'value') setInvalidField(null)
+                  setFormData({ ...formData, estimated_value: valor })
                 }}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {optionsOf(NEGOTIATION_STATUS).map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                placeholder="0,00"
+                aria-invalid={invalidField === 'value'}
+                aria-describedby={invalidField === 'value' ? 'estimated_value_error' : undefined}
+                className={invalidField === 'value' ? 'border-rose-500 focus-visible:ring-rose-500' : undefined}
+              />
+              {invalidField === 'value' && (
+                <p id="estimated_value_error" role="alert" className="text-xs text-rose-600 dark:text-rose-400">
+                  Informe o valor para marcar como Ganha: o contrato nasce com ele.
+                </p>
+              )}
             </div>
 
-            <div className="space-y-2">
-              <Label>Etapa do Funil</Label>
-              <Select
-                value={formData.funnel_stage}
-                onValueChange={(value) =>
-                  setFormData({ ...formData, funnel_stage: value as FunnelStage })
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {optionsOf(FUNNEL_STAGE).map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          <div className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>Origem do Lead</Label>
+                <Label>Status da Negociação</Label>
                 <Select
-                  value={formData.origin}
+                  value={formData.status}
                   onValueChange={(value) => {
-                    const origin = value as LeadOrigin
+                    const status = value as NegotiationStatus
                     setFormData((previous) => ({
                       ...previous,
-                      origin,
-                      /* Limpa o indicador quando a origem deixa de ser Indicação,
-                         como no original (linha 271). */
-                      referrer_name: origin === 'referral' ? previous.referrer_name : '',
+                      status,
+                      /* Data de fechamento preenchida sozinha ao encerrar, como no
+                         original (linhas 222-225). */
+                      closed_at:
+                        status !== 'active' && !previous.closed_at ? today() : previous.closed_at,
                     }))
                   }}
                 >
                   <SelectTrigger>
-                    <SelectValue placeholder="Selecione" />
+                    <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {optionsOf(LEAD_ORIGIN).map((option) => (
+                    {optionsOf(NEGOTIATION_STATUS).map((option) => (
                       <SelectItem key={option.value} value={option.value}>
                         {option.label}
                       </SelectItem>
@@ -520,141 +471,19 @@ export default function NegociacaoForm({
                 </Select>
               </div>
 
-              <div className="space-y-2" ref={ownerFieldRef}>
-                <Label htmlFor="commercial_owner">Responsável pela Negociação *</Label>
-                <Select
-                  value={formData.commercial_owner_id}
-                  onValueChange={(value) => {
-                    setInvalidField(null)
-                    setFormData({ ...formData, commercial_owner_id: value })
-                  }}
-                >
-                  <SelectTrigger
-                    id="commercial_owner"
-                    aria-invalid={invalidField === 'owner'}
-                    aria-describedby={invalidField === 'owner' ? 'commercial_owner_error' : undefined}
-                    className={
-                      invalidField === 'owner' ? 'border-rose-500 focus:ring-rose-500' : undefined
-                    }
-                  >
-                    <SelectValue placeholder="Selecione o responsável" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {eligibleOwners.map((collaborator) => (
-                      <SelectItem key={collaborator.id} value={collaborator.id}>
-                        {collaborator.name} - {labelOf(COLLABORATOR_ROLE, collaborator.role)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {invalidField === 'owner' && (
-                  <p
-                    id="commercial_owner_error"
-                    role="alert"
-                    className="text-xs text-rose-600 dark:text-rose-400"
-                  >
-                    Escolha um responsável pela negociação para continuar.
-                  </p>
-                )}
-                {/* Aviso diferente da recusa: aqui o cadastro perdeu o responsável
-                    (colaborador desligado), e a pessoa precisa saber POR QUE o
-                    campo está vazio numa negociação que já existia. */}
-                {isEditing && !formData.commercial_owner_id && invalidField !== 'owner' && (
-                  <p className="text-xs text-muted-foreground">
-                    O responsável desta negociação não está mais cadastrado. Escolha um para
-                    salvar.
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {formData.origin === 'referral' && (
-              <div
-                ref={referrerFieldRef}
-                className="space-y-2 p-4 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 rounded-lg"
-              >
-                <Label htmlFor="referrer_name">Nome do Indicador *</Label>
-                {/*
-                  `required` sai daqui. Ele fazia o navegador barrar antes da
-                  conferência abaixo, com um balão nativo que não segue nem a cor
-                  nem a tipografia do resto do formulário — e deixava a validação
-                  do código inalcançável, um caminho morto que ninguém percebia.
-                  A recusa passa a ser a mesma do campo de responsável.
-                */}
-                <Input
-                  id="referrer_name"
-                  value={formData.referrer_name}
-                  onChange={(e) => {
-                    setInvalidField(null)
-                    setFormData({ ...formData, referrer_name: e.target.value })
-                  }}
-                  placeholder="Digite o nome de quem indicou..."
-                  aria-invalid={invalidField === 'referrer'}
-                  aria-describedby={invalidField === 'referrer' ? 'referrer_name_error' : undefined}
-                  className={`bg-card ${
-                    invalidField === 'referrer' ? 'border-rose-500 focus-visible:ring-rose-500' : ''
-                  }`}
-                />
-                {invalidField === 'referrer' ? (
-                  <p
-                    id="referrer_name_error"
-                    role="alert"
-                    className="text-xs text-rose-600 dark:text-rose-400"
-                  >
-                    Informe o nome de quem indicou para continuar.
-                  </p>
-                ) : (
-                  <p className="text-xs text-blue-700 dark:text-blue-400">
-                    Obrigatório quando origem for Indicação
-                  </p>
-                )}
-              </div>
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="funnel_entry_date">Data Entrada Funil</Label>
-              <Input
-                id="funnel_entry_date"
-                type="date"
-                value={formData.funnel_entry_date}
-                onChange={(e) => setFormData({ ...formData, funnel_entry_date: e.target.value })}
-                required
-              />
-              {isEditing && !formData.funnel_entry_date && (
-                <p className="text-xs text-muted-foreground">
-                  A data de entrada no funil não foi registrada. Informe uma para salvar.
-                </p>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="expected_close_date">Previsão Fechamento</Label>
-              <Input
-                id="expected_close_date"
-                type="date"
-                value={formData.expected_close_date}
-                onChange={(e) => setFormData({ ...formData, expected_close_date: e.target.value })}
-              />
-            </div>
-          </div>
-
-          {showLossFields && (
-            <>
               <div className="space-y-2">
-                <Label>Motivo da Perda</Label>
+                <Label>Etapa do Funil</Label>
                 <Select
-                  value={formData.loss_reason}
+                  value={formData.funnel_stage}
                   onValueChange={(value) =>
-                    setFormData({ ...formData, loss_reason: value as LossReason })
+                    setFormData({ ...formData, funnel_stage: value as FunnelStage })
                   }
                 >
                   <SelectTrigger>
-                    <SelectValue placeholder="Selecione" />
+                    <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {optionsOf(LOSS_REASON).map((option) => (
+                    {optionsOf(FUNNEL_STAGE).map((option) => (
                       <SelectItem key={option.value} value={option.value}>
                         {option.label}
                       </SelectItem>
@@ -662,56 +491,231 @@ export default function NegociacaoForm({
                   </SelectContent>
                 </Select>
               </div>
+            </div>
+
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Origem do Lead</Label>
+                  <Select
+                    value={formData.origin}
+                    onValueChange={(value) => {
+                      const origin = value as LeadOrigin
+                      setFormData((previous) => ({
+                        ...previous,
+                        origin,
+                        /* Limpa o indicador quando a origem deixa de ser Indicação,
+                           como no original (linha 271). */
+                        referrer_name: origin === 'referral' ? previous.referrer_name : '',
+                      }))
+                    }}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Selecione" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {optionsOf(LEAD_ORIGIN).map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-2" ref={ownerFieldRef}>
+                  <Label htmlFor="commercial_owner">Responsável pela Negociação *</Label>
+                  <Select
+                    value={formData.commercial_owner_id}
+                    onValueChange={(value) => {
+                      setInvalidField(null)
+                      setFormData({ ...formData, commercial_owner_id: value })
+                    }}
+                  >
+                    <SelectTrigger
+                      id="commercial_owner"
+                      aria-invalid={invalidField === 'owner'}
+                      aria-describedby={invalidField === 'owner' ? 'commercial_owner_error' : undefined}
+                      className={
+                        invalidField === 'owner' ? 'border-rose-500 focus:ring-rose-500' : undefined
+                      }
+                    >
+                      <SelectValue placeholder="Selecione o responsável" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {eligibleOwners.map((collaborator) => (
+                        <SelectItem key={collaborator.id} value={collaborator.id}>
+                          {collaborator.name} - {labelOf(COLLABORATOR_ROLE, collaborator.role)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {invalidField === 'owner' && (
+                    <p
+                      id="commercial_owner_error"
+                      role="alert"
+                      className="text-xs text-rose-600 dark:text-rose-400"
+                    >
+                      Escolha um responsável pela negociação para continuar.
+                    </p>
+                  )}
+                  {/* Aviso diferente da recusa: aqui o cadastro perdeu o responsável
+                      (colaborador desligado), e a pessoa precisa saber POR QUE o
+                      campo está vazio numa negociação que já existia. */}
+                  {isEditing && !formData.commercial_owner_id && invalidField !== 'owner' && (
+                    <p className="text-xs text-muted-foreground">
+                      O responsável desta negociação não está mais cadastrado. Escolha um para
+                      salvar.
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {formData.origin === 'referral' && (
+                <div
+                  ref={referrerFieldRef}
+                  className="space-y-2 p-4 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 rounded-lg"
+                >
+                  <Label htmlFor="referrer_name">Nome do Indicador *</Label>
+                  {/*
+                    `required` sai daqui. Ele fazia o navegador barrar antes da
+                    conferência abaixo, com um balão nativo que não segue nem a cor
+                    nem a tipografia do resto do formulário — e deixava a validação
+                    do código inalcançável, um caminho morto que ninguém percebia.
+                    A recusa passa a ser a mesma do campo de responsável.
+                  */}
+                  <Input
+                    id="referrer_name"
+                    value={formData.referrer_name}
+                    onChange={(e) => {
+                      setInvalidField(null)
+                      setFormData({ ...formData, referrer_name: e.target.value })
+                    }}
+                    placeholder="Digite o nome de quem indicou..."
+                    aria-invalid={invalidField === 'referrer'}
+                    aria-describedby={invalidField === 'referrer' ? 'referrer_name_error' : undefined}
+                    className={`bg-card ${
+                      invalidField === 'referrer' ? 'border-rose-500 focus-visible:ring-rose-500' : ''
+                    }`}
+                  />
+                  {invalidField === 'referrer' ? (
+                    <p
+                      id="referrer_name_error"
+                      role="alert"
+                      className="text-xs text-rose-600 dark:text-rose-400"
+                    >
+                      Informe o nome de quem indicou para continuar.
+                    </p>
+                  ) : (
+                    <p className="text-xs text-blue-700 dark:text-blue-400">
+                      Obrigatório quando origem for Indicação
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="funnel_entry_date">Data Entrada Funil</Label>
+                <Input
+                  id="funnel_entry_date"
+                  type="date"
+                  value={formData.funnel_entry_date}
+                  onChange={(e) => setFormData({ ...formData, funnel_entry_date: e.target.value })}
+                  required
+                />
+                {isEditing && !formData.funnel_entry_date && (
+                  <p className="text-xs text-muted-foreground">
+                    A data de entrada no funil não foi registrada. Informe uma para salvar.
+                  </p>
+                )}
+              </div>
 
               <div className="space-y-2">
-                <Label htmlFor="loss_notes">Observações da Perda</Label>
-                <Textarea
-                  id="loss_notes"
-                  value={formData.loss_notes}
-                  onChange={(e) => setFormData({ ...formData, loss_notes: e.target.value })}
-                  rows={3}
-                  placeholder="Detalhes sobre a perda..."
+                <Label htmlFor="expected_close_date">Previsão Fechamento</Label>
+                <Input
+                  id="expected_close_date"
+                  type="date"
+                  value={formData.expected_close_date}
+                  onChange={(e) => setFormData({ ...formData, expected_close_date: e.target.value })}
                 />
               </div>
-            </>
-          )}
+            </div>
 
-          <div className="flex items-center space-x-2">
-            <Checkbox
-              id="generates_contract"
-              checked={formData.generates_contract}
-              onCheckedChange={(checked) =>
-                setFormData({ ...formData, generates_contract: checked === true })
-              }
-            />
-            <Label htmlFor="generates_contract" className="cursor-pointer">
-              Gerar contrato automaticamente ao marcar como Ganha
-            </Label>
-          </div>
-          {/*
-            O contrato ainda não é gerado por ninguém: `contracts` entra no
-            MÓDULO 4. A preferência já é gravada em `generates_contract`, que é
-            o que o original lê no `onSuccess` da mutation para criar o Contract.
-          */}
-          {formData.generates_contract && (
-            <Badge variant="outline" className="bg-elevated text-soft border-border">
-              A geração de contrato entra com o módulo de Contratos
-            </Badge>
-          )}
+            {showLossFields && (
+              <>
+                <div className="space-y-2">
+                  <Label>Motivo da Perda</Label>
+                  <Select
+                    value={formData.loss_reason}
+                    onValueChange={(value) =>
+                      setFormData({ ...formData, loss_reason: value as LossReason })
+                    }
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Selecione" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {optionsOf(LOSS_REASON).map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
 
-          <div className="flex justify-end gap-3 pt-4">
-            <Button type="button" variant="outline" onClick={onClose}>
-              Cancelar
-            </Button>
-            <Button
-              type="submit"
-              disabled={isLoading}
-              className="bg-primary text-primary-foreground hover:bg-primary/90"
-            >
-              {isLoading ? 'Salvando...' : isEditing ? 'Salvar Alterações' : 'Criar Negociação'}
-            </Button>
-          </div>
-        </form>
+                <div className="space-y-2">
+                  <Label htmlFor="loss_notes">Observações da Perda</Label>
+                  <Textarea
+                    id="loss_notes"
+                    value={formData.loss_notes}
+                    onChange={(e) => setFormData({ ...formData, loss_notes: e.target.value })}
+                    rows={3}
+                    placeholder="Detalhes sobre a perda..."
+                  />
+                </div>
+              </>
+            )}
+
+            <div className="flex items-center space-x-2">
+              <Checkbox
+                id="generates_contract"
+                checked={formData.generates_contract}
+                onCheckedChange={(checked) =>
+                  setFormData({ ...formData, generates_contract: checked === true })
+                }
+              />
+              <Label htmlFor="generates_contract" className="cursor-pointer">
+                Gerar contrato automaticamente ao marcar como Ganha
+              </Label>
+            </div>
+            {/*
+              O contrato ainda não é gerado por ninguém: `contracts` entra no
+              MÓDULO 4. A preferência já é gravada em `generates_contract`, que é
+              o que o original lê no `onSuccess` da mutation para criar o Contract.
+            */}
+            {formData.generates_contract && (
+              <Badge variant="outline" className="bg-elevated text-soft border-border">
+                A geração de contrato entra com o módulo de Contratos
+              </Badge>
+            )}
+
+            <div className="flex justify-end gap-3 pt-4">
+              <Button type="button" variant="outline" onClick={onClose}>
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                disabled={isLoading}
+                className="bg-primary text-primary-foreground hover:bg-primary/90"
+              >
+                {isLoading ? 'Salvando...' : isEditing ? 'Salvar Alterações' : 'Criar Negociação'}
+              </Button>
+            </div>
+          </form>
+        </PrivacyFormGate>
       </DialogContent>
     </Dialog>
   )

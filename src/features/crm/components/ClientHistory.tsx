@@ -1,3 +1,4 @@
+import { privateName } from '@/lib/privacy'
 import { Activity, BookOpen, ChevronRight, DollarSign, FolderKanban, TrendingUp, type LucideIcon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
@@ -150,7 +151,7 @@ function DiarioButton({ project }: { project: { id: string; name: string } }) {
     <button
       type="button"
       {...{ [FICHA_ATTR]: refKey(to) }}
-      aria-label={`Abrir Diário do Projeto ${project.name}`}
+      aria-label={`Abrir Diário do Projeto ${privateName('project', project.id, project.name)}`}
       onMouseDown={(event) => event.stopPropagation()}
       onClick={(event) => {
         event.stopPropagation()
@@ -329,7 +330,7 @@ export default function ClientHistory({ clientId }: { clientId: string }) {
                         event.preventDefault()
                         openDetail({ kind: 'projeto', id: project.id })
                       }}
-                      aria-label={`Abrir projeto ${project.name}`}
+                      aria-label={`Abrir projeto ${privateName('project', project.id, project.name)}`}
                       className="group hover:bg-elevated transition-colors cursor-pointer focus-visible:outline-hidden focus-visible:bg-elevated focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                     >
                       <td className="px-4 py-3">

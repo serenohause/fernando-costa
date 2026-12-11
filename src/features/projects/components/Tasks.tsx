@@ -1,3 +1,4 @@
+import { privateName } from '@/lib/privacy'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { z } from 'zod'
 import { CheckSquare } from 'lucide-react'
@@ -271,7 +272,7 @@ export default function Tasks() {
   const responsibleOptions = activeCollaborators.map((c) => ({ value: c.id, label: c.name }))
   /* Só projeto visível, como no original (Tasks.jsx:82 e 263). O recorte é da
      consulta de projetos. */
-  const projectOptions = projects.map((p) => ({ value: p.id, label: p.name }))
+  const projectOptions = projects.map((p) => ({ value: p.id, label: privateName('project', p.id, p.name) }))
   const responsibleName =
     responsibleOptions.find((o) => o.value === filter.values.responsavel)?.label ?? ''
   const projectName = projectOptions.find((o) => o.value === filter.values.projeto)?.label ?? ''

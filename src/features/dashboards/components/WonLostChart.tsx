@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent } from 'react'
 import { FICHA_ATTR, refKey, useOpenDetail, type DetailRef } from '@/components/shared/detail-window'
 import type { WonLostPoint } from '../commercial'
+import { isPrivate } from '@/lib/privacy'
 import { formatBRL, formatBRLShort, niceStep } from '../overview'
 import { useBoxWidth } from './chart-parts'
 import { TipHint, TipRow, TipTitle, usePanelTip } from './PanelTip'
@@ -40,7 +41,9 @@ export default function WonLostChart({
 
   const narrow = W < 500
   const H = narrow ? 220 : 260
-  const padL = 64
+  /* Modo privacidade: o eixo de valor some e a coluna dele também. */
+  const hidden = isPrivate()
+  const padL = hidden ? 0 : 64
   const padR = 12
   const padT = 10
   const padB = 24
@@ -94,21 +97,25 @@ export default function WonLostChart({
                 strokeWidth={1}
                 shapeRendering="crispEdges"
               />
-              <text
-                x={padL - 8}
-                y={y(v) + 4}
-                textAnchor="end"
-                fill="var(--color-chart-axis)"
-                fontSize={11}
-                className="tabular-nums"
-              >
-                {formatBRLShort(Math.abs(v))}
-              </text>
+              {hidden ? null : (
+                <text
+                  x={padL - 8}
+                  y={y(v) + 4}
+                  textAnchor="end"
+                  fill="var(--color-chart-axis)"
+                  fontSize={11}
+                  className="tabular-nums"
+                >
+                  {formatBRLShort(Math.abs(v))}
+                </text>
+              )}
             </g>
           ))}
-          <text x={padL - 8} y={y0 + 4} textAnchor="end" fill="var(--color-chart-axis)" fontSize={11}>
-            R$ 0
-          </text>
+          {hidden ? null : (
+            <text x={padL - 8} y={y0 + 4} textAnchor="end" fill="var(--color-chart-axis)" fontSize={11}>
+              R$ 0
+            </text>
+          )}
 
           {data.map((d, i) => {
             const cx = padL + band * i + band / 2

@@ -1,3 +1,5 @@
+import { Sig } from '@/components/shared/Sigilo'
+import { privateName } from '@/lib/privacy'
 import { useMemo } from 'react'
 import { Link } from 'react-router'
 import { z } from 'zod'
@@ -284,7 +286,7 @@ export default function MinhasAtividades() {
   const projectOptions = useMemo(
     () =>
       (projectsQuery.data ?? [])
-        .map((project) => ({ value: project.id, label: project.name }))
+        .map((project) => ({ value: project.id, label: privateName('project', project.id, project.name) }))
         .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR')),
     [projectsQuery.data],
   )
@@ -505,7 +507,7 @@ export default function MinhasAtividades() {
                      Fluxo, o progresso e a porta para o Fluxo estão nela. */
                   role="button"
                   tabIndex={0}
-                  aria-label={`Abrir projeto ${project.name}`}
+                  aria-label={`Abrir projeto ${privateName('project', project.id, project.name)}`}
                   onClick={() => openDetail({ kind: 'projeto', id: project.id })}
                   onKeyDown={(event) => {
                     if (event.key !== 'Enter' && event.key !== ' ') return
@@ -521,7 +523,7 @@ export default function MinhasAtividades() {
                   <div className="flex items-start justify-between gap-2 mb-2">
                     <div className="flex-1 min-w-0">
                       <h4 className="font-medium text-foreground text-sm truncate">
-                        {project.name}
+                        <Sig>{privateName('project', project.id, project.name)}</Sig>
                       </h4>
                       {/* Nome ATUAL do cadastro, via join: `client_name` saiu do
                           schema no módulo 5. */}

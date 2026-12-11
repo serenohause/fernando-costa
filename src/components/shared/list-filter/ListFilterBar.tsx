@@ -13,6 +13,7 @@ import { STATUS_DOT } from '@/components/shared/filter-bar/StatusChips'
 import { FilterPanel } from '@/components/shared/filter-bar/FilterPanel'
 import { SearchInput } from '@/components/shared/filter-bar/SearchInput'
 import { formatCurrencyWhole } from '@/lib/format'
+import { isPrivate } from '@/lib/privacy'
 import { MENU_SEARCH_FROM, plural, splitFacets, type Facet, type ViewFacet } from '@/lib/list-filter'
 import { foldText } from '@/lib/search-pattern'
 import { cn } from '@/lib/utils'
@@ -424,7 +425,8 @@ export function ListFilterBar<T>({
             ) : (
               <span aria-live="polite" className="mr-1 text-[0.8125rem] font-medium text-foreground tabular-nums">
                 {read.text}
-                {read.sum !== null ? (
+                {/* Modo privacidade: a soma em dinheiro da leitura some. */}
+                {read.sum !== null && !isPrivate() ? (
                   <span className="font-normal text-muted-foreground"> · {formatCurrencyWhole(read.sum)}</span>
                 ) : null}
               </span>

@@ -1,7 +1,8 @@
 import { FolderKanban } from 'lucide-react'
 import StatusBadge from '@/components/shared/StatusBadge'
 import { EntityRow, IconLead, SortNote, joinHighlighted } from '@/components/shared/detail-window'
-import { Highlight } from '@/components/shared/filter-bar/Highlight'
+import { SigHighlight } from '@/components/shared/Sigilo'
+import { privateName } from '@/lib/privacy'
 import { usePhaseLabel } from '@/features/kanban/hooks'
 import { PROJECT_STATUS, labelOf, type ProjectStatus } from '@/lib/enums'
 import type { ProjectRowSummary } from '../../hooks'
@@ -37,14 +38,14 @@ export default function ProjectEntityRow({
   return (
     <EntityRow
       to={{ kind: 'projeto', id: project.id }}
-      label={`Abrir projeto ${project.name}`}
+      label={`Abrir projeto ${privateName('project', project.id, project.name)}`}
       card={card}
       first={first}
       hasBadge
       lead={
         <IconLead
           icon={FolderKanban}
-          title={<Highlight text={project.name} query={highlight} />}
+          title={<SigHighlight kind="project" id={project.id} text={project.name} query={highlight ?? ''} />}
           meta={
             <>
               {meta}

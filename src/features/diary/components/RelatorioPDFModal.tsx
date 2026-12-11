@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
+import { useRealDataConfirm } from '@/components/shared/Sigilo'
 import { describeDiaryError, useGenerateDiaryReport } from '../hooks'
 import { collectReportPhotos, isImagePhoto } from '../report'
 import DiaryPhoto from './DiaryPhoto'
@@ -142,7 +143,11 @@ export default function RelatorioPDFModal({
   const toggleAllPhotos = (selected: boolean) =>
     setPhotos((current) => current.map((photo) => ({ ...photo, selected })))
 
-  const handleGenerate = () => {
+  const pdfConfirm = useRealDataConfirm()
+
+  const handleGenerate = () => pdfConfirm.confirm(generatePdf)
+
+  const generatePdf = () => {
     generate.mutate(
       {
         project,
@@ -361,6 +366,7 @@ export default function RelatorioPDFModal({
           </div>
         )}
       </DialogContent>
+      {pdfConfirm.dialog}
     </Dialog>
   )
 }
