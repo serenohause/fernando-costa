@@ -6,6 +6,7 @@ import {
   EntityList,
   Field,
   Fields,
+  FilteredSection,
   FinDoor,
   FinDoors,
   FooterButton,
@@ -16,6 +17,7 @@ import {
   WindowFooter,
   WindowHeader,
   WindowQuery,
+  useListFilter,
   type DetailLabel,
 } from '@/components/shared/detail-window'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -25,6 +27,7 @@ import ActivityEntityRow from '@/features/activities/components/fichas/ActivityE
 import { useCurrentCollaborator } from '@/features/auth/hooks'
 import { useExecutiveProjectsRecorte } from '@/features/dashboards/hooks'
 import { plural } from '@/features/financial/components/fichas/rows'
+import { usePhaseLabel } from '@/features/kanban/hooks'
 import { useCollaboratorProjectSummaries } from '@/features/projects/hooks'
 import ProjectEntityRow from '@/features/projects/components/fichas/ProjectEntityRow'
 import { COLLABORATOR_AREA, COLLABORATOR_ROLE, COLLABORATOR_STATUS, labelOf } from '@/lib/enums'
@@ -125,41 +128,61 @@ function Atividades({ collaborator }: { collaborator: Collaborator }) {
   )
 }
 
+/*
+  PROJETOS EM QUE É RESPONSÁVEL com mais de 5 ganham a busca
+  (prototypes/janelas-filtro.html). A porta "Ativos no Fluxo" fica embaixo da
+  faixa, onde estava embaixo do cabeçalho.
+*/
 function Projetos({ collaboratorId }: { collaboratorId: string }) {
   const projectsQuery = useCollaboratorProjectSummaries(collaboratorId)
+  const phaseLabel = usePhaseLabel()
   const projects = projectsQuery.data ?? []
+  const filter = useListFilter('projetos', projects, {
+    text: (project) => [project.name, phaseLabel(project.current_phase), project.operational_responsible?.name],
+  })
   const fluxoId = `projetos.fluxo.c-${collaboratorId}`
   const fluxo = useExecutiveProjectsRecorte({ k: 'fluxo', scopeProjectId: null, collaboratorId })
   const fluxoCount = fluxo.data?.rows.length ?? 0
   return (
-    <Section title="Projetos em que é responsável" aside={projects.length || undefined}>
-      {fluxo.isError ? null : (
-        <div className="mb-3">
-          <FinDoors>
-            <FinDoor
-              to={{ kind: 'recorte', id: fluxoId }}
-              label="Ativos no Fluxo"
-              value={fluxo.isLoading ? '…' : String(fluxoCount)}
-              sub="responsável no card do Fluxo do Projeto"
-              ariaLabel={`${fluxoCount} projetos ativos no Fluxo do Projeto: ver a lista`}
-            />
-          </FinDoors>
-        </div>
-      )}
-      {projectsQuery.isLoading ? (
-        <EmptyLine>Carregando projetos…</EmptyLine>
-      ) : projectsQuery.isError ? (
-        <EmptyLine>Não foi possível carregar os projetos.</EmptyLine>
-      ) : projects.length ? (
+    <FilteredSection
+      filter={filter}
+      label="Projetos em que é responsável"
+      searchIn="projeto, fase, responsável"
+      noun={['projeto', 'projetos']}
+      aside={projects.length || undefined}
+      lead={
+        fluxo.isError ? null : (
+          <div className="mb-3">
+            <FinDoors>
+              <FinDoor
+                to={{ kind: 'recorte', id: fluxoId }}
+                label="Ativos no Fluxo"
+                value={fluxo.isLoading ? '…' : String(fluxoCount)}
+                sub="responsável no card do Fluxo do Projeto"
+                ariaLabel={`${fluxoCount} projetos ativos no Fluxo do Projeto: ver a lista`}
+              />
+            </FinDoors>
+          </div>
+        )
+      }
+      fallback={
+        projectsQuery.isLoading ? (
+          <EmptyLine>Carregando projetos…</EmptyLine>
+        ) : projectsQuery.isError ? (
+          <EmptyLine>Não foi possível carregar os projetos.</EmptyLine>
+        ) : projects.length ? null : (
+          <EmptyLine>Não é responsável por nenhum projeto.</EmptyLine>
+        )
+      }
+    >
+      {(shown, highlight) => (
         <EntityList card>
-          {projects.map((project, i) => (
-            <ProjectEntityRow key={project.id} project={project} first={i === 0} />
+          {shown.map((project, i) => (
+            <ProjectEntityRow key={project.id} project={project} first={i === 0} highlight={highlight} />
           ))}
         </EntityList>
-      ) : (
-        <EmptyLine>Não é responsável por nenhum projeto.</EmptyLine>
       )}
-    </Section>
+    </FilteredSection>
   )
 }
 
