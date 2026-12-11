@@ -1,5 +1,4 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
@@ -17,6 +16,13 @@ import {
 import { z } from "zod";
 import ErrorState from "@/components/shared/ErrorState";
 import {
+  EntityLink,
+  FICHA_ATTR,
+  refKey,
+  useOpenDetail,
+  type DetailRef,
+} from "@/components/shared/detail-window";
+import {
   ActiveFilterChips,
   FilterBar,
   FiltersPopover,
@@ -26,31 +32,19 @@ import {
   type FilterField,
 } from "@/components/shared/filter-bar";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useMenuPermissions } from "@/features/auth/hooks";
 import { useActivityReadScope } from "@/features/activities/hooks";
 import { usePhaseLabel } from "@/features/kanban/hooks";
 import { COLLABORATOR_ROLE, labelOf } from "@/lib/enums";
-import { createPageUrl } from "@/lib/page-url";
 import { presetToPeriod, todayLocal } from "@/lib/period";
 import { cn } from "@/lib/utils";
-import {
-  atRiskProjects,
-  awaitingClientProjects,
-  blockedProjects,
-  projectsAbove,
-  projectsBelow,
-  projectsInPhase,
-} from "../executive-projects";
 import { useExecutiveDashboard } from "../hooks";
 import { OPERATIONAL_ROLES } from "../list";
 import { computeDelta, plural, type Delta } from "../overview";
+import { serializeProjetosRecorte, type ProjetosRecorte } from "../recortes";
 import type { CollaboratorLoad, ExecutiveFilters } from "../types";
 import AttentionTile, { type AttentionStatus } from "./AttentionTile";
 import CollaboratorProjectsDialog from "./CollaboratorProjectsDialog";
 import DeltaText from "./DeltaText";
-import ExecutiveDrilldownDialog, {
-  type ExecutiveDrilldown,
-} from "./ExecutiveDrilldownDialog";
 import { TipRow, TipTitle, usePanelTip } from "./PanelTip";
 
 /*
@@ -68,9 +62,18 @@ import { TipRow, TipTitle, usePanelTip } from "./PanelTip";
   escrito no cabeçalho de executive.ts — projeto é estado atual, atividade é a
   fotografia no fim do período.
 
-  ESTE PAINEL NÃO ESCREVE NADA. As linhas de projeto só viram porta quando a
-  pessoa tem o menu Projetos — mesma coerência com a barra lateral da Visão
-  Geral.
+  ESTE PAINEL NÃO ESCREVE NADA.
+
+  OS NÚMEROS E AS LINHAS ABREM A JANELA DE DETALHE (prototypes/janelas.html),
+  no lugar da antiga gaveta de projetos (ExecutiveDrilldownDialog) e da
+  navegação para Projetos: cada ladrilho, cada barra de fase e os três números
+  do progresso abrem o RECORTE de projetos (`projetos.<recorte>`, com os filtros
+  da barra no id — o mesmo conjunto que o número contou); cada linha de projeto
+  abre a ficha do projeto; o nome do cliente, a ficha do cliente. A janela
+  sempre tem destino, e o que a pessoa lê nela a RLS decide.
+
+  A CAPACIDADE DO TIME CONTINUA abrindo a gaveta CollaboratorProjectsDialog: a
+  ficha de colaborador ainda não existe.
 */
 
 /*
@@ -109,8 +112,8 @@ const ACTIVITY_LABELS = {
 } as const;
 
 export default function DashboardExecutivo() {
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const openDetail = useOpenDetail();
   const phaseLabel = usePhaseLabel();
 
   const today = todayLocal();
@@ -130,7 +133,6 @@ export default function DashboardExecutivo() {
     picked.k === "custom" && !picked.from ? periodDefault : picked;
   const [selectedCollaborator, setSelectedCollaborator] =
     useState<CollaboratorLoad | null>(null);
-  const [drilldown, setDrilldown] = useState<ExecutiveDrilldown | null>(null);
 
   const { readsAllActivities } = useActivityReadScope();
   const labels = ACTIVITY_LABELS[readsAllActivities ? "office" : "personal"];
@@ -149,8 +151,6 @@ export default function DashboardExecutivo() {
     windows,
     projects,
     allProjects,
-    atRiskIds,
-    awaitingClientIds,
     progressByProject,
     responsibleByProject,
     collaborators,
@@ -160,17 +160,25 @@ export default function DashboardExecutivo() {
     phases,
     attention,
     capacity,
-    lateActivityProjects,
     progress,
     loading,
     isError,
     error,
   } = useExecutiveDashboard(filters);
 
-  const canProjects = useMenuPermissions("projects").canView;
-  const openProject = canProjects
-    ? (id: string) => navigate(`${createPageUrl("Projects")}?focus=${id}`)
-    : undefined;
+  /* O recorte de projetos com os filtros da barra, e a ficha do projeto. */
+  const projectsCut = (kind: RecorteKind): DetailRef => ({
+    kind: "recorte",
+    id: serializeProjetosRecorte(
+      {
+        ...kind,
+        scopeProjectId: filters.projectId,
+        collaboratorId: filters.collaboratorId,
+      } as ProjetosRecorte,
+      today,
+    ),
+  });
+  const projectRef = (id: string): DetailRef => ({ kind: "projeto", id });
 
   /* Os colaboradores do terceiro filtro: ativos nas três funções que executam
      projeto — o mesmo conjunto da capacidade do time. */
@@ -328,12 +336,7 @@ export default function DashboardExecutivo() {
                   value={operational.atRisk}
                   sub={`de ${operational.totalProjects} projetos ativos`}
                   hint="Ver lista"
-                  onClick={() =>
-                    setDrilldown({
-                      title: "Projetos em risco",
-                      projects: atRiskProjects(projects, atRiskIds),
-                    })
-                  }
+                  to={projectsCut({ k: "risco" })}
                 />
                 <AttentionTile
                   status={levelOf(operational.blocked, "crit")}
@@ -342,12 +345,7 @@ export default function DashboardExecutivo() {
                   value={operational.blocked}
                   sub={plural(operational.blocked, "projeto", "projetos")}
                   hint="Ver lista"
-                  onClick={() =>
-                    setDrilldown({
-                      title: "Projetos bloqueados",
-                      projects: blockedProjects(projects, progressByProject),
-                    })
-                  }
+                  to={projectsCut({ k: "bloqueados" })}
                 />
                 <AttentionTile
                   status={levelOf(operational.awaitingClient, "warn")}
@@ -360,15 +358,7 @@ export default function DashboardExecutivo() {
                     "projetos",
                   )}
                   hint="Ver lista"
-                  onClick={() =>
-                    setDrilldown({
-                      title: "Projetos aguardando cliente",
-                      projects: awaitingClientProjects(
-                        projects,
-                        awaitingClientIds,
-                      ),
-                    })
-                  }
+                  to={projectsCut({ k: "aguardando" })}
                 />
                 <AttentionTile
                   status={levelOf(activity.overdue, "crit")}
@@ -377,12 +367,7 @@ export default function DashboardExecutivo() {
                   value={activity.overdue}
                   sub={`prazo vencido${asOf}`}
                   hint="Ver lista"
-                  onClick={() =>
-                    setDrilldown({
-                      title: "Projetos com atividades atrasadas",
-                      projects: lateActivityProjects,
-                    })
-                  }
+                  to={projectsCut({ k: "atividades", period })}
                 />
               </>
             )}
@@ -441,23 +426,16 @@ export default function DashboardExecutivo() {
                       return (
                         <tr
                           key={row.project.id}
-                          {...rowLink(
-                            openProject
-                              ? () => openProject(row.project.id)
-                              : undefined,
-                          )}
-                          className={cn(
-                            "group/row max-md:grid max-md:grid-cols-[1fr_auto] max-md:gap-x-3 max-md:gap-y-1 max-md:border-b max-md:py-3 max-md:last:border-b-0",
-                            openProject &&
-                              "cursor-pointer focus-visible:outline-none",
-                          )}
+                          {...rowLink(projectRef(row.project.id), openDetail)}
+                          aria-label={`Abrir projeto ${row.project.name}`}
+                          className="group/row cursor-pointer focus-visible:outline-none max-md:grid max-md:grid-cols-[1fr_auto] max-md:gap-x-3 max-md:gap-y-1 max-md:border-b max-md:py-3 max-md:last:border-b-0"
                         >
                           <td className={cn(TD, "max-md:col-start-1")}>
                             <span className="font-medium">
                               {row.project.name}
                             </span>
                             <span className="block text-[0.75rem] text-muted-foreground">
-                              {row.project.client?.name ?? "Sem cliente"}
+                              <ClientName client={row.project.client} />
                             </span>
                           </td>
                           <td className={cn(TD, "max-md:hidden")}>{phase}</td>
@@ -562,7 +540,7 @@ export default function DashboardExecutivo() {
                     return (
                       <div
                         key={load.id}
-                        {...rowLink(select)}
+                        {...rowLinkFn(select)}
                         {...bindTip(() => (
                           <>
                             <TipTitle>{load.name}</TipTitle>
@@ -688,15 +666,14 @@ export default function DashboardExecutivo() {
                   <>
                     <ul className="m-0 flex list-none flex-col gap-1 p-0">
                       {phases.bars.map((bar) => {
-                        const open = () =>
-                          setDrilldown({
-                            title: `Projetos na fase: ${bar.label}`,
-                            projects: projectsInPhase(projects, bar.phase),
-                          });
                         return (
                           <li
                             key={bar.phase}
-                            {...rowLink(open)}
+                            {...rowLink(
+                              projectsCut({ k: "fase", phase: bar.phase }),
+                              openDetail,
+                            )}
+                            aria-label={`${bar.label}: ${plural(bar.count, "projeto", "projetos")}. Ver os projetos`}
                             {...bindTip(() => (
                               <>
                                 <TipTitle>{bar.label}</TipTitle>
@@ -768,19 +745,18 @@ export default function DashboardExecutivo() {
               ) : (
                 <>
                   <div className="mb-3 flex flex-wrap gap-x-6 gap-y-2 rounded-md border bg-elevated px-4 py-3 text-[0.875rem] text-soft">
-                    <span>
+                    <SummaryButton
+                      to={projectsCut({ k: "progresso", band: "todos" })}
+                      label={`Progresso médio ${progress.averageProgress}%: ver o progresso dos projetos`}
+                    >
                       Progresso médio{" "}
                       <b className="text-[1rem] text-foreground tabular-nums">
                         {progress.averageProgress}%
                       </b>
-                    </span>
+                    </SummaryButton>
                     <SummaryButton
-                      onClick={() =>
-                        setDrilldown({
-                          title: "Projetos abaixo de 30%",
-                          projects: projectsBelow(progress.sorted, 30),
-                        })
-                      }
+                      to={projectsCut({ k: "progresso", band: "abaixo30" })}
+                      label={`${progress.below30} abaixo de 30%: ver os projetos`}
                     >
                       <b className="text-[1rem] text-foreground tabular-nums">
                         {progress.below30}
@@ -788,12 +764,8 @@ export default function DashboardExecutivo() {
                       abaixo de 30%
                     </SummaryButton>
                     <SummaryButton
-                      onClick={() =>
-                        setDrilldown({
-                          title: "Projetos acima de 80%",
-                          projects: projectsAbove(progress.sorted, 80),
-                        })
-                      }
+                      to={projectsCut({ k: "progresso", band: "acima80" })}
+                      label={`${progress.above80} acima de 80%: ver os projetos`}
                     >
                       <b className="text-[1rem] text-foreground tabular-nums">
                         {progress.above80}
@@ -807,23 +779,16 @@ export default function DashboardExecutivo() {
                         key={row.project.id}
                         role="listitem"
                         data-tour={index === 0 ? "executive-list" : undefined}
-                        {...rowLink(
-                          openProject
-                            ? () => openProject(row.project.id)
-                            : undefined,
-                        )}
-                        className={cn(
-                          "grid grid-cols-[minmax(0,2.2fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(6rem,1.4fr)_2.75rem] items-center gap-4 rounded-md border-t p-2 text-[0.8125rem] first:border-t-0 hover:bg-muted max-md:grid-cols-[1fr_2.75rem] max-md:gap-x-3 max-md:gap-y-1",
-                          openProject &&
-                            "cursor-pointer focus-visible:bg-muted focus-visible:outline-none",
-                        )}
+                        {...rowLink(projectRef(row.project.id), openDetail)}
+                        aria-label={`Abrir projeto ${row.project.name}`}
+                        className="grid cursor-pointer grid-cols-[minmax(0,2.2fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(6rem,1.4fr)_2.75rem] items-center gap-4 rounded-md border-t p-2 text-[0.8125rem] first:border-t-0 hover:bg-muted focus-visible:bg-muted focus-visible:outline-none max-md:grid-cols-[1fr_2.75rem] max-md:gap-x-3 max-md:gap-y-1"
                       >
                         <span className="min-w-0">
                           <b className="block truncate text-[0.875rem] font-medium">
                             {row.project.name}
                           </b>
                           <span className="block truncate text-[0.75rem] text-muted-foreground">
-                            {row.project.client?.name ?? "Sem cliente"}
+                            <ClientName client={row.project.client} />
                           </span>
                         </span>
                         <span className="block truncate text-soft max-md:hidden">
@@ -905,7 +870,7 @@ export default function DashboardExecutivo() {
 
       {tipNode}
 
-      {/* As duas gavetas são da tela inteira (portais do Radix). */}
+      {/* A gaveta de colaborador é da tela inteira (portal do Radix). */}
       <CollaboratorProjectsDialog
         load={selectedCollaborator}
         progressByProject={progressByProject}
@@ -913,12 +878,6 @@ export default function DashboardExecutivo() {
         onClose={() => setSelectedCollaborator(null)}
       />
 
-      <ExecutiveDrilldownDialog
-        data={drilldown}
-        progressByProject={progressByProject}
-        responsibleByProject={responsibleByProject}
-        onClose={() => setDrilldown(null)}
-      />
     </div>
   );
 }
@@ -928,19 +887,42 @@ function levelOf(count: number, level: "crit" | "warn"): AttentionStatus {
   return count > 0 ? level : "ok";
 }
 
-/* Linha clicável por mouse e teclado (Enter/Espaço). Sem destino, não é porta. */
-function rowLink(onOpen: (() => void) | undefined) {
-  if (!onOpen) return {};
+/* Os recortes de projeto sem os filtros da barra (que `projectsCut` põe). */
+type RecorteKind = ProjetosRecorte extends infer R
+  ? R extends ProjetosRecorte
+    ? Omit<R, "scopeProjectId" | "collaboratorId">
+    : never
+  : never;
+
+/* Linha clicável por mouse e teclado (Enter/Espaço). O teclado só vale na
+   própria linha: Enter no link do cliente, dentro dela, é do link. */
+function rowLinkFn(onOpen: () => void) {
   return {
     tabIndex: 0,
     onClick: onOpen,
     onKeyDown: (event: React.KeyboardEvent) => {
+      if (event.target !== event.currentTarget) return;
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
         onOpen();
       }
     },
   };
+}
+
+/* A linha que abre a janela de detalhe: a mesma, com a marca `data-ficha` que
+   devolve o foco a ela quando a janela fecha. */
+function rowLink(to: DetailRef, open: (ref: DetailRef) => void) {
+  return { ...rowLinkFn(() => open(to)), [FICHA_ATTR]: refKey(to) };
+}
+
+/* O nome do cliente abre a ficha dele, por cima da linha (o `EntityLink` não
+   deixa o clique virar clique da linha). */
+function ClientName({ client }: { client: { id: string; name: string } | null }) {
+  if (!client) return <>Sem cliente</>;
+  return (
+    <EntityLink to={{ kind: "cliente", id: client.id }}>{client.name}</EntityLink>
+  );
 }
 
 /* As classes do `.card` do protótipo — as mesmas da Visão Geral. */
@@ -959,16 +941,21 @@ const TD =
   "border-b p-3 align-top group-last/row:border-b-0 group-hover/row:bg-elevated max-md:block max-md:border-0 max-md:p-0 max-md:group-hover/row:bg-transparent";
 
 function SummaryButton({
-  onClick,
+  to,
+  label,
   children,
 }: {
-  onClick: () => void;
+  to: DetailRef;
+  label: string;
   children: ReactNode;
 }) {
+  const openDetail = useOpenDetail();
   return (
     <button
       type="button"
-      onClick={onClick}
+      {...{ [FICHA_ATTR]: refKey(to) }}
+      aria-label={label}
+      onClick={() => openDetail(to)}
       className="inline-flex cursor-pointer items-baseline gap-1.5 rounded-[4px] border-0 bg-transparent p-0 text-inherit underline-offset-[3px] hover:underline focus-visible:shadow-[0_0_0_1px_var(--color-ring)] focus-visible:outline-none"
     >
       {children}

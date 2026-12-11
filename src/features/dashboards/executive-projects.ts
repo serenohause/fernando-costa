@@ -6,8 +6,9 @@ import type { ProjectProgressRow } from './types'
 
 /*
   Os RECORTES DE PROJETO que só o Painel Executivo usa: os seis conjuntos que os
-  cartões clicáveis e as barras do gráfico abrem em gaveta, mais a busca e a
-  ordenação da gaveta de colaborador.
+  cartões clicáveis e as barras do gráfico abrem na janela de detalhe
+  (`recorte:projetos.*`, useExecutiveProjectsRecorte em hooks.ts), mais a busca
+  e a ordenação da gaveta de colaborador.
 
   POR QUE AQUI E NÃO EM list.ts: as contas dos três painéis moram lá, e é lá que
   elas continuam. O que está neste arquivo não é conta de cartão — é o
