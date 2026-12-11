@@ -1541,3 +1541,20 @@ export function useRecorteRows<S extends RecorteDef['side']>(
     },
   })
 }
+
+/*
+  AS PARCELAS DE UM CLIENTE, todas, para a seção Pagamentos do detalhe dele
+  (prototypes/cliente.html). A mesma leitura dos recortes `cli.` que os cartões
+  abrem, sem status: os cartões e a lista somam estas linhas com as regras de
+  `status.ts`, e a janela soma as mesmas linhas com o status no WHERE.
+
+  A chave mora dentro de `receivables()`: dar baixa numa parcela (pela ficha
+  dela, aberta daqui) atualiza a seção.
+*/
+export function useClientReceivables(clientId: string | null | undefined) {
+  return useQuery({
+    queryKey: [...financialKeys.receivables(), 'client', clientId] as const,
+    enabled: Boolean(clientId),
+    queryFn: () => clientReceivableRows(clientId!, undefined),
+  })
+}
