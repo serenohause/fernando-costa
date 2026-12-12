@@ -619,13 +619,13 @@ export default function AppLayout() {
                     não tem `recipient_id` para receber aviso de tarefa. O sino lá
                     só saberia mostrar uma caixa vazia para sempre.
                   */}
-                  <NotificationBell key={privacyKey} />
+                  <NotificationBell key={`bell-${privacyKey}`} />
                   {/* O olho do modo privacidade logo depois do sino, antes do "?". */}
                   <PrivacyButton />
                   {/* O "?" logo depois do sino e do olho. */}
                   <HelpButton />
                   <ThemeToggle />
-                  <QuickActions key={privacyKey} currentCollaborator={currentCollaborator} />
+                  <QuickActions key={`quick-${privacyKey}`} currentCollaborator={currentCollaborator} />
                 </div>
               </div>
             </header>

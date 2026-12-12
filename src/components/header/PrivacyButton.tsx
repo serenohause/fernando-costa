@@ -4,20 +4,18 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { togglePrivacy } from '@/lib/privacy'
 import { usePrivacy } from '@/lib/use-privacy'
-import { cn } from '@/lib/utils'
 
 /*
   O OLHO DA BARRA DO TOPO (prototypes/privacidade.html, seção 1): logo depois
-  do sino, antes do "?". Desligado, é um ícone-botão igual aos vizinhos (ghost
-  icon, h-9 w-9). Ligado, se preenche (--primary) e, de sm para cima, vira a
-  pílula "[olho riscado] Dados ocultos" — o próprio botão é o lembrete. No
-  celular fica só o ícone preenchido.
+  do sino, antes do "?". Ícone-botão igual aos vizinhos (ghost icon, h-9 w-9)
+  nos dois estados; ligado, só troca o olho pelo olho riscado. Sem pílula com
+  texto — decisão do usuário (12/12/2026) sobre o protótipo.
 
   ATALHO Ctrl+Shift+. (⌘⇧. no Mac), lido por `event.code === 'Period'`: no
   ABNT2, Shift+. vira ">" em `event.key`. Funciona até dentro de campo de
   texto — é atalho de emergência.
 
-  Sem toast: a pílula é o retorno visual; o leitor de tela ouve pelo aria-live.
+  Sem toast: o ícone é o retorno visual; o leitor de tela ouve pelo aria-live.
 */
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
 const KEYS = IS_MAC ? '⌘ ⇧ .' : 'Ctrl Shift .'
@@ -54,20 +52,16 @@ export default function PrivacyButton() {
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
-              variant={on ? 'default' : 'ghost'}
+              variant="ghost"
               size="icon"
               aria-pressed={on}
               aria-label={label}
               aria-keyshortcuts="Control+Shift+Period"
               data-privacy-toggle=""
               onClick={togglePrivacy}
-              className={cn(
-                'select-none',
-                on && 'shadow-none sm:w-auto sm:gap-1.5 sm:pl-2.5 sm:pr-3',
-              )}
+              className="select-none"
             >
               {on ? <EyeOff className="w-5 h-5 select-none" /> : <Eye className="w-5 h-5 select-none" />}
-              {on ? <span className="max-sm:hidden text-xs font-medium">Dados ocultos</span> : null}
             </Button>
           </TooltipTrigger>
           <TooltipContent className="flex items-center gap-2">

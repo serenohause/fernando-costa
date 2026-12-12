@@ -203,7 +203,7 @@ try {
   await pagina.waitForTimeout(800)
   caso('clique liga (aria-pressed)', 'true', await olho.getAttribute('aria-pressed'))
   caso('clique grava no localStorage', '1', await pagina.evaluate((c) => localStorage.getItem(c), CHAVE))
-  caso('pílula "Dados ocultos" aparece no desktop', true, await olho.getByText('Dados ocultos').isVisible())
+  caso('olho ligado só troca o ícone, sem texto ao lado', '', (await olho.innerText()).trim())
   caso('painel sem R$ real depois do clique', 'nenhum', resumo(vazamentos(await textoDaTela(pagina), segredos)))
 
   await pagina.keyboard.press('Control+Shift+Period')
@@ -213,6 +213,18 @@ try {
   await pagina.keyboard.press('Control+Shift+Period')
   await pagina.waitForTimeout(800)
   caso('Ctrl+Shift+. liga de novo', 'true', await olho.getAttribute('aria-pressed'))
+  /* Sino e atalhos remontam a cada troca (key com o modo); chave repetida entre
+     irmãos fazia o React deixar a cópia velha: um sino a mais por clique. */
+  const botoesDoTopo = () => olho.locator('xpath=..').evaluate((el) => el.children.length)
+  const antes = await botoesDoTopo()
+  for (let i = 0; i < 3; i++) {
+    await olho.click()
+    await pagina.waitForTimeout(400)
+  }
+  caso('trocar o modo 3 vezes não duplica sino nem botões do topo', antes, await botoesDoTopo())
+  caso('3 trocas a partir de ligado terminam desligado', 'false', await olho.getAttribute('aria-pressed'))
+  await olho.click()
+  await pagina.waitForTimeout(800)
 
   /* ---------- 2. recarregar sem piscar ---------- */
   await pagina.addInitScript(
