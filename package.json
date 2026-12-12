@@ -45,6 +45,7 @@
     "test:schema:map": "supabase/tests/run-sql.sh supabase/tests/map-schema.sql",
     "test:schema:diary": "supabase/tests/run-sql.sh supabase/tests/diary-schema.sql",
     "test:schema:funnel-history": "supabase/tests/run-sql.sh supabase/tests/funnel-stage-history.sql",
+    "test:schema:created-by": "supabase/tests/run-sql.sh supabase/tests/created-by.sql",
     "test:rls:funnel-history": "supabase/tests/run-sql.sh supabase/tests/funnel-stage-history-rls.sql",
     "test:receivables-overdue": "supabase/tests/run-sql.sh supabase/tests/receivables-overdue-totals.sql",
     "seed:budget": "node supabase/seed/08-budget.mjs",
