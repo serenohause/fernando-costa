@@ -14,8 +14,10 @@ import type { NegotiationRow } from './types'
     Valor e previsão anteriores vêm do registro anterior da mesma negociação.
   - negotiation_owner_history: trocas de responsável (a atribuição inicial, sem
     responsável anterior, não é troca).
-  - client_intakes: briefing enviado (created_at) e preenchido (submitted_at).
-  - contracts: contrato gerado (created_at) e assinado (signature_date).
+  - client_intakes: briefing enviado (created_at, por created_by_id) e
+    preenchido (submitted_at).
+  - contracts: contrato gerado (created_at, por created_by_id) e assinado
+    (signature_date).
 */
 export type LeadHistoryIcon =
   | 'entry'
@@ -176,7 +178,7 @@ export function buildLeadHistory(history: NegotiationHistory, negotiation: Negot
       icon: 'intake-sent',
       tone: 'neutral',
       title: 'Briefing enviado ao cliente',
-      lines: [],
+      lines: [by(intake.created_by)].filter((l): l is string => Boolean(l)),
     })
     if (intake.submitted_at) {
       const who = intake.filled_by_name?.trim() || intake.full_name?.trim()
@@ -205,7 +207,7 @@ export function buildLeadHistory(history: NegotiationHistory, negotiation: Negot
       tone: 'neutral',
       title: 'gerado',
       contract: ref,
-      lines: [],
+      lines: [by(contract.created_by)].filter((l): l is string => Boolean(l)),
     })
     if (contract.signature_date) {
       items.push({

@@ -1146,6 +1146,7 @@ export type Database = {
           client_type: Database["public"]["Enums"]["client_type"] | null
           country: string | null
           created_at: string
+          created_by_id: string | null
           email: string | null
           expires_at: string
           full_name: string | null
@@ -1188,6 +1189,7 @@ export type Database = {
           client_type?: Database["public"]["Enums"]["client_type"] | null
           country?: string | null
           created_at?: string
+          created_by_id?: string | null
           email?: string | null
           expires_at?: string
           full_name?: string | null
@@ -1230,6 +1232,7 @@ export type Database = {
           client_type?: Database["public"]["Enums"]["client_type"] | null
           country?: string | null
           created_at?: string
+          created_by_id?: string | null
           email?: string | null
           expires_at?: string
           full_name?: string | null
@@ -1259,6 +1262,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "client_intakes_created_by_id_fkey"
+            columns: ["created_by_id", "tenant_id"]
+            isOneToOne: false
+            referencedRelation: "collaborators"
+            referencedColumns: ["id", "tenant_id"]
+          },
           {
             foreignKeyName: "client_intakes_client_id_fkey"
             columns: ["client_id", "tenant_id"]
@@ -1652,6 +1662,7 @@ export type Database = {
           contract_number: string
           contract_type: Database["public"]["Enums"]["contract_type"]
           created_at: string
+          created_by_id: string | null
           display_order: number | null
           engineering_docs_days: number | null
           first_due_date: string | null
@@ -1700,6 +1711,7 @@ export type Database = {
           contract_number: string
           contract_type: Database["public"]["Enums"]["contract_type"]
           created_at?: string
+          created_by_id?: string | null
           display_order?: number | null
           engineering_docs_days?: number | null
           first_due_date?: string | null
@@ -1748,6 +1760,7 @@ export type Database = {
           contract_number?: string
           contract_type?: Database["public"]["Enums"]["contract_type"]
           created_at?: string
+          created_by_id?: string | null
           display_order?: number | null
           engineering_docs_days?: number | null
           first_due_date?: string | null
@@ -1780,6 +1793,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "contracts_created_by_id_fkey"
+            columns: ["created_by_id", "tenant_id"]
+            isOneToOne: false
+            referencedRelation: "collaborators"
+            referencedColumns: ["id", "tenant_id"]
+          },
           {
             foreignKeyName: "contracts_client_id_fkey"
             columns: ["client_id", "tenant_id"]

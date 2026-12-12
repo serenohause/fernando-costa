@@ -245,6 +245,7 @@ export type NegotiationIntakeEvent = {
   submitted_at: string | null
   full_name: string | null
   filled_by_name: string | null
+  created_by: { id: string; name: string } | null
 }
 
 export type NegotiationContractEvent = {
@@ -252,6 +253,7 @@ export type NegotiationContractEvent = {
   contract_number: string | null
   created_at: string
   signature_date: string | null
+  created_by: { id: string; name: string } | null
 }
 
 export type NegotiationHistory = {
@@ -285,13 +287,17 @@ export function useNegotiationHistory(id: string | null | undefined) {
           .limit(100),
         supabase
           .from('client_intakes')
-          .select('id, created_at, submitted_at, full_name, filled_by_name')
+          .select(
+            'id, created_at, submitted_at, full_name, filled_by_name, created_by:collaborators!client_intakes_created_by_id_fkey(id, name)',
+          )
           .eq('negotiation_id', id!)
           .order('created_at', { ascending: false })
           .limit(20),
         supabase
           .from('contracts')
-          .select('id, contract_number, created_at, signature_date')
+          .select(
+            'id, contract_number, created_at, signature_date, created_by:collaborators!contracts_created_by_id_fkey(id, name)',
+          )
           .eq('negotiation_id', id!)
           .order('created_at', { ascending: false })
           .limit(20),
@@ -303,8 +309,8 @@ export function useNegotiationHistory(id: string | null | undefined) {
       return {
         stages: (stages.data ?? []) as unknown as NegotiationStageEvent[],
         owners: (owners.data ?? []) as unknown as NegotiationOwnerEvent[],
-        intakes: (intakes.data ?? []) as NegotiationIntakeEvent[],
-        contracts: (contracts.data ?? []) as NegotiationContractEvent[],
+        intakes: (intakes.data ?? []) as unknown as NegotiationIntakeEvent[],
+        contracts: (contracts.data ?? []) as unknown as NegotiationContractEvent[],
       }
     },
   })
